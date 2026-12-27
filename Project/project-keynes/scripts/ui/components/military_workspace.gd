@@ -16,8 +16,12 @@ const CHAPTERS := {"situation": "战局", "corps": "军团", "readiness": "军�
 signal dossier_requested(kind: String, id: int, cell: int)
 signal peace_negotiation_requested(war_id: int)
 signal locate_cell_requested(cell: int)
+signal rally_pick_changed
 signal target_cells_requested(cells: PackedInt32Array)
 
+var rally_picking := false
+var rally_prompt := ""
+var _rally_choices := PackedInt32Array()
 var _vm: MilitaryViewModel = VIEW_MODEL_SCRIPT.new()
 var _model: Dictionary = {}
 var _pending: Dictionary = {}
@@ -42,6 +46,7 @@ var _readiness := ReadinessPage.new()
 func _ready() -> void:
 	for id in CHAPTERS:
 		var tab := Kit.button(CHAPTERS[id])
+		Kit.illustrate(tab, {"situation":&"military.war.front", "corps":&"military.unit.legionary", "readiness":&"military.supply.equipment"}[id])
 		tab.toggle_mode = true
 		tab.custom_minimum_size = Vector2(96, maxf(42.0, TouchUI.units(40.0)))
 		tab.theme_type_variation = &"PKChapterTab"
@@ -62,6 +67,7 @@ func _ready() -> void:
 	_situation.corps_requested.connect(open_corps)
 	_corps_page.map_requested.connect(func(id): dossier_requested.emit("field", id, -1))
 	_corps_page.front_requested.connect(_show_corps_front)
+	_corps_page._editor.rally_requested.connect(_begin_rally_pick)
 	_corps_page.opening_requested.connect(func(id):
 		if _situation.begin_opening(id): select_chapter("situation"))
 	_readiness.cell_requested.connect(locate_cell_requested.emit)
@@ -137,6 +143,8 @@ func take_header_back() -> void:
 func select_chapter(id: String) -> void:
 	if not CHAPTERS.has(id):
 		return
+	if id != "corps":
+		cancel_rally_pick()
 	var moved := id != _chapter
 	_chapter = id
 	_show_chapter()
@@ -215,8 +223,57 @@ func _show_corps_front(id: int) -> void:
 	select_chapter("situation")
 
 
-## True when the click chose a stretch of border for a new front.
+## Keep the establishment alive while the shell exposes the map.
+func _begin_rally_pick() -> void:
+	if _dirty:
+		_refresh_now()
+	if _chapter != "corps" or not _vm.available() or not _corps_page.is_editing():
+		return
+	var editor := _corps_page._editor
+	_rally_choices = editor.rally_cells()
+	if _rally_choices.is_empty():
+		return
+	rally_picking = true
+	rally_prompt = "选择集结地　·　点选高亮聚落"
+	rally_pick_changed.emit()
+	# Frame the current rally point first without reordering the publication.
+	var cells := _rally_choices.duplicate()
+	var focus := editor.rally_focus()
+	var index := cells.find(focus)
+	if index > 0:
+		cells[index] = cells[0]
+		cells[0] = focus
+	target_cells_requested.emit(cells)
+	_mark_rally()
+
+
+func _mark_rally() -> void:
+	var focus := _corps_page._editor.rally_focus()
+	if focus in _rally_choices and _player_controller != null and _player_controller.has_method("mark_highlight_choice"):
+		_player_controller.mark_highlight_choice(focus)
+
+
+func cancel_rally_pick() -> void:
+	if not rally_picking:
+		return
+	rally_picking = false
+	_rally_choices = PackedInt32Array()
+	rally_pick_changed.emit()
+
+
 func pick_map_cell(cell: int) -> bool:
+	if rally_picking:
+		if _dirty:
+			_refresh_now()
+		if not rally_picking:
+			return true
+		if cell not in _rally_choices:
+			rally_prompt = "此处不可集结　·　点选高亮聚落"
+			rally_pick_changed.emit()
+			return true
+		_corps_page._editor.set_rally(cell)
+		cancel_rally_pick()
+		return true
 	return _chapter == "situation" and _vm.available() and _situation.pick_map_cell(cell)
 
 
@@ -249,6 +306,7 @@ func _refresh_now() -> void:
 	%Pages.visible = ready
 	_status.visible = not ready
 	if not ready:
+		cancel_rally_pick()
 		_status.text = _vm.reason() if not _vm.reason().is_empty() else "还没有军队"
 		_summary.text = ""
 		return
@@ -257,6 +315,15 @@ func _refresh_now() -> void:
 		"日军费 %s" % MilitaryViewModel._money_text(_vm.spend_breakdown().total_raw)]
 	_show_totals()
 	_pages[_chapter].refresh(_vm)
+	if rally_picking:
+		var choices := _corps_page._editor.rally_cells()
+		if not _corps_page.is_editing() or choices.is_empty():
+			cancel_rally_pick()
+		elif choices != _rally_choices:
+			_rally_choices = choices
+			if _player_controller != null and _player_controller.has_method("highlight_cells"):
+				_player_controller.highlight_cells(choices, false)
+				_mark_rally()
 
 
 ## Both totals when they fit, else the first; never half a number.
@@ -284,6 +351,13 @@ func _apply_layout() -> void:
 
 
 func _request(id: StringName, args: Dictionary) -> Dictionary:
+	# A new publication may have arrived between picking and saving the draft.
+	if _dirty and id in [&"military.corps.create", &"military.corps.edit"]:
+		_refresh_now()
+		if not _vm.available() or not _corps_page.is_editing():
+			return {"ok": false, "message": "军团编制已不可用。"}
+		if not _corps_page._editor.rally_valid():
+			return {"ok": false, "message": _corps_page._editor.RALLY_LOST}
 	if _player_controller == null or not _player_controller.has_method("request_command"):
 		return {"ok": false, "message": "暂时无法下令，请稍后重试。"}
 	var result: Dictionary = _player_controller.request_command(id, args)

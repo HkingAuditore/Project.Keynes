@@ -111,6 +111,18 @@ func _test_native_vision_research_boundary() -> void:
 		"bio_occupancy_bits": occupancy,
 	})
 	_expect("explored foreign territory unlocks diplomacy", repeated.get("discovered_foreign_country") == true)
+	var visit: Dictionary = ext.run_vision_research_pass({
+		"player_slot": 0, "remote_observation": false,
+		"country_slots": map.country_slot_arr, "explored": owned_only.explored_arr,
+		"bio_occupancy_bits": occupancy, "trail_cells": PackedInt32Array([foreign, foreign]),
+	})
+	_expect("a physical visit observes species once without granting foreign resource evidence",
+		visit.observation_cells == PackedInt32Array([foreign]) and visit.observation_signals == PackedInt32Array([20]))
+	var invalid: Dictionary = ext.run_vision_research_pass({
+		"player_slot": 0, "country_slots": map.country_slot_arr, "explored": owned_only.explored_arr,
+		"bio_occupancy_bits": occupancy, "trail_cells": PackedInt32Array([n]),
+	})
+	_expect("invalid visit is rejected", not invalid.get("ok", false))
 	map.country_slot_arr[foreign] = -1
 	_expect("unchanged native visibility does not repeat resource observations",
 		bool(repeated.get("ok", false)) and PackedInt32Array(repeated.get("resource_visual_visible_cells", PackedInt32Array())).is_empty())

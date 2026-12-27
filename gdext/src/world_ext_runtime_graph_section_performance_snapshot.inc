@@ -115,6 +115,7 @@ Dictionary DCWorldExt::get_runtime_perf_snapshot(int detail_level) const {
         out["economy_active_tax_mask"] = static_cast<int>(host.economy_active_tax_mask);
         out["economy_attempt_slices"] = static_cast<int>(host.economy_attempt_slices);
         append_economy_read_view_perf(out);
+        out["poll_lock_wait_us"] = static_cast<int64_t>(host.poll_lock_wait_us);
         out["main_wait_on_sim_us"] = static_cast<int64_t>(host.main_wait_on_sim_us);
         out["simulation_environment_generation"] = static_cast<int64_t>(host.environment_generation);
         out["simulation_environment_day"] = host.environment_day;
@@ -467,6 +468,8 @@ Dictionary DCWorldExt::get_runtime_perf_snapshot(int detail_level) const {
     out["native_executor_workers"] =
         static_cast<int64_t>(executor.active_worker_limit);
     out["native_executor_interactive"] = executor.interactive;
+    out["native_dispatch_wait_us"] = static_cast<int64_t>(executor.dispatch_wait_us);
+    out["native_join_wait_us"] = static_cast<int64_t>(executor.join_wait_us);
     out["native_executor_fault_count"] =
         static_cast<int64_t>(executor.fault_count);
     if (detail_level > 0) {

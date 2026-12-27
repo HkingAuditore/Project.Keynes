@@ -406,6 +406,28 @@ bool RuntimeEffectPodAuthority::slot_reclamation_self_test(std::string &error) {
     emit_zero.arg0 = 0;
     tx_reclaim_catalog.instructions.push_back(emit_zero);
 
+    // Replacing a one-shot event must not leave a command for the old
+    // generation in the next checkpoint. Same-generation ENSURE must keep it.
+    {
+        RuntimeEffectPodAuthority events, reloaded;
+        RuntimeEffectPodPlan fire;
+        auto source = make_reclaim_input(206, 0);
+        if (!events.configure(tx_reclaim_catalog, error) ||
+            !events.upsert_instance(source, error) || !events.plan_day(0, 1, fire, error) ||
+            !events.commit_day(fire, error) || !events.upsert_instance(source, error) ||
+            events.snapshot().transactions.size() != 1)
+            return fail("event_same_generation_lost_pending_command");
+        source.generation = 2;
+        if (!events.upsert_instance(source, error) || !events.snapshot().transactions.empty())
+            return fail("event_replacement_left_stale_command");
+        std::vector<uint8_t> bytes;
+        events.serialize(bytes);
+        if (!reloaded.configure(tx_reclaim_catalog, error) ||
+            !reloaded.restore(bytes.data(), bytes.size(), error) ||
+            !reloaded.snapshot().transactions.empty())
+            return fail("event_replacement_restore_failed");
+    }
+
     // Subcase A: REJECTED transaction retains a reference to a retired EVENT
     // instance; reclaiming its slot must be refused.
     RuntimeEffectPodAuthority rejected_auth;

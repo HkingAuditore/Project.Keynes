@@ -228,6 +228,8 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 			entry["target_index"] = hard_index
 		items.append(entry)
 	var routes: Array = definition.get("research_routes", [])
+	var route_start := items.size()
+	var has_met_route := false
 	if not routes.is_empty():
 		items.append({"text": "研究路线 · 任意一条", "icon": &"metric.technology"})
 	for route_value in routes:
@@ -235,6 +237,7 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 		var route_result = host._evaluate_condition(route.get("condition", {}) as Dictionary,
 			states, evidence)
 		var route_met = bool(route_result.get("met", false))
+		has_met_route = has_met_route or route_met
 		var presented = TechnologyTreeView.presents_state(int(states[index]) if index < states.size() else 0)
 		var route_name = String(route.get("display_name", "研究条件")) if presented \
 			else _unknown_route_label(routes.find(route_value) + 1, String(route.get("route_type", "")))
@@ -253,6 +256,9 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 			route_item["text"] = "条件 · %s：%s" % [route_name,
 				String(route_item.get("text", ""))]
 			items.append(route_item)
+	if has_met_route:
+		for i in range(route_start, items.size()):
+			items[i]["skip_clue"] = true
 	return items
 
 
@@ -390,6 +396,11 @@ static func _evaluate_condition(host, spec: Dictionary, states: PackedInt32Array
 		host.ResearchConditionScript.Operator.NOT:
 			met = child_results.size() == 1 and not bool(
 				(child_results[0] as Dictionary).get("met", false))
+	# Keep alternatives visible in details, but never recommend a satisfied group
+	# or the positive evidence inside a negated condition.
+	if met or operator == host.ResearchConditionScript.Operator.NOT:
+		for item in items:
+			item["skip_clue"] = true
 	var rule = ""
 	match operator:
 		host.ResearchConditionScript.Operator.ALL_OF: rule = "以下条件全部满足"

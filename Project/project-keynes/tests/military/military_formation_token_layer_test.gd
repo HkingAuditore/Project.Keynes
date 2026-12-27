@@ -14,6 +14,19 @@ var _dense_units: Array = []
 var _dense_ids: PackedStringArray = PackedStringArray()
 
 
+class CountingFeed extends MilitaryRenderFeed:
+	var cue_reads := 0
+	var composition_reads := 0
+
+	func army_attack_seq_for_row(row: int) -> int:
+		cue_reads += 1
+		return super.army_attack_seq_for_row(row)
+
+	func get_army_top3_composition(row: int, max_entries: int = 3) -> Array[Dictionary]:
+		composition_reads += 1
+		return super.get_army_top3_composition(row, max_entries)
+
+
 class FakeCell:
 	var q: int
 	var r: int
@@ -139,12 +152,15 @@ func _test_token_layer_backend() -> void:
 		"formation MultiMesh has a world-sized culling AABB")
 	layer.set_formation_allow_all_for_tests(true)
 
-	var feed = _feed_script.new()
+	var feed := CountingFeed.new()
 	feed.apply_synthetic(
 		_snapshot_with_six_armies([0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]), -1)
 	layer.set_lod_override_for_tests(2)
 	layer.set_zoom_override_for_tests(1.0)
 	layer.set_armies(feed)
+	feed.cue_reads = 0
+	layer.set_armies(feed)
+	_expect(feed.cue_reads == 0, "unchanged cue columns skip per-army lookups")
 	var formation: Dictionary = layer.debug_snapshot()
 	_expect(String(formation.get("lod", "")) == "formation",
 		"formation override selects formation LOD")
@@ -169,8 +185,13 @@ func _test_token_layer_backend() -> void:
 	layer.set_player_slot(-1)
 	await process_frame
 
+	feed.composition_reads = 0
 	layer.set_lod_override_for_tests(1)
 	await process_frame
+	_expect(feed.composition_reads == 0, "paper tokens skip formation composition")
+	_expect(layer._formed_count.count(0) == layer._formed_count.size()
+		and layer._state.formed_start.count(-1) == layer._state.formed_start.size(),
+		"paper LOD clears all previous formation slots")
 	var representative: Dictionary = layer.debug_snapshot()
 	_expect(int(representative.get("formation_instances", 0)) == 0,
 		"representative LOD uses paper war-banner emblems instead of tiny formation sprites")
@@ -179,6 +200,7 @@ func _test_token_layer_backend() -> void:
 
 	layer.set_lod_override_for_tests(0)
 	await process_frame
+	_expect(layer._row.count(-1) == layer._row.size(), "aggregate LOD clears all paper row indices")
 	var aggregate: Dictionary = layer.debug_snapshot()
 	_expect(int(aggregate.get("paper_instances", 0)) == 6,
 		"aggregate LOD uses one paper token per occupied cell")
@@ -247,6 +269,14 @@ func _test_token_layer_backend() -> void:
 	_expect(int(layer.debug_snapshot().get("formation_instances", 0)) == 15,
 		"restoring fog visibility restores the hidden foreign formation")
 
+	# In-place updates on the same feed must still be observed between polls.
+	cue_feed.army_hit_seq[1] += 1
+	layer.set_armies(cue_feed)
+	_expect(layer.debug_army_action(1) == "hit", "same-feed hit change starts its action")
+	var hit_start: float = layer._hit_started[1]
+	layer._process(0.05)
+	layer.set_armies(cue_feed)
+	_expect(layer._hit_started[1] == hit_start, "repeated hit sequence cannot restart the action")
 	var unbound_layer = _token_script.new()
 	get_root().add_child(unbound_layer)
 	await process_frame
@@ -279,6 +309,20 @@ func _test_token_layer_backend() -> void:
 	_expect(int(fallback.get("paper_instances", 0)) == 2,
 		"old DLL snapshots keep the original paper-token path")
 
+	old_feed.army_hit_seq = PackedInt32Array([0, 1])
+	old_feed.army_attack_seq = PackedInt32Array([0, 1])
+	fallback_layer.set_armies(old_feed)
+	_expect(fallback_layer._animated_rows == [1],
+		"missing cue columns default to zero and simultaneous cues schedule a row once")
+	old_feed.apply_synthetic({"revision": 2, "armies": {}}, 1)
+	fallback_layer.set_armies(old_feed)
+	_expect(fallback_layer._animated_rows.is_empty() and fallback_layer._army_count == 0,
+		"an empty roster retires animated rows")
+	var restored := _snapshot_without_visual_fields()
+	restored.revision = 3
+	old_feed.apply_synthetic(restored, 2)
+	fallback_layer.set_armies(old_feed)
+	_expect(fallback_layer.debug_army_action(1) == "idle", "restored army cannot inherit retired cues")
 	layer.clear()
 	unbound_layer.clear()
 	fallback_layer.clear()

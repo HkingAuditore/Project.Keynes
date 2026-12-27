@@ -154,7 +154,11 @@ func _resource_visibility_context(host, cell_idx: int) -> Dictionary:
 		context.technology_ids = viewer.get("technology_ids", PackedStringArray())
 	elif not bool(summary.get("owned", false)):
 		context.enforce_discovery = true
-	var extractable = host._Geography_delegate._extractable_resource_ids(host, host._Overview_delegate._building_snapshot(host, cell_idx))
+	var economy = host._economy_facade()
+	var buildings: Dictionary = economy.building_extraction_snapshot(cell_idx) \
+		if economy != null and economy.has_method("building_extraction_snapshot") \
+		else host._Overview_delegate._building_snapshot(host, cell_idx)
+	var extractable = host._Geography_delegate._extractable_resource_ids(host, buildings)
 	if bool(extractable.get("ok", false)):
 		context.enforce_extraction = true
 		context.extractable_resource_ids = extractable.ids

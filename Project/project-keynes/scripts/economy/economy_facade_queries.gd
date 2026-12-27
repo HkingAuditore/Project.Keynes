@@ -167,6 +167,9 @@ static func country_trade_snapshot(host, country_handle: int, view: String = "su
 	if page.has("good_stable_ids"):
 		page["good_display_names"] = EconomyFacadeDisplayScript.mapped_names(
 			page["good_stable_ids"], host._good_display_names)
+	if page.has("recent_good_stable_ids"):
+		page["recent_good_display_names"] = EconomyFacadeDisplayScript.mapped_names(
+			page["recent_good_stable_ids"], host._good_display_names)
 	return page
 
 
@@ -212,12 +215,18 @@ static func cell_sector_output_efficiency(host, cell_idx: int) -> Dictionary:
 	return host._world_ext.get_cell_sector_output_efficiency(cell_idx)
 
 
-static func building_cell_snapshot(host, cell_idx: int) -> Dictionary:
+static func building_cell_snapshot(host, cell_idx: int, extraction_only: bool = false) -> Dictionary:
 	if not host._configured:
 		return {}
 	var snapshot: Dictionary = host._world_ext.get_building_cell_snapshot(cell_idx)
 	if snapshot.has("building_type_ids"):
-		EconomyFacadeDisplayScript.attach_building_display_metadata(host, snapshot)
+		if extraction_only:
+			# Technology availability comes from this published cell, not the catalog.
+			for key in ["building_kinds", "building_resource_offsets",
+					"building_production_resource_ids", "building_resource_ids"]:
+				snapshot[key] = host._catalog.get(key)
+		else:
+			EconomyFacadeDisplayScript.attach_building_display_metadata(host, snapshot)
 	return snapshot
 
 

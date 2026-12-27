@@ -200,7 +200,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     w.begin(kSection_Training);
     w.u32((uint32_t)_training.size());
     for (const MilitaryTrainingOrder &o : _training) {
-        w.u64(o.id);
+        w.u64(o.id); w.u64(o.corps);
         w.i32(o.country_slot);
         w.i32(o.cell);
         w.i16(o.from_unit);
@@ -399,7 +399,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i32(x.archived_occupation_q16);
         w.i32(x.global_occupation_q16);
         w.i64(x.casualty_baseline);
-        w.i64(x.ended); w.i64(x.campaign_days);
+        w.i64(x.ended); w.i64(x.campaign_days); w.i32(x.territory_pending); w.u8(x.repatriate);
         for (const auto &a : x.account)
             MilitaryCampaignAccount::fields(a, [&](int64_t value) { w.i64(value); });
         w.u32(x.next_goods); w.u32(uint32_t(x.goods_due.size()));
@@ -617,7 +617,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     w.u32(uint32_t(_corps.size()));
     for (const auto &row : _corps) {
         w.u64(row.id); w.u64(row.country); w.u64(row.front);
-        w.u8(row.is_template); w.u8(row.priority);
+        w.u8(row.is_template); w.u8(row.priority); w.i32(row.rally_cell);
         w.u32(uint32_t(row.name.size()));
         for (auto v : row.name) w.i32(v);
         w.u32(uint32_t(row.quotas.size()));
@@ -642,7 +642,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.u32(row.regrouping);
         w.u32(uint32_t(row.transfers.size()));
         for (const auto &m : row.transfers) {
-            w.u64(m.lane); w.i64(m.heads); w.i32(m.origin); w.i32(m.cell); w.i32(m.unit);
+            w.u64(m.lane); w.u64(m.course); w.i64(m.heads); w.i32(m.origin); w.i32(m.cell); w.i32(m.unit);
             w.i32(m.kit); w.i32(m.condition); w.i16(m.quality); w.u16(m.equipment);
             w.u8(m.phase); w.i32(m.credit); w.u32(uint32_t(m.path.size()));
             for (auto cell : m.path) w.i32(cell);

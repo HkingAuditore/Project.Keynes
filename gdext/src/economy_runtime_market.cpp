@@ -336,10 +336,16 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
     const int32_t country = country_snapshot_ready && anchor_cell >= 0 &&
             anchor_cell < static_cast<int32_t>(_epoch_cell_country.size())
         ? _epoch_cell_country[anchor_cell] : -1;
-    const bool memo_active = memo.depth > 0 && memo.owner == this &&
-        (price_override == nullptr || memo.frozen_price_overrides);
+    // Only derived propagation and post-settlement attribution hold stock,
+    // supply, local production conditions and prices fixed for all actors.
+    static thread_local bool reference_preview = false;
+    const bool memo_active = !reference_preview && memo.depth > 0 && memo.owner == this &&
+        (memo.frozen_price_overrides || (memo.frozen_country_preview && !price_override));
     // 非空价格只在显式冻结的归因范围复用；指针区分旧价格与本轮最终价格。
-    const std::array<int64_t, 10> memo_key{market, country,
+    // Basket prices use the cohort cell's physical consumption factors even
+    // when attribution shares one market, country and environment sample.
+    const int32_t local_cell = _local_factors.has_household_factor(anchor_cell) ? anchor_cell : -1;
+    const std::array<int64_t, 11> memo_key{market, country, local_cell,
         sample.temperature_q16, sample.temperature_30d_q16, sample.moisture_q16,
         sample.plant_available_water_q16, sample.snow_q16, sample.weather_q16,
         sample.ready ? 1 : 0, static_cast<int64_t>(reinterpret_cast<uintptr_t>(price_override))};
@@ -512,21 +518,21 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
         _current_day.get(), 0.0, locked_variants_skipped);
     EconomyCostProbe::record("demand_preview.basis_computed", _current_day.get(), 0.0,
         static_cast<int64_t>(_needs.size()) - reused_needs);
+    // Pruning only reads the frozen market and the just-computed scores.
+    // Keep its saturation events in the basis, replayed once per actor.
+    {
+        EconomyCostProbe prune_cost("demand_preview.prune", _current_day.get(), 1);
+        prune_substituted_variant_scores(market, nullptr, price_override,
+            country_snapshot_ready, variant_scores, nullptr, need_score_sums, sat);
+    }
     if (memo_active) {
         local_basis.saturations = sat - saturation_before;
         basis = &memo.previews.emplace(memo_key, std::move(local_basis)).first->second;
     } else basis = &local_basis;
     }
-    thread_local std::vector<int64_t> preview_pruned_scores;
-    thread_local std::vector<int64_t> preview_pruned_sums;
-    preview_pruned_scores = basis->scores;
-    preview_pruned_sums = basis->sums;
-    prune_substituted_variant_scores(
-        market, nullptr, price_override, country_snapshot_ready,
-        preview_pruned_scores, nullptr, preview_pruned_sums, sat);
-    const auto &variant_scores = preview_pruned_scores;
+    const auto &variant_scores = basis->scores;
     EconomyCostProbe actor_cost("demand_preview.actor", _current_day.get(), 1);
-    const auto &need_score_sums = preview_pruned_sums;
+    const auto &need_score_sums = basis->sums;
     const auto &need_composites = basis->composites;
     const auto &need_environment = basis->environment;
     const Plan &plan = _plans[_signatures[signature_id].plan_id];
@@ -621,13 +627,13 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
         return value && std::strcmp(value, "1") == 0;
     }();
     if (memo_active && verify_preview_memo) {
-        const auto *previous_owner = memo.owner;
-        memo.owner = nullptr;
+        // The full scan must still read the same frozen country at epoch start.
+        reference_preview = true;
         std::vector<int64_t> reference;
         int64_t reference_sat = preview_saturation_before;
         compute_cohort_demand_preview(slot, market, sample, price_override,
             funds_override, reference, reference_sat);
-        memo.owner = previous_owner;
+        reference_preview = false;
         if (reference != good_per_capita_daily || reference_sat != sat) {
             std::fprintf(stderr, "economy_preview_memo_mismatch day=%lld slot=%d market=%d\n",
                 static_cast<long long>(_current_day.get()), slot, market);

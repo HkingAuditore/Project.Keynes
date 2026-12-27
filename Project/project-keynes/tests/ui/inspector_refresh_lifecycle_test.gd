@@ -32,14 +32,18 @@ func _run() -> void:
 	panel.show()
 	for i in 5:
 		await process_frame
-	for badge in panel._badge_row._labels:
-		var expected := badge.get_theme_font("font").get_string_size(badge.text,
+	if panel._badge_row._items.size() != 2:
+		failures.append("first-open geography badges missing")
+		_finish_lifecycle(failures, stage)
+		return
+	for badge: Label in panel._badge_row._items:
+		var expected: float = badge.get_theme_font("font").get_string_size(badge.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1.0, badge.get_theme_font_size("font_size")).x
 		if badge.custom_minimum_size.x < expected:
 			failures.append("first-open badge was measured before inheriting its font")
-	var badge_width := panel._badge_row._labels[0].custom_minimum_size.x
+	var badge_width: float = panel._badge_row._items[0].custom_minimum_size.x
 	panel.apply_live_patch({"tab_id": "geography", "category": geography})
-	if not is_equal_approx(badge_width, panel._badge_row._labels[0].custom_minimum_size.x):
+	if not is_equal_approx(badge_width, panel._badge_row._items[0].custom_minimum_size.x):
 		failures.append("badge width changed on the first refresh")
 	panel._scroll.ensure_control_visible(panel._badge_row)
 	await _capture_if_requested("first_open")

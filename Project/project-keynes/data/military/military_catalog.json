@@ -30,17 +30,17 @@
     30
   ],
   "frontage": [
-    10,
-    20,
-    40,
+    64,
     80,
-    150,
-    300,
-    600,
-    900,
-    1200,
-    1500,
-    1800
+    96,
+    112,
+    128,
+    160,
+    192,
+    224,
+    256,
+    320,
+    384
   ],
   "units": [
     {
@@ -836,15 +836,15 @@
     },
     {
       "id": "bronze_weapons",
-      "name": "青铜兵器",
+      "name": "铜制兵器",
       "category": "bronze_weapons",
       "slot": 0,
       "complexity": 0,
       "era": 1,
-      "tech": "tech.bronze_casting",
+      "tech": "tech.copper_annealing",
       "per_100": 12,
-      "attack": 1.6,
-      "defense": 1.8,
+      "attack": 1.5,
+      "defense": 1.7,
       "gun": false,
       "vehicle": false,
       "fortification_ignore": 0.0,
@@ -852,7 +852,13 @@
       "supply": {
         "upkeep": 0.05
       },
-      "upgrades": []
+      "upgrades": [
+        {
+          "tech": "tech.bronze_casting",
+          "attack": 1.6,
+          "defense": 1.8
+        }
+      ]
     },
     {
       "id": "iron_weapons",
@@ -1101,10 +1107,10 @@
       "slot": 2,
       "complexity": 1,
       "era": 1,
-      "tech": "tech.military.chariot_warfare",
+      "tech": "tech.horse_domestication",
       "per_100": 25,
-      "attack": 0.25,
-      "defense": -0.3,
+      "attack": 0.0,
+      "defense": 0.0,
       "gun": false,
       "vehicle": false,
       "fortification_ignore": 0.0,
@@ -1114,6 +1120,11 @@
         "fodder": 2.0
       },
       "upgrades": [
+        {
+          "tech": "tech.military.chariot_warfare",
+          "attack": 0.25,
+          "defense": -0.3
+        },
         {
           "tech": "tech.military.mounted_warfare",
           "attack": 0.4,

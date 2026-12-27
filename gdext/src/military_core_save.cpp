@@ -18,6 +18,7 @@
 #include <cstring>
 #include <limits>
 #include <set>
+#include <map>
 #include <tuple>
 #include <vector>
 
@@ -372,7 +373,26 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             error = "pkmi_event_war_invalid"; return false;
         }
     }
+    std::map<uint64_t, const MilitaryTrainingOrder *> courses;
+    for (const auto &o : tmp._training) if (o.corps) {
+        const auto group = std::lower_bound(tmp._corps.begin(), tmp._corps.end(), o.corps,
+            [](const MilitaryCorps &g, uint64_t id) { return g.id < id; });
+        if (group == tmp._corps.end() || group->id != o.corps || group->is_template ||
+            tmp.country_slot_for_handle(group->country) != o.country_slot || o.id >= tmp._next_id ||
+            !courses.emplace(o.id, &o).second) {
+            error = "pkmi_course_owner_invalid"; return false;
+        }
+    }
     for (const auto &row : tmp._corps) {
+        for (const auto &m : row.transfers) if (m.course) {
+            const auto it = courses.find(m.course);
+            if (it == courses.end() || it->second->corps != row.id || it->second->cell != m.origin ||
+                it->second->to_unit != m.unit || it->second->count < m.heads ||
+                it->second->days_done != it->second->days_total) {
+                error = "pkmi_induction_invalid"; return false;
+            }
+            courses.erase(it);
+        }
         if (!row.front) continue;
         const auto it = std::lower_bound(tmp._fronts.begin(), tmp._fronts.end(), row.front,
             [](const MilitaryFront &f, uint64_t id) { return f.id < id; });
@@ -403,10 +423,11 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
         return std::find(ids.begin(), ids.end(), good) != ids.end();
     };
     for (const auto &order : tmp._purchase_orders) {
-        if (order.dest_kind == MILITARY_LOT_TRAINING && (!order.dest_handle ||
+        const bool army_gear = order.dest_kind == MILITARY_LOT_ARMY && order.category >= 0;
+        if ((order.dest_kind == MILITARY_LOT_TRAINING || army_gear) && (!order.dest_handle || order.channel != 0 ||
             !valid_training_good(order.category, order.real_good, order.quality) ||
             order.intent.good != order.real_good || order.stock_good != -1 - order.category)) {
-            error = "pkmi_training_order_good_invalid"; return false;
+            error = army_gear ? "pkmi_army_order_good_invalid" : "pkmi_training_order_good_invalid"; return false;
         }
     }
     uint64_t previous_shipment = 0;
@@ -558,6 +579,26 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
         // a temp instance created by restore()).
         return false;
     }
+    // The game archive supplies all three committed ledgers. Standalone
+    // store fixtures may instead decode incomplete combat snapshots.
+    if (pending_installments && pending_purchases && pending_goods) {
+        std::set<uint64_t> members;
+        for (const auto &g : tmp._corps) {
+            if (g.armies.size() > 1 || !g.incoming.empty()) { error = "pkmi_multiple_corps_bodies"; return false; }
+            for (auto h : g.armies) members.insert(h);
+        }
+        for (size_t i = 0; i < tmp._armies.active.size(); ++i) {
+            if (tmp._armies.active[i] && !members.count(tmp.army_handle(int(i)))) {
+                error = "pkmi_unassigned_army"; return false;
+            }
+        }
+        for (size_t i = 0; i < tmp._lots.active.size(); ++i) {
+            if (tmp._lots.active[i] && tmp._lots.count[i] && tmp._lots.location_kind[i] != MILITARY_LOT_ARMY) {
+                error = "pkmi_unassigned_soldiers"; return false;
+            }
+        }
+        for (const auto &o : tmp._training) if (!o.corps) { error = "pkmi_unassigned_course"; return false; }
+    }
     if (pending_purchases) {
         // Core orders are strictly increasing by source_id. The bridge sorts
         // its copy, so missing, repeated and substituted requests all fail.
@@ -644,6 +685,7 @@ bool MilitaryCore::restore(const uint8_t *data, size_t size, std::string &error,
     _training = std::move(tmp._training);
     _next_front_id = tmp._next_front_id;
     _fronts = std::move(tmp._fronts);
+    rebuild_front_topology(_fronts, _terrain);
     _next_corps_id = tmp._next_corps_id;
     _corps = std::move(tmp._corps);
     _armies = std::move(tmp._armies);

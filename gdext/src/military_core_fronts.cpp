@@ -6,6 +6,34 @@
 
 namespace pk {
 namespace {
+// Histories are sorted and bounded to two reporting windows. A split gives
+// its history to a single child, so each absorbed sample is counted once.
+void merge_history(MilitaryFront &line, const MilitaryFront &old) {
+    auto &history = line.journal;
+    for (const auto &row : old.journal) {
+        auto it = std::lower_bound(history.begin(),history.end(),row.day,
+            [](const auto &a,int64_t day) { return a.day < day; });
+        if (it == history.end() || it->day != row.day) {
+            history.insert(it,row);
+            continue;
+        }
+        it->control += row.control;
+        for (int s : {0,1}) {
+            auto &a = it->side[s];
+            const auto &b = row.side[s];
+            const auto combine = [&](int32_t x,int32_t y) {
+                if (x < 0) return y;
+                if (y < 0 || !(a.heads+b.heads)) return x;
+                return int32_t((x*a.heads+y*b.heads)/(a.heads+b.heads));
+            };
+            a.organization = combine(a.organization,b.organization);
+            a.ration = combine(a.ration,b.ration);
+            a.heads += b.heads;
+            a.losses += b.losses;
+            a.arrivals += b.arrivals;
+        }
+    }
+}
 uint32_t reverse_key(const MilitaryTerrainInput &terrain, uint32_t key) {
     return uint32_t(terrain.neighbors[key]) * 6 + (key % 6 + 3) % 6;
 }
@@ -32,8 +60,25 @@ public:
 };
 
 template<class Lookup>
-const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &, uint32_t key,
-                                    Lookup &) {
+const MilitaryWar *attacker_contact(const MilitaryCore &core, const MilitaryWorldDigest &digest, uint32_t key,
+                                    Lookup &wars) {
+    const auto &t = core.terrain();
+    if (key >= t.neighbors.size()) return nullptr;
+    const auto a = int32_t(key / 6), b = t.neighbors[key];
+    if (b < 0) return nullptr;
+    const auto country = [&](int32_t c) {
+        const auto ctrl = core.controller_of(c);
+        return ctrl >= 0 || size_t(c) >= digest.cell_owner_slot.size() ? ctrl : digest.cell_owner_slot[c];
+    };
+    // Same priority as front_contact_war. Activity and orientation are checked
+    // on each edge, only the symmetric territory-pair lookup is cached.
+    if (!(size_t(a) < t.is_water.size() && t.is_water[a]) && !(size_t(b) < t.is_water.size() && t.is_water[b])) {
+        const auto left = country(a), right = country(b);
+        if (left >= 0 && right >= 0 && left != right) {
+            if (const auto *war = wars(left,right); war && war->active)
+                return left == war->attacker_slot && core.passable_for(a,-1,digest) && core.passable_for(b,-1,digest) ? war : nullptr;
+        }
+    }
     return core.front_contact_war(key, false);
 }
 
@@ -287,7 +332,9 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     }
     for (auto [score, i, j] : matches) {
         auto &f = next[j];
-        if (claimed[i] || overlap[i].size() != 1) continue;
+        // All candidate children already have donors. Credit this history
+        // once to its best overlap, even when other children share a vertex.
+        if (claimed[i]) continue;
         // Merge: absorb absorbed front's score ledger & blend push axis by edge weight.
         const int64_t w_keep = std::max<int64_t>(1, int64_t(f.edges.size()));
         const int64_t w_add = std::max<int64_t>(1, int64_t(_fronts[i].edges.size()));
@@ -299,6 +346,12 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         f.losses[1] += _fronts[i].losses[1];
         f.cells_captured[0] += _fronts[i].cells_captured[0];
         f.cells_captured[1] += _fronts[i].cells_captured[1];
+        f.control_today += _fronts[i].control_today;
+        merge_history(f,_fronts[i]);
+        for (int side : {0,1}) {
+            if (f.objective[side] < 0 && _fronts[i].objective_notice[side] == MilitaryFront::SECURED)
+                f.objective_notice[side] = MilitaryFront::SECURED;
+        }
         claimed[i] = true;
         for (int side : {0, 1})
             if (f.objective[side] != _fronts[i].objective[side] ||
@@ -388,6 +441,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
     }
     std::sort(next.begin(), next.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
     _fronts = std::move(next);
+    rebuild_front_topology(_fronts, _terrain);
     attach_engaging_corps_to_fronts(newly_opened);
 }
 
@@ -396,16 +450,11 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
     auto is_new = [&](uint64_t fid) {
         return std::find(newly_opened.begin(), newly_opened.end(), fid) != newly_opened.end();
     };
-    std::map<std::pair<uint64_t, uint64_t>, int32_t> coverage;
-    for (const auto &row : _corps) {
-        if (!row.is_template && !row.closing && row.front) ++coverage[{row.front, row.country}];
-    }
     for (auto &row : _corps) {
         if (row.is_template || row.closing || row.recalling || row.front) continue;
         const int32_t owner = country_slot_for_handle(row.country);
         if (owner < 0) continue;
         MilitaryFront *matched = nullptr;
-        int matched_side = 0;
         for (auto handle : row.armies) {
             int32_t s = -1;
             if (!resolve_army(handle, s)) continue;
@@ -421,7 +470,6 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
                         const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
                         if ((x == e.cell_a && y == e.cell_b) || (x == e.cell_b && y == e.cell_a)) {
                             matched = &f;
-                            matched_side = (war->attacker_slot == owner) ? 0 : 1;
                             break;
                         }
                     }
@@ -444,7 +492,6 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
                         const int32_t ours = left ? int32_t(key / 6) : _terrain.neighbors[key];
                         if (ours == cell) {
                             matched = &f;
-                            matched_side = left ? 0 : 1;
                             break;
                         }
                     }
@@ -456,11 +503,6 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
         if (!matched) continue;
         row.front = matched->id;
         row.opening = 0;
-        const auto cov_key = std::make_pair(matched->id, row.country);
-        if ((is_new(matched->id) || coverage[cov_key] == 0) && matched->orders[matched_side] == 0) {
-            matched->orders[matched_side] = 1;
-        }
-        ++coverage[cov_key];
     }
 }
 } // namespace pk

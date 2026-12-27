@@ -136,10 +136,7 @@ const POSTURES := {
 }
 
 static func signed_score(points: float) -> String:
-	var r := roundi(points)
-	if r > 0:
-		return "+%d" % r
-	return "%d" % r
+	return "0.0" if absf(points) < 0.05 else "%+.1f" % points
 
 static func posture_color(posture: String) -> Color:
 	match posture:
@@ -168,6 +165,8 @@ static func own_text(outlook: Dictionary) -> String:
 	var heads := "%s 人" % Kit.heads(outlook.get("own_heads", 0))
 	if not outlook.has("own_power"):
 		return heads
+	if outlook.has("effective_power"):
+		return "有效战力 %s" % Kit.heads(outlook.effective_power)
 	return "战力 %s（%s）" % [Kit.heads(outlook.own_power), heads]
 
 
@@ -181,6 +180,8 @@ static func enemy_text(outlook: Dictionary) -> String:
 	var heads := "%s 人" % Kit.heads(outlook.get("enemy_heads_min", 0))
 	if not rated:
 		return ("至少 " if known == "partial" else "") + heads
+	if known == "full" and outlook.has("opposing_power"):
+		return "有效战力 %s" % Kit.heads(outlook.opposing_power)
 	return "战力%s %s（%s）" % [least, Kit.heads(outlook.enemy_power_min), heads]
 
 
@@ -195,19 +196,32 @@ static func reasons(line: Dictionary) -> Array:
 		var good := effect > 0 if factor.ours else effect < 0
 		var text := ""
 		match String(factor.code):
-			"fort": text = "敌方城防"
-			"terrain": text = "地形对敌有利" if effect > 0 else "地形平坦"
-			"river": text = "要渡河进攻"
-			"first_month": text = "开战首月，敌方有备"
+			"fort": text = "我方城防" if factor.ours else "敌方城防"
+			"terrain": text = "地形对我方有利" if good else "地形对敌有利"
+			"river": text = "敌军须渡河" if factor.ours else "要渡河进攻"
+			"first_month": text = "开战首月，我方有备" if factor.ours else "开战首月，敌方有备"
 			"condition": text = "部队状态不足"
-			"crowded": text = "正面太窄，展不开"
+			"crowded": text = "预备队越多，新增战力越少"
 			"shelter": text = "地形和城防可依托" if good else "地势不利防守"
 		if not text.is_empty():
 			out.append([good, text])
 	return out.slice(0, 3)
 
 
-static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
+static func deployment_text(view: Dictionary) -> String:
+	if view.get("enemy_known", "none") != "full" or not view.has("front_width"):
+		return ""
+	var total := "总战力  我 %s（%s人） · 敌 %s（%s人）" % [Kit.heads(view.own_power),
+		Kit.heads(view.own_heads), Kit.heads(view.enemy_power_min), Kit.heads(view.enemy_heads_min)]
+	var line := "%d 处接触 · 宽度 %s · 展开 %s · 预备 %s" % [view.contacts,
+		Kit.heads(view.front_width), Kit.heads(view.deployed), Kit.heads(view.reserves)]
+	var chance := int(view.get("win_bp", -1))
+	if chance >= 0:
+		line += "\n预计会战胜率约 %.1f%% · 日常推进 %+.1f%%" % [chance / 100.0, view.daily_bp / 100.0]
+	return total + "\n" + line
+
+
+static func forecast(vm: MilitaryViewModel, line: Dictionary, compact := false) -> String:
 	var view: Dictionary = line.get("assessment", {})
 	if not line.get("active", false):
 		return "重新接触前按兵不动"
@@ -224,6 +238,10 @@ static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
 	if not view.get("attacking", false):
 		return {"strong": "守得住", "ahead": "守得住", "even": "勉强守得住", "behind": "有被突破的危险",
 			"weak": "很可能守不住"}[verdict]
+	if view.get("blocked", false):
+		return "目标方向缺少进攻部队" if int(view.get("target_cell", -1)) < 0 else "目标方向战力不足，暂时无法突破"
+	if view.get("enemy_known", "none") == "partial" and int(view.get("days_min", -1)) < 0:
+		return "敌情不全" if compact else "仅见部分敌军，无法估计推进时间"
 	var low := int(view.get("days_min", -1))
 	var high := int(view.get("days_max", -1))
 	var goal := vm.cell_name(int(view.get("target_cell", -1)))
@@ -231,6 +249,8 @@ static func forecast(vm: MilitaryViewModel, line: Dictionary) -> String:
 		return "难以攻克%s" % goal
 	if high < 0:
 		return "预计 %d 天以上" % low
+	if compact:
+		return "%s · 约 %s 天" % [goal, str(low) if low == high else "%d–%d" % [low, high]]
 	var progress := clampi(roundi(float(line.get("push_q16", 32768)) * 100.0 / 65536.0), 0, 100)
 	return "我军正逼近%s，进度 %d%%，约 %s 天" % [goal, progress, str(low) if low == high else "%d–%d" % [low, high]]
 
@@ -393,7 +413,7 @@ static func neighbors(vm: MilitaryViewModel) -> Array:
 		var verdict := String(view.get("verdict", "unknown"))
 		var opinion = diplomacy.get(row.slot, {}).get("opinion")
 		rows.append({"id": row.id, "slot": row.slot, "handle": row.handle, "name": row.name,
-			"seen": enemy_text(view), "verdict": verdict,
+			"seen": enemy_text(view), "sight": view.get("enemy_known", "none"), "heads": view.get("enemy_heads_min", 0), "verdict": verdict,
 			"judgement": {"strong": "明显占优", "ahead": "可以一战", "even": "势均力敌", "behind": "略处劣势",
 				"weak": "明显劣势"}.get(verdict, "情报不明"),
 			"relation": String(row.reason) if not row.can_declare else ("" if opinion == null else attitude(int(opinion))),

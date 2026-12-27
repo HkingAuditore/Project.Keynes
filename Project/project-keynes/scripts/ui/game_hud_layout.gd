@@ -487,7 +487,7 @@ func _layout_right_panel() -> void:
 		or _right_panel.military_workspace_open()
 	var list_wing_open := _right_panel.has_list_wing()
 	var army_open := _right_panel.military_dossier_open() and \
-		String(_military_dossier_context.get("kind", "")) == "army"
+		String(_military_dossier_context.get("kind", "")) in ["army", "field"]
 	var top_bar_height := _top_bar.size.y if _top_bar != null and _top_bar.size.y > 0.0 \
 		else PlayerTopBar.BAR_HEIGHT
 	if bool(profile.get("hierarchical", false)):

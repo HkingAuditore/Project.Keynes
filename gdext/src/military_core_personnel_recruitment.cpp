@@ -1,7 +1,10 @@
 #include "military_core.h"
 #include "military_core_personnel_internal.h"
+#include "military_core_training_reservations.h"
 
 #include <algorithm>
+#include <set>
+#include <map>
 #include <atomic>
 #include <cmath>
 #include <string>
@@ -54,7 +57,7 @@ int64_t collect_posts(const MilitaryCore &core, const MilitaryWorldDigest &diges
         if (st->paused) continue;
         const int64_t posts = core.posts_for_cell(cell, s);
         if (posts <= 0) continue;
-        const int64_t open = std::max<int64_t>(0, posts - core.present_for_cell(cell) - st->pending_enlist);
+        const int64_t open = std::max<int64_t>(0, posts - st->pending_enlist);
         if (open <= 0) continue;
         QuotaCell q;
         q.cell = cell;
@@ -282,96 +285,17 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
     }
     if (!sampling && !urgent_wartime_muster) return;
     const int32_t cells = _terrain.cell_count;
-    // `pending_enlist` is counted from the moment an ENLIST/LEVY intent is emitted
-    // until its receipt arrives. A row can leave the bridge without a successful
-    // receipt (timeout, refused submit), and the receipt for a partially applied
-    // row never carries the shortfall, so a counter that is only decremented by
-    // `committed_count` would keep a cell's posts occupied forever. The pending
-    // total therefore lives only inside one receipt window: the outbound count of
-    // the previous sample is replaced by the difference the receipts actually
-    // applied (reconcile_receipts tracked it in `_report.reconcile_delta`).
-    int64_t pending_applied = _report.reconcile_delta;
-    for (MilitaryCellState &st : _cell_states) {
-        if (st.pending_enlist <= 0) continue;
-        if (pending_applied <= 0) {
-            st.pending_enlist = 0;
-            continue;
-        }
-        const int64_t keep = std::min(st.pending_enlist, pending_applied);
-        st.pending_enlist -= keep;
-        pending_applied -= keep;
-    }
-    static thread_local std::vector<QuotaCell> quota_rows;
+    // Consecutive wartime samples can overlap receipt windows. Only the
+    // matching cell receipt releases its request, including rejected heads.
     for (size_t slot = 0; slot < _policies.size(); ++slot) {
         MilitaryCountryPolicy &p = _policies[slot];
         const int32_t s = (int32_t)slot;
         const uint64_t handle = _policy_handle[slot];
         if (handle == 0) continue;
-        const auto heads = country_soldiers(s);
-        const auto open = collect_posts(*this, digest, s, heads, quota_rows);
-        plan_recruits(*this, digest, s, p.effective_target, heads, open, quota_rows);
-        // Re-freeze the per-cell quota for this sample period.
-        for (QuotaCell &q : quota_rows) {
-            if (q.local_limit) continue; // not a permanent barracks row
-            MilitaryCellState *st = cell_state(q.cell, true);
-            if (st) st->quota = std::min(q.open, q.share);
-        }
-        // No early `continue` here: an over-target country still has to reach
-        // the auto-discharge / desertion block below (it used to be skipped
-        // whenever there was no open post or nothing to recruit).
-        for (const QuotaCell &q : quota_rows) {
-            if (!q.share) continue;
-            MilitaryCellState *st = cell_state(q.cell, true);
-            if (!st) continue;
-            const int64_t volunteers = q.volunteers;
-            if (volunteers > 0) {
-                MilitaryIntent in;
-                in.kind = MILITARY_INTENT_ENLIST;
-                in.cell = q.cell;
-                in.country_a = handle;
-                in.count = volunteers;
-                // Pre-apply the roster exactly like DISCHARGE does and pack the
-                // request into source_id: booking only on the receipt left the
-                // roster a day behind, so the quota kept recruiting past the
-                // posts (economy 16 soldiers against 12 posts).
-                in.source_id = military_discharge_source(q.cell, s, volunteers);
-                out.push_back(in);
-                st->pending_enlist += volunteers;
-                const int32_t lot = lot_find_or_create(
-                    (uint8_t)MILITARY_LOT_GARRISON, q.cell, s,
-                    (int16_t)(_catalog.militia_unit >= 0 ? _catalog.militia_unit : 0), 256);
-                if (lot >= 0) _lots.count[(size_t)lot] += volunteers;
-            }
-            // Design 5.4: when the unemployed pool cannot fill the quota the levy
-            // draws from the cell's non-merchant, non-owner employee cohorts. The
-            // bridge translates that as a CHANGE_SIGNATURE from any non-merchant
-            // profession cohort of the cell, so the levy is bounded only by the
-            // people that may leave, never by `unemployed`.
-            const int64_t levy = q.levy;
-            if (levy > 0) {
-                MilitaryIntent in;
-                in.kind = MILITARY_INTENT_LEVY;
-                in.cell = q.cell;
-                in.country_a = handle;
-                in.count = levy;
-                in.source_id = military_discharge_source(q.cell, s, levy);
-                out.push_back(in);
-                st->pending_enlist += levy;
-                const int32_t lot = lot_find_or_create(
-                    (uint8_t)MILITARY_LOT_GARRISON, q.cell, s,
-                    (int16_t)(_catalog.militia_unit >= 0 ? _catalog.militia_unit : 0), 256);
-                if (lot >= 0) _lots.count[(size_t)lot] += levy;
-                MilitaryEvent ev;
-                ev.day = _last_day;
-                ev.type = MILITARY_EVENT_LEVY_APPLIED;
-                ev.cell = q.cell;
-                ev.i0 = (uint64_t)s;
-                ev.i1 = handle;
-                ev.value = levy;
-                push_event(ev);
-            }
-        }
-
+        if (std::any_of(_corps.begin(), _corps.end(), [&](const auto &group) {
+            return group.country == handle && !group.is_template;
+        })) continue;
+        // Force targets are spending ceilings. Only a corps may request people.
         // ---- auto discharge (5.5) and desertion, same sample day.
         const int64_t target = p.effective_target;
         const int64_t pay = p.pay_ratio_30_q16;
@@ -443,4 +367,5 @@ void MilitaryCore::run_recruitment(const MilitaryWorldDigest &digest, std::vecto
     }
 }
 
+#include "military_core_induction.inc"
 } // namespace pk

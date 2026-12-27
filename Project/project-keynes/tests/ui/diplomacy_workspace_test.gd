@@ -172,7 +172,7 @@ func _check_treaty_states() -> void:
 		return {}
 	_expect("willing", state.call("non_aggression", {}).state == "willing" and state.call("non_aggression", {}).enabled)
 	var short: Dictionary = state.call("alliance", {})
-	_expect("unwilling says how far", short.state == "unwilling" and short.note == "还差 20 点" and not short.enabled)
+	_expect("unwilling says how far", short.state == "unwilling" and short.note.contains("还差 20 点") and short.action == "不可签署" and not short.enabled)
 	_expect("pending cannot be sent twice", state.call("alliance", {}, {"alliance": true}).state == "pending")
 	_expect("refusal is remembered", String(state.call("alliance", {}, {}, {"alliance": true}).note).begins_with("对方已拒绝"))
 	var active: Dictionary = state.call("non_aggression", {"non_aggression": true, "non_aggression_until": DAY + 9})
@@ -182,15 +182,17 @@ func _check_treaty_states() -> void:
 		"accept_non_aggression": {"reason": "recent_breach"}}).note).contains(DiplomacyText.date(DAY + 7)))
 	_expect("hard blocks name the condition", state.call("alliance",
 		{"accept_alliance": {"reason": "embargo_active"}}).note == "须先解除禁运")
-	var renew: Dictionary = state.call("non_aggression", {"non_aggression": true, "non_aggression_until": DAY + 80, "renewal_days": 90})
+	var renew: Dictionary = state.call("non_aggression", {"non_aggression": true, "non_aggression_until": DAY + 80, "accept_non_aggression": {"renew": true, "negotiable": true, "accepted": true}})
 	_expect("a pact near its end offers renewal instead of a breach", renew.action == "续签" and not renew.danger and renew.renew)
 	var priced := {"treasury": 500000, "accept_alliance": {"accepted": false, "score": -20, "threshold": 0,
-		"reason": "opinion_too_low", "deal_price": 420000, "factors": {}}}
+		"reason": "opinion_too_low", "negotiable": true, "cash_to_balance": 420000, "factors": {}}}
 	var deal: Dictionary = state.call("alliance", priced)
-	_expect("money that closes the gap is quoted", deal.action == "附款" and deal.enabled and int(deal.deal) == 420000
-		and String(deal.note).contains("还差 20 点") and String(deal.note).contains("42"))
+	_expect("money that closes the gap is quoted", deal.action == "谈判" and deal.enabled and int(deal.cash_to_balance) == 420000
+		and String(deal.note).contains("建议补足") and String(deal.note).contains("42"))
 	priced.treasury = 100000
-	_expect("a deal beyond the treasury cannot be sent", not state.call("alliance", priced).enabled)
+	_expect("a poor treasury still allows other items", state.call("alliance", priced).enabled
+		and state.call("alliance", priced).note.contains("其他筹码"))
+	_expect("pending trade blocks duplicate treaty actions", not state.call("alliance", priced, {"trade_deal": true}).enabled)
 	for kind in [1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13]:
 		for ours in [true, false]:
 			var line := DiplomacyText.history({"kind": kind, "detail": 1, "ours": ours, "day": 3, "value": 70000})
@@ -273,7 +275,8 @@ func _check_workspace() -> void:
 	var nodes := _count_nodes(ws)
 	var focus: Control = ws._treaty_rows.get_child(1).action_button()
 	focus.grab_focus()
-	ws.refresh_model(_fixture_model())
+	var refreshed := _fixture_model()
+	ws.refresh_model(refreshed)
 	await create_timer(0.30).timeout
 	_expect("daily refresh keeps nodes, selection and focus", _count_nodes(ws) == nodes
 		and ws.selected_country() == NEIGHBOUR_HANDLE and root.gui_get_focus_owner() == focus)
@@ -310,6 +313,25 @@ func _check_workspace() -> void:
 		_expect("bilateral trade goods popup shows exports and imports", ws._bilateral_trade_popup.visible
 			and ws._bilateral_trade_popup.export_row_count() == 1
 			and ws._bilateral_trade_popup.import_row_count() == 1)
+		var popup = ws._bilateral_trade_popup
+		_expect("recent dispatches show both directions, newest first", popup._recent_pool.size() == 2
+			and popup._recent_pool[0].name.text == "进口 · 铁矿"
+			and popup._recent_pool[0].val.text == UITokens.format_compact_number_cn(48.0, 2)
+			and popup._recent_pool[1].name.text == "出口 · 粮食")
+		_expect("recent rows end at tariff and summaries retain order counts", popup._recent_pool[0].row.get_child(-1) == popup._recent_pool[0].tax
+			and popup._export_pool[0].orders.visible and popup._import_pool[0].orders.visible)
+		popup.refresh_details({"ok": false})
+		_expect("unavailable snapshot keeps recent rows", popup._recent_pool.size() == 2
+			and popup._recent_pool[0].row.visible)
+		ws._refresh_now()
+		_expect("repeat refresh keeps one copy of each dispatch", popup._recent_pool.size() == 2
+			and popup._recent_pool[1].row.visible)
+		refreshed.diplomacy.economy_facade.latest_day = 15
+		refreshed.diplomacy.economy_facade.latest_value = 530000
+		var first_row: Control = popup._recent_pool[0].row
+		ws._refresh_now()
+		_expect("new dispatch updates the existing row in place", popup._recent_pool[0].row == first_row
+			and popup._recent_pool[0].val.text == UITokens.format_compact_number_cn(53.0, 2))
 		_expect("back closes bilateral trade goods popup", ws.pop_mobile_subview() and not ws._bilateral_trade_popup.visible)
 	var market_panel = ws.get_node("%MarketPrices")
 	market_panel.set_sort("price")
@@ -355,7 +377,9 @@ func _check_workspace() -> void:
 	_expect("trade map pick adds selected cell to items", ws._trade_table.current_items().size() == 1 and pause_events == [true])
 	ws.pop_mobile_subview()
 	_expect("back closes trade table and resumes clock", not ws._trade_table.visible and pause_events == [true, false])
+	details_btn.pressed.emit()
 	ws.select_country(ENEMY_HANDLE)
+	_expect("switching countries closes the previous history", not ws._bilateral_trade_popup.visible)
 	ws._peace_button.pressed.emit()
 	ws._war_button.pressed.emit()
 	_expect("locate, peace and war details leave the page", got == [["cell", _first_cell(NEIGHBOUR_SLOT)], ["peace", WAR_ID], ["war", WAR_ID]])
@@ -418,14 +442,35 @@ func _check_commands() -> void:
 		"gift_costs": [10000, 30000, 80000], "gift_opinion": [3, 8, 18], "gift_reason": "",
 		"history": [{"day": 400, "kind": 7, "detail": 8, "ours": true, "value": 30000}],
 		"accept_alliance": {"accepted": false, "score": -20, "threshold": 0, "reason": "opinion_too_low",
-			"deal_price": 420000, "factors": {}}})
+			"negotiable": true, "cash_to_balance": 420000, "factors": {}}})
 	ws.set_model(paid)
 	ws.select_country(NEIGHBOUR_HANDLE)
 	ws._treaty_rows.get_child(2).action_button().pressed.emit()
-	_expect("a paid treaty explains that both or neither happen", (ws.get_node("%ConfirmBody") as Label).text.contains("两样都不发生"))
-	(ws.get_node("%ConfirmAccept") as Button).pressed.emit()
-	_expect("the quoted price is what is sent", last.call().id == "diplomacy.propose_deal"
-		and last.call().args == {"target": NEIGHBOUR_HANDLE, "treaty": 3, "amount": 420000})
+	var draft := [{"kind": "treaty", "side": 0, "treaty": 3}, {"kind": "cash", "side": 0, "amount": 42}]
+	_expect("negotiating opens the editable table with the exact quote", ws.is_trade_table_open()
+		and ws._trade_table.current_items() == draft and not ws.get_node("%Confirm").visible)
+	ws._trade_table._add_cash(0, 1)
+	draft[1].amount = 43
+	ws._trade_table._submit_button.pressed.emit()
+	_expect("only the edited bundle is sent", last.call().id == "diplomacy.propose_trade"
+		and last.call().args == {"target": NEIGHBOUR_HANDLE, "items": draft})
+	ws.apply_command_settled(&"diplomacy.propose_trade", {"ok": true, "sequence": sent.size()})
+	ws._trade_table_button.pressed.emit()
+	_expect("general trade starts empty after negotiation", ws._trade_table.current_items().is_empty())
+	ws.close_trade_table()
+	var restricted := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"embargo_by_us": true,
+		"embargo_by_them": true, "treasury": 0, "accept_trade_agreement": {"negotiable": true,
+			"accepted": false, "lift_embargo": true, "cash_to_balance": 420000}})
+	ws.set_model(restricted)
+	ws.select_country(NEIGHBOUR_HANDLE)
+	ws._treaty_rows.get_child(4).action_button().pressed.emit()
+	_expect("trade agreement includes both embargo lifts even without enough cash", ws.is_trade_table_open()
+		and ws._trade_table.current_items() == [{"kind": "treaty", "side": 0, "treaty": 5},
+			{"kind": "lift_embargo", "side": 0}, {"kind": "lift_embargo", "side": 1},
+			{"kind": "cash", "side": 0, "amount": 42}])
+	ws.close_trade_table()
+	ws.set_model(paid)
+	ws.select_country(NEIGHBOUR_HANDLE)
 	ws._gift_button.pressed.emit()
 	(ws.get_node("%ConfirmChoices").get_child(1) as Button).pressed.emit()
 	_expect("a gift is chosen by size", last.call().id == "diplomacy.send_gift" and last.call().args.tier == 1)
@@ -611,6 +656,9 @@ class FakeGenerator:
 
 
 class FakeEconomyFacade:
+	var latest_day := 12
+	var latest_value := 480000
+
 	func country_economy_overview(handle: int, view: String = "summary",
 			_scope_cell: int = -1, _filter_id: int = -1, _offset: int = 0, _limit: int = 0) -> Dictionary:
 		if view == "summary":
@@ -667,6 +715,13 @@ class FakeEconomyFacade:
 				"goods": PackedInt32Array([0, 1]),
 				"good_stable_ids": PackedStringArray(["grain", "iron"]),
 				"good_display_names": PackedStringArray(["粮食", "铁矿"]),
+				"recent_good_stable_ids": PackedStringArray(["iron", "grain"]),
+				"recent_good_display_names": PackedStringArray(["铁矿", "粮食"]),
+				"recent_days": PackedInt64Array([latest_day, 10]),
+				"recent_directions": PackedInt32Array([-1, 1]),
+				"recent_quantity": PackedInt64Array([150000, 240000]),
+				"recent_base": PackedInt64Array([latest_value, 820000]),
+				"recent_tariff": PackedInt64Array([48000, -41000]),
 				"export_quantity": PackedInt64Array([240000, 0]),
 				"import_quantity": PackedInt64Array([0, 150000]),
 				"export_base": PackedInt64Array([820000, 0]),
@@ -724,6 +779,9 @@ class FakeCountryFacade:
 
 
 class FakeMilitaryFacade:
+	func evaluate_diplomacy_trade(_from: int, _to: int, items: Array) -> Dictionary:
+		return {"ok": true, "valid": not items.is_empty(), "accepted": true, "items": []}
+
 	func country_snapshot(handle: int) -> Dictionary:
 		var enemy := handle == ENEMY_HANDLE
 		return {

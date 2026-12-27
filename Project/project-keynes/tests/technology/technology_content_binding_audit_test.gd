@@ -599,8 +599,13 @@ func _assert_progressive_unlocks(catalog: Dictionary) -> void:
 		2, "computing_research_center")
 	_assert_technology_has_binding(catalog, "tech.semiconductor_manufacturing",
 		2, "semiconductors_plant")
-	_assert_technology_has_binding(catalog, "tech.surface_iron_collection",
+	_assert_technology_has_binding(catalog, "tech.iron_smelting",
 		2, "iron_ore_collector")
+	_assert_building_supports(catalog, "iron_ore_collector",
+		["tech.surface_iron_collection", "tech.iron_smelting"])
+	for mine in ["bauxite_collector", "rare_earth_collector"]:
+		_assert_technology_has_binding(catalog, "tech.specialty_alloys", 2, mine)
+		_assert_building_supports(catalog, mine, ["tech.deep_geophysics"])
 	_assert_technology_has_binding(catalog, "tech.mine_timbering", 2, "early_iron_mine")
 	_assert_building_supports(catalog, "early_iron_mine",
 		["tech.surface_iron_collection", "tech.iron_smelting"])

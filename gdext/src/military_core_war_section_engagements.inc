@@ -202,8 +202,6 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
                 {cohesion, rules.attack_q16, stat_q16(digest, country, MSTAT_ATTACK)},
                 {cohesion, rules.defense_q16, stat_q16(digest, country, MSTAT_DEFENSE)});
         }
-        add_force(position.force, garrison_force(cell, country), {stat_q16(digest, country, MSTAT_ATTACK)},
-            {stat_q16(digest, country, MSTAT_DEFENSE)});
         position.local = local_defence(*this, digest, cell);
     }
     for (size_t oi = 0; oi < order.size(); ++oi) {
@@ -274,7 +272,7 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             plan.battle = 1;
             const int32_t base_r = (int32_t)mul_div(s_attacker, MILITARY_Q16, denominator);
             const int32_t r_q16 = clamp_q16_i32((int64_t)base_r +
-                                                    gauss_q16(_seed, battle_key, digest.day, kBattleSigmaQ16),
+                                                    gauss_q16(_seed, battle_key, digest.day, kEngagementSigmaQ16),
                                                 0, MILITARY_Q16);
             const int64_t span = kBattleMinDeltaQ16 +
                                  mul_div(kBattleSpanDeltaQ16, std::llabs((int64_t)r_q16 - 32768), 32768);
@@ -313,7 +311,6 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
     // ---- Replay in ascending edge key. All shared mutation happens here.
     // Apportion the integer loss once across the participating formations.
     // A head-inserted cell list must not make the newest corps absorb it all.
-    // slot -1 is the garrison: quartered soldiers, billed to their own cell.
     struct Share { int slot; int64_t heads, loss; uint64_t remainder, handle; };
     std::vector<Share> shares;
     const auto settle_side = [&](int index, int cell, int country, int64_t loss, bool defending) -> int64_t {
@@ -326,10 +323,6 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             const auto heads = defending ? defending_heads(slot, cell) : _armies.cached_headcount[slot];
             shares.push_back({slot, heads, 0, 0, army_handle(slot)});
             total += heads;
-        }
-        if (const auto post = defending ? garrison_force(cell, country).heads() : 0) {
-            shares.push_back({-1, post, 0, 0, 0});
-            total += post;
         }
         if (!total) return 0;
         const auto want = std::min(loss, total);
@@ -347,7 +340,6 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             const auto take = row.loss + (left > 0);
             if (left > 0) --left;
             if (!take) continue;
-            if (row.slot < 0) { actual += apply_garrison_casualties(take, cell, country, out); continue; }
             const auto before = _armies.cached_headcount[row.slot];
             apply_casualties(take, row.slot, cell, out);
             actual += before - _armies.cached_headcount[row.slot];
@@ -468,31 +460,6 @@ void MilitaryCore::apply_casualties(int64_t losses, int32_t army_hint, int32_t f
     (void)fallback_cell;
 }
 
-// Soldiers quartered in a cell fight for it. Trainees do not, and a garrison
-// holds its walls less well than a formation in the field.
-CombatForce MilitaryCore::garrison_force(int32_t cell, int32_t country) const {
-    CombatForce force;
-    if (country < 0) return force;
-    int64_t training = 0;
-    for (const auto &order : _training)
-        if (order.cell == cell && order.country_slot == country) training += order.count;
-    bool shared = false;
-    military_for_each_lot(*this, (uint8_t)MILITARY_LOT_GARRISON, cell, [&](int32_t i) {
-        if (_lots.count[(size_t)i] <= 0) return;
-        if (_lots.country_slot[(size_t)i] != country) { shared = true; return; }
-        add_lot(force, *this, (size_t)i, country);
-    });
-    // Casualties are drawn from the whole cell, so never bill a mixed roster.
-    const int64_t present = force.heads(), ready = std::max<int64_t>(0, present - training);
-    if (shared || !ready) return {};
-    force = split_force(force, ready, present);
-    for (auto arm : {&force.troops, &force.guns}) {
-        arm->attack = mul_div(arm->attack, kGarrisonEfficiencyBp, 10000);
-        arm->defence = mul_div(arm->defence, kGarrisonEfficiencyBp, 10000);
-    }
-    return force;
-}
-
 // A formation attacking out of the cell can spare only half its strength.
 int64_t MilitaryCore::defending_heads(int32_t army, int32_t cell) const {
     const int64_t heads = _armies.cached_headcount[(size_t)army];
@@ -500,26 +467,4 @@ int64_t MilitaryCore::defending_heads(int32_t army, int32_t cell) const {
     const bool outward = index >= 0 && (size_t)index < _engagements.size() &&
         _engagements[(size_t)index].active && _engagements[(size_t)index].attacker_side_cell == cell;
     return outward ? (heads + 1) / 2 : heads;
-}
-
-// Economy still holds these people in the cell's soldier cohort.
-int64_t MilitaryCore::apply_garrison_casualties(int64_t losses, int32_t cell, int32_t country,
-                                                std::vector<MilitaryIntent> &out) {
-    int64_t dead = 0;
-    while (losses > dead) {
-        // The receipt key carries the request in 16 bits, as for a discharge.
-        const int64_t taken = lot_remove_casualties((uint8_t)MILITARY_LOT_GARRISON, cell,
-            std::min(losses - dead, MILITARY_DISCHARGE_CHUNK));
-        if (taken <= 0) break;
-        MilitaryIntent row;
-        row.kind = MILITARY_INTENT_GARRISON_CASUALTY;
-        row.cell = cell;
-        row.country_a = country_handle_for_slot(country);
-        row.count = taken;
-        row.source_id = military_discharge_source(cell, country, taken);
-        out.push_back(row);
-        ++_report.intents_emitted;
-        dead += taken;
-    }
-    return dead;
 }

@@ -12,6 +12,7 @@ const Report := preload("res://scripts/ui/components/military/military_front_det
 signal corps_requested(id: int)
 var submit: Callable
 var front := 0
+var _drafts := {}
 var _draft := {}   # corps id -> wanted on this line
 var _sent := {}    # corps id -> [wanted, first day it can show]
 var _order_sent := []  # [order, first day it can show]
@@ -26,7 +27,11 @@ var _own := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
 var _enemy := Kit.new_label("", Kit.BODY, Kit.FOE, "strong")
 var _push_axis := PushAxis.new()
 var _bar := Versus.new()
-var _why := Kit.flow(20)
+var _kind := Kit.new_label("", Kit.NOTE, Kit.MUTED, "strong")
+var _odds := Kit.Gauge.new(60)
+var _why := Kit.flow(10)
+var _estimate := Kit.hbox(8)
+var _deployment := Kit.wrapped("", Kit.NOTE, Kit.MUTED)
 var _outlook := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 var _orders: Array[Button] = []
 var _recall := RecallAll.new()
@@ -49,40 +54,57 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_split)
-	var main := Kit.vbox(3)
+	var main := Kit.vbox(2)
 	main.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_split.add_child(main)
 	var head := Kit.hbox(10)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(_title)
+	head.add_child(_outlook)
 	head.add_child(_verdict)
 	main.add_child(head)
-	main.add_child(_push_axis)
+	var position_row := Kit.hbox(12)
+	position_row.add_child(_push_axis)
+	_push_axis._battle_row.reparent(position_row, false)
+	main.add_child(position_row)
 	var sides := Kit.hbox(8)
+	sides.add_child(MilitaryPaperStyle.sticker("military.war.battle", 24))
+	sides.add_child(_kind)
 	sides.add_child(_own)
-	sides.add_child(Kit.gap())
+	sides.add_child(_bar)
+	_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sides.add_child(_enemy)
 	main.add_child(sides)
-	main.add_child(_bar)
 	main.add_child(_why)
-	main.add_child(_outlook)
+	_estimate.add_child(_deployment)
+	_estimate.add_child(_odds)
+	main.add_child(_estimate)
+	_outlook.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_outlook.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_outlook.size_flags_stretch_ratio = 2.0
+	_outlook.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	main.add_child(Kit.Rule.new())
 	var orders := Kit.flow(8)
 	for index in Read.STANCES:
 		var item := Kit.button(Read.ORDERS[index])
+		Kit.illustrate(item, [&"military.army.defense", &"military.war.front", &"military.army.attack"][index])
 		item.tooltip_text = Read.ORDER_TIPS[index]
 		item.pressed.connect(_order.bind(index))
 		orders.add_child(item)
+		if not _orders.is_empty():
+			var previous: Button = _orders.back()
+			previous.focus_neighbor_right = previous.get_path_to(item)
+			item.focus_neighbor_left = item.get_path_to(previous)
 		_orders.append(item)
-	_goal_box.add_child(Kit.new_label("目标", Kit.BODY, Kit.MUTED))
+	_goal_box.add_child(MilitaryPaperStyle.sticker("military.plan.target", 26))
 	_goal.item_selected.connect(_aim)
 	_goal_box.add_child(_goal)
 	orders.add_child(_goal_box)
 	main.add_child(orders)
 	main.add_child(Kit.Rule.new())
 	_middle = Kit.scroll(_rows)
-	_middle.custom_minimum_size.y = 24
+	_middle.custom_minimum_size.y = 36
 	main.add_child(_middle)
 	main.add_child(_note)
 	var foot := Kit.hbox(12)
@@ -133,6 +155,19 @@ func _layout() -> void:
 		_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_side.visible = true
 	_middle.visible = _wide or not open
+	_push_axis.get_parent().visible = _middle.visible
+
+
+func prune_drafts(lines: Array) -> void:
+	var live := {}
+	for line in lines:
+		live[int(line.front_id)] = true
+	for id in _drafts.keys():
+		if not live.has(id):
+			_drafts.erase(id)
+	if not live.has(front):
+		front = 0
+		_draft = {}
 
 
 func draft_count() -> int:
@@ -143,7 +178,7 @@ func refresh(vm: MilitaryViewModel, line: Dictionary, names: Dictionary, corps_n
 	_vm = vm
 	if int(line.front_id) != front:
 		front = int(line.front_id)
-		_draft.clear()
+		_draft = _drafts.get_or_add(front, {})
 		_sent.clear()
 		_order_sent.clear()
 		_goal_sent.clear()
@@ -189,18 +224,44 @@ func _show_outlook(names: Dictionary) -> void:
 	var head := Read.headline(_line)
 	Kit.say(_verdict, head[0], head[1])
 	_push_axis.refresh(_vm, _line)
-	var own := int(view.get("own_power", view.get("own_heads", 0)))
-	Kit.say(_own, "我方 " + Read.own_text(view), Kit.OURS)
-	Kit.say(_enemy, "敌方 " + Read.enemy_text(view), Kit.FOE)
-	_bar.display(own, int(view.get("enemy_power_min", view.get("enemy_heads_min", 0))), String(view.get("enemy_known", "none")))
-	var why := Read.reasons(_line)
-	Kit.rows(_why, range(why.size()), func(_key): return Kit.new_label("", Kit.BODY, Kit.INK, "strong"),
-		func(label: Label, index: int):
-			var bad_food: bool = not why[index][0] and String(why[index][1]).begins_with("口粮 ")
-			Kit.say(label, ("＋ " if why[index][0] else "－ ") + why[index][1],
-				Kit.OURS if why[index][0] else (Kit.WARN if bad_food else Kit.FOE)))
-	_why.visible = not why.is_empty()
-	_outlook.text = Read.forecast(_vm, _line)
+	# The dated battle is shown in the report, separate from the current forecast.
+	_push_axis._replay_lbl.visible = false
+	_push_axis._mid_lbl.visible = false
+	_push_axis._top.tooltip_text = _push_axis._mid_lbl.text
+	_push_axis._top.mouse_filter = Control.MOUSE_FILTER_PASS
+	var own := int(view.get("effective_power", view.get("own_power", view.get("own_heads", 0))))
+	var sight := String(view.get("enemy_known", "none"))
+	var full := sight == "full"
+	var their := int(view.get("opposing_power", view.get("enemy_power_min", view.get("enemy_heads_min", 0))))
+	var kind := "有效战力" if full and view.has("effective_power") else ("战力" if view.has("own_power") else "兵力")
+	Kit.say(_own, "我方 %s" % Kit.heads(own), Kit.OURS)
+	Kit.say(_enemy, "敌方 " + (("≥" if sight == "partial" else "") + Kit.heads(their) if sight in ["full", "partial"] else "未知"), Kit.FOE)
+	_own.tooltip_text = Read.own_text(view)
+	_enemy.tooltip_text = Read.enemy_text(view)
+	for label in [_own, _enemy]: label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_bar.display(own, their, sight)
+	_kind.text = kind
+	var metrics := []
+	var food := Read.ration_share(_line)
+	if food >= 0.0 and food < 0.995:
+		metrics.append(["military.supply.ration", "口粮 %d%%" % roundi(food * 100), "口粮满足率", Kit.WARN])
+	metrics.append_array(Report.modifiers(view))
+	_why.visible = not metrics.is_empty()
+	Kit.rows(_why, range(metrics.size()), func(_key): return Kit.metric("military.war.battle", ""),
+		func(box, index: int):
+			var info: Array = metrics[index]
+			box.get_child(0).set_icon(info[0])
+			box.tooltip_text = info[2]
+			Kit.say(box.get_child(1), info[1], info[3]))
+	var chance := int(view.get("win_bp", -1))
+	_deployment.visible = full and chance >= 0
+	_estimate.visible = _deployment.visible
+	_odds.display(chance / 10000.0 if _deployment.visible else -1.0, Kit.OURS if chance >= 5000 else Kit.FOE)
+	_deployment.text = "展开 %s　预备 %s　日推进 %+.1f%%　预计胜率 %.1f%%" % [Kit.heads(view.get("deployed", 0)), Kit.heads(view.get("reserves", 0)), int(view.get("daily_bp", 0)) / 100.0, chance / 100.0] if _deployment.visible else ""
+	var forecast := Read.forecast(_vm, _line, true)
+	_outlook.tooltip_text = forecast
+	_outlook.mouse_filter = Control.MOUSE_FILTER_PASS
+	_outlook.text = forecast if forecast != head[0] else ""
 
 
 func _show_orders() -> void:
@@ -233,6 +294,7 @@ func _show_corps(names: Dictionary, corps_names: Dictionary) -> void:
 		var quote: Dictionary = row.get("deployments", {}).get(front, {})
 		var box: CheckBox = line.get_meta("box")
 		box.text = corps_names[id]
+		line.get_meta("fill").display(float(row.actual_heads) / maxi(1, int(row.target_heads)))
 		box.tooltip_text = corps_names[id]
 		box.set_pressed_no_signal(_wanted(id))
 		box.disabled = _sent.has(id) or (not here and not _line.get("active", false))
@@ -249,7 +311,12 @@ func _show_corps(names: Dictionary, corps_names: Dictionary) -> void:
 				"去开辟新战线" if row.get("opening", false) else "空闲")
 			var arrival: String = "%d 天可到" % int(quote.days) if quote.get("status", "") == "ready" and int(quote.days) > 0 \
 				else ("已在当地" if quote.get("status", "") == "ready" else Read.UNAVAILABLE.get(quote.get("status", ""), ""))
-			Kit.say(status, "%s，%s" % [from, arrival] if not arrival.is_empty() else from, Kit.MUTED)
+			var detail := "%s · %s" % [from, arrival] if not arrival.is_empty() else from
+			if quote.get("status") == "route": detail = "无可达路线"
+			elif from == "空闲" and not arrival.is_empty(): detail = arrival
+			Kit.say(status, detail, Kit.MUTED)
+		status.tooltip_text = status.text
+		status.mouse_filter = Control.MOUSE_FILTER_PASS
 		var change: Label = line.get_meta("change")
 		var moving: bool = _draft.has(id) or _sent.has(id)
 		Kit.say(change, "" if not moving else ("增派" if _wanted(id) else "调回"), Kit.OURS if _wanted(id) else Kit.WARN))
@@ -258,13 +325,16 @@ func _show_corps(names: Dictionary, corps_names: Dictionary) -> void:
 
 
 func _make_corps(id: int) -> Control:
-	var line := Kit.hbox(12)
-	line.custom_minimum_size.y = 34
+	var line := Kit.hbox(8)
+	line.custom_minimum_size.y = maxf(30, Kit.TouchUI.units(36))
 	var box := Kit.check("")
 	box.custom_minimum_size.x = 170
 	box.toggled.connect(_tick.bind(id))
 	line.add_child(box)
 	line.set_meta("box", box)
+	var fill := Kit.Gauge.new(56)
+	line.add_child(fill)
+	line.set_meta("fill", fill)
 	for part in [["heads", 130.0, Kit.INK], ["status", 0.0, Kit.MUTED], ["change", 48.0, Kit.OURS]]:
 		var label := Kit.new_label("", Kit.BODY, part[2], "strong" if part[0] == "change" else "body")
 		if part[1] > 0.0:
@@ -298,6 +368,7 @@ func _show_summary() -> void:
 		if _draft[id]: coming.append(_corps[id])
 		else: leaving += 1
 	_confirm.disabled = _draft.is_empty()
+	_confirm.visible = not _draft.is_empty()
 	if _draft.is_empty():
 		Kit.say(_summary, "尚无军团" if _corps.is_empty() else "", Kit.MUTED)
 		return

@@ -23,6 +23,7 @@ static var _vacancy_walls := [
 ]
 var labels: Array[Dictionary] = []
 var selected := 0
+var additional := PackedInt64Array()  # Replace on change; the previous layout stamp retains its own selection.
 var detailed := false
 var markers := preload("res://scripts/rendering/military_compact_markers.gd").new()
 var lod := -1
@@ -95,6 +96,7 @@ func reset() -> void:
 	_groups = {}
 	_frame = -1
 	selected = 0
+	additional = PackedInt64Array()
 	labels.clear()
 	_anchors.clear()
 	_ribbon.clear()
@@ -209,10 +211,18 @@ func sync(manager, armies: bool, fronts: bool, logistics: bool) -> void:
 			_stamp.clear()
 	if selected and (_groups.is_empty() or not selected in _groups.id):
 		selected = 0
+	if not selected and not additional.is_empty():
+		additional = PackedInt64Array()
+	elif not additional.is_empty() and _stamp.is_empty():
+		var kept := PackedInt64Array()
+		for id in additional:
+			if id in _groups.id:
+				kept.append(id)
+		additional = kept
 	var transform := get_global_transform_with_canvas()
 	var view := get_viewport_rect()
 	var mode: int = manager.token_layer._lod_mode
-	var stamp := [transform, view, mode, armies, fronts, selected, logistics, manager._wrap, manager._map,
+	var stamp := [transform, view, mode, armies, fronts, selected, additional, logistics, manager._wrap, manager._map,
 		detailed, manager._layer_visibility.route, manager._layer_visibility.area]
 	if _stamp == stamp:
 		return
@@ -434,7 +444,7 @@ func _group(manager, i: int) -> void:
 	if lod == Lod.LOD_FORMATION:
 		title += "　组织度 %d%%" % (g.organization_q16[i] * 100 / 65536)
 	var before := labels.size()
-	_place(pos, title, extra, pick, g.id[i] == selected, false)
+	_place(pos, title, extra, pick, g.id[i] == selected or g.id[i] in additional, false)
 	if labels.size() == before:
 		return
 	_placed[i] = pos

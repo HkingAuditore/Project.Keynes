@@ -21,14 +21,6 @@ const CARD_MIN_WIDTH := 540.0
 const CARD_MAX_HEIGHT := 620.0
 const CARD_MIN_HEIGHT := 460.0
 
-const TREATY_SPECS := [
-	{"id": "open_borders", "kind": 1, "label": "开放边境"},
-	{"id": "trade_agreement", "kind": 5, "label": "互惠通商"},
-	{"id": "non_aggression", "kind": 2, "label": "互不侵犯"},
-	{"id": "defensive_pact", "kind": 4, "label": "防御协定"},
-	{"id": "alliance", "kind": 3, "label": "同盟"},
-]
-
 const TAB_SPECS := [
 	{"id": "cash", "label": "现金", "icon": &"metric.treasury"},
 	{"id": "cells", "label": "地块", "icon": &"metric.territory"},
@@ -97,10 +89,14 @@ func _exit_tree() -> void:
 	_set_session_active(false)
 
 
-func open_for(vm, sheet_data: Dictionary) -> void:
+func open_for(vm, sheet_data: Dictionary, items: Array = [], cash_to_balance: int = 0) -> void:
 	_vm = vm
 	_sheet = sheet_data.duplicate(true)
-	_items.clear()
+	_items = items.duplicate(true)
+	if not items.is_empty():
+		_active_tab = "treaties"
+	if cash_to_balance > 0:
+		_items.append({"kind": "cash", "side": 0, "amount": cash_to_balance / MONEY_SCALE})
 	_last_eval = {}
 	_district_filter = ""
 	_reload_cells()
@@ -797,10 +793,12 @@ func _build_treaties_palette() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	_palette_box.add_child(grid)
 
-	for spec in TREATY_SPECS:
+	for spec in DiplomacyProjection.TREATIES:
 		var id := String(spec.id)
 		var kind := int(spec.kind)
-		var active := bool(dip.get(id, false))
+		var acceptance: Dictionary = dip.get(spec.accept, {})
+		var renewal := bool(acceptance.get("renew", false))
+		var active := bool(dip.get(id, false)) and not renewal
 		var chosen := _has_treaty_item(kind)
 
 		var card := PanelContainer.new()
@@ -829,7 +827,7 @@ func _build_treaties_palette() -> void:
 		row.add_child(lbl)
 
 		var btn := Button.new()
-		btn.text = "已生效" if active else ("已选" if chosen else "加入")
+		btn.text = "已生效" if active else ("已选" if chosen else ("续签" if renewal else "加入"))
 		btn.disabled = active
 		btn.toggle_mode = not active
 		btn.set_pressed_no_signal(chosen)
@@ -1203,7 +1201,7 @@ func _describe_item(it: Dictionary) -> String:
 
 
 func _on_submit_pressed() -> void:
-	if _items.is_empty() or not bool(_last_eval.get("valid", false)):
+	if _submit_button.disabled or _items.is_empty() or not bool(_last_eval.get("valid", false)):
 		return
 	submitted.emit(target_handle(), _items.duplicate(true), _submit_button)
 	close()

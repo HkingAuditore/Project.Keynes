@@ -113,8 +113,8 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         /*3 LAKE       */ {0, 0, 256, 256, 256, 0, 0},
         /*4 PLAIN      */ {1, 0, 256, 256, 256, 0, 1},
         /*5 LOWLAND    */ {1, 0, 256, 256, 256, 0, 1},
-        /*6 HILL       */ {1, 1, 333, 230, 281, 0, 1},
-        /*7 MOUNTAIN   */ {2, 2, 461, 154, 358, 5, 0},
+        /*6 HILL       */ {1, 1, 294, 205, 281, 0, 1},
+        /*7 MOUNTAIN   */ {2, 2, 346, 115, 358, 5, 0},
         /*8 PEAK       */ {0, 0, 256, 256, 256, 0, 0},
         /*9 DELTA      */ {1, 1, 282, 205, 281, 0, 1},
         /*10 BADLANDS  */ {2, 1, 333, 205, 333, 5, 1},
@@ -122,7 +122,7 @@ void military_fill_terrain_defaults(MilitaryCatalog &c, size_t lf_n, size_t veg_
         /*12 VOLCANO   */ {0, 0, 256, 256, 256, 0, 0},
         /*13 PLATEAU   */ {2, 0, 307, 256, 307, 0, 1},
         /*14 RIFT      */ {1, 1, 307, 179, 281, 0, 1},
-        /*15 CANYON    */ {2, 1, 410, 128, 307, 0, 1},
+        /*15 CANYON    */ {2, 1, 371, 77, 307, 0, 1},
     };
     if (c.landform_flat.empty()) {
         c.landform_flat.assign(lf_n, 0);

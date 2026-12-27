@@ -1,3 +1,5 @@
+#include "runtime_economy_population_lookup.h"
+#include "economy_production_tasks.h"
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"
@@ -57,6 +59,11 @@ uint64_t NativeEconomyRuntime::trace_hash_mix(uint64_t hash, uint64_t value) {
 int32_t NativeEconomyRuntime::find_cohort_slot(int32_t cell, int32_t signature_id) const {
     if (cell < 0 || cell >= _cell_count.get() || signature_id < 0 ||
         signature_id >= static_cast<int32_t>(_signatures.size())) return -1;
+    if (auto *stats = ProductionCellCounters::current) {
+        ++stats->scan_calls;
+        return find_population_signature(population_store(), cell,
+            static_cast<uint32_t>(signature_id), stats->scan_steps);
+    }
     const int64_t before = population_store().scan_steps;
     const int32_t slot = population_store().find_signature(
         cell, static_cast<uint32_t>(signature_id));

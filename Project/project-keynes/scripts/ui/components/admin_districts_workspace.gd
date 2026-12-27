@@ -28,6 +28,7 @@ signal district_hover_focus_changed(district_id: int)
 var _player_controller = null
 var _model: Dictionary = {}
 var _dossier: Dictionary = {}
+var _refresh_on_show := false
 var _selected_id := 0
 var _compact := false
 var _docked := false
@@ -292,7 +293,6 @@ func notify_planning_command_result(ok: bool, msg: String, moved_district_id: in
 		if count >= limit:
 			set_planning_mode(false, true)
 
-
 func notify_command_settled(command_id: StringName, result: Dictionary) -> void:
 	if bool(result.get("ok", false)):
 		return
@@ -315,9 +315,9 @@ func notify_command_settled(command_id: StringName, result: Dictionary) -> void:
 				_pending_tax_by_did.erase(did)
 	var reason_text := String(result.get("message", "")).strip_edges()
 	_show_status(reason_text if not reason_text.is_empty() else "无法调整行政区划。", true)
-	if is_node_ready():
+	_refresh_on_show = not is_visible_in_tree()
+	if is_node_ready() and not _refresh_on_show:
 		_refresh_all(true)
-
 
 func focus_initial_action() -> void:
 	if not is_node_ready() or not is_visible_in_tree():
@@ -327,7 +327,6 @@ func focus_initial_action() -> void:
 	elif _btn_edit_tax != null and _btn_edit_tax.visible:
 		_btn_edit_tax.grab_focus()
 
-
 func set_model(model: Dictionary) -> void:
 	_model = model
 	var cur_day := int(model.get("current_day", -1))
@@ -336,10 +335,8 @@ func set_model(model: Dictionary) -> void:
 	if is_node_ready():
 		_refresh_all(false)
 
-
 func refresh_model(model: Dictionary) -> void:
 	set_model(model)
-
 
 func select_district(district_id: int) -> void:
 	if district_id > 0 or district_id == UNCOVERED_ID:
@@ -358,10 +355,8 @@ func select_district(district_id: int) -> void:
 					target_cells_requested.emit(cells)
 				district_hover_focus_changed.emit(_selected_id if _selected_id > 0 else -1)
 
-
 func selected_district_id() -> int:
 	return _selected_id
-
 
 func active_coarse_tax_kind() -> int:
 	return _active_coarse_tax_kind
@@ -407,7 +402,10 @@ func _install_uncovered_plan_button() -> void:
 
 
 func _on_visibility_changed() -> void:
-	if not is_visible_in_tree():
+	if is_visible_in_tree():
+		if _refresh_on_show:
+			_refresh_all(true)
+	else:
 		_disarm_actions()
 		district_hover_focus_changed.emit(-1)
 		if _planning_active and (not _panel_hidden_for_planning or not visible):
@@ -508,6 +506,8 @@ func _sync_plan_button() -> void:
 		_btn_uncovered_plan_new.tooltip_text = _btn_plan_new.tooltip_text
 
 func _refresh_all(force: bool) -> void:
+	force = force or _refresh_on_show
+	_refresh_on_show = false
 	_dossier = preload("res://scripts/ui/components/district_dossier_source.gd").resolve_dossier(_model, _player_controller)
 	if not bool(_dossier.get("ok", false)):
 		_district_families.visible = false

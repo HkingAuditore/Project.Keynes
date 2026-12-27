@@ -79,7 +79,10 @@ bool NativeCountryRuntime::restore_core_checkpoint(
         error = "country_checkpoint_runtime_unconfigured";
         return false;
     }
-    if (checkpoint.catalog_hash != catalog_hash()) {
+    const uint64_t current_catalog = catalog_hash();
+    const bool migrate = agrarian_route_migration(checkpoint.country_schema_version,
+        checkpoint.catalog_hash, current_catalog);
+    if (checkpoint.catalog_hash != current_catalog && !migrate) {
         error = "country_checkpoint_catalog_mismatch";
         return false;
     }
@@ -93,6 +96,16 @@ bool NativeCountryRuntime::restore_core_checkpoint(
     }
     if (!staged.restore_core_checkpoint_in_place(checkpoint, error))
         return false;
+    // Validate the original business hash before deriving new discovery bits.
+    if (migrate) {
+        // Reuse the restore-only identity pair for the ECP2 peer. The read
+        // view invalidates it as soon as the normalized business state moves.
+        staged._legacy_district_hash = checkpoint.business_state_hash;
+        for (size_t slot = 0; slot < staged._countries.active.size(); ++slot)
+            if (staged._countries.active[slot]) staged.refresh_discovery(static_cast<int32_t>(slot));
+        staged._normalized_district_hash = staged.compute_state_hash();
+        staged._state_hash_cache_valid = false;
+    }
 
     ModifierRuntime *live_modifier = _modifier_runtime;
     NativeEconomyRuntime *live_economy = _economy_runtime;

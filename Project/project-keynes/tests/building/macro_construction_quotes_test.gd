@@ -26,7 +26,7 @@ func _test_parity_with_single_cell_quotes(catalog: Dictionary, profile: Dictiona
 	_expect("parity fixture bootstraps", ext != null)
 	if ext == null:
 		return
-	var country_handle := int(ext.country_handle_for_id("country.player"))
+	var country_handle := int(ext.get_country_cell_summary(0).country_handle)
 	var type_ids := PackedInt32Array()
 	for i in range((catalog.building_type_ids as PackedStringArray).size()):
 		type_ids.append(i)
@@ -78,7 +78,7 @@ func _test_rejects_invalid_and_non_intervention(catalog: Dictionary, profile: Di
 	_expect("non_intervention fixture bootstraps", ext != null)
 	if ext == null:
 		return
-	var country_handle := int(ext.country_handle_for_id("country.player"))
+	var country_handle := int(ext.get_country_cell_summary(0).country_handle)
 	var bad_type: Dictionary = ext.get_treasury_construction_map_quotes(country_handle, -1, 1)
 	_expect("invalid type_id rejected", not bool(bad_type.get("ok", true)))
 	var bad_count: Dictionary = ext.get_treasury_construction_map_quotes(country_handle, 0, 7)

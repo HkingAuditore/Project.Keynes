@@ -49,6 +49,8 @@ func _draw() -> void:
 		# 来源职业不会改变玩家的下一步操作；只显示训练目标，给人数、进度和
 		# 剩余时间留出空间，避免把一行变成解释性句子。
 		var label := String(row.get("to", ""))
+		if int(row.get("corps_id", 0)) > 0:
+			label += " · 第 %d 军团" % int(row.corps_id)
 		_text(Vector2(text_x, baseline), _fit_text(label, NAME_SIZE, w - text_x - 96.0),
 			NAME_SIZE, UITokens.DOSSIER_INK_SOFT, "sans_strong")
 		if bool(row.get("foreign", false)):
@@ -68,7 +70,11 @@ func _draw() -> void:
 				Rect2(track.position, Vector2(track.size.x * fill, BAR_HEIGHT)),
 				UITokens.DOSSIER_BRASS, 5)
 		var remaining := int(row.get("remaining_days", 0))
-		if remaining > 0:
+		if bool(row.get("frozen", false)) or remaining == 0:
+			_text(Vector2(w - META_WIDTH, bar_top + BAR_HEIGHT + 1.0),
+				"敌占暂停" if row.get("frozen", false) else "待入伍", META_SIZE, UITokens.DOSSIER_INK_MUTED, "sans",
+				HORIZONTAL_ALIGNMENT_RIGHT, META_WIDTH)
+		else:
 			_text(Vector2(w - META_WIDTH, bar_top + BAR_HEIGHT + 1.0),
 				"剩 %d 日" % remaining, META_SIZE, UITokens.DOSSIER_INK_MUTED, "sans",
 				HORIZONTAL_ALIGNMENT_RIGHT, META_WIDTH)

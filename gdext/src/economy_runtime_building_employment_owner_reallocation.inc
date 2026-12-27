@@ -75,7 +75,7 @@
             return -1;
         };
         for (int32_t g = first; g < last; ++g) {
-            const auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0 ||
                 !building_available(cell, group.type_id, true)) continue;
             const BuildingType &type = _building_types[group.type_id];
@@ -224,8 +224,7 @@
                 if (target_group_index < first || target_group_index >= last ||
                     owner_job_group_used[target_group_index - first] != 0)
                     continue;
-                auto target_group = building_view(static_cast<size_t>(
-                    target_group_index));
+                const auto &target_group = cell_groups[static_cast<size_t>(target_group_index - first)];
                 if (target_group.cell != cell || target_group.count <= 0 ||
                     target_group.operating_state == 1 ||
                     !building_available(cell, target_group.type_id, true))
@@ -268,8 +267,7 @@
                     if (candidate == target_group_index ||
                         owner_job_group_used[candidate - first] != 0)
                         continue;
-                    const auto source_group = building_view(static_cast<size_t>(
-                        candidate));
+                    const auto &source_group = cell_groups[static_cast<size_t>(candidate - first)];
                     const int32_t source_profession =
                         _signatures[source_group.owner_signature_id].profession_id;
                     const int64_t source_income =
@@ -302,7 +300,7 @@
                         source_income, target.disposable_income);
                     const int64_t hurdle = vacancy_adjusted_hurdle_q16(
                         transition_hurdle_q16(source_profession,
-                            target.profession), target_group_index,
+                            target.profession), target_group,
                         target.fill_index);
                     // Monetary / bullion outputs must not waive the disposable-
                     // income hurdle. Vacancy and face-value profit may ease the
@@ -321,8 +319,7 @@
                 }
                 if (source_group_index < 0) continue;
 
-                auto source_group = building_at(static_cast<size_t>(
-                    source_group_index));
+                const auto &source_group = cell_groups[static_cast<size_t>(source_group_index - first)];
                 const int32_t source_profession =
                     _signatures[source_group.owner_signature_id].profession_id;
                 const bool profession_change = source_profession !=
@@ -361,8 +358,8 @@
                             population_store().employee_employed[source_slot],
                             1, _saturation_count), market_mutation_sink());
                 }
-                source_group.filled_owner = std::max<int64_t>(0,
-                    source_group.filled_owner - 1);
+                buildings_store().filled_owner.write_scalar(source_group_index, std::max<int64_t>(0,
+                    source_group.filled_owner - 1), market_mutation_sink());
                 _building_employee_filled.write_scalar(target.fill_index, saturating_add(
                         _building_employee_filled[target.fill_index], 1,
                         _saturation_count), market_mutation_sink());
@@ -373,7 +370,7 @@
         }
         for (int32_t target_group_index : owner_job_targets) {
             if (owner_job_group_used[target_group_index - first] != 0) continue;
-            auto target_group = building_at(static_cast<size_t>(target_group_index));
+            const auto &target_group = cell_groups[static_cast<size_t>(target_group_index - first)];
             if (target_group.filled_owner >=
                     group_owner_target[target_group_index - first]) continue;
             const Signature &target_signature =
@@ -395,7 +392,7 @@
                 const int32_t candidate = owner_job_sources[source_i];
                 if (candidate == target_group_index ||
                     owner_job_group_used[candidate - first] != 0) continue;
-                const auto source_group = building_view(static_cast<size_t>(candidate));
+                const auto &source_group = cell_groups[static_cast<size_t>(candidate - first)];
                 const int32_t source_profile_profession =
                     _signatures[source_group.owner_signature_id].profession_id;
                 const int32_t source_slot_candidate = owner_slot_for_profession(
@@ -462,7 +459,7 @@
                         Q16_ONE, _saturation_count);
                 }
                 effective_hurdle = vacancy_adjusted_hurdle_q16(
-                    effective_hurdle, target_group_index, -1);
+                    effective_hurdle, target_group, -1);
                 if (raised_hysteresis) {
                     effective_hurdle = std::max(effective_hurdle, base_hurdle);
                 }
@@ -534,7 +531,7 @@
                 break;
             }
             if (source_group_index >= 0) {
-                auto source_group = building_at(static_cast<size_t>(source_group_index));
+                const auto &source_group = cell_groups[static_cast<size_t>(source_group_index - first)];
                 const Signature &source_signature =
                     _signatures[source_group.owner_signature_id];
                 if (source_signature.profession_id != target_owner_profession) {
@@ -568,9 +565,10 @@
                     }
                     ++_building_owner_job_profession_changes;
                 }
-                source_group.filled_owner -= 1;
-                target_group.filled_owner = saturating_add(
-                    target_group.filled_owner, 1, _saturation_count);
+                buildings_store().filled_owner.write_scalar(source_group_index,
+                    source_group.filled_owner - 1, market_mutation_sink());
+                buildings_store().filled_owner.write_scalar(target_group_index, saturating_add(
+                    target_group.filled_owner, 1, _saturation_count), market_mutation_sink());
                 schedule_suspended_survival_restart(target_group);
                 {
                     int64_t realloc_sat = 0;
@@ -645,7 +643,7 @@
                         vacancy_adjusted_hurdle_q16(
                             transition_hurdle_q16(candidate.profession,
                                 target_owner_profession),
-                            target_group_index, -1);
+                            target_group, -1);
                     if (candidate_improvement < owner_hurdle) continue;
                     source_signature_id = candidate_source_signature;
                     employee_slot = candidate_employee_slot;
@@ -692,8 +690,8 @@
                         _saturation_count), market_mutation_sink());
                 }
                 _building_employee_filled.write_scalar(candidate.fill_index, _building_employee_filled[candidate.fill_index] - (1), market_mutation_sink());
-                target_group.filled_owner = saturating_add(
-                    target_group.filled_owner, 1, _saturation_count);
+                buildings_store().filled_owner.write_scalar(target_group_index, saturating_add(
+                    target_group.filled_owner, 1, _saturation_count), market_mutation_sink());
                 schedule_suspended_survival_restart(target_group);
                 {
                     int64_t realloc_sat = 0;

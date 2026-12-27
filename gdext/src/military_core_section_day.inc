@@ -66,15 +66,19 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     _corps_contact_armies_today.clear();
     // Mirror the committed view for cold queries and the AI agenda.
     if (!_wars.empty() && _last_digest.cell_owner_slot != view.cell_owner_slot) _front_recompute = 1;
+    // A trade submitted against the last published day uses that day's income conversion.
+    // The persisted tax window gives the same rate after cold load, unlike the digest cache.
+    const bool trade_due = std::any_of(_pending.begin(), _pending.end(), [day](const MilitaryCommand &cmd) {
+        return cmd.effective_day <= day && (cmd.op == MCMD_DIPLOMACY_TRADE_PROPOSE || cmd.op == MCMD_DIPLOMACY_DEAL);
+    });
+    if (trade_due) _trade_quote_income.assign(_policies.size(), -1);
     for (size_t i = 0; i < _policies.size() && i < view.country_tax_received.size() && i < view.country_handle.size(); ++i) {
         const auto value = _policy_handle[i] && _policy_handle[i] == view.country_handle[i] ? view.country_tax_received[i] : -1;
+        if (trade_due && value >= 0 && _policies[i].tax_history.size() >= 2)
+            _trade_quote_income[i] = _policies[i].annual_tax();
         view.country_annual_revenue[i] = _policies[i].observe_tax(value, day);
     }
     _last_digest = view;
-    _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
-        const int32_t owner = country_slot_for_handle(row.country);
-        return owner < 0 || size_t(owner) >= view.country_handle.size() || view.country_handle[owner] != row.country;
-    }), _corps.end());
     // The state building cache is a derived read of the economy ledger, so it
     // is rebuilt before anything downstream (posts, upkeep, training speed,
     // fortification strength, the AI's barracks planner) consults it
@@ -124,12 +128,28 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
             MilitaryCampaignAccount::credit(owner->second->sample(day).payroll, r.committed_amount);
     }
     reconcile_receipts(receipts);
+    // Reconcile the final payroll, losses and inductions before retiring a country.
+    for (const auto &r : receipts) {
+        if (r.kind != MILITARY_INTENT_ANNEX_COUNTRY || !r.ok) continue;
+        const auto *war = find_war_const(r.source_id);
+        if (!war) continue;
+        const int side = r.country_handle == war->attacker_handle ? 0 : 1;
+        if (!war->account[side].annexed || (!side ? war->attacker_handle : war->defender_handle) != r.country_handle) continue;
+        demobilize_annexed(side ? war->defender_slot : war->attacker_slot,
+                           side ? war->attacker_slot : war->defender_slot, view);
+    }
+    _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const MilitaryCorps &row) {
+        const int32_t owner = country_slot_for_handle(row.country);
+        return owner < 0 || size_t(owner) >= view.country_handle.size() || view.country_handle[owner] != row.country;
+    }), _corps.end());
     allocate_campaign_expenses(true);
     reconcile_soldier_roster(view);
     // Same-day declaration and mobilization use yesterday's posture as baseline.
     for (auto &p : _policies) if (!p.wartime) p.prewar_mobilization = p.mobilization;
     run_diplomacy_daily(day, previous_day, view);
     apply_due_commands(day);
+    repatriate_corps(view);
+    _trade_quote_income.clear();
     for (size_t i = 0; i < _policies.size(); ++i) {
         auto &p = _policies[i];
         if (country_at_war(int32_t(i))) { p.wartime = 1; continue; }
@@ -166,6 +186,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     run_recruitment(view, intents);
     lap(4);
     run_training(view);
+    plan_inductions(view, intents);
     lap(5);
     // A sealed order names the published front, not a particular hex. Resolve
     // the successor after command application but before spending movement.
@@ -201,6 +222,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     lap(9);
     const auto wars_begin = intents.size();
     run_wars_prepared(view, intents);
+    repatriate_corps(view);
     journal.settle_post_war_casualties(*this, intents, wars_begin);
     // Battles can open or close; resume only tasks whose army is no longer
     // engaged. The next day's prepare revalidates every route.
@@ -261,7 +283,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
     for (size_t i = 0; i < _lots.active.size(); ++i) {
         if (_lots.active[i]) soldiers += _lots.count[i];
     }
-    for (const auto &group : _corps) for (const auto &move : group.transfers) soldiers += move.heads;
+    for (const auto &group : _corps) for (const auto &move : group.transfers) if (!move.course) soldiers += move.heads;
     _report.soldiers_total = soldiers;
     reconcile_ledger();   // A3: report.reconcile_delta is the sec 9.7 goods residual
     lap(19);

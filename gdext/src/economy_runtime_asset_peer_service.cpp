@@ -45,6 +45,8 @@ using namespace variant_helpers;
 bool NativeEconomyRuntime::finish_country_fiscal_asset(
         uint64_t request_id, RuntimeEconomyAssetResult &terminal,
         std::string &error) {
+    EconomyCostProbe probe("fiscal.finish_asset", _current_day.get());
+    probe.set_work(1);
     if (_simulation_host->domain_is_worker_authoritative(RuntimeDomainId::ECONOMY))
         return _simulation_host->finish_worker_country_asset(
             request_id, terminal, error);

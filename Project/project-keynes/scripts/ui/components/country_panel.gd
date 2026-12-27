@@ -219,6 +219,7 @@ func _ready() -> void:
 			spatial_context_changed.emit())
 	# 军事面板与家族/理念同一条「作用在这些格」语义：地图侧只认信号，不认面板。
 	if _military_workspace != null:
+		_military_workspace.rally_pick_changed.connect(_sync_rally_pick)
 		if _military_workspace.has_signal("target_cells_requested"):
 			_military_workspace.connect("target_cells_requested",
 				func(cells: PackedInt32Array): target_cells_requested.emit(cells))
@@ -262,6 +263,8 @@ func show_section(section_id: String, model: Dictionary) -> void:
 	_model = model
 	var was_open := is_panel_open() and not has_meta("_ui_active_tween")
 	_closing = false
+	if is_rally_picking() and _normalized_section(section_id) != "military":
+		_military_workspace.cancel_rally_pick()
 	_section_id = _normalized_section(section_id)
 	_update_responsive_layout()
 	_apply_section()
@@ -283,6 +286,8 @@ func close_from_player() -> void:
 
 
 func close_panel() -> void:
+	if is_rally_picking():
+		_military_workspace.cancel_rally_pick()
 	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
 		_politics_workspace.set_district_planning_panel_hidden(false)
 	if _country_rename != null:
@@ -311,6 +316,8 @@ func pop_mobile_subview() -> bool:
 
 func reset_for_world() -> void:
 	_docked = false
+	if is_rally_picking():
+		_military_workspace.cancel_rally_pick()
 	_closing = false
 	_mobile_shell.on_panel_closed()
 	if _technology_workspace != null and _technology_workspace.has_method("reset_navigation"):
@@ -394,6 +401,20 @@ func focus_diplomacy_country(country_handle: int, country_slot: int = -1) -> voi
 			_diplomacy_workspace.select_country(row_id)
 
 
+func is_rally_picking() -> bool:
+	return _section_id == "military" and _military_workspace != null and _military_workspace.rally_picking
+
+
+func _sync_rally_pick() -> void:
+	if is_rally_picking():
+		if _docked:
+			_mobile_shell.sync(self)
+		else:
+			set_docked(true)
+	elif _docked:
+		undock_from_player()
+
+
 func dock_from_player() -> void:
 	if _docked or not supports_manual_dock():
 		return
@@ -443,9 +464,11 @@ func set_docked(enabled: bool) -> void:
 		return
 	var prev_left := _center.offset_left if _center != null else 16.0
 	_docked = enabled
+	if not enabled and is_rally_picking():
+		_military_workspace.cancel_rally_pick()
 	_sync_docked_chrome()
 	_update_responsive_layout()
-	if _center != null and is_visible_in_tree() and not UIAnimation.reduced_motion():
+	if _center != null and _center.is_visible_in_tree() and not UIAnimation.reduced_motion():
 		var target_left := _center.offset_left
 		if absf(target_left - prev_left) > 4.0:
 			_center.offset_left = prev_left

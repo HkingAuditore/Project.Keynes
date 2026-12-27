@@ -1,3 +1,4 @@
+#include "economy_derived_technology_scope.h"
 #include "economy_runtime_includes.inc"
 
 namespace pk {
@@ -731,7 +732,15 @@ bool NativeEconomyRuntime::cell_has_technology(int32_t cell, int32_t technology_
     if (cell < 0 || cell >= _cell_count.get() || technology_id < 0 ||
         technology_id >= static_cast<int32_t>(_technology_ids.size()) ||
         _technology_words <= 0) return false;
-    if (frozen && _epoch_active) {
+    const auto committed = [&]() {
+        if (_country_runtime == nullptr) return false;
+        const auto view = country_reads();
+        return view.has_technology(view.country_slot_for_cell(cell), technology_id);
+    };
+    const bool derived = frozen && !_epoch_active &&
+        DerivedTechnologyScope::owns(*this) && !_technology_metric_input_override_enabled;
+    if (!frozen || (!_epoch_active && !derived)) return committed();
+    const auto captured = [&]() {
         if (_epoch_cell_country.size() != static_cast<size_t>(_cell_count.get()) ||
             _epoch_country_technology_words <= 0) return false;
         const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
@@ -740,10 +749,23 @@ bool NativeEconomyRuntime::cell_has_technology(int32_t cell, int32_t technology_
             technology_id / 64;
         return index < _epoch_country_technologies.size() &&
             (_epoch_country_technologies[index] & (uint64_t{1} << (technology_id % 64))) != 0;
+    };
+    const bool result = captured();
+    if (derived && _country_runtime != nullptr) {
+        static const bool verify = [] {
+            const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
+            return value && std::strcmp(value, "1") == 0;
+        }();
+        if (verify) {
+            EconomyCostProbe::record("derived.technology_checked", _current_day.get(), 0.0, 1);
+            if (result != committed()) {
+                std::fprintf(stderr, "[derived-technology-mismatch] day=%lld cell=%d technology=%d\n",
+                    static_cast<long long>(_current_day.get()), cell, technology_id);
+                std::abort();
+            }
+        }
     }
-    const int32_t country = _country_runtime == nullptr
-        ? CountryApi::NEUTRAL_SLOT : country_reads().country_slot_for_cell(cell);
-    return _country_runtime != nullptr && country_reads().has_technology(country, technology_id);
+    return result;
 }
 
 } // namespace pk

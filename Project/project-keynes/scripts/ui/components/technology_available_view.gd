@@ -41,6 +41,12 @@ func set_catalog(definitions: Array, domains: Array,
 		if research_definition_count >= 0 else definitions.size(), era_names)
 
 
+func set_clue_reader(reader: Callable, evidence_key: int) -> void:
+	if _list == null:
+		_ready()
+	_list.set_clue_reader(reader, evidence_key)
+
+
 func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
 	if _list == null:
 		_ready()

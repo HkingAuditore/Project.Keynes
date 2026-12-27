@@ -229,6 +229,18 @@ func _run() -> void:
 				"cell": cell, "unit_to": state_building, "effective_day": 5}])
 			_expect("military state building admitted for day five", state_building >= 0
 				and bool(barracks.get("ok", false)) and int(barracks.get("effective_day", -1)) == 5)
+		if scenario == "military" and day == 18:
+			var military_enemy := 0
+			for candidate in range(config.base.map_width * config.base.map_height):
+				var candidate_handle := int(ext.get_country_cell_summary(candidate).get("country_handle", 0))
+				if candidate_handle != 0 and candidate_handle != handle:
+					military_enemy = candidate_handle
+					break
+			var registry: Dictionary = military.submit([{"op": "corps.create", "country": handle,
+				"name": "回放军团", "cell": cell, "int_pairs": PackedInt32Array([militia_unit, 4]), "effective_day": 19}])
+			_expect("military corps admitted for day 19", registry.get("ok", false) and registry.effective_day == 19)
+			var declaration: Dictionary = military.submit([{"op": "war.declare_forced", "country": handle, "other": military_enemy, "effective_day": 19}])
+			_expect("military war admitted for day 19", military_enemy > 0 and declaration.get("ok", false) and declaration.effective_day == 19)
 		if scenario == "military" and day == 20:
 			# Use the receipt delivered in the day-five display publication.
 			_expect("military construction actually settled on day five",
@@ -238,33 +250,15 @@ func _run() -> void:
 			_expect("military construction consumed the real recipe",
 				int(military_construction.get("treasury_goods_used", 0))
 				+ int(military_construction.get("market_goods_used", 0)) == military_material_quantity)
-			# A single warrior lodge has four posts. Dense unit zero is bronze
-			# spearmen, not the militia recruited here; resolve its stable id.
 			var local: Dictionary = military.cell_snapshot(cell, handle)
-			var militia_heads := 0
-			for lot in local.get("garrison_lots", []):
-				if int(lot.get("unit", -1)) == militia_unit:
-					militia_heads += int(lot.get("count", 0))
 			_expect("military completed barracks has posts", int(local.get("post_count", 0)) >= 4)
-			_expect("military recruited four local militia", militia_unit >= 0 and militia_heads >= 4)
-			var enlist: Dictionary = military.submit([{"op": "test.army.create", "country": handle,
-				"cell": cell, "units": {militia_unit: 4}, "effective_day": 21}])
-			_expect("military army admitted for day 21", militia_unit >= 0
-				and bool(enlist.get("ok", false)) and int(enlist.get("effective_day", -1)) == 21)
+			_expect("training does not create local soldiers", local.get("garrison_lots", []).is_empty())
 		if scenario == "military" and day == 22:
-			var military_enemy := 0
-			for candidate in range(config.base.map_width * config.base.map_height):
-				var candidate_handle := int(ext.get_country_cell_summary(candidate).get("country_handle", 0))
-				if candidate_handle != 0 and candidate_handle != handle:
-					military_enemy = candidate_handle
-					break
 			var armies: Array = military.armies(handle)
-			_expect("military war target found", military_enemy != 0 and not armies.is_empty())
-			if military_enemy != 0 and not armies.is_empty():
-				var war: Dictionary = military.submit([{"op": "war.declare", "country": handle,
-					"other": military_enemy, "effective_day": 23}])
-				_expect("military war admitted for day 23",
-					bool(war.get("ok", false)) and int(war.get("effective_day", -1)) == 23)
+			var registry: Dictionary = military.country_snapshot(handle)
+			_expect("one military corps owns all four personnel", armies.size() == 1 and registry.corps.size() == 1
+				and registry.corps[0].actual_heads == 4 and registry.corps[0].army_handles[0] == armies[0].handle)
+			if armies.size() == 1 and registry.corps.size() == 1:
 				var army_handle := int(armies[0].handle)
 				var target := -1
 				for direction in range(6):
@@ -278,7 +272,7 @@ func _run() -> void:
 						break
 				_expect("military move has a passable route", target >= 0)
 				if target >= 0:
-					var move: Dictionary = military.submit([{"op": "test.army.move", "army": army_handle,
+					var move: Dictionary = military.submit([{"op": "corps.move", "country": handle, "corps_id": registry.corps[0].id,
 						"cell": target, "effective_day": 23}])
 					_expect("military move admitted for day 23",
 						bool(move.get("ok", false)) and int(move.get("effective_day", -1)) == 23)

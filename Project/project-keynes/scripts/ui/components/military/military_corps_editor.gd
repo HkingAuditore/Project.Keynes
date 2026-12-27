@@ -43,21 +43,31 @@ class ComplexityGauge extends Control:
 			var rect := Rect2(i * (w + gap), base_y - h, w, h)
 			draw_rect(rect, fill if i < active else empty, true)
 
+signal rally_requested
+
+const RALLY_LOST := "集结地已失效，请重新选点或跟随首都。"
 signal closed
 signal saved(id: int, due: int)
 var submit: Callable
 var corps := 0
 var _vm: MilitaryViewModel
-var _quota := {}    # unit -> heads in the draft
+var _heads := 0
+var _quota: Dictionary:
+	get:
+		return {_service: _heads} if _service >= 0 and _heads > 0 else {}
 var _before := {}   # unit -> heads already saved
 var _ceiling := {}  # unit -> most a retired unit type may keep
 var _mix := {}      # equipment -> share of the body in basis points
 var _mix_before := {}
 var _confirm := &""
-var _scaling := false
+var _services := ButtonGroup.new()
+var _service := -1
 var _title := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
 var _name := UIControlParts.line_edit()
 var _priority := Kit.select(100)
+var _rally := Kit.button("地图选点")
+var _capital := Kit.button("跟随首都")
+var _rally_cell := -1
 var _rows := Kit.vbox(0)
 var _total := HeadcountBar.new()
 var _facts := Kit.wrapped("", Kit.BODY, Kit.INK, "strong")
@@ -93,12 +103,20 @@ func _init() -> void:
 	head.add_child(_priority)
 	main.add_child(head)
 	main.add_child(Kit.Rule.new())
+	var all := Kit.hbox(10)
+	all.add_child(Kit.new_label("编制人数", Kit.BODY, Kit.MUTED))
+	all.add_child(_total)
+	all.add_child(Kit.new_label("集结地", Kit.BODY, Kit.MUTED))
+	_rally.custom_minimum_size.x = 140
+	_rally.clip_text = true
+	_rally.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_rally.pressed.connect(rally_requested.emit)
+	_capital.pressed.connect(func(): set_rally(-1))
+	all.add_child(_rally)
+	all.add_child(_capital)
+	main.add_child(all)
 	main.add_child(Kit.scroll(_rows))
 	main.add_child(Kit.Rule.new())
-	var all := Kit.hbox(10)
-	all.add_child(Kit.new_label("总人数", Kit.BODY, Kit.MUTED))
-	all.add_child(_total)
-	main.add_child(all)
 	main.add_child(_facts)
 	main.add_child(_gear)
 	main.add_child(_note)
@@ -119,12 +137,12 @@ func _init() -> void:
 		_extra.visible = on
 		_confirm = &""
 		_show())
-	_total.value_changed.connect(_scale)
+	_total.value_changed.connect(_set_heads)
 	_template.item_selected.connect(_load_template)
 	_copy.pressed.connect(func():
 		var name := _name.text
 		var mix := _mix.duplicate()
-		begin(_vm, 0, _clean(false))
+		begin(_vm, 0, {} if _ceiling.has(_service) else _quota)
 		for index in mix:
 			if Gear.unlocked(_vm, index): _mix[index] = mix[index]
 		_show()
@@ -140,7 +158,11 @@ func _init() -> void:
 func begin(vm: MilitaryViewModel, id: int, quota := {}) -> void:
 	_vm = vm
 	corps = id
-	_quota = quota.duplicate()
+	_service = -1
+	_heads = 0
+	for unit in quota:
+		_service = unit
+		_heads = quota[unit]
 	_before.clear()
 	_ceiling.clear()
 	_mix.clear()
@@ -149,11 +171,13 @@ func begin(vm: MilitaryViewModel, id: int, quota := {}) -> void:
 	_more.button_pressed = false
 	_name.text = ""
 	_priority.select(1)
+	_rally_cell = -1
 	_note.text = ""
 	for row in vm.snapshot().get("corps", []):
 		if int(row.id) != id: continue
 		_name.text = row.get("name", "")
 		_priority.select(int(row.get("priority", 1)))
+		_rally_cell = int(row.get("rally_cell", -1))
 		var pairs: PackedInt32Array = row.get("int_pairs", PackedInt32Array())
 		var units: int = vm.catalog().get("units", []).size()
 		for i in range(0, pairs.size(), 2):
@@ -161,9 +185,11 @@ func begin(vm: MilitaryViewModel, id: int, quota := {}) -> void:
 				_mix[pairs[i] - units] = pairs[i + 1]
 				_mix_before[pairs[i] - units] = pairs[i + 1]
 				continue
-			_quota[pairs[i]] = pairs[i + 1]
+			_service = pairs[i]
+			_heads = pairs[i + 1]
 			_before[pairs[i]] = pairs[i + 1]
 			if not vm.unit_unlocked(pairs[i]): _ceiling[pairs[i]] = pairs[i + 1]
+	_select_default_service()
 	_title.text = "调整编制" if id else "新建军团"
 	_save.text = "保存编制" if id else "建立军团"
 	_disband.visible = id != 0
@@ -183,7 +209,7 @@ func refresh(vm: MilitaryViewModel) -> void:
 func _units() -> Array:
 	var units := []
 	for index in _vm.catalog().get("units", []).size():
-		if _vm.unit_unlocked(index) or _quota.get(index, 0) > 0 or _ceiling.has(index):
+		if _vm.unit_unlocked(index) or index == _service or _ceiling.has(index):
 			units.append(index)
 	# Militia first; what the country can no longer raise at the end.
 	units.sort_custom(func(a, b):
@@ -192,21 +218,15 @@ func _units() -> Array:
 	return units
 
 
-func _sum() -> int:
-	var total := 0
-	for unit in _quota: total += int(_quota[unit])
-	return total
-
-
-## Troop types, then each equipment slot. Only what the country has unlocked, or
-## the corps still carries, is listed; an empty slot has no heading.
+## Show the military gate for known goods, including equipment still in use.
 func _keys() -> Array:
 	var keys: Array = [TROOP_HEAD]
 	keys.append_array(_units())
 	for slot in Gear.SLOTS.size():
 		var pieces := []
 		for index in Gear.rows(_vm).size():
-			if int(Gear.row(_vm, index).slot) == slot and (Gear.unlocked(_vm, index) or _mix.has(index)):
+			if int(Gear.row(_vm, index).slot) != slot: continue
+			if Gear.unlocked(_vm, index) or _mix.has(index) or Gear.good_unlocked(_vm, index):
 				pieces.append(GEAR_KEY + index)
 		if not pieces.is_empty():
 			keys.append(HEAD_KEY + slot)
@@ -222,19 +242,21 @@ func _used(slot: int) -> int:
 
 
 func _show_head(line: Control, key: int) -> void:
-	var title := "兵役体制（单选）"
-	var note := "决定平时/战时占岗比例、组织度上限、军饷与装备熟练度"
+	var title := "兵役体制"
+	var note := "全团统一，影响占岗、组织度、军饷与装备熟练度"
 	if key != TROOP_HEAD:
 		var slot := key - HEAD_KEY
 		title = Gear.SLOTS[slot]
-		note = "%s %d%%" % [Gear.SLOT_REST[slot], (10000 - _used(slot)) / 100]
+		var free := 10000 - _used(slot)
+		note = "%s %d%%" % [Gear.SLOT_REST[slot], free / 100]
+		if slot == 2: note += " · 实际配备达到 90% 才能加速"
+		if free == 0: note += " · 配比已满，先调低其他装备"
 	(line.get_meta("title") as Label).text = title
 	(line.get_meta("note") as Label).text = note
 
 
 func _show_unit(line: Control, unit: int) -> void:
 	var facts := _vm.unit_facts(unit)
-	var heads := int(_quota.get(unit, 0))
 	var row := _vm.unit_row(unit)
 	var is_militia := bool(facts.militia)
 	var is_conscript := (not is_militia) and bool(row.get("mobilized", false))
@@ -242,16 +264,14 @@ func _show_unit(line: Control, unit: int) -> void:
 		"平时 50% / 战时 100% · 组织度上限 80%" if is_conscript else "常驻 100% · 组织度上限 100%")
 	var training := "免训练" if is_militia or int(facts.training_days) <= 0 else "练成 %d 天" % int(facts.training_days)
 	var first := "%s · %s · %d%% 军饷" % [service_note, training, roundi(float(row.get("wage_q16", Gear.Q16)) / Gear.Q16 * 100.0)]
-	var second := "" if facts.unlocked else "已淘汰，只能缩编"
-	(line.get_meta("stats") as Label).text = first
-	(line.get_meta("sub") as Control).visible = not second.is_empty()
-	Kit.say(line.get_meta("kind"), second, Kit.MUTED)
-	var field: LineEdit = line.get_meta("count")
-	if not field.has_focus(): field.text = str(heads)
-	(line.get_meta("minus") as Button).disabled = heads <= 0
-	(line.get_meta("plus") as Button).disabled = heads >= int(_ceiling.get(unit, 2147483647))
-	var delta := heads - int(_before.get(unit, 0))
-	Kit.say(line.get_meta("delta"), "" if delta == 0 else "%+d" % delta, Kit.OURS if delta > 0 else Kit.WARN)
+	var choice: CheckBox = line.get_meta("choice")
+	choice.button_pressed = unit == _service
+	choice.disabled = not facts.unlocked and _heads > int(_ceiling.get(unit, 0))
+	choice.tooltip_text = first
+	var note := ("民兵" if is_militia else ("征召" if is_conscript else "常备")) if facts.unlocked else "已淘汰"
+	var values := ["%d%%" % (60 if is_militia else (80 if is_conscript else 100)), "%d 天" % int(facts.training_days), "%d%%" % roundi(float(row.get("wage_q16", Gear.Q16)) / Gear.Q16 * 100.0)]
+	for i in values.size(): line.get_meta("rates")[i].get_child(1).text = values[i]
+	Kit.say(line.get_meta("stats"), note, Kit.INK if facts.unlocked else Kit.MUTED)
 
 
 func _show_gear(line: Control, index: int) -> void:
@@ -260,10 +280,13 @@ func _show_gear(line: Control, index: int) -> void:
 	var share := int(_mix.get(index, 0))
 	var locked := not Gear.unlocked(_vm, index)
 	var handling := clampi(int(gear.get("complexity", 0)), 0, HANDLING_TIPS.size() - 1)
-	var qty := Gear.need_count(_sum(), share, gear)
+	var qty := Gear.need_count(_heads, share, gear)
 	var need := "需 %s 件" % UITokens.format_compact_number_cn(qty, 0)
 	(line.get_meta("stats") as Label).text = Gear.describe(_vm, index)
-	Kit.say(line.get_meta("kind"), need, Kit.INK if qty > 0 else Kit.MUTED)
+	if locked:
+		Kit.say(line.get_meta("kind"), "配发需要：" + _vm.technology_name(gear.tech), Kit.WARN)
+	else:
+		Kit.say(line.get_meta("kind"), need, Kit.INK if qty > 0 else Kit.MUTED)
 	var gauge: ComplexityGauge = line.get_meta("gauge")
 	gauge.level = handling
 	gauge.tooltip_text = HANDLING_TIPS[handling]
@@ -274,12 +297,36 @@ func _show_gear(line: Control, index: int) -> void:
 	Kit.say(line.get_meta("delta"), "" if delta == 0 else "%+d%%" % delta, Kit.OURS if delta > 0 else Kit.WARN)
 
 
+func rally_cells() -> PackedInt32Array:
+	return _vm.snapshot().get("rally_cells", PackedInt32Array())
+
+
+func rally_focus() -> int:
+	if _rally_cell >= 0:
+		return _rally_cell if rally_valid() else -1
+	for row in _vm.snapshot().get("corps", []):
+		if int(row.id) == corps and int(row.get("rally_cell", -1)) < 0:
+			return int(row.get("effective_rally_cell", -1))
+	return -1
+
+
+func set_rally(cell: int) -> void:
+	_rally_cell = cell
+	_confirm = &""
+	_note.text = ""
+	_show()
+
+
+func rally_valid() -> bool:
+	return _rally_cell == -1 or _rally_cell in rally_cells()
+
+
 func _show() -> void:
 	Kit.rows(_rows, _keys(), _make_row, func(line: Control, key: int):
 		if key >= HEAD_KEY: _show_head(line, key)
 		elif key >= GEAR_KEY: _show_gear(line, key - GEAR_KEY)
 		else: _show_unit(line, key))
-	var total := _sum()
+	var total := _heads
 	var was := 0
 	for unit in _before: was += int(_before[unit])
 	var snap := _vm.snapshot()
@@ -291,20 +338,16 @@ func _show() -> void:
 	var actual := int(row.get("actual_heads", 0))
 	var soldiers := int(snap.get("soldiers_total", 0))
 	var cost := int(snap.get("per_soldier_cost", 0))
-	_scaling = true
-	_total.value = total
+	_total.set_value_no_signal(total)
 	_total.set_context(actual, maxi(actual, soldiers - others) if soldiers > 0 else -1)
-	_scaling = false
 	var parts := PackedStringArray(["满编 %s 人" % Kit.heads(total) + (" (%+d)" % (total - was) if total != was and corps else "")])
 	if cost > 0:
 		parts.append("每日军费 %s" % MilitaryViewModel._money_text(total * cost) +
 			(" (%s)" % Kit.signed(MilitaryViewModel.money((total - was) * cost), 1) if total != was and corps else ""))
-	var days := 0
-	for unit in _quota:
-		var facts := _vm.unit_facts(unit)
-		if int(_quota[unit]) > int(_before.get(unit, 0)) and not facts.militia:
-			days = maxi(days, int(facts.training_days))
-	if days: parts.append("新兵约 %d 天练成" % days)
+	if total > int(_before.get(_service, 0)):
+		var facts := _vm.unit_facts(_service)
+		if not facts.militia and int(facts.training_days) > 0:
+			parts.append("新兵约 %d 天练成" % int(facts.training_days))
 	_facts.text = " · ".join(parts)
 	var preview := Gear.preview(_vm, _quota, _mix)
 	var lines := PackedStringArray()
@@ -315,8 +358,15 @@ func _show() -> void:
 	if not need.is_empty(): lines.append("需配：" + "、".join(need))
 	_gear.visible = total > 0 and not lines.is_empty()
 	Kit.say(_gear, "\n".join(lines), Kit.WARN if preview.short_of_transport else Kit.INK)
-	_save.disabled = total <= 0 or (corps != 0 and not _changed())
-	_keep.disabled = total <= 0 or not _ceiling.is_empty()
+	var automatic := _rally_cell == -1
+	var place := "跟随首都" if automatic else _vm.cell_name(_rally_cell)
+	_rally.disabled = rally_cells().is_empty()
+	_rally.text = "地图选点" if automatic else ("改选 · " + place if rally_valid() else "集结地已失效")
+	_rally.tooltip_text = ("暂无可选聚落" if _rally.disabled else "在地图上选择集结地") + "\n当前：" + place + "\n用于新建、重建和复员，不移动现役军团。"
+	Kit.choose(_capital, automatic)
+	_capital.disabled = automatic
+	_save.disabled = not rally_valid() or total <= 0 or (corps != 0 and not _changed())
+	_keep.disabled = total <= 0 or _ceiling.has(_service)
 	var stored := {}
 	for item in snap.get("corps_templates", []):
 		stored[int(item.id)] = "模板 · " + (item.name if not String(item.name).is_empty() else "第 %d 号" % item.id)
@@ -334,7 +384,7 @@ func _show() -> void:
 func _changed() -> bool:
 	for row in _vm.snapshot().get("corps", []):
 		if int(row.id) == corps:
-			return row.int_pairs != _pairs() or row.name != _name.text.strip_edges() or int(row.priority) != _priority.selected
+			return row.get("rally_cell", -1) != _rally_cell or row.int_pairs != _pairs() or row.name != _name.text.strip_edges() or int(row.priority) != _priority.selected
 	return false
 
 
@@ -357,7 +407,7 @@ func _make_head() -> Control:
 	return line
 
 
-## Icon, name and two lines of numbers, shared by troop and equipment rows.
+## Equipment icon, name and two lines of numbers.
 func _make_line(icon: StringName, title: String) -> HBoxContainer:
 	var line := Kit.hbox(10)
 	line.custom_minimum_size.y = 52
@@ -419,79 +469,50 @@ func _share(index: int, change: int) -> void:
 
 
 func _make_unit(unit: int) -> Control:
-	var line := _make_line(_vm.unit_icon(unit), _vm.unit_name(unit))
-	var minus := Kit.button("－")
-	var plus := Kit.button("＋")
-	var count := UIControlParts.line_edit()
-	count.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	count.custom_minimum_size = Vector2(96, 38)
-	count.add_theme_font_size_override("font_size", Kit.VALUE)
-	count.add_theme_font_override("font", UITokens.UI_FONT_BOLD)
-	count.text_submitted.connect(func(_text): count.release_focus())
-	count.focus_exited.connect(func(): _set_unit(unit, count.text.to_int()))
-	for step in [[minus, -1], [plus, 1]]:
-		step[0].custom_minimum_size.x = maxf(42.0, Kit.TouchUI.units(40.0))
-		step[0].pressed.connect(func(): _step(unit, step[1]))
-	line.add_child(minus)
-	line.add_child(count)
-	line.add_child(plus)
-	var delta := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
-	line.add_child(delta)
-	for part in {"minus": minus, "plus": plus, "count": count, "delta": delta}.keys():
-		line.set_meta(part, {"minus": minus, "plus": plus, "count": count, "delta": delta}[part])
+	var line := Kit.hbox(10)
+	var choice := UIControlParts.check_box()
+	choice.button_group = _services
+	choice.text = _vm.unit_name(unit)
+	choice.custom_minimum_size = Vector2(122, maxf(42, Kit.TouchUI.units(40)))
+	choice.add_theme_font_size_override("font_size", Kit.BODY)
+	choice.add_theme_font_override("font", UITokens.UI_FONT_BOLD)
+	choice.pressed.connect(func(): _set_unit(unit, _heads))
+	var stats := Kit.wrapped("", Kit.NOTE, Kit.INK)
+	stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(MilitaryPaperStyle.sticker(String(_vm.unit_icon(unit)), 34))
+	line.add_child(choice)
+	line.add_child(stats)
+	var rates := []
+	for spec in [["military.army.organization", "组织度上限"], ["military.plan.training", "训练时间"], ["military.army.pay", "军饷"]]:
+		var metric := Kit.metric(spec[0], spec[1], 88)
+		line.add_child(metric)
+		rates.append(metric)
+	line.set_meta("rates", rates)
+	line.set_meta("choice", choice)
+	line.set_meta("stats", stats)
 	return line
 
 
-func _step(unit: int, way: int) -> void:
-	var heads := int(_quota.get(unit, 0))
-	var size := 10 if maxi(heads, _sum()) < 200 else (50 if maxi(heads, _sum()) < 1000 else 100)
-	_set_unit(unit, heads + way * size * (5 if Input.is_key_pressed(KEY_SHIFT) else 1))
+func _select_default_service() -> void:
+	if _service >= 0: return
+	for unit in _units():
+		if _vm.unit_unlocked(unit):
+			_service = unit
+			break
+
+
+func _set_heads(value: float) -> void:
+	_set_unit(_service, int(value))
 
 
 func _set_unit(unit: int, heads: int) -> void:
-	heads = clampi(heads, 0, int(_ceiling.get(unit, 10000000)))
-	if heads == int(_quota.get(unit, 0)):
+	if unit < 0:
+		_total.set_value_no_signal(0)
 		return
-	# Single service tier per corps: selecting heads on a tier switches the whole corps to that tier.
-	if heads > 0:
-		_quota.clear()
-		_quota[unit] = heads
-	else:
-		_quota.erase(unit)
+	_service = unit
+	_heads = clampi(heads, 0, int(_ceiling.get(unit, 2147483647)))
 	_confirm = &""
 	_note.text = ""
-	_show()
-
-
-## The slider keeps the mix. Largest remainders decide the odd men, in unit
-## order, so dragging back and forth cannot drift.
-func _scale(value: float) -> void:
-	if _scaling: return
-	var wanted := int(value)
-	var total := _sum()
-	if total <= 0:
-		var units := _units()
-		if wanted > 0 and not units.is_empty(): _quota[units[0]] = wanted
-	else:
-		var units := _quota.keys()
-		units.sort()
-		var shares := []
-		var given := 0
-		for unit in units:
-			var exact := float(_quota[unit]) * wanted / total
-			var heads := mini(floori(exact), int(_ceiling.get(unit, 2147483647)))
-			shares.append([exact - heads, unit, heads])
-			given += heads
-		shares.sort_custom(func(a, b): return a[0] > b[0] if not is_equal_approx(a[0], b[0]) else a[1] < b[1])
-		for share in shares:
-			var extra := 0
-			if given < wanted and not _ceiling.has(share[1]):
-				extra = 1
-				given += 1
-			_quota[share[1]] = share[2] + extra
-	for unit in _quota.keys():
-		if int(_quota[unit]) <= 0 and wanted > 0 and total > 0: _quota[unit] = 0
-	_confirm = &""
 	_show()
 
 
@@ -500,31 +521,25 @@ func _load_template(index: int) -> void:
 	var units: int = _vm.catalog().get("units", []).size()
 	for row in _vm.snapshot().get("corps_templates", []):
 		if int(row.id) != id: continue
-		_quota.clear()
+		_service = -1
+		_heads = 0
 		_mix.clear()
 		for i in range(0, row.int_pairs.size(), 2):
 			var code := int(row.int_pairs[i])
 			if code >= units:
 				if Gear.unlocked(_vm, code - units): _mix[code - units] = row.int_pairs[i + 1]
-			elif _vm.unit_unlocked(code): _quota[code] = row.int_pairs[i + 1]
+			elif _vm.unit_unlocked(code):
+				_service = code
+				_heads = row.int_pairs[i + 1]
+		_select_default_service()
 	_show()
-
-
-func _clean(retired: bool) -> Dictionary:
-	var out := {}
-	for unit in _quota:
-		if int(_quota[unit]) > 0 and (retired or not _ceiling.has(unit)): out[unit] = _quota[unit]
-	return out
 
 
 func _pairs() -> PackedInt32Array:
 	var out := PackedInt32Array()
-	var quota := _clean(true)
-	var units := quota.keys()
-	units.sort()
-	for unit in units:
-		out.append(unit)
-		out.append(quota[unit])
+	if _service >= 0 and _heads > 0:
+		out.append(_service)
+		out.append(_heads)
 	var pieces := _mix.keys()
 	pieces.sort()
 	for index in pieces:
@@ -543,7 +558,11 @@ func _twice(what: StringName, action: Callable) -> void:
 
 
 func _write(op: StringName, id: int) -> void:
+	if op in [&"military.corps.create", &"military.corps.edit"] and not rally_valid():
+		rejected(RALLY_LOST)
+		return
 	var result: Dictionary = submit.call(op, {"other": id, "name": _name.text.strip_edges(), "priority": _priority.selected,
+		"rally_cell": _rally_cell if op in [&"military.corps.create", &"military.corps.edit"] else -1,
 		"int_pairs": _pairs()})
 	if not result.get("ok", false):
 		rejected(String(result.get("message", "")))
@@ -557,5 +576,8 @@ func _write(op: StringName, id: int) -> void:
 
 
 func rejected(text: String) -> void:
+	# The rally button itself shows the error and clears it on recovery.
+	if text == RALLY_LOST and not rally_valid():
+		return
 	Kit.say(_note, "未执行：" + text if not text.is_empty() else "没能保存，请重试", Kit.FOE)
 	_note.visible = true

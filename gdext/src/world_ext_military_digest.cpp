@@ -252,23 +252,17 @@ void NativeMilitaryRuntime::capture_military_digest(MilitaryWorldDigest &digest,
             equipment, digest.country_equipment_available);
         std::sort(goods.begin(), goods.end());
         goods.erase(std::unique(goods.begin(), goods.end()), goods.end());
-        for (const int32_t good : goods) {
-            std::vector<int32_t> market_cells;
-            std::vector<int64_t> sellable;
-            std::vector<int64_t> price;
-            std::vector<uint8_t> stocked;
-            economy_api::military_read_market(*economy, good, market_cells, sellable, price, stocked);
-            for (size_t i = 0; i < market_cells.size(); ++i) {
-                scratch.market_cell.push_back(market_cells[i]);
-                scratch.market_good.push_back(good);
-                scratch.market_sellable.push_back(sellable[i]);
-                scratch.market_price.push_back(price[i]);
-                const int32_t cell = market_cells[i];
-                if (cell < 0 || cell >= cells) continue;
-                const int32_t owner = digest.cell_owner_slot[cell];
-                if (equipment[good] && stocked[i] && owner >= 0 && owner < country_count)
-                    digest.country_equipment_available[static_cast<size_t>(owner) * good_count + good] = 1;
-            }
+        std::vector<uint8_t> stocked;
+        economy_api::military_read_markets(*economy, goods, scratch.market_cell,
+            scratch.market_good, scratch.market_sellable, scratch.market_price, stocked);
+        for (size_t i = 0; i < scratch.market_cell.size(); ++i) {
+            const int32_t cell = scratch.market_cell[i];
+            const int32_t good = scratch.market_good[i];
+            if (cell < 0 || cell >= cells || good < 0 ||
+                static_cast<size_t>(good) >= equipment.size()) continue;
+            const int32_t owner = digest.cell_owner_slot[cell];
+            if (equipment[good] && stocked[i] && owner >= 0 && owner < country_count)
+                digest.country_equipment_available[static_cast<size_t>(owner) * good_count + good] = 1;
         }
         for (int32_t slot = 0; slot < country_count; ++slot)
             digest.country_soldier_living_cost[static_cast<size_t>(slot)] =
@@ -701,8 +695,8 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
         case MILITARY_INTENT_ARMY_PAY:
         case MILITARY_INTENT_PAY_WAGES: settled.add({receipt.committed_amount, 0, 0}); break;
         case MILITARY_INTENT_ENLIST:
-        case MILITARY_INTENT_LEVY: inducted += receipt.committed_count; break;
-        case MILITARY_INTENT_DISCHARGE: discharged += receipt.committed_count; break;
+        case MILITARY_INTENT_LEVY:
+        case MILITARY_INTENT_DISCHARGE: break; // included in the reconciled personnel report
         case MILITARY_INTENT_ARMY_EMBARK: embarked += receipt.committed_count; break;
         case MILITARY_INTENT_ARMY_DISEMBARK: returned += receipt.committed_count; break;
         case MILITARY_INTENT_ARMY_MERGE_LANES:
@@ -732,6 +726,10 @@ Dictionary NativeMilitaryRuntime::run_day(int64_t day) {
     }
     out["combat_debits"] = combat;
     out["settled_losses"] = settled_losses;
+    for (const auto &entry : core->report().personnel) {
+        inducted += entry.second.recruited;
+        discharged += entry.second.discharged;
+    }
     out["settled_recruits"] = inducted;
     out["settled_discharges"] = discharged;
     out["settled_purchase_goods"] = received;

@@ -64,6 +64,7 @@ static func build_drawer_items(toolbar, initial_category: int) -> Array:
 		toolbar.Category.RESOURCES: "资源储量",
 		toolbar.Category.BIOLOGY: "生物分布",
 		toolbar.Category.TAX: "国家与经济",
+		toolbar.Category.MILITARY: "军事视角",
 	}
 	if initial_category == toolbar.Category.NONE:
 		items.append({"id": &"__cat_res__", "label": "资源储量图层 ›", "badge": "目录", "icon_key": &"hud.overlay.resources"})
@@ -128,13 +129,13 @@ static func build_drawer_items(toolbar, initial_category: int) -> Array:
 					"request": req,
 					"category": sec_cat,
 				})
-	if initial_category == toolbar.Category.NONE \
+	if initial_category in [toolbar.Category.NONE, toolbar.Category.MILITARY] \
 			and is_instance_valid(toolbar._military_toolbar) \
 			and toolbar._military_toolbar.has_method("layer_visibility"):
 		var mil_avail: bool = bool(toolbar._military_toolbar.visible)
 		if mil_avail:
 			var vis: Dictionary = toolbar._military_toolbar.call("layer_visibility")
-			var active_mode: int = 2 if bool(vis.get(&"hidden", false)) else (1 if bool(vis.get(&"detailed", false)) else 0)
+			var active_mode: int = toolbar._military_toolbar.current_mode()
 			items.append({"id": &"__hdr_mil__", "label": "军事显示与图层", "section_header": true})
 			for mode_idx in MilitaryMapToolbar.MODES.size():
 				var mode_on := mode_idx == active_mode
@@ -142,7 +143,7 @@ static func build_drawer_items(toolbar, initial_category: int) -> Array:
 					"id": StringName("mil_mode:%d" % mode_idx),
 					"label": String(MilitaryMapToolbar.MODES[mode_idx]),
 					"badge": "当前" if mode_on else "",
-					"icon_key": &"hud.overlay.military",
+					"icon_key": MilitaryMapToolbar.MODE_ICONS[mode_idx],
 					"active": mode_on,
 					"military_mode_index": mode_idx,
 				})
@@ -178,6 +179,7 @@ static func open_mobile_drawer(toolbar, initial_category: int) -> void:
 		toolbar.Category.RESOURCES: "资源储量",
 		toolbar.Category.BIOLOGY: "生物分布",
 		toolbar.Category.TAX: "国家与经济",
+		toolbar.Category.MILITARY: "军事视角",
 	}
 	var items := build_drawer_items(toolbar, initial_category)
 	if items.is_empty():

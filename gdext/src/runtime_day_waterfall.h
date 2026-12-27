@@ -21,7 +21,19 @@ public:
         ECONOMY_FORMULAS, ECONOMY_MIRROR_CAPTURE, ECONOMY_MIRROR_PUBLISH,
         ECONOMY_POD_HASH, ECONOMY_SNAPSHOT, ECONOMY_COMMANDS,
         POST_LOOP, WORKER_RECEIPTS, WORKER_RETRY,
-        WORKER_CLIMATE_WRITEBACK, WORKER_PUBLISH_DAY, COUNT
+        WORKER_CLIMATE_WRITEBACK, WORKER_PUBLISH_DAY,
+        TAIL_NATURAL_RESOURCE_RECOVERY,
+        TAIL_BIO_OCCUPANCY,
+        TAIL_MILITARY,
+        TAIL_VISION,
+        TAIL_EFFECT_ADAPTER,
+        TAIL_TRIGGER_DELIVERY,
+        TAIL_IDEOLOGY_PROJECTION,
+        TAIL_ERA_ADVANCEMENT,
+        TAIL_PREPARE_ENVIRONMENT,
+        TAIL_NARRATIVE,
+        TAIL_WEATHER_RESEARCH,
+        COUNT
     };
     static Segment domain(uint16_t id) noexcept {
         return id >= 1 && id <= 12
@@ -75,7 +87,19 @@ private:
                 "econ.formulas", "econ.mirror_capture", "econ.mirror_publish",
                 "econ.pod_hash", "econ.snapshot", "econ.commands",
                 "post_loop", "w.receipts", "w.retry",
-                "w.climate_writeback", "w.publish_day"};
+                "w.climate_writeback", "w.publish_day",
+                "tail.natural_resource_recovery",
+                "tail.bio_occupancy",
+                "tail.military",
+                "tail.vision",
+                "tail.effect_adapter",
+                "tail.trigger_delivery",
+                "tail.ideology_projection",
+                "tail.era_advancement",
+                "tail.prepare_environment",
+                "tail.narrative",
+                "tail.weather_research",
+            };
             std::fprintf(file, "day,attempt,committed,mask");
             for (const char *name : names) std::fprintf(file, ",%s", name);
             std::fprintf(file, ",total,residual\n");

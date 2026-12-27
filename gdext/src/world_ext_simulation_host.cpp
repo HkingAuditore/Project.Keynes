@@ -176,8 +176,10 @@ void DCWorldExt::sim_trace_main_write(const char *tag) {
         for (size_t i = 0; i < size; ++i) hash = (hash ^ bytes[i]) * 1099511628211ull;
         return static_cast<unsigned long long>(hash ^ size);
     };
+    // Trace only needs the same committed-day cursor used by report().
+    // Avoid collecting diagnostics for every domain during map writeback.
     const long long committed = _runtime_host != nullptr
-        ? static_cast<long long>(_runtime_host->report().committed_day) : -1;
+        ? static_cast<long long>(_runtime_host->control_state().committed_day) : -1;
     std::fprintf(trace,
         "[main-write] fn=%s committed=%lld base=%llu soil=%llu moist=%llu temp=%llu "
         "wtype=%llu wint=%llu veg=%llu tta=%llu\n",

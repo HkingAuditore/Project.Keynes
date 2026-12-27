@@ -50,11 +50,24 @@ func _consume_runtime_commit_if_ready(host, report_override: Dictionary = {}) ->
 	if not host._native_environment_active or \
 			String(report.get("requested_simulation_thread_mode", "OFF")) != "ACTIVE":
 		return
+	var poll_start := Time.get_ticks_usec()
 	var commit: Dictionary = host._generator.poll_runtime_commit(host._runtime_commit_generation, true)
+	var poll_us := Time.get_ticks_usec() - poll_start
+	host._last_poll_us += poll_us
+	host._sched_poll_us += poll_us
+	host._sched_poll_max_us = maxi(host._sched_poll_max_us, poll_us)
 	if commit.has("boundary_results"):
+		var signal_start := Time.get_ticks_usec()
 		host.simulation_command_results.emit(commit["boundary_results"])
+		var signal_us := Time.get_ticks_usec() - signal_start
+		host._last_signal_us += signal_us
+		host._sched_signal_us += signal_us
 	if bool(commit.get("colonization_quotes_ready", false)):
+		var signal_start := Time.get_ticks_usec()
 		host.colonization_quotes_ready.emit()
+		var signal_us := Time.get_ticks_usec() - signal_start
+		host._last_signal_us += signal_us
+		host._sched_signal_us += signal_us
 	var received_new_commit = bool(commit.get("ok", false)) \
 			and bool(commit.get("available", false)) \
 			and int(commit.get("generation", 0)) > host._runtime_commit_generation
@@ -75,7 +88,11 @@ func _consume_runtime_commit_if_ready(host, report_override: Dictionary = {}) ->
 		var old_day: int = host._runtime_commit_day
 		host._runtime_commit_generation = generation
 		host._runtime_commit_day = commit_day
+		var signal_start := Time.get_ticks_usec()
 		host.map_fields_received.emit(commit_day)
+		var signal_us := Time.get_ticks_usec() - signal_start
+		host._last_signal_us += signal_us
+		host._sched_signal_us += signal_us
 		if commit_day <= old_day or int(commit.get("from_day", -1)) == commit_day:
 			host._generator.get_data_core_world_ext().finish_runtime_display_frame()
 			host._publish_player_confirmation(host._runtime_control_state())

@@ -49,6 +49,61 @@ def compile_native_check(exe: Path, *sources: str, threaded: bool = False) -> Pa
 
 
 class GuardsTest(unittest.TestCase):
+    def test_economy_market_singleton(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = compile_native_check(Path(directory) / 'market-singleton',
+                                       'tests/economy_market_singleton_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_economy_paged_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = compile_native_check(Path(directory) / 'economy-paged-state',
+                                       'tests/economy_paged_state_test.cpp',
+                                       'src/runtime_switch_registry.cpp', threaded=True)
+            subprocess.run([str(exe)], check=True)
+
+    def test_trigger_empty_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'trigger-empty-keys'
+            exe = compile_native_check(exe, 'tests/runtime_trigger_empty_keys_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_runtime_checkpoint_wire(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'runtime-checkpoint-wire'
+            exe = compile_native_check(exe, 'tests/runtime_checkpoint_wire_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_country_research_column_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'country-research-column-hash'
+            exe = compile_native_check(exe, 'tests/country_research_column_hash_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_country_column_memo(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'country-column-memo'
+            exe = compile_native_check(exe, 'tests/country_column_memo_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_country_tax_column_hash(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'country-tax-column-hash'
+            exe = compile_native_check(exe, 'tests/country_tax_column_hash_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_production_market_tasks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'production-market-tasks'
+            exe = compile_native_check(exe, 'tests/economy_production_tasks_test.cpp', threaded=True)
+            subprocess.run([str(exe)], check=True)
+
+    def test_runtime_perf_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / 'runtime-perf-diagnostics'
+            exe = compile_native_check(exe, 'tests/runtime_perf_diagnostics_test.cpp', threaded=True)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
     def test_control_wakeup_check_to_wait_transition(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / 'control-wakeup-test'

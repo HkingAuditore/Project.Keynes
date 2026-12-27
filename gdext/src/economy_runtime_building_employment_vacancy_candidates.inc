@@ -231,7 +231,7 @@
         // each successive job receives its proportional share of the remaining
         // mobile unemployed pool rather than winning by loop order.
         for (int32_t g : hire_order) {
-            const auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             const BuildingType &type = _building_types[group.type_id];
             const int64_t owner_need = std::max<int64_t>(0,
                 group_owner_target[g - first] - group.filled_owner);
@@ -300,9 +300,10 @@
             if (source_signature < 0 || source_signature >=
                     static_cast<int32_t>(_signatures.size()))
                 return deny(EMPLOYMENT_REJECTION_SOURCE_SIGNATURE);
+            const auto &candidate_group = cell_groups[static_cast<size_t>(candidate.group - first)];
             const int64_t target_cost = candidate.role >= 0
                 ? employee_living_cost(static_cast<int32_t>(
-                    building_view(static_cast<size_t>(candidate.group)).employee_fill_begin)
+                    candidate_group.employee_fill_begin)
                     + candidate.role)
                 : living_cost_for_signature(
                     cell, candidate.target_signature, -1, _saturation_count);
@@ -315,8 +316,6 @@
             // cash-depleted unemployed cohort can never re-enter existing
             // profitable workshops, which also caps employee hiring and blocks
             // investment via ACTIVE_OWNER_VACANCY.
-            const auto candidate_group = building_view(
-                static_cast<size_t>(candidate.group));
             const bool waive_unemployed_entry_savings =
                 entry_savings_days(candidate.profession) <= 5 ||
                 candidate_group.owner_vacancy_cycles > 0;

@@ -521,6 +521,8 @@ int64_t NativeEconomyRuntime::market_flow_deficit_daily(
 void NativeEconomyRuntime::credit_input_substitute_demand(
         int32_t cell, const ProductionInput &input,
         int32_t selected_candidate_index, int64_t planned) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     if (planned <= 0 || cell < 0 || cell >= _cell_count.get()) return;
     for (int32_t c = input.candidate_begin;
          c < input.candidate_begin + input.candidate_count; ++c) {

@@ -269,18 +269,15 @@ void NativeEconomyRuntime::attribute_family_owner_employment_for_cell(
     thread_local std::vector<std::pair<int32_t, int64_t>> member_seats;
     member_seats.clear();
     for (int32_t g = first; g < last; ++g) {
-        {
-            const auto view = building_view(static_cast<size_t>(g));
-            if (view.count <= 0 || view.owner_signature_id < 0) continue;
-        }
-        auto group = building_at(static_cast<size_t>(g));
+        const auto group = building_view(static_cast<size_t>(g));
+        if (group.count <= 0 || group.owner_signature_id < 0) continue;
         const int32_t ob = _family_building_offsets[g];
         const int32_t oe = _family_building_offsets[g + 1];
         const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
         if (owner_slot < 0) {
             // No local cohort can operate this group, so both the owner fill
             // and every family's share of it are zero.
-            group.filled_owner = 0;
+            buildings_store().filled_owner.write_scalar(g, 0, market_mutation_sink());
             for (int32_t p = ob; p < oe; ++p) {
                 auto ownership_write = family_ownerships().edit_row(_family_building_edge_indices[p], market_mutation_sink());
                 ownership_write[0].filled_owner = 0;

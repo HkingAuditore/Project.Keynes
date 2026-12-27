@@ -62,7 +62,7 @@ func place(layer, pos: Vector2, pick: Dictionary, index: int, heads: int, task: 
 	if not layer._view.has_point(pos):
 		return
 	var distant: bool = layer.lod == Lod.LOD_AGGREGATE
-	var focus: bool = layer.selected == pick.id
+	var focus: bool = layer.selected == pick.id or pick.id in layer.additional
 	var center := pos if distant else pos + Vector2(30, -26)
 	var safe: Rect2 = layer._view.grow(-24)
 	var nearest := {}

@@ -44,6 +44,7 @@
 
     std::atomic<uint64_t> _command_queue_capacity_exceeded{0};
     std::atomic<uint64_t> _receipt_queue_capacity_exceeded{0};
+    PollLockTiming _poll_lock;
     RuntimeWorkerTiming _worker_timing;
     RuntimeDayWaterfall _day_waterfall;
     std::atomic<uint64_t> _worker_fault_count{0};

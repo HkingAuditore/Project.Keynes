@@ -1,8 +1,10 @@
+#include "economy_cost_probe.h"
 #include "economy_runtime_fiscal_includes.inc"
 
 namespace pk {
 
 bool NativeEconomyRuntime::commit_fiscal(std::string &error) {
+    EconomyCostProbe probe("building_commit.fiscal_fold", _current_day.get());
     if (_country_runtime == nullptr) {
         error = "country_runtime_required";
         return false;
@@ -148,16 +150,24 @@ bool NativeEconomyRuntime::commit_fiscal(std::string &error) {
             }
         }
     }
+    // The frozen territory index includes off-cycle trade destinations and
+    // preserves ascending cell order within each country. A cold restore can
+    // reach settlement before the derived index has been rebuilt.
+    const bool indexed = domestic_fiscal_active && country_territory_index_ready() &&
+        _country_territory_cache.valid && _country_territory_cache.owners == _epoch_cell_country;
     for (int32_t country = 0; country < _epoch_country_count; ++country) {
+        const int32_t first = indexed ? _epoch_country_cell_offsets[country] : 0;
+        const int32_t last = indexed ? _epoch_country_cell_offsets[country + 1] : fiscal_cell_count;
         int64_t collected_total = 0;
         int64_t unused_total = 0;
         for (int32_t kind = 0; domestic_fiscal_active &&
              kind < ACTIVE_TAX_KIND_COUNT; ++kind) {
             const size_t summary = static_cast<size_t>(country) *
                 CountryApi::TAX_KIND_COUNT + kind;
-            for (int32_t cell = 0; cell < fiscal_cell_count; ++cell) {
-                if (cell < 0 || cell >= fiscal_cell_count ||
-                    _epoch_cell_country[cell] != country) continue;
+            for (int32_t edge = first; edge < last; ++edge) {
+                const int32_t cell = indexed ? _epoch_country_cells[edge] : edge;
+                if (cell < 0 || cell >= fiscal_cell_count || _epoch_cell_country[cell] != country)
+                    continue;
                 const size_t lane = static_cast<size_t>(cell) *
                     ACTIVE_TAX_KIND_COUNT + kind;
                 // Summary rows for non-settlement lanes were folded above.
@@ -435,6 +445,7 @@ bool NativeEconomyRuntime::advance_fiscal_settlement(std::string &error) {
 }
 
 bool NativeEconomyRuntime::run_fiscal_settlement_drain(std::string &error) {
+    EconomyCostProbe probe("building_commit.fiscal_drain", _current_day.get());
     struct DiagGuard { NativeEconomyRuntime *r; ~DiagGuard() { r->diag_stage_money_probe("fiscal_settlement"); } } diag_guard{this};
     error.clear();
     if (!_bootstrapped || _fatal) {

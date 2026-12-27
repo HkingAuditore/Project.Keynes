@@ -1,12 +1,11 @@
 // Included in the reinforcement pass. The low word is outside every valid
 // action slot, so an Economy custody receipt can never resolve as a unit.
 bool book_transfer(MilitaryCore &core, MilitaryCorps &row, size_t src, int64_t heads,
-                   int32_t target, const MilitaryWorldDigest &digest) {
+                   int32_t target, const MilitaryWorldDigest &) {
     auto &lots = core._lots;
-    const auto owner = lots.country_slot[src];
     MilitaryTransfer move;
     move.origin = move.cell = lots.location[src];
-    if (core._next_id >= INT32_MAX || !core.find_transfer_path(owner, move.cell, target, digest, move.path)) return false;
+    if (core._next_id >= INT32_MAX || target < 0) return false;
     move.lane = (core._next_id++ << 32) | UINT32_MAX;
     move.heads = heads;
     move.unit = lots.unit_type[src];
@@ -41,47 +40,13 @@ void advance_transfers(MilitaryCore &core, MilitaryCorps &row, const MilitaryWor
     const auto owner = core.country_slot_for_handle(row.country);
     for (auto &move : row.transfers) {
         if (move.phase != MilitaryTransfer::TRAVELLING) continue;
-        const auto friendly = [&](int32_t cell) {
-            return size_t(cell) < digest.cell_owner_slot.size() && digest.cell_owner_slot[cell] == owner &&
-                (core.controller_of(cell) < 0 || core.controller_of(cell) == owner) &&
-                size_t(cell) < digest.cell_population.size() && digest.cell_population[cell] > 0;
-        };
-        int32_t target = rendezvous(core, row);
-        if (row.closing) {
-            target = friendly(move.cell) ? move.cell : move.origin;
-            if (!friendly(target)) {
-                target = -1;
-                for (int32_t cell = 0; cell < core.terrain().cell_count; ++cell)
-                    if (friendly(cell)) { target = cell; break; }
-                if (target < 0) continue;
-            }
-        }
-        if (move.cell != target) {
-            if ((move.path.empty() || move.path.back() != target) &&
-                !core.find_transfer_path(owner, move.cell, target, digest, move.path)) continue;
-            move.credit = int32_t(std::min<int64_t>(32 * MILITARY_Q16,
-                int64_t(move.credit) + core.catalog().units[move.unit].speed_q16));
-            size_t traversed = 0;
-            while (traversed < move.path.size()) {
-                const auto next = move.path[traversed];
-                const auto cost = core.step_cost_q16(move.cell, next, owner, digest);
-                if (cost < 0 || !core.exploration_passable_for(next, owner, digest)) {
-                    move.path.clear();
-                    traversed = 0;
-                    break;
-                }
-                if (cost > move.credit) break;
-                move.credit -= cost;
-                move.cell = next;
-                ++traversed;
-            }
-            move.path.erase(move.path.begin(), move.path.begin() + traversed);
-            continue;
-        }
-        move.path.clear();
+        const int32_t target = row.closing || row.armies.empty() ? core.corps_rally(row, digest) : rendezvous(core, row);
+        if (target < 0) continue;
+        move.cell = target;
         if (row.closing) {
             MilitaryIntent intent;
             intent.kind = MILITARY_INTENT_ARMY_DISEMBARK;
+            intent.reserved = 1;
             intent.country_a = row.country;
             intent.source_id = move.lane;
             intent.cell = move.cell;

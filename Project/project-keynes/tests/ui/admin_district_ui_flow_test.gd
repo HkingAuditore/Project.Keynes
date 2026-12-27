@@ -261,6 +261,26 @@ func _run() -> void:
 	_check(desktop_restore_btn != null and desktop_restore_btn.visible, "DesktopHeader RestoreFullButton visible when docked")
 
 	var districts_ws: AdminDistrictsWorkspace = panel.get_node("Center/Dialog/Main/PageSurface/PageArea/SectionHost/PoliticsWorkspace/Root/Pages/Districts")
+	# A hidden page must settle optimistic state without rebuilding its dossier per rejection.
+	var parent_page := Control.new()
+	root.add_child(parent_page)
+	var probe := preload("res://scenes/ui/admin_districts_workspace.tscn").instantiate() as AdminDistrictsWorkspace
+	parent_page.add_child(probe)
+	_check(probe.is_visible_in_tree(), "district probe starts visible")
+	parent_page.hide()
+	probe._pending_added_count = 1
+	probe._dossier = {"hidden_probe": true}
+	probe.notify_command_settled(&"country.admin.district.add", {"ok": false})
+	for i in 6:
+		probe.notify_command_settled(&"country.admin.district.assign_cell", {"ok": false})
+	_check(probe._pending_added_count == 0, "hidden rejection rolls back pending seat")
+	_check(probe._dossier.has("hidden_probe"), "hidden rejections do not rebuild district dossier")
+	parent_page.show()
+	_check(not probe._dossier.has("hidden_probe"), "showing districts consumes deferred refresh")
+	probe._dossier = {"visible_probe": true}
+	probe.notify_command_settled(&"country.admin.district.assign_cell", {"ok": false})
+	_check(not probe._dossier.has("visible_probe"), "visible rejection refreshes immediately")
+	parent_page.queue_free()
 	var edit_tax_btn := districts_ws.get_node("%BtnEditTax") as Button
 	_check(edit_tax_btn != null and edit_tax_btn.get_parent().name == "TaxHeader",
 		"经济面板细调 sits in the district tax header")

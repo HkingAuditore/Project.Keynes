@@ -222,7 +222,7 @@ std::shared_ptr<const RuntimeDisplayBatch> NativeSimulationHost::take_day_public
         if (std::atomic_compare_exchange_weak(&_published_display, &batch,
                 std::shared_ptr<const RuntimeDisplayBatch>())) {
             {
-                std::lock_guard<std::mutex> control(_control_mutex);
+                auto control = _poll_lock.acquire(_control_mutex);
                 _display_consumed_day.store(batch->commit->header.committed_day, std::memory_order_release);
             }
             _control_cv.notify_all();

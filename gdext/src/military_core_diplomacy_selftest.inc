@@ -425,7 +425,9 @@ bool test_diplomacy_rules(const MilitaryTerrainInput &t, std::string &report) {
         const int64_t wday = world.last_day();
         MilitaryCommand ta;
         ta.op = MCMD_DIPLOMACY_TRADE_AGREEMENT; ta.country = h0; ta.other = h1; ta.count = 1;
-        world.apply_diplomacy_command(ta, wday);
+        ta.effective_day = wday;
+        ST_CHECK(world.submit(ta, sim.error), "diplomacy trade: submit trade agreement");
+        world.apply_due_commands(wday);
         ST_CHECK(world.has_trade_agreement(0, 1, wday), "diplomacy trade: trade agreement signed");
         const auto pol = world.build_diplomacy_trade_policy();
         ST_CHECK(pol.tariff_mult_bp(0, 1, 0) <= DIPLOMACY_TRADE_AGREEMENT_TARIFF_BP &&
@@ -441,7 +443,9 @@ bool test_diplomacy_rules(const MilitaryTerrainInput &t, std::string &report) {
         world.adjust_dynamic_opinion(h1, h0, 80);
         MilitaryCommand dp;
         dp.op = MCMD_DIPLOMACY_DEFENSIVE_PACT; dp.country = h0; dp.other = h1; dp.count = 1;
-        world.apply_diplomacy_command(dp, wday);
+        dp.effective_day = wday;
+        ST_CHECK(world.submit(dp, sim.error), "diplomacy trade: submit defensive pact");
+        world.apply_due_commands(wday);
         ST_CHECK(world.has_defensive_pact(0, 1) &&
                  world.war_eligibility(0, 1, wday).barrier == DIPLO_WAR_DEFENSIVE_PACT,
                  "diplomacy trade: defensive pact signed and bars war");
@@ -503,7 +507,72 @@ bool test_diplomacy_rules(const MilitaryTerrainInput &t, std::string &report) {
         tr_cmd.other = h1;
         tr_cmd.value = 1234;
         ST_CHECK(MilitaryCore::encode_trade_items(balanced, tr_cmd.ints, tr_cmd.longs), "diplomacy trade: encode items");
-        world.apply_diplomacy_command(tr_cmd, wday);
+        tr_cmd.effective_day = wday;
+        {
+            auto offer = tr_cmd;
+            auto ally = world;
+            ally.take_player_command_rejections();
+            std::vector<DiplomacyTradeItem> bundle = {{DIPLO_ITEM_TREATY, 0, DIPLO_TREATY_ALLIANCE, 0}};
+            const auto quote = ally.evaluate_trade_offer(0, 1, bundle, sim.dg);
+            ST_CHECK(quote.valid && quote.cash_to_balance > 0, "diplomacy trade: alliance requires cash");
+            bundle.push_back({DIPLO_ITEM_CASH, 0, 0, quote.cash_to_balance});
+            ST_CHECK(ally.evaluate_trade_offer(0, 1, bundle, sim.dg).accepted &&
+                     MilitaryCore::encode_trade_items(bundle, offer.ints, offer.longs),
+                     "diplomacy trade: alliance plus cash preview accepted");
+            auto bad = offer;
+            bad.longs.pop_back();
+            ST_CHECK(!ally.submit(bad, sim.error) && sim.error == "trade_bad_arguments",
+                     "diplomacy trade: reject missing amount before queueing");
+            bad = offer;
+            bad.other = h0;
+            ST_CHECK(!ally.submit(bad, sim.error) && sim.error == "command_country_unknown",
+                     "diplomacy trade: reject self as target");
+            bad = offer;
+            bad.value = -1;
+            ST_CHECK(!ally.submit(bad, sim.error) && sim.error == "trade_bad_arguments",
+                     "diplomacy trade: reject negative caller sequence");
+            MilitaryCommand reply;
+            reply.op = MCMD_DIPLOMACY_RESPOND;
+            reply.effective_day = wday;
+            reply.country = h1; reply.army = h0; reply.other = 1; reply.count = 1;
+            reply.value = DIPLO_PROPOSE_TRADE;
+            ST_CHECK(ally.validate_command(reply, sim.error), "diplomacy trade: allow trade envoy response");
+            ++reply.value;
+            ST_CHECK(!ally.validate_command(reply, sim.error) && sim.error == "command_bad_response",
+                     "diplomacy trade: reject unknown envoy response kind");
+            ST_CHECK(ally.submit(offer, sim.error), "diplomacy trade: submit paid alliance");
+            const auto queued = ally.encode();
+            auto broken = ally;
+            broken._pending.back().longs.pop_back();
+            const auto corrupt = broken.encode();
+            ST_CHECK(!ally.restore(corrupt.data(), corrupt.size(), sim.error) && sim.error == "pkmi_bad_pending_trade" &&
+                     ally.encode() == queued, "diplomacy trade: reject malformed pending trade atomically");
+            ST_CHECK(ally.restore(queued.data(), queued.size(), sim.error) && ally.encode() == queued,
+                     "diplomacy trade: pending alliance survives save before execution");
+            ally._last_digest = world._last_digest;
+            ally._last_digest.country_cash[0] = quote.cash_to_balance;
+            ally.apply_due_commands(wday);
+            ST_CHECK(!ally.are_allies(0, 1) && ally._diplo_payments.size() == 1 &&
+                     ally._diplo_payments.front().amount == quote.cash_to_balance,
+                     "diplomacy trade: alliance waits for payment");
+            MilitaryIntentReceipt payment;
+            payment.source_id = ally._diplo_payments.front().source();
+            payment.kind = MILITARY_INTENT_TRANSFER_CASH;
+            payment.country_handle = h0;
+            payment.ok = true;
+            auto unpaid = ally;
+            payment.committed_amount = quote.cash_to_balance - 1;
+            unpaid.settle_diplomacy_payment(payment);
+            ST_CHECK(!unpaid.are_allies(0, 1) && unpaid._diplo_payments.empty(),
+                     "diplomacy trade: partial payment cannot sign alliance");
+            payment.committed_amount = quote.cash_to_balance;
+            ally.settle_diplomacy_payment(payment);
+            const auto answers = ally.take_player_command_rejections();
+            ST_CHECK(ally.are_allies(0, 1) && answers.size() == 1 && answers.front().ok &&
+                     answers.front().caller_sequence == offer.value, "diplomacy trade: paid alliance answers player");
+        }
+        ST_CHECK(world.submit(tr_cmd, sim.error), "diplomacy trade: submit multi-item trade through command validation");
+        world.apply_due_commands(wday);
         ST_CHECK(world._diplo_payments.size() == 1 && world._diplo_payments[0].treaty == DIPLO_PAYMENT_TRADE_BUNDLE,
                  "diplomacy trade: pending trade payment created");
         // PKMI round-trip with pending trade payment.

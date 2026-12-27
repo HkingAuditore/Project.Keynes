@@ -181,19 +181,10 @@ func build_static_catalog() -> Dictionary:
 
 
 func player_completed_technology_ids() -> PackedStringArray:
-	if _generator == null or not _generator.has_method("gameplay_start_report") \
-			or not _generator.has_method("get_country_facade"):
+	var context := _country_context()
+	if not context.get("ok", false) or not context.facade.has_method("snapshot"):
 		return PackedStringArray()
-	var start_report: Dictionary = _generator.gameplay_start_report()
-	var start_cell := int(start_report.get("cell", -1))
-	var facade = _generator.get_country_facade()
-	if not bool(start_report.get("ok", false)) or facade == null or start_cell < 0 \
-			or not facade.has_method("snapshot"):
-		return PackedStringArray()
-	var summary: Dictionary = facade.cell_summary(start_cell)
-	if not bool(summary.get("ok", false)) or not bool(summary.get("owned", false)):
-		return PackedStringArray()
-	var snapshot: Dictionary = facade.snapshot(int(summary.get("country_handle", 0)))
+	var snapshot: Dictionary = context.facade.snapshot(int(context.country_handle))
 	if not bool(snapshot.get("ok", false)):
 		return PackedStringArray()
 	return snapshot.get("technology_ids", PackedStringArray())
@@ -318,14 +309,19 @@ func build_legacy(section_id: String = "technology") -> Dictionary:
 	# Explicit A/B/debug entry point. Production event-driven callers use build().
 	return _build_full_legacy(section_id)
 
+func _gameplay_start_cell() -> int:
+	if _generator.has_method("gameplay_start_cell"):
+		return _generator.gameplay_start_cell()
+	var report: Dictionary = _generator.gameplay_start_report()
+	return int(report.get("cell", -1)) if report.get("ok", false) else -1
+
 func _country_context() -> Dictionary:
 	if _generator == null or not _generator.has_method("gameplay_start_report") \
 			or not _generator.has_method("get_country_facade"):
 		return {"ok": false, "reason": "国家数据尚未就绪"}
-	var start_report: Dictionary = _generator.gameplay_start_report()
-	var start_cell := int(start_report.get("cell", -1))
+	var start_cell := _gameplay_start_cell()
 	var facade = _generator.get_country_facade()
-	if not bool(start_report.get("ok", false)) or facade == null or start_cell < 0:
+	if facade == null or start_cell < 0:
 		return {"ok": false, "reason": "当前会话没有可用的玩家国家"}
 	var summary: Dictionary = facade.cell_summary(start_cell)
 	if not bool(summary.get("ok", false)) or not bool(summary.get("owned", false)):

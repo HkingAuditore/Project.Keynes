@@ -53,7 +53,7 @@ func _draw() -> void:
 	var present := int(_garrison.get("present", 0))
 	var w := size.x
 	var readout := "%s / %s" % [_count(present), _count(posts)]
-	_text(Vector2(0.0, 17.0), "在驻", LABEL_SIZE, UITokens.DOSSIER_INK_MUTED)
+	_text(Vector2(0.0, 17.0), "训练名额", LABEL_SIZE, UITokens.DOSSIER_INK_MUTED)
 	_text(Vector2(w - READOUT_WIDTH, 18.0), readout, READOUT_SIZE,
 		UITokens.DOSSIER_INK, "numeral", HORIZONTAL_ALIGNMENT_RIGHT, READOUT_WIDTH)
 	_draw_chips(w - READOUT_WIDTH - 10.0, 17.0)
@@ -78,7 +78,7 @@ func _draw() -> void:
 func _draw_cells(baseline: float) -> void:
 	var cells := [
 		{"label": "空额", "value": _count(int(_garrison.get("open", 0)))},
-		{"label": "征召", "value": _count(int(_garrison.get("pending", 0)))},
+		{"label": "待入伍", "value": _count(int(_garrison.get("pending", 0)))},
 		{"label": "军营", "value": _count(int(_garrison.get("barracks_count", 0)))},
 		{"label": "训练", "value": "×%s" % _one_decimal(
 			float(_garrison.get("training_speed", 1.0)))},

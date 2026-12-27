@@ -66,6 +66,23 @@ func _run() -> void:
 		_expect("refusal explains the embargo",
 			String(_settled[0].result.get("message", "")).contains("禁运"))
 	_expect("refused alliance is not signed", not bool(_relations(military, country)[slot].alliance))
+	var terms: Dictionary = _relations(military, country)[slot].accept_alliance
+	var lifted := [{"kind": "treaty", "side": 0, "treaty": 3}, {"kind": "lift_embargo", "side": 0}]
+	var quote: Dictionary = military.evaluate_diplomacy_trade(country, target, lifted)
+	_expect("embargoed alliance shortcut quotes the same lift as the table",
+		bool(terms.lift_embargo) and bool(quote.valid) and terms.cash_to_balance == quote.cash_to_balance)
+	# 交易桌上的同盟和现金必须一起到达外交判定，禁运仍然生效。
+	_settled.clear()
+	var trade := player.request_command(&"diplomacy.propose_trade", {"target": target, "items": [
+		{"kind": "treaty", "side": 0, "treaty": "alliance"},
+		{"kind": "cash", "side": 0, "amount": 212503},
+	]})
+	_expect("paid alliance enters the trade queue: %s" % trade.get("code"), bool(trade.ok))
+	if trade.ok:
+		await _wait(func() -> bool: return not _receipt(trade).is_empty())
+		var answer := _receipt(trade)
+		_expect("trade reaches treaty checks and reports the embargo: %s" % [answer],
+			answer.get("code") == "embargo_active" and not bool(answer.get("ok", true)))
 	_finish()
 
 

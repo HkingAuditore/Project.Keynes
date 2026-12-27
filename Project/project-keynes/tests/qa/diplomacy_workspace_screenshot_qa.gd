@@ -53,7 +53,7 @@ func _states() -> Dictionary:
 		"gift_reason": "", "history": [{"day": 400, "kind": 1, "detail": 1, "ours": false},
 			{"day": 330, "kind": 7, "detail": 8, "ours": true, "value": 3600000}, {"day": 201, "kind": 2, "detail": 3, "ours": false}],
 		"accept_alliance": {"accepted": false, "score": -13, "threshold": 0, "reason": "opinion_too_low",
-			"deal_price": 41600000, "factors": {"base_reluctance": -35, "opinion": 12, "open_borders": 10}}})
+			"negotiable": true, "cash_to_balance": 41600000, "factors": {"base_reluctance": -35, "opinion": 12, "open_borders": 10}}})
 	return {"dealing": [dealing, HARNESS.NEIGHBOUR_HANDLE], "peace": [peace, HARNESS.NEIGHBOUR_HANDLE], "war": [peace, HARNESS.ENEMY_HANDLE],
 		"treaties": [treaties, HARNESS.NEIGHBOUR_HANDLE], "cooldown": [cooling, HARNESS.NEIGHBOUR_HANDLE]}
 

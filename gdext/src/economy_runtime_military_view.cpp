@@ -160,55 +160,64 @@ bool NativeEconomyRuntime::military_read_state_buildings(
     // pruned" - it must not read as a standing building, so it is skipped
     // instead of reported with 0 units (the caller would otherwise create a
     // barracks at tier 0 that does not exist).
-    const size_t groups = building_count();
+    // Read the type column first. Binding the entire building row for
+    // civilian lots touches dozens of columns that this digest never uses.
+    const auto &rows = buildings_store();
+    const size_t groups = rows.cell.size();
     for (size_t row = 0; row < groups; ++row) {
-        const auto group = building_view(row);
-        if (group.type_id < 0 ||
-            static_cast<size_t>(group.type_id) >= _building_types.size()) continue;
-        const BuildingType &type = _building_types[static_cast<size_t>(group.type_id)];
+        const int32_t type_id = rows.type_id[row];
+        if (type_id < 0 || static_cast<size_t>(type_id) >= _building_types.size()) continue;
+        const BuildingType &type = _building_types[static_cast<size_t>(type_id)];
         if (type.kind != 3) continue;
-        const int64_t units = group.count;
+        const int64_t units = rows.group_units[row];
         if (units <= 0) continue;
-        out_cells.push_back(group.cell);
-        out_type_ids.push_back(group.type_id);
+        out_cells.push_back(rows.cell[row]);
+        out_type_ids.push_back(type_id);
         out_state_roles.push_back(type.state_role);
         out_units.push_back(units);
     }
     return true;
 }
 
-void NativeEconomyRuntime::military_read_market(
-        int32_t good, std::vector<int32_t> &out_cells,
-        std::vector<int64_t> &out_sellable,
+void NativeEconomyRuntime::military_read_markets(
+        const std::vector<int32_t> &goods, std::vector<int32_t> &out_cells,
+        std::vector<int32_t> &out_goods, std::vector<int64_t> &out_sellable,
         std::vector<int64_t> &out_price, std::vector<uint8_t> &out_stocked) const {
     out_cells.clear();
+    out_goods.clear();
     out_sellable.clear();
     out_price.clear();
     out_stocked.clear();
     const MarketStore &market = market_store();
-    if (good < 0 || good >= market.good_count.get()) return;
     const int32_t markets = market.market_count.get();
-    if (markets <= 0) return;
-    out_cells.reserve(static_cast<size_t>(markets));
-    out_sellable.reserve(static_cast<size_t>(markets));
-    out_price.reserve(static_cast<size_t>(markets));
-    out_stocked.reserve(static_cast<size_t>(markets));
+    if (goods.empty() || markets <= 0) return;
+
+    // Merchant liveness and the anchor are shared by all goods in this
+    // committed read. Rebuild on each capture, including a same-day refresh.
+    struct LiveMarket { int32_t index, cell; };
+    std::vector<LiveMarket> live;
     for (int32_t m = 0; m < markets; ++m) {
-        // A market without a live merchant cannot sell to the army.
         if (!market_has_living_merchant(m)) continue;
         const int32_t cell = market_anchor_cell(m);
-        if (cell < 0 || cell >= cell_count()) continue;
-        const size_t index = static_cast<size_t>(market.index(m, good));
-        if (index >= market.stock.size() || index >= market.price.size()) continue;
-        const int64_t stock = std::max<int64_t>(0, market.stock[index]);
-        const int64_t sellable = std::max<int64_t>(0, stock - military_view_floor(stock));
-        if (sellable <= 0 && !good_available(cell, good, false)) continue;
-        // Zero-stock lanes are needed to quote unmet military demand. They
-        // remain unsellable in the real procurement pass.
-        out_cells.push_back(cell);
-        out_sellable.push_back(sellable);
-        out_price.push_back(std::max<int64_t>(0, market.price[index]));
-        out_stocked.push_back(stock > 0);
+        if (cell >= 0 && cell < cell_count()) live.push_back({m, cell});
+    }
+    if (live.empty()) return;
+
+    const int32_t good_count = market.good_count.get();
+    for (const int32_t good : goods) {
+        if (good < 0 || good >= good_count) continue;
+        for (const auto &entry : live) {
+            const size_t index = static_cast<size_t>(market.index(entry.index, good));
+            if (index >= market.stock.size() || index >= market.price.size()) continue;
+            const int64_t stock = std::max<int64_t>(0, market.stock[index]);
+            const int64_t sellable = std::max<int64_t>(0, stock - military_view_floor(stock));
+            if (sellable <= 0 && !good_available(entry.cell, good, false)) continue;
+            out_cells.push_back(entry.cell);
+            out_goods.push_back(good);
+            out_sellable.push_back(sellable);
+            out_price.push_back(std::max<int64_t>(0, market.price[index]));
+            out_stocked.push_back(stock > 0);
+        }
     }
 }
 

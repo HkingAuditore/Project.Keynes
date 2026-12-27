@@ -1,13 +1,7 @@
 extends RefCounted
 
-## 统一人口口径：将经济端已转入部队人员通道（`_army_personnel`，即
-## `lane_supported == true` 且 `lane_population > 0`）的友方在编部队，
-## 按所在格与所属国归并进地块及全国展示口径。
-##
-## 守恒约束（零重复计数）：
-## - 只认 `lane_supported == true` 且 `lane_population > 0`，绝不回退到 `headcount`：
-##   旧经济引擎（`lane_supported == false`）与登船在途日（Day D，`lane_population == 0`）
-##   的人口仍留在 `population_store` 里，此时本地部队增量为 0。
+## 随军人口取后台已确认入团人数。临时人员账并入主账期间，同一军团只统计一次。
+## 旧的测试视图缺少 serving_population 时才读取经济人员账，绝不采用训练计划数。
 ## - 地块口径只计入归属本格所有者的友方部队（`owner_slot >= 0`、非 `foreign`、且
 ##   `army.owner_slot == cell.owner_slot`），他国/敌方过境部队与无主荒野绝不计入。
 ## - 只读已发布的 `MilitaryFacade` 快照，不直接访问原生绑定，不改写模拟状态。
@@ -80,7 +74,7 @@ static func _lane_metrics(military_facade, row: Dictionary) -> Dictionary:
 			return {"supported": false, "population": 0, "funds": 0, "ration_q16": Q16}
 		detail = fetched
 	var supported := bool(detail.get("lane_supported", false))
-	var lane_pop := int(detail.get("lane_population", -1))
+	var lane_pop := int(detail.get("serving_population", detail.get("lane_population", -1)))
 	if not supported or lane_pop <= 0:
 		return {"supported": supported, "population": 0, "funds": 0, "ration_q16": Q16}
 	var lane_funds := maxi(0, int(detail.get("lane_funds", 0)))

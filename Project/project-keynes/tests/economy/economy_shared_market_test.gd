@@ -7,7 +7,7 @@ extends SceneTree
 ## 4. Parallel worker vs scalar determinism under shared-market topology (identical state hash)
 ## 5. Cross-market water portal routing: inland district center ships goods via a coastal member cell across sea to another district
 ## 6. In-flight trade order settlement remains conserved across a mid-transit district split
-## 7. PKEC v76 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
+## 7. PKEC v77 save/restore roundtrip preserves N:1 cell_to_market, market_district_ids & exact state hash
 
 const Checkpoint = preload("res://tests/economy/market_checkpoint.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
@@ -178,7 +178,7 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 		int((snap5_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) and
 		int((snap4_merged.get("stock", PackedInt64Array()) as PackedInt64Array)[gathered]) > 0)
 
-	# PKEC v76 save/restore roundtrip while N:1 shared markets are active.
+	# PKEC v77 save/restore roundtrip while N:1 shared markets are active.
 	var country_saved := Checkpoint.save_country(ext)
 	var econ_saved := Checkpoint.save_economy(ext)
 	_expect("PKEC save schema is v77", bool(econ_saved.get("ok", false)) and int(econ_saved.get("schema", 0)) == 77)
@@ -188,15 +188,15 @@ func _test_shared_market_merge_split_and_roundtrip(compiled: Dictionary, catalog
 	restored.configure_country(
 		catalog, {"country_runtime_mode": "ACTIVE", "starting_technology_ids": PackedStringArray()},
 		n, 6701)
-	_expect("PKCN v17 restores cleanly", Checkpoint.restore_country(restored, country_saved.chunks))
 	var landforms_r := PackedByteArray(); landforms_r.resize(n); landforms_r.fill(4)
 	var vegs_r := PackedByteArray(); vegs_r.resize(n); vegs_r.fill(6)
 	var zeros_r := PackedByteArray(); zeros_r.resize(n); zeros_r.fill(0)
 	restored.capture_country_district_topology(_line_neighbors(n), landforms_r, vegs_r, zeros_r, zeros_r)
+	_expect("PKCN restores cleanly with district topology", Checkpoint.restore_country(restored, country_saved.chunks))
 	restored.configure_economy(catalog, _economy_profile(false), n, 6701)
 	_expect("trade topology recaptures on restored", _capture_line_trade_topology(restored, n))
 	var econ_restored := Checkpoint.restore_economy(restored, econ_saved.chunks)
-	_expect("PKEC v76 restores cleanly with exact state hash",
+	_expect("PKEC v77 restores cleanly with exact state hash",
 		bool(econ_restored.get("ok", false)) and int(restored.get_economy_state_hash()) == hash_before_restore)
 	_expect("market center survives cold restore",
 		restored.get_building_visual_snapshot(pair).get("market_anchor_cells") == PackedInt32Array([5, 5]))

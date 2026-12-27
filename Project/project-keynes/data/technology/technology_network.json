@@ -119,7 +119,7 @@
       "building_ids": [
         "bauxite_collector"
       ],
-      "description": "铝土矿由2项已掌握知识自动形成，不消耗研究点。",
+      "description": "掌握「深层地球物理」和「特种合金」后可建造铝土矿。",
       "display_name": "铝土矿",
       "domain_id": "science",
       "era_id": "atomic",
@@ -128,7 +128,7 @@
       "layout_order": 297.01,
       "required_technology_ids": [
         "tech.deep_geophysics",
-        "tech.gunpowder_weapons"
+        "tech.specialty_alloys"
       ]
     },
     {
@@ -747,7 +747,7 @@
       "building_ids": [
         "iron_ore_collector"
       ],
-      "description": "地表铁矿采集场由2项已掌握知识自动形成，不消耗研究点。",
+      "description": "掌握「块炼铁」和「地表铁矿采集」后可建造地表铁矿采集场。",
       "display_name": "地表铁矿采集场",
       "domain_id": "engineering",
       "era_id": "kingdom",
@@ -755,7 +755,7 @@
       "industry_chain_id": "branch.heavy_industry",
       "layout_order": 160.01,
       "required_technology_ids": [
-        "tech.deadwood_collection",
+        "tech.iron_smelting",
         "tech.surface_iron_collection"
       ]
     },
@@ -1183,7 +1183,7 @@
       "building_ids": [
         "rare_earth_collector"
       ],
-      "description": "战略矿山由2项已掌握知识自动形成，不消耗研究点。",
+      "description": "掌握「深层地球物理」和「特种合金」后可建造战略矿山。",
       "display_name": "战略矿山",
       "domain_id": "science",
       "era_id": "atomic",
@@ -1192,7 +1192,7 @@
       "layout_order": 297.01,
       "required_technology_ids": [
         "tech.deep_geophysics",
-        "tech.gunpowder_weapons"
+        "tech.specialty_alloys"
       ]
     },
     {
@@ -1550,7 +1550,7 @@
       "building_ids": [
         "method_bauxite_collector_r9"
       ],
-      "description": "自动化铝土矿由2项已掌握知识自动形成，不消耗研究点。",
+      "description": "掌握「矿物光谱遥感」和「特种合金」后可建造自动化铝土矿。",
       "display_name": "自动化铝土矿",
       "domain_id": "science",
       "era_id": "information",
@@ -1558,8 +1558,8 @@
       "industry_chain_id": "branch.geoscience_gis",
       "layout_order": 327.01,
       "required_technology_ids": [
-        "tech.gunpowder_weapons",
-        "tech.mineral_spectral_survey"
+        "tech.mineral_spectral_survey",
+        "tech.specialty_alloys"
       ]
     },
     {
@@ -4535,11 +4535,31 @@
             "id": "bio.potato",
             "kind": 1.0,
             "value": 1.0
+          },
+          {
+            "id": "contact.maize",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.wheat",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.rice",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.potato",
+            "kind": 1.0,
+            "value": 1.0
           }
         ],
         "operator": 2.0
       },
-      "reveal_summary": "种子与繁育观察由首次资源、生物或地貌目击揭示",
+      "reveal_summary": "观察到玉米、小麦、稻或马铃薯，或通过贸易接触其中一种作物的样本。",
       "reveal_template_reason": "石器时代节点“种子与繁育观察”的对象与处理阶段不同",
       "route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
       "secondary_route_tags": [
@@ -10636,7 +10656,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：铜、铜矿石；解锁建筑：铜矿、自然铜冷锤工坊；山地·采掘产出 +6.5%",
+      "effect_summary": "解锁物资：铜、铜矿石；解锁建筑：地表铜矿采集场、自然铜冷锤工坊；山地·采掘产出 +6.5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -10831,6 +10851,18 @@
           "status": "existing_binding",
           "subject": "building.copper_tool_workshop",
           "value": 1.0
+        },
+        {
+          "attribute": "military_gear_access",
+          "binding_kind": 0.0,
+          "display_name": "铜制兵器",
+          "id": "military.gear.bronze_weapons",
+          "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
+          "kind": "runtime",
+          "operation": "unlock",
+          "status": "runtime_consumed",
+          "subject": "MilitaryCatalog.gear.bronze_weapons",
+          "value": 1.0
         }
       ],
       "cost_points": 4500.0,
@@ -10842,7 +10874,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁物资：铜制兵器、铜工具；解锁建筑：铜兵器坊、铜器工坊；「采铜」系列建筑产出 +20%",
+      "effect_summary": "解锁物资：铜制兵器、铜工具；解锁建筑：铜兵器坊、铜器工坊；开放装备：铜制兵器；「采铜」系列建筑产出 +20%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -11422,7 +11454,9 @@
       "reveal_summary": "定居聚落出现后，战团的组织方式可以推广为按户征发",
       "reveal_template_reason": "新节点“征发制度”承接战团组织，依赖定居人口。",
       "route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
-      "secondary_route_tags": ["route.institution.settlement"],
+      "secondary_route_tags": [
+        "route.institution.settlement"
+      ],
       "starter_capability_tags": [],
       "support_buildings": [],
       "terminal_reason": "征发制度的直接成果是开放征召兵兵种。",
@@ -11957,15 +11991,15 @@
       },
       "content_effects": [
         {
-          "attribute": "military_gear_access",
+          "attribute": "military_upgrade_access",
           "binding_kind": 0.0,
-          "display_name": "青铜兵器",
-          "id": "military.gear.bronze_weapons",
+          "display_name": "铜制兵器",
+          "id": "military.upgrade.bronze_weapons.bronze_casting",
           "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
           "kind": "runtime",
           "operation": "unlock",
           "status": "runtime_consumed",
-          "subject": "MilitaryCatalog.gear.bronze_weapons",
+          "subject": "MilitaryCatalog.gear.bronze_weapons.upgrade",
           "value": 1.0
         }
       ],
@@ -11978,7 +12012,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "开放装备：青铜兵器；商品「铜工具」产量 +14%；制造部门产出 +10%",
+      "effect_summary": "强化装备：铜制兵器；商品「铜工具」产量 +14%；制造部门产出 +10%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -13290,9 +13324,7 @@
       "era_id": "agrarian",
       "expected_bindings": [],
       "hard_prerequisite_ids": [
-        "tech.animal_tracking",
-        "tech.crop_domestication",
-        "tech.rainfed_wheat_cultivation"
+        "tech.animal_tracking"
       ],
       "id": "tech.animal_husbandry",
       "is_era_key": false,
@@ -13303,9 +13335,7 @@
         "alternative_groups": [],
         "exemption_reason": "",
         "required_ids": [
-          "tech.animal_tracking",
-          "tech.crop_domestication",
-          "tech.rainfed_wheat_cultivation"
+          "tech.animal_tracking"
         ]
       },
       "layout_order": 16.0,
@@ -13327,9 +13357,7 @@
       "node_role": "production_system",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「动物追踪」。",
-        "该科技需要先掌握 「种子与繁育观察」。",
-        "该科技需要先掌握 「雨养小麦田」。"
+        "该科技需要先掌握 「动物追踪」。"
       ],
       "research_routes": [],
       "reveal_category": "general_knowledge",
@@ -13353,7 +13381,7 @@
         ],
         "operator": 2.0
       },
-      "reveal_summary": "在掌握核心知识后，畜牧驯养作为后续处理问题被揭示",
+      "reveal_summary": "观察到羊、马或牛后，结合动物追踪知识研究驯养。",
       "reveal_template_reason": "石器时代节点“畜牧驯养”的对象与处理阶段不同",
       "route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
       "secondary_route_tags": [
@@ -15323,7 +15351,6 @@
       "hard_prerequisite_ids": [
         "tech.fiber_twisting",
         "tech.stone_knapping",
-        "tech.rainfed_field_system",
         "tech.timber_sawing"
       ],
       "id": "tech.hand_spinning",
@@ -15345,7 +15372,6 @@
         "required_ids": [
           "tech.fiber_twisting",
           "tech.stone_knapping",
-          "tech.rainfed_field_system",
           "tech.timber_sawing"
         ]
       },
@@ -15382,7 +15408,6 @@
       "prerequisite_rationales": [
         "该科技需要先掌握 「纤维捻制」。",
         "该科技需要先掌握 「打制石器」。",
-        "该科技需要先掌握 「雨养田体系」。",
         "该科技需要先掌握 「手工锯木」。"
       ],
       "research_routes": [
@@ -16237,8 +16262,7 @@
       ],
       "hard_prerequisite_ids": [
         "tech.hearth_preservation",
-        "tech.hand_pottery",
-        "tech.household_landholding"
+        "tech.hand_pottery"
       ],
       "id": "tech.fermentation",
       "is_era_key": false,
@@ -16250,8 +16274,7 @@
         "exemption_reason": "",
         "required_ids": [
           "tech.hearth_preservation",
-          "tech.hand_pottery",
-          "tech.household_landholding"
+          "tech.hand_pottery"
         ]
       },
       "layout_order": 130.0,
@@ -16274,8 +16297,7 @@
       "opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
       "prerequisite_rationales": [
         "该科技需要先掌握 「炉火保存」。",
-        "该科技需要先掌握 「手制陶器」。",
-        "该科技需要先掌握 「家庭土地占有」。"
+        "该科技需要先掌握 「手制陶器」。"
       ],
       "research_routes": [],
       "reveal_category": "general_knowledge",
@@ -16295,11 +16317,31 @@
             "id": "weather.repeated_crop_failure",
             "kind": 1.0,
             "value": 1.0
+          },
+          {
+            "id": "contact.maize",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.wheat",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.rice",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "contact.potato",
+            "kind": 1.0,
+            "value": 1.0
           }
         ],
         "operator": 2.0
       },
-      "reveal_summary": "发酵保存由多点观察、初步种植或短期实践揭示",
+      "reveal_summary": "留种、耕地、反复歉收或粮食样本接触都能启发发酵研究。",
       "reveal_template_reason": "农耕节点“发酵保存”保留其专属地理与实践对象",
       "route_exemption_reason": "候选替代条件均被不可替代前置知识蕴含；保留核心知识路径，省略冗余路线。",
       "secondary_route_tags": [
@@ -17002,6 +17044,18 @@
           "status": "existing_binding",
           "subject": "building.horse_breeding_camp",
           "value": 1.0
+        },
+        {
+          "attribute": "military_gear_access",
+          "binding_kind": 0.0,
+          "display_name": "战马",
+          "id": "military.gear.horses",
+          "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
+          "kind": "runtime",
+          "operation": "unlock",
+          "status": "runtime_consumed",
+          "subject": "MilitaryCatalog.gear.horses",
+          "value": 1.0
         }
       ],
       "cost_points": 20000.0,
@@ -17013,7 +17067,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "解锁物资：马匹；解锁建筑：马匹繁育营地；贸易速度 +10%；草地·农业产出 +10%；牧场承载力耗用 -6%",
+      "effect_summary": "解锁物资：马匹；解锁建筑：马匹繁育营地；开放装备：战马；贸易速度 +10%；草地·农业产出 +10%；牧场承载力耗用 -6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -24548,36 +24602,10 @@
         "该科技是后续节点「块炼铁」的直接前置。"
       ],
       "building_unlock_review": {
-        "policy": "single",
-        "rationale": "本科技直接开放一座代表性生产设施。"
+        "policy": "support_only",
+        "rationale": "保留资源知识与采掘加成，掌握对应加工技术后开放商业开采。"
       },
-      "content_effects": [
-        {
-          "attribute": "production_access",
-          "binding_kind": 1.0,
-          "display_name": "铁矿石",
-          "id": "iron_ore",
-          "implementation": "GoodProfile.technology_tags",
-          "kind": "good",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "good.iron_ore",
-          "summary_visible": true,
-          "value": 1.0
-        },
-        {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "地表铁矿采集场",
-          "id": "iron_ore_collector",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.iron_ore_collector",
-          "value": 1.0
-        }
-      ],
+      "content_effects": [],
       "cost_points": 11000.0,
       "display_name": "地表铁矿采集",
       "domain_id": "engineering",
@@ -24587,19 +24615,10 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁物资：铁矿石；解锁建筑：地表铁矿采集场；「采铁」系列建筑产出 +20%",
+      "effect_summary": "「采铁」系列建筑产出 +20%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
-      "expected_bindings": [
-        {
-          "id": "iron_ore",
-          "kind": 1.0
-        },
-        {
-          "id": "iron_ore_collector",
-          "kind": 2.0
-        }
-      ],
+      "expected_bindings": [],
       "hard_prerequisite_ids": [
         "tech.iron_ore_identification"
       ],
@@ -24720,12 +24739,7 @@
         "route.resource.iron"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "iron_ore_collector",
-          "name": "地表铁矿采集场"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -24753,6 +24767,31 @@
         "rationale": "本科技开放一组共享同一核心知识的生产设施。"
       },
       "content_effects": [
+        {
+          "attribute": "military_gear_access",
+          "binding_kind": 0.0,
+          "display_name": "铁兵器",
+          "id": "military.gear.iron_weapons",
+          "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
+          "kind": "runtime",
+          "operation": "unlock",
+          "status": "runtime_consumed",
+          "subject": "MilitaryCatalog.gear.iron_weapons",
+          "value": 1.0
+        },
+        {
+          "attribute": "production_access",
+          "binding_kind": 1.0,
+          "display_name": "铁矿石",
+          "id": "iron_ore",
+          "implementation": "GoodProfile.technology_tags",
+          "kind": "good",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "good.iron_ore",
+          "summary_visible": true,
+          "value": 1.0
+        },
         {
           "attribute": "production_access",
           "binding_kind": 1.0,
@@ -24819,6 +24858,18 @@
         {
           "attribute": "construction_and_production_access",
           "binding_kind": 2.0,
+          "display_name": "地表铁矿采集场",
+          "id": "iron_ore_collector",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.iron_ore_collector",
+          "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
           "display_name": "铁制工具工坊",
           "id": "iron_tool_workshop",
           "implementation": "BuildingProfile.technology_tags",
@@ -24826,18 +24877,6 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "building.iron_tool_workshop",
-          "value": 1.0
-        },
-        {
-          "attribute": "military_gear_access",
-          "binding_kind": 0.0,
-          "display_name": "铁兵器",
-          "id": "military.gear.iron_weapons",
-          "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
-          "kind": "runtime",
-          "operation": "unlock",
-          "status": "runtime_consumed",
-          "subject": "MilitaryCatalog.gear.iron_weapons",
           "value": 1.0
         }
       ],
@@ -24850,10 +24889,14 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁物资：铁钢兵器、金属工具、锻铁；解锁建筑：兵器坊、块炼炉、铁制工具工坊；开放装备：铁兵器；「采铁」系列建筑产出 +20%；「金属工具制造」系列建筑产出 +11.8%",
+      "effect_summary": "解锁物资：铁矿石、铁钢兵器、金属工具、锻铁；解锁建筑：兵器坊、块炼炉、地表铁矿采集场、铁制工具工坊；开放装备：铁兵器；「采铁」系列建筑产出 +20%；「金属工具制造」系列建筑产出 +11.8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
+        {
+          "id": "iron_ore",
+          "kind": 1.0
+        },
         {
           "id": "iron_weapons",
           "kind": 1.0
@@ -24872,6 +24915,10 @@
         },
         {
           "id": "bloomery",
+          "kind": 2.0
+        },
+        {
+          "id": "iron_ore_collector",
           "kind": 2.0
         },
         {
@@ -25022,6 +25069,10 @@
         {
           "id": "iron_tool_workshop",
           "name": "铁制工具工坊"
+        },
+        {
+          "id": "iron_ore_collector",
+          "name": "地表铁矿采集场"
         }
       ],
       "terminal_reason": "",
@@ -25649,15 +25700,15 @@
       },
       "content_effects": [
         {
-          "attribute": "military_gear_access",
+          "attribute": "military_upgrade_access",
           "binding_kind": 0.0,
           "display_name": "战马",
-          "id": "military.gear.horses",
+          "id": "military.upgrade.horses.chariot_warfare",
           "implementation": "MilitaryCatalogCompiler::unlock_tech_ids",
           "kind": "runtime",
           "operation": "unlock",
           "status": "runtime_consumed",
-          "subject": "MilitaryCatalog.gear.horses",
+          "subject": "MilitaryCatalog.gear.horses.upgrade",
           "value": 1.0
         }
       ],
@@ -25670,7 +25721,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "开放装备：战马；闪击参数 +10%；商品「马匹」产量 +8%",
+      "effect_summary": "强化装备：战马；闪击参数 +10%；商品「马匹」产量 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -64507,60 +64558,10 @@
         "该科技是后续节点「矿物光谱遥感」的直接前置。"
       ],
       "building_unlock_review": {
-        "policy": "paired",
-        "rationale": "本科技开放一组共享同一核心知识的生产设施。"
+        "policy": "support_only",
+        "rationale": "保留资源知识与采掘加成，掌握对应加工技术后开放商业开采。"
       },
       "content_effects": [
-        {
-          "attribute": "production_access",
-          "binding_kind": 1.0,
-          "display_name": "铝土矿",
-          "id": "bauxite",
-          "implementation": "GoodProfile.technology_tags",
-          "kind": "good",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "good.bauxite",
-          "summary_visible": true,
-          "value": 1.0
-        },
-        {
-          "attribute": "production_access",
-          "binding_kind": 1.0,
-          "display_name": "战略矿石",
-          "id": "rare_earth_ore",
-          "implementation": "GoodProfile.technology_tags",
-          "kind": "good",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "good.rare_earth_ore",
-          "summary_visible": true,
-          "value": 1.0
-        },
-        {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "铝土矿",
-          "id": "bauxite_collector",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.bauxite_collector",
-          "value": 1.0
-        },
-        {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "战略矿山",
-          "id": "rare_earth_collector",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.rare_earth_collector",
-          "value": 1.0
-        },
         {
           "attribute": "resource_discovery",
           "binding_kind": 3.0,
@@ -64595,26 +64596,10 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁物资：铝土矿、战略矿石；解锁建筑：铝土矿、战略矿山；可利用资源：铝土矿、稀土；采掘部门产出 +6.4%",
+      "effect_summary": "可利用资源：铝土矿、稀土；采掘部门产出 +6.4%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
-        {
-          "id": "bauxite",
-          "kind": 1.0
-        },
-        {
-          "id": "rare_earth_ore",
-          "kind": 1.0
-        },
-        {
-          "id": "bauxite_collector",
-          "kind": 2.0
-        },
-        {
-          "id": "rare_earth_collector",
-          "kind": 2.0
-        },
         {
           "id": "bauxite",
           "kind": 3.0
@@ -64784,16 +64769,7 @@
         "route.resource.minerals"
       ],
       "starter_capability_tags": [],
-      "support_buildings": [
-        {
-          "id": "bauxite_collector",
-          "name": "铝土矿"
-        },
-        {
-          "id": "rare_earth_collector",
-          "name": "战略矿山"
-        }
-      ],
+      "support_buildings": [],
       "terminal_reason": "深层地球物理是当前技术网络中的应用端点，其效果由已绑定内容直接消费",
       "topology_review": {
         "expected_hard_family_ids": [
@@ -66097,6 +66073,19 @@
         {
           "attribute": "production_access",
           "binding_kind": 1.0,
+          "display_name": "铝土矿",
+          "id": "bauxite",
+          "implementation": "GoodProfile.technology_tags",
+          "kind": "good",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "good.bauxite",
+          "summary_visible": true,
+          "value": 1.0
+        },
+        {
+          "attribute": "production_access",
+          "binding_kind": 1.0,
           "display_name": "战略矿物材料",
           "id": "rare_earth_metals",
           "implementation": "GoodProfile.technology_tags",
@@ -66104,6 +66093,19 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "good.rare_earth_metals",
+          "summary_visible": true,
+          "value": 1.0
+        },
+        {
+          "attribute": "production_access",
+          "binding_kind": 1.0,
+          "display_name": "战略矿石",
+          "id": "rare_earth_ore",
+          "implementation": "GoodProfile.technology_tags",
+          "kind": "good",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "good.rare_earth_ore",
           "summary_visible": true,
           "value": 1.0
         },
@@ -66117,6 +66119,30 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "building.aluminum_plant",
+          "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "铝土矿",
+          "id": "bauxite_collector",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.bauxite_collector",
+          "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "战略矿山",
+          "id": "rare_earth_collector",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.rare_earth_collector",
           "value": 1.0
         },
         {
@@ -66141,7 +66167,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁物资：铝、战略矿物材料；解锁建筑：电解铝厂、战略金属冶炼厂；制造部门产出 +16%；全国建设成本 -8%；商品「钢材」产量 +8%",
+      "effect_summary": "解锁物资：铝、铝土矿、战略矿物材料、战略矿石；解锁建筑：电解铝厂、铝土矿、战略矿山、战略金属冶炼厂；制造部门产出 +16%；全国建设成本 -8%；商品「钢材」产量 +8%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -66150,11 +66176,27 @@
           "kind": 1.0
         },
         {
+          "id": "bauxite",
+          "kind": 1.0
+        },
+        {
           "id": "rare_earth_metals",
           "kind": 1.0
         },
         {
+          "id": "rare_earth_ore",
+          "kind": 1.0
+        },
+        {
           "id": "aluminum_plant",
+          "kind": 2.0
+        },
+        {
+          "id": "bauxite_collector",
+          "kind": 2.0
+        },
+        {
+          "id": "rare_earth_collector",
           "kind": 2.0
         },
         {
@@ -66353,6 +66395,14 @@
         {
           "id": "rare_earth_metals_plant",
           "name": "战略金属冶炼厂"
+        },
+        {
+          "id": "bauxite_collector",
+          "name": "铝土矿"
+        },
+        {
+          "id": "rare_earth_collector",
+          "name": "战略矿山"
         }
       ],
       "terminal_reason": "特种合金是铜、锡、有色金属与特种合金在当前目录中的应用端点，其终点效果由aluminum、stainless_steel、aluminum_plant、stainless_steel_plant消费",
@@ -82343,11 +82393,6 @@
     },
     {
       "from": "tech.crop_domestication",
-      "to": "tech.animal_husbandry",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.crop_domestication",
       "to": "tech.spice_shade_gardening",
       "kind": "hard"
     },
@@ -83694,11 +83739,6 @@
     },
     {
       "from": "tech.rainfed_field_system",
-      "to": "tech.hand_spinning",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.rainfed_field_system",
       "to": "tech.terrace_farming",
       "kind": "hard"
     },
@@ -83740,11 +83780,6 @@
     {
       "from": "tech.plough_agriculture",
       "to": "tech.terrace_farming",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.rainfed_wheat_cultivation",
-      "to": "tech.animal_husbandry",
       "kind": "hard"
     },
     {
@@ -84525,11 +84560,6 @@
       "to": "tech.military.siegecraft",
       "kind": "alternative",
       "route_id": "research_route.military.siegecraft.grounded_knowledge"
-    },
-    {
-      "from": "tech.household_landholding",
-      "to": "tech.fermentation",
-      "kind": "hard"
     },
     {
       "from": "tech.household_landholding",

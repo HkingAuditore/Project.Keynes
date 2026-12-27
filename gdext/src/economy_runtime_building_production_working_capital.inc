@@ -23,13 +23,10 @@
         for (int32_t gi = owner_group_offsets[owner_index];
              gi < owner_group_offsets[owner_index + 1]; ++gi) {
             const int32_t g = owner_groups[static_cast<size_t>(gi)];
-            {
-                const auto group_view = building_view(static_cast<size_t>(g));
-                if (group_view.owner_signature_id != owner_signature ||
-                    group_view.count <= 0 || group_view.operating_state == 1 ||
-                    !building_available(cell, group_view.type_id, true)) continue;
-            }
-            auto group = building_at(static_cast<size_t>(g));
+            const auto group = building_view(static_cast<size_t>(g));
+            if (group.owner_signature_id != owner_signature ||
+                group.count <= 0 || group.operating_state == 1 ||
+                !building_available(cell, group.type_id, true)) continue;
             const BuildingType &type = _building_types[group.type_id];
             wage_commitment = saturating_add(
                 wage_commitment, group.last_base_wages_due, _saturation_count);
@@ -37,7 +34,7 @@
                 expected_revenue, group.last_expected_revenue, _saturation_count);
             filled_owner = saturating_add(filled_owner, group.filled_owner, _saturation_count);
             const int64_t desired_scale = desired_scale_for_group(group, type, false);
-            group.purchase_intent_capacity_q16 = desired_scale;
+            buildings_store().purchase_intent_capacity_q16.write_scalar(g, desired_scale, market_mutation_sink());
             const int64_t desired_cost = group_input_cost_at_scale(
                 group, type, desired_scale, false);
             int64_t survival_pressure = 0;

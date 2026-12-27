@@ -12,7 +12,6 @@ var _row := Kit.hbox(10)
 var _war_name := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 var _war_pick := Kit.select(190)
 var _score := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
-var _parts := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 var _losses := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 var _days := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 var _peace := Kit.button("议和")
@@ -26,37 +25,44 @@ func _init() -> void:
 	_war_pick.custom_minimum_size.y = 30.0
 	_peace.custom_minimum_size = Vector2(76, 30.0)
 	add_child(_row)
+	_war_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_war_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_row.add_child(MilitaryPaperStyle.sticker("military.war.battle", 32))
 	_row.add_child(_war_name)
 	_war_pick.item_selected.connect(func(index: int):
 		war_selected.emit(int(_war_pick.get_item_metadata(index))))
 	_row.add_child(_war_pick)
 	_row.add_child(_score)
-	_row.add_child(_parts)
+
 	_row.add_child(Kit.gap())
+	_row.add_child(MilitaryPaperStyle.sticker("military.army.morale", 26))
 	_row.add_child(_losses)
 	_row.add_child(_days)
+	Kit.illustrate(_peace, &"military.war.peace")
 	_peace.pressed.connect(func(): peace_requested.emit(_war_id))
 	_row.add_child(_peace)
 
 
-func refresh(war: Dictionary, wars: Array) -> void:
+func refresh(war: Dictionary, wars: Array, overview := false) -> void:
+	_score.visible = not overview
+
 	_war_id = int(war.get("id", 0))
 	_war_name.visible = wars.size() <= 1
 	_war_pick.visible = wars.size() > 1
-	_war_name.text = "对" + String(war.get("enemy_name", ""))
+	_war_name.text = "对%s之战" % war.enemy_name
 	var entries := {}
 	for row in wars:
 		entries[row.id] = "对%s　%s" % [row.enemy_name, row.score_text]
 	Kit.options(_war_pick, entries, _war_id)
 	var sc := float(war.get("score", 0.0))
 	Kit.say(_score, "战争分 " + String(war.get("score_text", "0")),
-		Kit.OURS if sc > 0.5 else (Kit.FOE if sc < -0.5 else Kit.INK))
+		Kit.OURS if sc >= 0.05 else (Kit.FOE if sc <= -0.05 else Kit.INK))
 	var part_texts := PackedStringArray()
 	for part in war.get("score_parts", []):
 		part_texts.append("%s %s" % [part.label, part.text])
-	_parts.text = "（%s）" % " · ".join(part_texts) if not part_texts.is_empty() else ""
-	_losses.text = "双方伤亡 我 %s · 敌 %s" % [
+	_score.mouse_filter = Control.MOUSE_FILTER_PASS
+	_score.tooltip_text = "（%s）" % " · ".join(part_texts) if not part_texts.is_empty() else ""
+	_losses.text = "伤亡　我 %s　敌 %s" % [
 		Kit.heads(war.get("our_losses", 0)),
 		Kit.heads(war.get("enemy_losses", 0)),
 	]

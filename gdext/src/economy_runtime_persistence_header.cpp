@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "runtime_agrarian_catalog_migration.h"
 #include "country_api.h"
 #include "economy_runtime_binary_codec.h"
 #include "pk_log.h"
@@ -394,7 +395,8 @@ bool NativeEconomyRuntime::decode_restore_header(
     _restore.expected_resource_rows = static_cast<int64_t>(_resource_ids.size()) *
         static_cast<int64_t>(_cell_count.get());
 #include "economy_runtime_persistence_header_section_frontier.inc"
-    const bool market_hash_ok = catalog_hash == _catalog_hash.get();
+    const bool market_hash_ok = catalog_hash == _catalog_hash.get() ||
+        economy_agrarian_route_migration(catalog_hash, _catalog_hash.get());
     const bool building_hash_ok = building_catalog_hash == _building_catalog_hash.get();
     // One reason per rule. A single combined reason gave a player whose
     // save would not load nothing to act on: a changed catalog, a changed
@@ -449,7 +451,9 @@ bool NativeEconomyRuntime::decode_restore_header(
         _deferred_country_identity_recorded = true;
     }
     const bool country_hash_matches = country_hash == expected_country_hash ||
-        (!country_identity_deferred && _country_runtime != nullptr && country_schema == 18 &&
+        (!country_identity_deferred && _country_runtime != nullptr &&
+         (country_schema == 18 || (country_schema == 20 &&
+            economy_agrarian_route_migration(catalog_hash, _catalog_hash.get()))) &&
          country_reads().matches_migrated_checkpoint(country_hash));
     if (_country_runtime == nullptr || !country_reads().economy_available() ||
         !country_schema_compatible ||

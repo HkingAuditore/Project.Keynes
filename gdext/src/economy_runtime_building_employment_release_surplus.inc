@@ -21,11 +21,11 @@
                 trace_filled_before_clamp[g - first] = buildings_store().filled_owner[g];
         }
         for (int32_t g = first; g < last; ++g) {
-            const auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0) continue;
             if (group.filled_owner > group_owner_target[g - first]) {
-                building_at(static_cast<size_t>(g)).filled_owner =
-                    group_owner_target[g - first];
+                buildings_store().filled_owner.write_scalar(g,
+                    group_owner_target[g - first], market_mutation_sink());
             }
         }
         // A building's canonical owner signature describes its occupation, not an
@@ -47,20 +47,21 @@
         thread_local std::vector<int64_t> owner_filled_sum_by_profession;
         owner_filled_sum_by_profession.assign(professions, 0);
         for (int32_t g : hire_order) {
-            auto group = building_at(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.owner_signature_id < 0 ||
                 group.owner_signature_id >= static_cast<int32_t>(_signatures.size())) {
-                group.filled_owner = 0;
+                buildings_store().filled_owner.write_scalar(g, 0, market_mutation_sink());
                 continue;
             }
             const int32_t profession =
                 _signatures[group.owner_signature_id].profession_id;
             if (profession < 0 || profession >= professions ||
                 profession == _unemployed_profession_id) {
-                group.filled_owner = 0;
+                buildings_store().filled_owner.write_scalar(g, 0, market_mutation_sink());
                 continue;
             }
-            group.filled_owner = std::max<int64_t>(0, group.filled_owner);
+            buildings_store().filled_owner.write_scalar(g,
+                std::max<int64_t>(0, group.filled_owner), market_mutation_sink());
             owner_filled_sum_by_profession[profession] = saturating_add(
                 owner_filled_sum_by_profession[profession],
                 group.filled_owner, _saturation_count);
@@ -83,7 +84,7 @@
             if (total_filled <= budget) continue;
             prop_slots.clear();
             for (int32_t g : hire_order) {
-                const auto view = building_view(static_cast<size_t>(g));
+                const auto &view = cell_groups[static_cast<size_t>(g - first)];
                 if (view.filled_owner <= 0 || view.owner_signature_id < 0 ||
                     view.owner_signature_id >= static_cast<int32_t>(_signatures.size())) continue;
                 if (_signatures[view.owner_signature_id].profession_id != prof) continue;
@@ -140,7 +141,7 @@
                 }
             }
             for (const auto &s : prop_slots) {
-                building_at(static_cast<size_t>(s.group)).filled_owner = s.alloc;
+                buildings_store().filled_owner.write_scalar(s.group, s.alloc, market_mutation_sink());
             }
             owner_remaining_by_profession[prof] = left;
         }
@@ -194,7 +195,7 @@
         }
         std::fill(fill.begin(), fill.end(), 0);
         for (int32_t g = first; g < last; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0) continue;
             const bool active = group.operating_state != 1 &&
                 building_available(cell, group.type_id, true);
@@ -258,7 +259,7 @@
         owner_distributed_by_profession.assign(professions, 0);
         owner_active_signatures.clear();
         for (int32_t g = first; g < last; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0) continue;
             if (group.owner_signature_id < 0 ||
                 group.owner_signature_id >= static_cast<int32_t>(_signatures.size())) continue;

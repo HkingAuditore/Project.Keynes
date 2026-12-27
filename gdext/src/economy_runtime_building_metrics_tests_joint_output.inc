@@ -92,4 +92,70 @@
             error = "joint_output_without_deficit_did_not_refuse_investment";
             return false;
         }
+
+        // Both inputs have full coverage. The second costs less per effective
+        // unit (500 * 24 vs 1000 * 16). Reprice at half scale, then switch
+        // between local and overflow output storage without changing totals.
+        constexpr int32_t one = NativeEconomyRuntime::Q16_ONE;
+        jr._building_types[0].input_begin = 0;
+        jr._building_types[0].input_count = 1;
+        jr._building_inputs = {{0, 1000, 0, 2, one}};
+        jr._building_input_candidates = {{0, one}, {1, 2 * one}};
+        NativeEconomyRuntime::BuildingGroup lot;
+        lot.cell = 0;
+        lot.type_id = 0;
+        lot.owner_signature_id = 0;
+        lot.count = 1;
+        lot.last_observed_capacity_days_q16 = one;
+        lot.last_climate_capacity_q16 = one;
+        jr.append_building_group(lot);
+        int64_t quote_sat = 0;
+        const auto sample = [&]() {
+            return jr.owner_opportunity_quote_uncached(jr.building_view(0), one / 2, one, quote_sat);
+        };
+        const auto small = sample();
+        jr._building_types[0].output_count = 6;
+        jr._building_outputs = {{0, 800}, {1, 120}, {0, 600}, {1, 100}, {0, 600}, {1, 100}};
+        const auto large = sample();
+        jr._building_types[0].output_count = 2;
+        jr._building_outputs = {{0, 2000}, {1, 320}};
+        if (small.input_cost != 6000 || small.actual_output != 1160 ||
+            !(large == small) || !(sample() == small) || quote_sat != 0) {
+            error = "owner_quote_changed_input_winner_or_output_partition";
+            return false;
+        }
+
+        // Construction ranks stock coverage before efficiency-adjusted price.
+        // A market with no offer, production capability or startup source
+        // cannot supply the cheapest option just because it has a price.
+        jr._building_construction_goods = {{0, 1001}};
+        jr._building_construction_candidate_offsets = {0, 2};
+        jr._building_construction_candidates = {{0, one}, {1, 2 * one}};
+        jr._investment_good_type_offsets = {0, 0, 0};
+        jr._epoch_country_good_available = {0, 0};
+        jr._good_technology_offsets.clear();
+        jr._market_signals.offered_supply_ema = {0, 0};
+        int64_t physical = 0;
+        auto material = [&]() {
+            return jr.select_startup_construction_candidate(0, 0, physical);
+        };
+        if (material() != 1 || physical != 501) {
+            error = "startup_material_efficiency_or_rounding";
+            return false;
+        }
+        jr.market_store().stock = {1001, 500};
+        if (material() != 0 || physical != 1001) {
+            error = "startup_material_partial_coverage_won";
+            return false;
+        }
+        jr.market_store().stock = {0, 0};
+        if (material() != -1 || physical != 0) {
+            error = "startup_material_empty_without_source";
+            return false;
+        }
+        jr._epoch_country_good_available[1] = 1;
+        if (material() != 1 || physical != 501) {
+            error = "startup_material_empty_with_frozen_capability";
+            return false;
+        }
     }

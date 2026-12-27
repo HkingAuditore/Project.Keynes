@@ -119,12 +119,15 @@ func _process(host, _delta: float) -> void:
 	var frame_usec = Time.get_ticks_usec()
 	# 慢帧轨迹：先结算上一帧（若它很慢，把它内部的阶段轨迹补发出去）。
 	if host._web_prev_frame_usec > 0:
+		host._frame_max_us = maxi(host._frame_max_us, frame_usec - host._web_prev_frame_usec)
 		host._web_flush_slow_frame_trace(int((frame_usec - host._web_prev_frame_usec) / 1000))
 	host._web_prev_frame_usec = frame_usec
 	# 注意：浏览器侧钩子（webglcontextlost/pagehide）经 JavaScriptBridge.eval 注入，
 	# 实测会把页面搞挂（只跑 1 帧就静默），已撤；重载改由"重复出现 autotest_start"判定。
 	host._web_phase_marks.clear()
 	host._web_mark("proc_begin")
+	host._last_poll_us = 0
+	host._last_signal_us = 0
 	host._sched_proc_frames += 1
 	host._emit_web_frame_probe(frame_usec)
 	host._emit_web_beat(frame_usec)
@@ -440,6 +443,10 @@ func _publish_fast_tick_perf_sample(host,
 		"sched_day_capture_ms": host._sched_day_capture_ms,
 		"sched_day_country_peer_ms": host._sched_day_country_peer_ms,
 		"sched_day_country_read_ms": host._sched_day_country_read_ms,
+		"sched_poll_us": host._sched_poll_us,
+		"sched_poll_max_us": host._sched_poll_max_us,
+		"sched_signal_us": host._sched_signal_us,
+		"frame_max_us": host._frame_max_us,
 		"sched_proc_frames": host._sched_proc_frames,
 		"sched_proc_economy_input_ms": host._sched_proc_economy_input_ms,
 		"sched_proc_peer_ms": host._sched_proc_peer_ms,
@@ -509,6 +516,10 @@ func _publish_fast_tick_perf_sample(host,
 			- host._map_overlay_last_bake_ms
 			- host._sched_proc_country_visual_ms / maxi(1, host._sched_proc_frames)),
 	}
+	host._sched_poll_us = 0
+	host._sched_poll_max_us = 0
+	host._sched_signal_us = 0
+	host._frame_max_us = 0
 	host._sched_proc_frames = 0
 	host._sched_proc_economy_input_ms = 0.0
 	host._sched_proc_peer_ms = 0.0

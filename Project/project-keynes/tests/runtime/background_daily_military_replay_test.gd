@@ -14,6 +14,10 @@ func _replay_days() -> int:
 
 
 func _run() -> void:
+	# GameSave is installed by the deferred OTA bootstrap, also in headless runs.
+	var bootstrap := root.get_node("OtaBootstrap")
+	if not bootstrap.services_mounted:
+		await bootstrap.services_ready
 	OS.set_environment("PK_GOLDEN_DOMAINS", "1")
 	var args := OS.get_cmdline_user_args()
 	var directory := OS.get_environment("PK_SAVE_DIR")

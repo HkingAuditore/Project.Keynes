@@ -2,6 +2,7 @@ extends RefCounted
 
 ## The selected panel follows the map image; other panels consume UI publications.
 var _waiting_for_drawn_cell := false
+var geography_refresh_id := 0
 
 
 func show_cell_panel(host, cell: HexCell) -> void:

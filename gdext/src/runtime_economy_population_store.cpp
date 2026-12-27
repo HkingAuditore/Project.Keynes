@@ -1,4 +1,5 @@
 #include "runtime_economy_population_store.h"
+#include "runtime_economy_population_lookup.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -247,13 +248,8 @@ bool RuntimeEconomyPopulationStore::restore_page_at(int32_t page,
 }
 
 int32_t RuntimeEconomyPopulationStore::find_signature(int32_t cell,
-                                                               uint32_t signature) const {
-    int32_t result = -1;
-    for_each_in_cell(cell, [&](int32_t slot) {
-        ++scan_steps;
-        if (result < 0 && signature_id[slot] == signature) result = slot;
-    });
-    return result;
+                                                       uint32_t signature) const {
+    return find_population_signature(*this, cell, signature, scan_steps);
 }
 
 int32_t RuntimeEconomyPopulationStore::allocate_slot(int32_t cell,

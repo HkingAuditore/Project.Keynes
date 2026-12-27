@@ -252,3 +252,50 @@ static func percent(q16) -> String:
 
 static func signed(value: float, digits := 0) -> String:
 	return ("+" if value >= 0 else "－") + UITokens.format_compact_number_cn(absf(value), digits)
+
+
+## Ratios are presentation only. A missing value has no track.
+class Gauge extends Control:
+	var fraction := -1.0
+	var ink := OURS
+
+	func _init(width := 60) -> void:
+		custom_minimum_size = Vector2(width, 12)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func display(value: float, color := OURS) -> void:
+		if fraction == value and ink == color: return
+		fraction = value
+		ink = color
+		queue_redraw()
+
+	func _draw() -> void:
+		if fraction < 0: return
+		var track := Rect2(0, 2, size.x, 8)
+		draw_rect(track, Color(INK, 0.15))
+		track.size.x *= clampf(fraction, 0.0, 1.0)
+		if track.size.x > 0: draw_rect(track, ink)
+		for i in range(1, 4):
+			var x := floorf(size.x * i / 4.0)
+			draw_line(Vector2(x, 2), Vector2(x, 10), Color(PAPER, 0.7))
+
+
+static func illustrate(item: Button, key: StringName) -> void:
+	item.icon = IconCatalog.texture_for_key(key)
+	item.add_theme_constant_override("icon_max_width", 23)
+
+
+static func metric(key: String, hint: String, width := 0) -> HBoxContainer:
+	var box := hbox(5)
+	box.custom_minimum_size.x = width
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.tooltip_text = hint
+	var badge := MilitaryPaperStyle.sticker(key, 26)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(badge)
+	var value := new_label("", BODY, INK, "strong")
+	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(value)
+	return box

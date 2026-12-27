@@ -86,6 +86,8 @@ func collect_day(day: int, max_slices: int) -> void:
 		wars.sort()
 		for i in 2:
 			lines.append(snap.fronts[i].front_id)
+			# Keep the alternating border intact for the two separate peace offers.
+			_order(&"military.front.set_order", {"front_id": lines[i], "order": 0}, 14)
 			_check.call("contact follows the correct conflict", snap.fronts[i].war_id == wars[i])
 			_order(&"military.corps.assign_front", {"corps_id": snap.corps[i].id, "front_id": snap.fronts[i].front_id}, 14)
 	if day in [20, 23] and wars.size() == 2:

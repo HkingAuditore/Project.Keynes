@@ -24,12 +24,7 @@ static func _ensure_capacity(layer: MilitaryArmyTokenLayer, count: int) -> void:
 	layer._position_initialized.resize(cap)
 	layer._animated_mask.resize(cap)
 	layer._row.resize(cap)
-	layer._handle.resize(cap)
 	layer._state.heading.resize(cap)
-	layer._attack_seq.resize(cap)
-	layer._hit_seq.resize(cap)
-	layer._state.last_attack_seq.resize(cap)
-	layer._state.last_hit_seq.resize(cap)
 	layer._attack_started.resize(cap)
 	layer._hit_started.resize(cap)
 	layer._state.formed_start.resize(cap)
@@ -121,34 +116,39 @@ static func _rebuild(layer: MilitaryArmyTokenLayer, feed, count: int) -> void:
 
 static func _sync_cues(layer: MilitaryArmyTokenLayer, feed, initial: bool) -> PackedInt32Array:
 	var changed := PackedInt32Array()
-	var count := mini(int(feed.army_count), layer._handle.size())
-	if count == 0:
-		layer._cue_initialized = true
-		return changed
+	var count := int(feed.army_count)
 	var previous_count := layer._army_count
+	# A cue may change without a geometry revision. Compare the published
+	# columns directly, including handles because removals compact rows.
+	if layer._cue_initialized and not initial and count == previous_count \
+			and layer._handle == feed.army_handle \
+			and layer._attack_seq == feed.army_attack_seq and layer._hit_seq == feed.army_hit_seq:
+		return changed
 	for i in count:
 		var new_handle := int(feed.army_handle[i])
 		var new_attack := int(feed.army_attack_seq_for_row(i))
 		var new_hit := int(feed.army_hit_seq_for_row(i))
 		var same_army := layer._cue_initialized and not initial and i < previous_count \
 			and layer._handle[i] == new_handle
-		if same_army and new_attack != int(layer._state.last_attack_seq[i]):
-			layer._attack_started[i] = layer._wall_time
-			changed.append(i)
-		if same_army and new_hit != int(layer._state.last_hit_seq[i]):
-			layer._hit_started[i] = layer._wall_time
-			if changed.is_empty() or changed[changed.size() - 1] != i:
-				changed.append(i)
 		if not same_army:
 			layer._attack_started[i] = -1.0
 			layer._hit_started[i] = -1.0
-			# Native compacts army rows. A new handle in the same row must snap
-			# to its own cell instead of inheriting the previous army's tween.
+			# A replacement must not inherit the previous army’s movement.
 			layer._position_initialized[i] = 0
-		layer._handle[i] = new_handle
-		layer._state.last_attack_seq[i] = new_attack
-		layer._state.last_hit_seq[i] = new_hit
-		layer._attack_seq[i] = new_attack
-		layer._hit_seq[i] = new_hit
+			continue
+		# Older snapshots omit the optional cue columns.
+		var old_attack := layer._attack_seq[i] if i < layer._attack_seq.size() else 0
+		var old_hit := layer._hit_seq[i] if i < layer._hit_seq.size() else 0
+		if new_attack != old_attack:
+			layer._attack_started[i] = layer._wall_time
+			changed.append(i)
+		if new_hit != old_hit:
+			layer._hit_started[i] = layer._wall_time
+			if changed.is_empty() or changed[changed.size() - 1] != i:
+				changed.append(i)
+	# Feed arrays can be updated in place. Keep independent values for the next poll.
+	layer._handle = feed.army_handle.duplicate()
+	layer._attack_seq = feed.army_attack_seq.duplicate()
+	layer._hit_seq = feed.army_hit_seq.duplicate()
 	layer._cue_initialized = true
 	return changed

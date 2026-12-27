@@ -33,8 +33,10 @@ bool test_front_assessment(const MilitaryTerrainInput &t, std::string &report) {
             core._last_digest = f.sim.dg;
             std::vector<MilitaryIntent> out;
             core._front_recompute = 1;
-            core.run_wars(f.sim.dg, out);
+            core.sync_fronts(f.sim.dg, true);
             ST_CHECK(core._fronts.size() == 1, "assessment front");
+            // Start with an intact, stationary garrison before the first clash.
+            core._fronts[0].orders[1] = 0;
             core._corps[0].front = core._fronts[0].id;
             core._fronts[0].orders[0] = uint8_t(c.order);
             core._armies.stance[a] = c.order == 2 ? MILITARY_STANCE_ASSAULT : MILITARY_STANCE_ADVANCE;

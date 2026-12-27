@@ -99,8 +99,11 @@ bool NativeEconomyRuntime::validate_ecp2_candidate(
         error = "ecp2_publication_state_invalid";
         return false;
     }
+    // Same agrarian route revision as PKCN. No economy columns or indices changed.
+    const bool migrate_agrarian_routes = economy_agrarian_route_migration(
+        in.envelope.catalog_hash, _catalog_hash.get());
     if (_bootstrapped && in.envelope.catalog_hash != 0 &&
-        in.envelope.catalog_hash != _catalog_hash.get()) {
+        in.envelope.catalog_hash != _catalog_hash.get() && !migrate_agrarian_routes) {
         error = "ecp2_catalog_hash_mismatch";
         return false;
     }

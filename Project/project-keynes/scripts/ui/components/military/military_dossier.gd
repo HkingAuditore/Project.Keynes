@@ -98,6 +98,7 @@ var _more_menu: MenuButton
 
 const PushAxis := preload("res://scripts/ui/components/military/military_front_push_axis.gd")
 var _front_push: Control
+var _strength := preload("res://scripts/ui/components/military/military_strength_meter.gd").new()
 @onready var _field := preload("res://scripts/ui/components/military/military_field_controls.gd").new()
 
 
@@ -107,6 +108,9 @@ func _ready() -> void:
 	_front_push.visible = false
 	var scroll_content := _scroll.get_node_or_null("Content") as VBoxContainer
 	if scroll_content != null:
+		scroll_content.add_child(_strength)
+		_strength.visible = false
+		scroll_content.move_child(_strength, %KpiRow.get_index())
 		scroll_content.add_child(_front_push)
 		scroll_content.move_child(_front_push, mini(_versus.get_index(), scroll_content.get_child_count() - 1))
 	_guard_scene()
@@ -286,6 +290,7 @@ func set_model(payload: Dictionary) -> void:
 			_scroll.scroll_vertical = 0
 		_switch_kind(_kind)
 	_model = payload
+	_strength.display(payload.get("army", {}).get("strength", {}))
 	_apply_header(payload)
 	if _kind == "army":
 		_apply_army(payload)
@@ -762,7 +767,7 @@ func _play_enter() -> void:
 func _visible_blocks() -> Array:
 	var blocks: Array = []
 	if _kind == "army":
-		blocks = [_peer_stats, %KpiRow, %CompositionBlock, %SupplyBlock,
+		blocks = [_peer_stats, _strength, %KpiRow, %CompositionBlock, %SupplyBlock,
 			%StatusBlock, %SameCellBlock]
 	else:
 		blocks = [_front_push, _versus, %FrontFootnote, %FrontArmiesBlock, %EngagementBlock,

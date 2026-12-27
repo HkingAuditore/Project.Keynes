@@ -176,7 +176,6 @@ const COMMAND_DIPLOMACY_TARIFF_DEFAULT := &"diplomacy.tariff_default"
 const COMMAND_DIPLOMACY_TARIFF_GOOD := &"diplomacy.tariff_good"
 const COMMAND_DIPLOMACY_TRADE_STANCE := &"diplomacy.set_trade_stance"
 const COMMAND_DIPLOMACY_GIFT := &"diplomacy.send_gift"
-const COMMAND_DIPLOMACY_DEAL := &"diplomacy.propose_deal"
 const DIPLOMACY_STANCES := ["favour", "normal", "restrict", "embargo"]
 
 const EraAdvancementServiceScript = preload("res://scripts/era/era_advancement_service.gd")
@@ -559,6 +558,9 @@ static func _validate_command_args(
 			elif not args.get("corps_id") is int or args.corps_id <= 0:
 				return _result(false, "invalid_args", "请选择军团。")
 		COMMAND_MILITARY_CORPS_CREATE, COMMAND_MILITARY_CORPS_TEMPLATE, COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE:
+			var rally = args.get("rally_cell", -1)
+			if not rally is int or rally < -1 or rally > 2147483647:
+				return _result(false, "invalid_args", "集结地编号无效。")
 			var ref_id = args.get("other", 0)
 			if not ref_id is int or ref_id < 0 or (ref_id == 0 and id in [COMMAND_MILITARY_CORPS_EDIT, COMMAND_MILITARY_CORPS_REMOVE]):
 				return _result(false, "invalid_args", "请选择军团或模板。")
@@ -608,7 +610,7 @@ static func _validate_command_args(
 			var tr_items = args.get("items", null)
 			if not tr_target is int or tr_target == 0 or not tr_items is Array or (tr_items as Array).is_empty() or (tr_items as Array).size() > 16:
 				return _result(false, "invalid_args", "交易清单无效或为空。")
-		COMMAND_DIPLOMACY_TRADE_STANCE, COMMAND_DIPLOMACY_GIFT, COMMAND_DIPLOMACY_DEAL:
+		COMMAND_DIPLOMACY_TRADE_STANCE, COMMAND_DIPLOMACY_GIFT:
 			var target = args.get("target", 0)
 			if not target is int or target == 0:
 				return _result(false, "invalid_args", "缺少目标国家。")
@@ -616,9 +618,6 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "未知的贸易政策。")
 			if id == COMMAND_DIPLOMACY_GIFT and not args.get("tier", -1) in [0, 1, 2]:
 				return _result(false, "invalid_args", "未知的礼单。")
-			if id == COMMAND_DIPLOMACY_DEAL and (not args.get("treaty", 0) in [1, 2, 3, 4, 5] \
-					or not args.get("amount", 0) is int or args.get("amount", 0) <= 0):
-				return _result(false, "invalid_args", "附款条约的内容不完整。")
 		COMMAND_DIPLOMACY_TARIFF_DEFAULT:
 			var td_target = args.get("target", 0)
 			var mult_bp = args.get("mult_bp", 10000)

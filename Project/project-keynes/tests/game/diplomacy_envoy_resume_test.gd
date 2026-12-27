@@ -19,6 +19,9 @@ func _run() -> void:
 	if directory.is_empty():
 		directory = ProjectSettings.globalize_path("user://test_envoy_resume_%d" % OS.get_process_id())
 		OS.set_environment("PK_SAVE_DIR", directory)
+	# OTA 启动器在延迟调用里按顺序挂载 GameSave 和 GameFlow。
+	while not root.has_node("GameFlow"):
+		await root.child_entered_tree
 	root.get_node("GameSave")._repository = preload("res://scripts/game/save_repository.gd").new(directory)
 	var args := OS.get_cmdline_user_args()
 	if args.size() == 2 and args[0] == "--resume":

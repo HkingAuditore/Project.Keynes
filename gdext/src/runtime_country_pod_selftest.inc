@@ -68,6 +68,31 @@ bool RuntimeCountryPodAuthority::self_test(std::string &error) {
     state.research_completed_total = {0, 0};
     state.is_water = {0, 0, 0, 0};
 
+    // A newly founded country can start research before any modifier refresh.
+    // Existing countries keep their bonuses, while the new lanes are neutral.
+    {
+        auto founded = state;
+        founded.research_signal_cell_offsets = {0, 0, 0};
+        founded.research_cost_factor[0] = 1.25;
+        founded.research_efficiency[0] = 1.5;
+        RuntimeCountryCommand create{};
+        create.opcode = 1;
+        create.cell = 1;
+        create.stable_id[0] = 'c';
+        create.display_name[0] = 'C';
+        RuntimeCountryPodPlan creation;
+        if (!country_core_apply_command(founded, catalog, create, creation, error) ||
+            founded.country_count != 3 ||
+            founded.research_cost_factor != std::vector<double>{1.25, 1.0, 1.0} ||
+            founded.research_efficiency.size() != 3 * RUNTIME_COUNTRY_RESEARCH_DOMAIN_COUNT ||
+            founded.research_efficiency[0] != 1.5 ||
+            !std::all_of(founded.research_efficiency.begin() + 1,
+                         founded.research_efficiency.end(), [](double v) { return v == 1.0; })) {
+            error = "country_pod_self_test_creation_research_lanes:" + error;
+            return false;
+        }
+    }
+
     // Eligibility comes from the compiled condition, including alternatives.
     // Its compatibility prerequisite CSR must not impose an extra ALL gate.
     RuntimeCountryPodCatalog route_catalog = catalog;

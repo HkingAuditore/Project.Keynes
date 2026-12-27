@@ -34,6 +34,27 @@ inline CombatForce::Arm deploy_force(const CombatForce &force, int64_t width) {
             strength_sum(guns.defence, troops.defence), strength_sum(guns.siege, troops.siege)};
 }
 
+// Contributions in eighths of a soldier. Actual exposure stays integral.
+inline int64_t front_eighths(int64_t n, int64_t width) {
+    const auto tier = [&](int64_t start, int64_t span) {
+        return std::clamp<int64_t>(n - start * width, 0, span * width);
+    };
+    return 8 * tier(0,1) + 4 * tier(1,1) + 2 * tier(2,2) + tier(4,4);
+}
+inline CombatForce::Arm deploy_front(const CombatForce &force, int64_t width) {
+    const auto arm = [](const CombatForce::Arm &a, int64_t w) {
+        if (a.heads <= w) return a;
+        const int64_t e = front_eighths(a.heads, w);
+        // Siege is a ratio of deployed gunners, not an extra source of firepower.
+        return CombatForce::Arm{w, mul_div(a.attack, e, 8 * a.heads), mul_div(a.defence, e, 8 * a.heads),
+                                mul_div(a.siege, w, a.heads)};
+    };
+    const auto g = arm(force.guns, width * kGunFrontTenths / 10);
+    const auto t = arm(force.troops, width - g.heads);
+    return {g.heads + t.heads, strength_sum(g.attack,t.attack), strength_sum(g.defence,t.defence),
+            strength_sum(g.siege,t.siege)};
+}
+
 // The fraction part/whole of a force, drawn evenly from both arms. Heads are
 // rounded once for the whole force; strength keeps its own fraction, so even
 // a single soldier can answer two attacks.

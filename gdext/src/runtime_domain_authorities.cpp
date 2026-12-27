@@ -41,10 +41,11 @@ bool RuntimeDomainAuthorityRunner::read_trigger_snapshot(
 
 bool RuntimeDomainAuthorityRunner::run_trigger_active_day(
         int64_t day, uint64_t input_generation,
-        const std::vector<RuntimeDomainAck> &acks,
+        std::vector<RuntimeDomainAck> &acks,
         std::vector<RuntimeTriggerEffectIntent> &intents,
         RuntimeTriggerSnapshot &snapshot, uint32_t &required_ack_count,
-        uint64_t &state_hash, double &replay_ms, std::string &error) {
+        uint64_t &state_hash, double &replay_ms, std::string &error,
+        const TriggerAckDrain &drain) {
     std::lock_guard<std::mutex> lock(_trigger_mutex);
     intents.clear();
     required_ack_count = 0;
@@ -59,7 +60,14 @@ bool RuntimeDomainAuthorityRunner::run_trigger_active_day(
     intents = _trigger_plan.intents;
     required_ack_count = _trigger_plan.required_ack_count;
     const auto replay_started = std::chrono::steady_clock::now();
-    if (!_trigger_authority.commit_day(_trigger_plan, acks, error)) {
+    bool committed = _trigger_authority.commit_day(_trigger_plan, acks, error);
+    // Only an incomplete barrier keeps the plan live. Retry the barrier once
+    // with actual worker receipts, without replaying commands or the kernel.
+    if (!committed && error == "ack_barrier_incomplete" && drain &&
+        drain(intents, acks)) {
+        committed = _trigger_authority.commit_day(_trigger_plan, acks, error);
+    }
+    if (!committed) {
         _trigger_authority.discard_plan();
         return false;
     }
@@ -654,6 +662,72 @@ bool RuntimeDomainAuthorityRunner::self_test(std::string &error) {
         runner.stores().climate.committed_day != 1 ||
         runner.stores().events.committed_day != 1) {
         error = "domain_authority_state_self_test_failed";
+        return false;
+    }
+    // A missing receipt leaves the inputs replayable. Once the worker bridge
+    // returns real receipts, commit that very plan without another evaluation.
+    RuntimeTriggerPodCatalog catalog;
+    catalog.catalog_hash = 0x1234;
+    catalog.source_count = 2;
+    catalog.event_type_span = 4;
+    catalog.max_states = catalog.max_pending_events = 32;
+    catalog.distinct_capacity = 8;
+    RuntimeTriggerDefinition definition;
+    definition.source_id = 0;
+    definition.event_type = 1;
+    definition.aggregator = static_cast<int32_t>(RuntimeTriggerAggregator::COUNT);
+    definition.threshold = 2;
+    definition.effect_begin = 0;
+    definition.effect_count = 1;
+    catalog.definitions.push_back(definition);
+    RuntimeTriggerEffectDefinition effect;
+    effect.action = static_cast<int32_t>(RuntimeTriggerAction::COUNTRY_COMMAND);
+    effect.opcode = 14;
+    effect.value_mode = static_cast<int32_t>(RuntimeTriggerValueMode::FIRE_COUNT);
+    catalog.effects.push_back(effect);
+    RuntimeDomainAuthorityRunner trigger;
+    if (!trigger.configure_trigger_pod(catalog, error)) return false;
+    for (int i = 1; i <= 2; ++i) {
+        RuntimeTriggerCommand cmd;
+        cmd.request_id = cmd.sequence = i;
+        cmd.requested_day = cmd.effective_day = 0;
+        cmd.opcode = RuntimeTriggerCommandOpcode::INGEST_EVENT;
+        cmd.event.source_id = 0;
+        cmd.event.event_id = i;
+        cmd.event.day = 0;
+        cmd.event.event_type = 1;
+        if (!trigger.queue_trigger_command(cmd, error)) return false;
+    }
+    RuntimeTriggerSnapshot snapshot;
+    std::vector<RuntimeDomainAck> receipts;
+    std::vector<RuntimeTriggerEffectIntent> intents;
+    uint32_t required = 0;
+    uint64_t checksum = 0;
+    double elapsed = 0;
+    int drains = 0;
+    const auto attempt = [&](int offset, RuntimeDomainAckCode code) {
+        receipts.clear();
+        return trigger.run_trigger_active_day(0, 1, receipts, intents, snapshot, required,
+            checksum, elapsed, error, [&](const auto &published, auto &received) {
+                ++drains;
+                if (published.size() != 1 || offset < 0) return false;
+                RuntimeDomainAck ack;
+                ack.transaction_id = static_cast<uint64_t>(published.front().id);
+                ack.effective_day = published.front().effective_day + offset;
+                ack.code = code;
+                received.push_back(ack);
+                return true;
+            });
+    };
+    if (attempt(-1, RuntimeDomainAckCode::OK) || error != "ack_barrier_incomplete" ||
+        attempt(1, RuntimeDomainAckCode::OK) || error != "ack_barrier_incomplete" ||
+        attempt(0, RuntimeDomainAckCode::REJECTED) || error != "ack_rejected" ||
+        !attempt(0, RuntimeDomainAckCode::OK) || drains != 4 || required != 1 ||
+        snapshot.source_cursor.empty() || snapshot.source_cursor[0] != 2 ||
+        snapshot.pending_effects.size() != 1 || snapshot.pending_effects.front().id != 1 ||
+        trigger.trigger_pod_diagnostics().pending_ack_count != 0 ||
+        std::strcmp(trigger.trigger_pod_diagnostics().blocker, "trigger_reference_pending") != 0) {
+        error = "trigger_same_plan_ack_failed";
         return false;
     }
     return true;

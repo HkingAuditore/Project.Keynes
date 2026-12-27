@@ -519,14 +519,14 @@ int64_t NativeEconomyRuntime::state_hash_internal(bool paged) const {
         mix_observation(_production_input_reserve);
         mix_observation(_construction_material_reserve);
     }
+    // Role spans may be sparse after removals. Read only the two columns
+    // defining each span, keeping the canonical lane-major order.
+    const auto &groups = buildings_store();
     auto hash_building_role_lanes = [&](const std::vector<int64_t> &lanes) {
-        for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {
-            const auto group = building_view(pk_row);
-            const BuildingType &type = _building_types[group.type_id];
-            for (int32_t role = 0; role < type.employee_count; ++role) {
-                mix_u64(static_cast<uint64_t>(
-                    lanes[group.employee_fill_begin + role]));
-            }
+        for (size_t row = 0; row < groups.cell.size(); ++row) {
+            const int32_t count = _building_types[groups.type_id[row]].employee_count;
+            for (int32_t role = 0; role < count; ++role)
+                mix_u64(static_cast<uint64_t>(lanes[groups.employee_fill_begin[row] + role]));
         }
     };
     hash_building_role_lanes(_building_employee_filled);

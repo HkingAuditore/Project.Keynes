@@ -146,7 +146,26 @@ static func partner_trade_goods(economy_facade, player_handle: int, partner_slot
 			})
 	exports.sort_custom(func(a, b): return int(a.value) > int(b.value) if int(a.value) != int(b.value) else String(a.id) < String(b.id))
 	imports.sort_custom(func(a, b): return int(a.value) > int(b.value) if int(a.value) != int(b.value) else String(a.id) < String(b.id))
-	return {"ok": true, "exports": exports, "imports": imports}
+	var recent: Array = []
+	var r_ids = d.get("recent_good_stable_ids", PackedStringArray())
+	var r_names = d.get("recent_good_display_names", r_ids)
+	var r_days = d.get("recent_days", PackedInt64Array())
+	var r_dirs = d.get("recent_directions", PackedInt32Array())
+	var r_qty = d.get("recent_quantity", PackedInt64Array())
+	var r_val = d.get("recent_base", PackedInt64Array())
+	var r_tax = d.get("recent_tariff", PackedInt64Array())
+	for i in range(r_ids.size()):
+		var sid := String(r_ids[i])
+		recent.append({
+			"day": int(_at(r_days, i)),
+			"direction": int(_at(r_dirs, i)),
+			"id": sid,
+			"name": String(r_names[i]) if i < r_names.size() else sid,
+			"quantity": _at(r_qty, i) / scale,
+			"value": int(_at(r_val, i)),
+			"tariff": int(_at(r_tax, i)),
+		})
+	return {"ok": true, "exports": exports, "imports": imports, "recent": recent}
 
 
 static func market_intel(economy_facade, target_handle: int, player_prices: Dictionary,

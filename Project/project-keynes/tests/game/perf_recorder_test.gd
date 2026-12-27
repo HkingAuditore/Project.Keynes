@@ -35,6 +35,23 @@ func _expect(cond: bool, name: String) -> void:
 
 func _run() -> void:
 	print("=== perf_recorder test (plan: perf-recording-csv-export) ===")
+	var replay := preload("res://tests/game/headless_save_replay.gd")
+	_expect(not replay.valid_frame_output("1"), "reject boolean path")
+	_expect(not replay.valid_frame_output("trace.csv"), "reject relative path")
+	_expect(not replay.valid_frame_output("user://manual_1.pksv"), "reject save target")
+	var existing := "user://occupied_%d.csv" % Time.get_ticks_usec()
+	_expect(replay.valid_frame_output(existing), "accept fresh CSV")
+	var reserved := FileAccess.open(existing, FileAccess.WRITE)
+	reserved.close()
+	_expect(not replay.valid_frame_output(existing), "refuse existing CSV")
+	DirAccess.remove_absolute(existing)
+	var probe := PerfRecorder.new()
+	var measured := probe._build_row({"runtime_graph": {"poll_lock_wait_us": 4321, "native_join_wait_us": 123, "native_dispatch_wait_us": 456}})
+	_expect(measured.get("runtime_graph_poll_lock_wait_us") == 4321, "poll lock timing survives CSV projection")
+	_expect(measured.get("runtime_graph_native_join_wait_us") == 123, "join wait recorded")
+	_expect(measured.get("runtime_graph_native_dispatch_wait_us") == 456, "dispatch wait recorded")
+	for field in ["sched_poll_us", "sched_poll_max_us", "sched_signal_us", "frame_max_us"]:
+		_expect(PerfRecorder.FIXED_COLUMNS.has(field), "record " + field)
 	_test_csv_escape_basic()
 	_test_csv_escape_special_chars()
 	_test_csv_escape_numbers_and_bool()

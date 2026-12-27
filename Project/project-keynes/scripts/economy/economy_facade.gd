@@ -236,6 +236,9 @@ func price_indices_for_cells(country_handle: int,
 func building_cell_snapshot(cell_idx: int) -> Dictionary:
 	return EconomyQueries.building_cell_snapshot(self, cell_idx)
 
+func building_extraction_snapshot(cell_idx: int) -> Dictionary:
+	return EconomyQueries.building_cell_snapshot(self, cell_idx, true)
+
 func construction_type_columns() -> Dictionary:
 	return EconomyCommands.construction_type_columns(self)
 

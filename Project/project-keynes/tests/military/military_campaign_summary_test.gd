@@ -52,6 +52,12 @@ func _run() -> void:
 	panel.refresh(self)
 	check("已达成" in panel._aim.text and "取得 1 格" in panel._terms.text, "confirmed")
 	check(panel._terms.text == "领土取得 1 格　赔款实收 3.7 / 约定 10", "omit unchanged reverse directions")
+	check("格 137" in panel._goal.text and panel._receipt.text.is_empty(), "land objective identifies the requested cell")
+	row.achieved = false
+	panel.refresh(self)
+	check(panel._aim.text == "未达成", "unpaid money cannot explain a failed land objective")
+	row.achieved = true
+	panel.refresh(self)
 	check(not panel._newer.visible and panel._older.visible, "newest boundary")
 	row.merge({"installments_left": 3, "installment_due_day": 118, "installment_amount": 20000,
 		"installment_arrears": 10000, "installment_paying": false, "installment_pending": 0}, true)
@@ -95,7 +101,7 @@ func _run() -> void:
 		"retain smallest amounts and unpaid promise")
 	quiet.merge({"cash_out": 20000, "goods_out": 0, "pending": 0, "unconfirmed": false}, true)
 	panel.refresh(self)
-	check(panel._terms.text == "赔款实付 2" and panel._aim.text == "结算状态：未达成",
+	check(panel._terms.text == "赔款实付 2" and panel._aim.text == "未达成" and "保全本土" in panel._goal.text,
 		"settled amount appears once and cleared warnings stay gone")
 	ready_frame = false
 	panel.refresh(self)

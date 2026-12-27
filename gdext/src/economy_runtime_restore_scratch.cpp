@@ -9,6 +9,7 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _country_territory_cache.invalidate();
     _local_factors.valid = false;
     _local_factors.values.clear();
+    _local_factors.cell_flags.clear();
     _demand_basis_cache = {};
     _tag_snapshot_static_cache.valid = false;
     // Candidate rebuild surface only. Callers must already hold a validated
@@ -77,6 +78,8 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _tariff_history_index.clear();
     _country_good_display_rows.clear();
     _country_partner_display_rows.clear();
+    _partner_good_display_ledger.clear();
+    _partner_recent_trades.clear();
     _country_good_display_dirty.clear();
     _country_partner_display_dirty.clear();
     _country_trade_revision = 0;

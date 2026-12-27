@@ -331,7 +331,8 @@ void MilitaryCore::execute_treaty(MilitaryWar &war, const std::vector<int32_t> &
         if (controller >= 0 && controller != owner) occupied[side] = true;
     }
     for (int side : {0, 1}) war.account[side].home_secured = owned[side] && !occupied[side];
-    on_cells_ceded_or_annexed(ceded, receiver);
+    war.repatriate = true;
+    war.territory_pending = int32_t(ceded.size()) + int(annex);
     // Peace: truce 365 days, every engagement of this war closes (sec 11.1).
     MilitaryTruce truce;
     truce.slot_a = war.attacker_slot;

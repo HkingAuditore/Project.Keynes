@@ -16,6 +16,7 @@ bool test_partial_discharge(const MilitaryTerrainInput &t, std::string &report) 
         ST_CHECK(sim.submit(MCMD_FORCE_SET_AUTO_DISCHARGE, 0, auto_discharge),
                  "partial discharge: auto discharge on");
     }
+    sim.seed_local_personnel(C, 100);
     ST_STEP(sim, 21);
     ST_CHECK(garrison_at(sim.core, C) == 100, "partial discharge: 100 soldiers at C");
     // Lower the target so the next sample day discharges 40 of them, and apply

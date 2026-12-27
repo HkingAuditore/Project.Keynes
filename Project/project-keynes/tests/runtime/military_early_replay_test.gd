@@ -1,6 +1,6 @@
 extends "res://tests/runtime/background_daily_military_replay_test.gd"
 
-# Only tech.military.war_bands is granted so local militia muster is unlocked;
+# Mobilized militia require an active war to draw from local residents;
 # no barracks construction, artificial geography or army commands.
 class LocalMuster extends MilitaryScenario:
 	func issue_for_day(day: int) -> void:
@@ -21,29 +21,24 @@ class LocalMuster extends MilitaryScenario:
 			return
 		if finished_day != 2:
 			return
+		_record(_military.declare_war_forced(_player, _enemy),
+			{"op": "military.declare_war", "country": _player, "enemy": _enemy, "effective_day": 3})
 		_record(_military.set_target(_player, 0, 4), {"op": "military.target", "effective_day": 3})
 		_record(_military.submit([{"op": "corps.create", "country": _player, "name": "河谷军团",
 			"int_pairs": PackedInt32Array([_militia, 3])}]), {"op": "military.corps.create", "effective_day": 3})
 
 	func collect_day(day: int, _max_slices: int) -> void:
 		var frame: Dictionary = _military.country_snapshot(_player)
-		_check.call("local muster projection D%d" % day, frame.get("published_day") == day
-			and not frame.post_count and ((day <= 2 and frame.get("local_muster_limit") == 0)
-				or (day >= 3 and frame.get("local_muster_limit") == 4)))
-		if day in [4, 5, 6, 7]:
-			_check.call("first sample and economic handoff D%d" % day,
-				frame.soldiers_total == (0 if day == 4 else 4) and frame.enlisting_heads == (4 if day in [5, 6] else 0)
-				and frame.corps.size() == 1 and frame.corps[0].actual_heads == 0
-				and frame.corps[0].incoming_heads == (3 if day == 7 else 0))
-		if day >= 10:
-			# Economy removes the only resident soldier on D77. D80 opens
-			# exactly one replacement request; the army never loses a member.
-			var resident := 1 if day < 77 else 0
-			var pending := 1 if day == 80 else 0
-			_check.call("replay preserves local capacity and custody D%d" % day,
-				frame.soldiers_total == 3 + resident + pending and frame.enlisting_heads == pending
-				and frame.soldiers_garrisoned == resident + pending and frame.corps.size() == 1
-				and frame.corps[0].actual_heads == 3 and frame.corps[0].incoming_heads == 0)
+		_check.call("local muster projection D%d" % day, frame.published_day == day and not frame.post_count
+			and frame.local_muster_limit == (3 if day in [3, 4] else (1 if day >= 5 else 0)))
+		if day < 3:
+			_check.call("no field formation before the declaration", frame.corps.is_empty() and frame.soldiers_total == 0)
+			return
+		var total := 3 if day >= 5 else 0
+		_check.call("D%d local levy, receipt and field custody" % day, frame.soldiers_total == total
+			and not frame.enlisting_heads and frame.corps.size() == 1 and not frame.soldiers_garrisoned
+			and frame.corps[0].actual_heads == total and not frame.corps[0].incoming_heads
+			and frame.corps[0].ready_heads == (3 if day == 4 else 0))
 
 
 func _checkpoint_days() -> Array:
@@ -56,6 +51,7 @@ func _replay_scenario(host: WorldRuntimeHost, restored_day: int) -> MilitaryScen
 
 func _check_checkpoint(_host: WorldRuntimeHost, scenario: RefCounted, day: int) -> void:
 	var frame: Dictionary = scenario._military.country_snapshot(scenario._player)
+	var actual := 3 if day >= 5 else 0
 	_expect("D%d muster preserves pending versus settled personnel" % day, frame.corps.size() == 1
-		and frame.enlisting_heads == (4 if day == 5 else 0) and frame.soldiers_total == (0 if day == 4 else 4)
-		and frame.corps[0].incoming_heads == (3 if day == 7 else 0))
+		and not frame.enlisting_heads and frame.soldiers_total == actual and not frame.corps[0].incoming_heads
+		and frame.corps[0].actual_heads == actual and frame.corps[0].ready_heads == (3 if day == 4 else 0))

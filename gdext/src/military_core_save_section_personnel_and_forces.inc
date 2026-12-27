@@ -49,7 +49,12 @@
                     c.longs.resize(m);
                     for (uint32_t k = 0; k < m; ++k) c.longs[k] = r.i64();
                     if (!r.ok()) break;
-                    if ((c.op == MCMD_WAR_DECLARE || military_diplomacy_op(c.op)) &&
+                    if (c.op == MCMD_DIPLOMACY_TRADE_PROPOSE) {
+                        std::vector<DiplomacyTradeItem> items;
+                        if (c.value < 0 || !MilitaryCore::decode_trade_items(c.ints, c.longs, items)) {
+                            error = "pkmi_bad_pending_trade"; return false;
+                        }
+                    } else if ((c.op == MCMD_WAR_DECLARE || military_diplomacy_op(c.op)) &&
                         (c.longs.size() > 1 || (!c.longs.empty() && c.longs.front() <= 0))) {
                         error = "pkmi_bad_pending_receipt"; return false;
                     }
@@ -134,7 +139,7 @@
                 tmp._training.reserve(n);
                 for (uint32_t i = 0; i < n; ++i) {
                     MilitaryTrainingOrder o;
-                    o.id = r.u64();
+                    o.id = r.u64(); o.corps = r.u64();
                     o.country_slot = r.i32();
                     o.cell = r.i32();
                     o.from_unit = r.i16();
@@ -148,7 +153,8 @@
                     for (int8_t &quality : o.slot_delivered_quality) quality = r.i8();
                     o.delivered_quality_q8 = r.i16();
                     o.equipped_slot_mask = r.u64();
-                    if (o.id == 0 || (size_t)o.to_unit >= tmp._catalog.units.size() || o.count <= 0) {
+                    if ((o.corps && (o.from_unit != -1 || o.days_total < 1 || o.days_done < 0 || o.days_done > o.days_total ||
+                        o.cell < 0 || o.cell >= tmp._terrain.cell_count)) || o.id == 0 || (size_t)o.to_unit >= tmp._catalog.units.size() || o.count <= 0) {
                         error = "pkmi_bad_training_order"; return false;
                     }
                     const auto &unit = tmp._catalog.units[o.to_unit];

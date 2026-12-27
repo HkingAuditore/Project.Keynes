@@ -1,15 +1,12 @@
         offers.clear();
         for (int32_t g = begin; g < end; ++g) {
-            {
-                const auto group_view = building_view(static_cast<size_t>(g));
-                if (group_view.cell != cell || group_view.count <= 0 ||
-                    !building_available(cell, group_view.type_id, true)) continue;
-                if (group_view.operating_state == 1) continue;
-                if (produces_cycle_flow(
-                        _building_types[group_view.type_id]) != cycle_flow_phase) continue;
-            }
-            auto group = building_at(static_cast<size_t>(g));
+            const auto group = building_view(static_cast<size_t>(g));
+            if (group.cell != cell || group.count <= 0 || group.operating_state == 1) continue;
+            if (!building_available(cell, group.type_id, true)) continue;
             const BuildingType &type = _building_types[group.type_id];
+            if (produces_cycle_flow(type) != cycle_flow_phase) continue;
+            auto &rows = buildings_store();
+            auto *sink = market_mutation_sink();
             ++_processed_building_groups;
             if (type.production_climate_profile_id >= 0) {
                 ++_climate_profiled_building_groups;
@@ -30,11 +27,11 @@
                     owner_slots, _saturation_count), 0, Q16_ONE)
                 : 0;
             if (workforce_capacity_q16 > 0) {
-                group.last_observed_capacity_days_q16 = std::max<int64_t>(
+                rows.last_observed_capacity_days_q16.write_scalar(g, std::max<int64_t>(
                     1, saturating_mul(workforce_capacity_q16,
                         saturating_mul(std::max<int64_t>(1, group.count),
                             static_cast<int64_t>(cell_days), _saturation_count),
-                        _saturation_count));
+                        _saturation_count)), sink);
             }
             const int64_t intent_scale_without_climate = desired_scale_for_group(
                 group, type, false);
@@ -359,25 +356,25 @@
             const int64_t activity_scale_q16 = scale_q16;
             if (resource_limited) ++_building_resource_limited_groups;
             if (resource_capacity_limited) ++_building_resource_capacity_limited_groups;
-            group.purchase_intent_capacity_q16 = intent_scale_q16;
-            group.last_capacity_q16 = scale_q16;
+            rows.purchase_intent_capacity_q16.write_scalar(g, intent_scale_q16, sink);
+            rows.last_capacity_q16.write_scalar(g, scale_q16, sink);
             _building_funded_capacity_q16[g] = activity_scale_q16;
             // ACTIVE_UNFUNDED: retain bounded purchase intent and stay ACTIVE
             // when finance (not physics) is the binding constraint.
             if (group.operating_state == 0 && intent_scale_q16 > 0 &&
                 scale_q16 < intent_scale_q16 && settlement_budget <= 0 &&
                 credit_cap <= 0) {
-                group.purchase_intent_capacity_q16 = std::max<int64_t>(
+                rows.purchase_intent_capacity_q16.write_scalar(g, std::max<int64_t>(
                     group.purchase_intent_capacity_q16,
-                    industrial_probe_floor);
+                    industrial_probe_floor), sink);
                 result.active_unfunded_building_groups = saturating_add(
                     result.active_unfunded_building_groups, 1, _saturation_count);
             } else if (group.operating_state == 0 && intent_scale_q16 > 0 &&
                        scale_q16 == 0 && owner_contribution_cap <= 0 &&
                        drawable_credit <= 0) {
-                group.purchase_intent_capacity_q16 = std::max<int64_t>(
+                rows.purchase_intent_capacity_q16.write_scalar(g, std::max<int64_t>(
                     group.purchase_intent_capacity_q16,
-                    industrial_probe_floor);
+                    industrial_probe_floor), sink);
                 result.active_unfunded_building_groups = saturating_add(
                     result.active_unfunded_building_groups, 1, _saturation_count);
             }
@@ -396,10 +393,10 @@
                         output, scale_without_climate_q16);
                     const int64_t with_climate = output_with_productivity(
                         output, scale_q16);
-                    group.last_climate_lost_output = saturating_add(
+                    rows.last_climate_lost_output.write_scalar(g, saturating_add(
                         group.last_climate_lost_output,
                         std::max<int64_t>(0, without_climate - with_climate),
-                        _saturation_count);
+                        _saturation_count), sink);
                 }
             }
             if (type.behavior_id == 2) {
@@ -419,8 +416,8 @@
                     ensure_resource_lane(idx);
                     resource_delta_lanes()[idx] = saturating_add(
                         resource_delta_lanes()[idx], qty, _saturation_count);
-                    group.last_resource_generated = saturating_add(
-                        group.last_resource_generated, qty, _saturation_count);
+                    rows.last_resource_generated.write_scalar(g, saturating_add(
+                        group.last_resource_generated, qty, _saturation_count), sink);
                     _building_resource_generated = saturating_add(
                         _building_resource_generated, qty, _saturation_count);
                 }
@@ -491,10 +488,10 @@
             if (actual_cost > 0 && !local_merchants_can_receive(cell)) {
                 // A famine can empty every merchant cohort while stock is
                 // still on the shelf; with no seller the lot cannot buy.
-                group.last_capacity_q16 = 0;
+                rows.last_capacity_q16.write_scalar(g, 0, sink);
                 _building_funded_capacity_q16[g] = 0;
-                group.purchase_intent_capacity_q16 = std::max<int64_t>(
-                    group.purchase_intent_capacity_q16, industrial_probe_floor);
+                rows.purchase_intent_capacity_q16.write_scalar(g, std::max<int64_t>(
+                    group.purchase_intent_capacity_q16, industrial_probe_floor), sink);
                 result.active_unfunded_building_groups = saturating_add(
                     result.active_unfunded_building_groups, 1, _saturation_count);
                 continue;
@@ -551,11 +548,11 @@
                         error = "building_input_credit_refund_drift";
                         return false;
                     }
-                    group.last_capacity_q16 = 0;
+                    rows.last_capacity_q16.write_scalar(g, 0, sink);
                     _building_funded_capacity_q16[g] = 0;
-                    group.purchase_intent_capacity_q16 = std::max<int64_t>(
+                    rows.purchase_intent_capacity_q16.write_scalar(g, std::max<int64_t>(
                         group.purchase_intent_capacity_q16,
-                        industrial_probe_floor);
+                        industrial_probe_floor), sink);
                     result.active_unfunded_building_groups = saturating_add(
                         result.active_unfunded_building_groups, 1,
                         _saturation_count);
@@ -569,12 +566,12 @@
                 const int64_t premium = saturating_add(saturating_mul(
                     draw, _merchant_credit_premium_q16.get(), _saturation_count),
                     Q16_ONE - 1, _saturation_count) / Q16_ONE;
-                group.merchant_debt_principal = saturating_add(
-                    group.merchant_debt_principal, draw, _saturation_count);
-                group.merchant_debt_premium = saturating_add(
-                    group.merchant_debt_premium, premium, _saturation_count);
-                group.merchant_debt_term_cycles_left = static_cast<uint16_t>(
-                    _merchant_credit_term_cycles.get());
+                rows.merchant_debt_principal.write_scalar(g, saturating_add(
+                    group.merchant_debt_principal, draw, _saturation_count), sink);
+                rows.merchant_debt_premium.write_scalar(g, saturating_add(
+                    group.merchant_debt_premium, premium, _saturation_count), sink);
+                rows.merchant_debt_term_cycles_left.write_scalar(g, static_cast<uint16_t>(
+                    _merchant_credit_term_cycles.get()), sink);
                 result.merchant_credit_drawn = saturating_add(
                     result.merchant_credit_drawn, draw, _saturation_count);
                 cell_credit_remaining = std::max<int64_t>(0,
@@ -598,7 +595,7 @@
                         _epoch_nonhousehold_withdrawals[signal], qty, _saturation_count);
                 }
                 record_local_flow(cell, candidate.good_id, qty, false);
-                group.last_input = saturating_add(group.last_input, qty, _saturation_count);
+                rows.last_input.write_scalar(g, saturating_add(group.last_input, qty, _saturation_count), sink);
                 _production_inputs_consumed = saturating_add(
                     _production_inputs_consumed, qty, _saturation_count);
                 if (candidate.good_id >= 0 && candidate.good_id <
@@ -620,9 +617,9 @@
             population_store().funds.write_scalar(owner_slot, saturating_add(
                 population_store().funds[owner_slot] - cash_input_outlay,
                 input_subsidy_income, _saturation_count), market_mutation_sink());
-            group.last_input_cost = base_input_cost;
-            group.last_operating_cost = saturating_add(
-                cash_input_outlay, group.last_wages_due, _saturation_count);
+            rows.last_input_cost.write_scalar(g, base_input_cost, sink);
+            rows.last_operating_cost.write_scalar(g, saturating_add(
+                cash_input_outlay, group.last_wages_due, _saturation_count), sink);
             population_store().epoch_expense.write_scalar(owner_slot, saturating_add(
                 population_store().epoch_expense[owner_slot], cash_input_outlay,
                 _saturation_count), market_mutation_sink());
@@ -649,8 +646,8 @@
                     const int64_t qty = effective_resource_use_quantity(
                         cell, item.resource_id, raw_qty, _saturation_count);
                     consume_resource_amount(item, cell, qty);
-                    group.last_resource = saturating_add(
-                        group.last_resource, qty, _saturation_count);
+                    rows.last_resource.write_scalar(g, saturating_add(
+                        group.last_resource, qty, _saturation_count), sink);
                     _building_resource_consumed = saturating_add(
                         _building_resource_consumed, qty, _saturation_count);
                 }
@@ -675,7 +672,7 @@
                         }
                     }
                 }
-                group.last_output = saturating_add(
-                    group.last_output, qty, _saturation_count);
+                rows.last_output.write_scalar(g, saturating_add(
+                    group.last_output, qty, _saturation_count), sink);
             }
         }

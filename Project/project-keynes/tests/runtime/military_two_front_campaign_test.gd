@@ -1,7 +1,7 @@
 extends "res://tests/runtime/background_daily_self_sufficiency_test.gd"
 
 ## E2E-01, design §18. Manual acceptance, not a CI smoke test.
-## Staged: three technology unlocks, a neutral corridor and rotating southern contact.
+## Staged technology unlocks, a neutral corridor between capitals and rotating southern contact.
 ## All player construction, recruitment, strategy and peace use PlayerController.
 ## No stock grants, army orders or fabricated control events. A missing phase fails.
 ## Run: godot --headless --path Project/project-keynes --script res://tests/runtime/military_two_front_campaign_test.gd
@@ -45,6 +45,7 @@ var _longest_contact := 0
 var _peak_progress := 0
 var _north_blockers := {}
 var _north_activity := {}
+var _hold_day := 0
 var _withdraw_day := 0
 var _withdrawing := false
 var _wartime_pay := 0
@@ -52,6 +53,16 @@ var _returned := false
 var _discharged := 0
 var _previous_heads := 0
 var _booked_release := 0
+
+
+func _background_config() -> NewGameConfig:
+	return preload("res://tests/runtime/military_campaign_world.gd").campaign_config(super._background_config())
+
+
+func _create_host() -> WorldRuntimeHost:
+	var host := preload("res://tests/runtime/military_campaign_world.gd").new()
+	host.neutral_corridor = true
+	return host
 
 
 func _run() -> void:
@@ -77,13 +88,11 @@ func _prepare_border(s: Border, host: WorldRuntimeHost, clock: WorldClock) -> bo
 			var cell := map.neighbor_index(s._capital, direction)
 			if cell >= 0 and not map.is_water_arr[cell] and map.country_slot_arr[cell] < 0:
 				s.cells.append(cell)
-		for cell in map.cell_count():
-			if map.country_slot_arr[cell] <= 0: continue
-			var handle := int(s._country.cell_summary(cell).get("country_handle", 0))
-			if handle > 0 and handle != s._player and not s.enemies.has(handle): s.enemies.append(handle)
-			if s.enemies.size() == 2: break
-		_expect("four neutral contacts and two independent opponents", s.cells.size() >= 4 and s.enemies.size() == 2)
-		if s.cells.size() < 4 or s.enemies.size() != 2: return false
+		var opening: Dictionary = host.get_generator().gameplay_start_report()
+		for cell in [opening.campaign_route.back(), opening.campaign_south]:
+			s.enemies.append(int(s._country.cell_summary(cell).country_handle))
+		_expect("two independent opponents and rotating contacts", s.cells.size() >= 2 and s.enemies[0] != s.enemies[1])
+		if s.cells.size() < 2 or s.enemies[0] == s.enemies[1]: return false
 	s.player = PlayerController.new()
 	host.add_child(s.player)
 	s.player.configure(null, null, host, clock, null)
@@ -129,23 +138,6 @@ func _on_build(result: Dictionary, country: int, capital: int) -> void:
 	if valid: _settled_builds[day] = result.receipt_id
 
 
-func _corridor(map: MapData, capital: int, contacts: Array) -> Array[int]:
-	var route: Array[int] = [contacts[0]]
-	var forbidden: Array = contacts.duplicate()
-	forbidden.append(capital)
-	while route.size() < 12:
-		var tip: int = route.back()
-		var choices: Array[int] = []
-		for direction in 6:
-			var cell := map.neighbor_index(tip, direction)
-			if cell < 0 or map.is_water_arr[cell] or map.country_slot_arr[cell] >= 0 or cell in forbidden: continue
-			choices.append(cell)
-		if choices.is_empty(): break
-		forbidden.append_array(choices)
-		route.append(choices.min())
-	return route
-
-
 func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictionary:
 	var s := Border.new(host, _expect)
 	if not _prepare_border(s, host, clock): return {}
@@ -155,26 +147,26 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	# Keep the northern contact on one continuous land route; the southern
 	# flank still rotates. Country releases empty cells nightly. These claims
 	# never count as Military control events, nor as a natural populated border.
-	var north: Array = _corridor(host.current_map(), s._capital, contacts) if _layout.is_empty() else _layout.route
+	var north: Array = host.get_generator().gameplay_start_report().campaign_route if _layout.is_empty() else _layout.route
 	_expect("continuous northern land corridor", north.size() >= 6)
 	if north.size() < 6: return {}
 	print("E2E01 corridor=", north)
 	# Start with the technologies for an equipped militia transition. No
 	# granted buildings, troops, equipment, supplies or extra treasury cash.
-	var warrior := military.unit_ids().find("tribal_warriors")
+	var warrior := military.unit_ids().find("standing")
 	_expect("training target present", warrior >= 0 and warrior != s._militia)
 	if warrior < 0 or warrior == s._militia: return {}
 	# Establish the training demand before expanding the militia pool. The
-	# second lodge funds the larger standing target and mixed establishment.
+	# second lodge funds the larger standing target and expanded standing corps.
 	_establishments = [
 		PackedInt32Array([warrior, 1]),
-		PackedInt32Array([s._militia, 3]), PackedInt32Array([s._militia, 5]),
+		PackedInt32Array([warrior, 2]), PackedInt32Array([warrior, 3]),
 	]
 	clock.set_speed(SPEED)
 	for day in range(1, END_DAY + 1):
 		if day == 1:
-			var technologies := [&"tech.military.war_bands", &"tech.composite_tools", &"tech.military.legion_logistics"]
-			if not _layout.is_empty(): technologies.append_array([&"tech.regional_granaries", &"tech.stone_knapping", &"tech.flint_identification", &"tech.road_engineering"])
+			var technologies := [&"tech.military.war_bands", &"tech.military.standing_army", &"tech.composite_tools", &"tech.military.legion_logistics"]
+			technologies.append_array([&"tech.regional_granaries", &"tech.stone_knapping", &"tech.flint_identification", &"tech.road_engineering"])
 			for tech in technologies:
 				s._sequence += 1
 				var grant: Dictionary = s._country.grant_technology(s._player, tech, 2, s._sequence, true)
@@ -183,9 +175,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			var contact_day := day + 2
 			if contact_day >= DECLARE and contact_day < [END_DAY + 1, SOUTH_PEACE][side]:
 				if side == 0:
-					for cell in north: s._transfer(cell, s.enemies[side], contact_day)
+					for cell in north.slice(1, -1): s._transfer(cell, s.enemies[side], contact_day)
 				else:
-					s._transfer(contacts[-1 - day % 2], s.enemies[side], contact_day)
+					if day % 2: s._transfer(contacts[-1], s.enemies[side], contact_day)
 		_publish_day(host, clock, day)
 		if not await _wait_golden_read_boundary(host, s.economy, day):
 			_expect("E2E-01 D%d committed boundary" % day, false)
@@ -200,10 +192,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day == 1: continue
 		if INDUSTRY.has(day + 1): _build_order(s, INDUSTRY[day + 1], day + 1, false)
 		if (day + 1) in LODGE_DAYS: _build_order(s, &"warrior_lodge", day + 1, true)
-		if not _layout.is_empty():
-			if day == 5: _build_order(s, &"deadwood_gathering_camp", 6, false)
-			if day == 6: _build_order(s, &"deadwood_gathering_camp", 7, false)
-			if day == 7: _build_order(s, &"stone_collector", 8, false)
+		if day == 5: _build_order(s, &"deadwood_gathering_camp", 6, false)
+		if day == 6: _build_order(s, &"deadwood_gathering_camp", 7, false)
+		if day == 7: _build_order(s, &"stone_collector", 8, false)
 		if day == 171:
 			s._order(&"military.force.set_target", {"mode": 0, "value": STANDING}, 172)
 		if day >= 172:
@@ -220,7 +211,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			continue
 		if not _organizations(s, frame, day): return {}
 		if day == 171:
-			_establishments[0] = PackedInt32Array([mini(warrior, s._militia), 1, maxi(warrior, s._militia), 1])
+			_establishments[0] = PackedInt32Array([warrior, 4])
 			s._order(&"military.corps.edit", {"other": _groups[0], "name": "北一", "priority": 1,
 				"int_pairs": _establishments[0]}, 172)
 		if day == DECLARE - 1:
@@ -348,6 +339,8 @@ func _observe_combat(frame: Dictionary, daily: Dictionary, day: int) -> void:
 
 
 func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
+	if OS.get_environment("PK_FRONT_DETAIL") == "1":
+		print("FRONT ",day," ",frame.fronts.map(func(l):return [l.war_id,l.front_id,l.edges,l.order,l.objective,l.objective_notice,l.assigned_corps,l.supply_flow,l.periods.map(func(v):return v.control)])," corps ",frame.corps.map(func(c):return [c.front_id,c.activity,c.actual_heads,c.supply_days[0],c.order_blockers.map(func(b):return b.reason)]))
 	var engaged := false
 	for contact in frame.engagements:
 		if contact.war_id != _wars[0]: continue
@@ -360,36 +353,70 @@ func _observe_campaign(s: Border, frame: Dictionary, day: int) -> void:
 		_north_activity[activity] = _north_activity.get(activity, 0) + 1
 		for blocker in frame.corps[i].order_blockers:
 			_north_blockers[blocker.reason] = _north_blockers.get(blocker.reason, 0) + 1
+	# A lost approach cancels a focus. Reissue only when the original
+	# objective becomes legal on a staffed successor of this war.
+	if day > DEPLOY and not _control_day and not _secured_day:
+		for line in frame.fronts:
+			if line.war_id == _wars[0] and line.assigned_corps and _objective in line.objective_candidates:
+				if line.objective != _objective:
+					s._order(&"military.front.set_objective", {"front_id": line.front_id, "objective": _objective}, day + 1)
+				break
+	# A limited offensive stops at its published objective. Preserve the
+	# last populated enemy settlement and test the cost of holding the line.
+	if not _layout.is_empty() and _control_day and not _hold_day:
+		_hold_day = day + 1
+		for line in frame.fronts:
+			if line.war_id == _wars[0] and line.active:
+				s._order(&"military.front.set_order", {"front_id": line.front_id, "order": 0}, _hold_day)
+		s._order(&"military.policy.set_budget", {"total_bp": 10000, "wage_bp": 5000,
+			"upkeep_bp": 0, "procurement_bp": 0}, day + 1)
 	# After two months in the field, respond to published shortages once,
 	# at front level. Neither membership nor the standing target changes.
 	if not _withdraw_day and day >= DEPLOY + 60 and day + 1 < NORTH_PEACE and _updated_after_control:
 		for i in 2:
-			if not frame.corps[i].order_blockers.any(func(b): return b.reason == "supply"): continue
+			var group: Dictionary = frame.corps[i]
+			var short: bool = group.order_blockers.any(func(b): return b.reason == "supply")
+			for line in frame.fronts:
+				if line.front_id != group.front_id: continue
+				for flow in line.supply_flow:
+					if flow.remaining > 0 and flow.fulfilled < flow.daily_need: short = true
+			if not short: continue
 			_withdraw_day = day + 1
-			s._order(&"military.front.set_order", {"front_id": _fronts[0], "order": 3}, _withdraw_day)
+			# A breakthrough may leave the two formations on different children.
+			for line in frame.fronts:
+				if line.war_id == _wars[0] and line.active and line.assigned_corps:
+					s._order(&"military.front.set_order", {"front_id": line.front_id, "order": 3}, _withdraw_day)
 			break
 	var withdrawing := _withdraw_day > 0 and day >= _withdraw_day
 	if withdrawing and frame.corps[0].activity == CORPS_RETURNING and frame.corps[1].activity == CORPS_RETURNING:
 		_withdrawing = true
-	var covered := 0
+	# Check each assigned corps against its current child of the same war.
+	# No missing, duplicated, unstaffed or stale assignments are allowed.
+	var coverage := [0, 0]
+	var active := {}
+	var deployed: bool = frame.wars.size() == 2 and frame.mobilization == 3
 	for line in frame.fronts:
-		var side := _fronts.find(line.front_id)
-		if side < 0 or not line.active or line.war_id != _wars[side]: continue
-		if line.last_contact == day and line.edges > 0 and line.assigned_corps == 2 - side \
-				and line.order == (3 if side == 0 and withdrawing else ORDERS[side]):
-			covered |= 1 << side
+		var side := _wars.find(line.war_id)
+		if side < 0 or not line.active: continue
+		if line.assigned_corps:
+			var expected := int(ORDERS[side])
+			if side == 0 and _hold_day and day >= _hold_day: expected = 0
+			if side == 0 and withdrawing: expected = 3
+			deployed = deployed and line.last_contact == day and line.edges > 0 and line.order == expected
+			coverage[side] += line.assigned_corps
+			active[line.front_id] = side
 		if side == 0:
-			if day == DEPLOY:
+			if day == DEPLOY and line.front_id == _fronts[0]:
 				_expect("north publishes selected objective", line.objective == _objective and not line.objective_notice)
 			if not _secured_day and line.objective == -1 and line.objective_notice == OBJECTIVE_SECURED:
 				_secured_day = day
+	deployed = deployed and coverage == [2, 1]
 	var staffed := true
-	var deployed: bool = covered == 3 and frame.wars.size() == 2 and frame.mobilization == 3
 	for i in 3:
 		var group: Dictionary = frame.corps[i]
 		staffed = staffed and group.actual_heads > 0 and not group.recalling
-		deployed = deployed and group.front_id == _fronts[0 if i < 2 else 1]
-	_expect("D%d 2+1 deployment, distinct strategy" % day, deployed)
+		deployed = deployed and active.get(group.front_id, -1) == (0 if i < 2 else 1)
+	_expect("D%d 2+1 deployment, distinct strategy (coverage=%s, assignments=%s)" % [day, coverage, active], deployed)
 	if deployed: _dual_days += 1
 	if deployed and staffed: _staffed_days += 1
 	for event in s._military.poll_events(_event_cursor):
@@ -431,6 +458,8 @@ func _observe_peace(frame: Dictionary, daily: Dictionary, day: int) -> void:
 			if report.war_id == war and report.spending > 0 and report.consumed > 0 \
 					and not report.pending and not report.unconfirmed: settled = true
 		_expect("settled campaign account %d" % war, settled)
+	if OS.get_environment("PK_FRONT_DETAIL") == "1":
+		print("RECOVERY ", [_returned, _discharged, _booked_release, frame.demobilizing, frame.outgoing_heads, frame.soldiers_total, frame.payroll_paid_today, _wartime_pay])
 	_expect("automatic returns, economic discharge and lower real payroll", _returned and _discharged > 0 and _discharged == _booked_release
 		and not frame.demobilizing and not frame.outgoing_heads and frame.soldiers_total == STANDING
 		and frame.payroll_paid_today > 0 and frame.payroll_paid_today < _wartime_pay)

@@ -218,7 +218,6 @@ func open(war_id: int, model: Dictionary) -> void:
 	visible = true
 	_layout()
 	_refresh_now()
-	_paint_candidates()
 	UIAnimation.fade_slide_in(self, Vector2(-24.0, 0.0), UITokens.ANIM_MED)
 
 
@@ -270,7 +269,8 @@ func _ensure_map_pick_button() -> void:
 		return
 	_map_pick_button = UIControlParts.button()
 	_map_pick_button.name = "MapPickCedeButton"
-	_map_pick_button.text = "地图选割地"
+	_map_pick_button.text = "地图选地"
+	preload("res://scripts/ui/components/military/military_kit.gd").illustrate(_map_pick_button, &"military.plan.target")
 	_map_pick_button.theme_type_variation = &"PKHUDButton"
 	_map_pick_button.custom_minimum_size = Vector2(96.0, maxf(32.0, TouchUI.dense_units()))
 	_map_pick_button.visible = false
@@ -319,8 +319,20 @@ func _ensure_map_pick_pill() -> Control:
 
 
 func _map_pick_prompt() -> String:
-	var count := draft_cells().size()
-	return "点击地图勾选/取消割地（已选 %d 格）" % count
+	var quote: Dictionary = _data.get("terms", {})
+	var prefix := "割地 %d 格" % draft_cells().size()
+	if quote.get("pending", false):
+		return prefix + "　评估中…"
+	if not quote.get("ok", false):
+		return prefix + "　" + String(quote.get("reason", ""))
+	var margin := float(quote.willing) - float(quote.price)
+	var verdict := "可接受" if margin >= 0 else "差 %s 分" % _compact(-margin)
+	return "%s　总价 %s　意愿 %s　%s" % [prefix, _compact(quote.price), _compact(quote.willing), verdict]
+
+
+func _update_pick_prompt(text := "") -> void:
+	if _map_pick_mode and is_instance_valid(_map_pick_pill):
+		_map_pick_pill.call("update_prompt", text if text else _map_pick_prompt())
 
 
 func set_command_result(result: Dictionary) -> void:
@@ -339,13 +351,15 @@ func set_command_result(result: Dictionary) -> void:
 func handle_map_cell(cell: int) -> bool:
 	if not visible or cell < 0:
 		return false
-	var rows: Array = _data.get("cession", {}).get("rows", [])
-	for row_value in rows:
-		var row: Dictionary = row_value
-		if int(row.get("id", -1)) == cell:
-			_toggle_cell(cell)
-			return true
-	_set_status("此格不可割让。", true)
+	if _refresh_pending:
+		_refresh_now()
+	if not _data.get("ok", false):
+		return true
+	if cell in candidate_cells() or cell in draft_cells():
+		_toggle_cell(cell)
+	else:
+		_set_status("此格不可割让。", true)
+		_update_pick_prompt("此格不可割让　·　" + _map_pick_prompt())
 	return true
 
 
@@ -354,10 +368,7 @@ func draft_terms() -> Array: return PeaceViewModelScript.peace_terms(_draft)
 func draft_cells() -> PackedInt32Array: return PeaceViewModelScript.selected_cells(_draft)
 
 func candidate_cells() -> PackedInt32Array:
-	var cells := PackedInt32Array()
-	for row_value in _data.get("cession", {}).get("rows", []):
-		cells.append(int((row_value as Dictionary).get("id", -1)))
-	return cells
+	return _data.get("cession", {}).get("candidates", PackedInt32Array())
 
 
 func debug_snapshot() -> Dictionary:
@@ -416,11 +427,6 @@ func _layout() -> void:
 	var columns := 2 if _narrow else 4
 	if _kpi_grid.columns != columns:
 		_kpi_grid.columns = columns
-	if _map_pick_button != null:
-		var has_candidates := not candidate_cells().is_empty()
-		var mobile_pick: bool = ViewportProfile.is_mobile_hierarchical(self) \
-			or width >= host_size.x * 0.62
-		_map_pick_button.visible = has_candidates and mobile_pick
 
 
 # ── refresh ──────────────────────────────────────────────────────────────
@@ -444,10 +450,18 @@ func _refresh_now() -> void:
 	_last_refresh_ms = Time.get_ticks_msec()
 	_layout()
 	var data: Dictionary = _pvm.peace_model(_war_id, _draft)
+	var previous := candidate_cells()
+	var selected: PackedInt32Array = _data.get("cession", {}).get("cells", PackedInt32Array())
+	var opening := _data.is_empty()
 	_data = data
 	if not bool(data.get("ok", false)):
 		_show_ended(String(data.get("reason", "该战争已经结束。")))
 		return
+	if opening or previous != candidate_cells():
+		_paint_candidates()
+	if opening or selected != draft_cells():
+		_paint_draft_highlights()
+	_map_pick_button.visible = not candidate_cells().is_empty()
 	_fill_war(data)
 	_fill_incoming_offer(data)
 	_fill_terms(data)
@@ -526,7 +540,7 @@ func _fill_terms(data: Dictionary) -> void:
 		"需对方全境沦陷且由我方独占" if not bool(annex.get("fully_occupied", false))
 		else "需我方独占其全部领土")
 	_annex.tooltip_text = _annex_hint.text
-	_cede_count.text = "%d / %d 格" % [checked, total] if total > 0 else "无可交割地块"
+	_cede_count.text = "已选 %d / %d 格" % [checked - int(cession.get("invalid", 0)), total] if total > 0 else "无可割让地块"
 	_cede_caption.text = _cede_caption_text(cession)
 	_cede_caption.remove_theme_color_override("font_color")
 	if total > 0 and checked == 0:
@@ -542,16 +556,19 @@ func _fill_terms(data: Dictionary) -> void:
 
 
 func _cede_caption_text(cession: Dictionary) -> String:
+	if cession.get("invalid", 0):
+		return "已失效 %d 格 · 取消勾选后可重新估价" % cession.invalid
 	var total := int(cession.get("total", 0))
 	if total <= 0:
 		return ""
 	if bool(cession.get("capped", false)):
-		return "列前 %d 格" % int(cession.get("rows", []).size())
+		return "列出前 %d 格及其他已选地块" % PeaceViewModelScript.MAX_LIST_CELLS
 	return ""
 
 
 func _fill_readout(data: Dictionary) -> void:
 	var terms: Dictionary = data.get("terms", {})
+	_update_pick_prompt()
 	var band := int(terms.get("band", -1))
 	_footer_readout.text = ""
 	if terms.get("pending", false):
@@ -562,13 +579,11 @@ func _fill_readout(data: Dictionary) -> void:
 	else:
 		var price := float(terms.price)
 		var willing_v := float(terms.willing)
-		var current_score := float((_data.get("war", {}) as Dictionary).get("score", 0.0))
 		_terms_price.text = "条款总价 %s 分" % _compact(price)
 		var margin := willing_v - price
-		var verdict := "可接受（余 +%s）" % _compact(margin) if margin >= 0.0 \
+		var verdict := "余 %s 分" % _compact(margin) if margin >= 0.0 \
 			else "尚差 %s 分" % _compact(-margin)
-		_footer_readout.text = "当前战争分 %+.0f · 对方意愿 %s vs 条款价值 %s · %s" % [
-			current_score, _compact(willing_v), _compact(price), verdict]
+		_footer_readout.text = "意愿 %s　%s" % [_compact(willing_v), verdict]
 	_footer_band.visible = band >= 0
 	if band < 0:
 		_footer_band.text = ""
@@ -620,7 +635,7 @@ func _blocked_reason() -> String:
 	if terms.get("pending", false):
 		return ""
 	if not terms.get("ok", false):
-		return String(terms.get("reason", ""))
+		return String(terms.get("reason", "")) if terms.get("reason", "") else "条款尚未估价。"
 	if not _pvm.quote_matches(terms, _war_id, _draft):
 		return "条款已变化，请重新评估。"
 	var day := _current_day()
@@ -661,6 +676,9 @@ func _on_offer_response(accept: bool) -> void:
 
 
 func _show_ended(reason: String) -> void:
+	if _map_pick_mode:
+		_set_map_pick_mode(false)
+	_map_pick_button.hide()
 	_incoming_note.visible = false
 	_title.text = "议和"
 	_subtitle.text = reason
@@ -694,7 +712,6 @@ func _on_white_toggled(on: bool) -> void:
 		_draft["lump"] = false
 		_draft["install"] = false
 		_draft["ceding"] = {}
-		_paint_draft_highlights()
 	_draft_touched()
 
 
@@ -735,10 +752,9 @@ func _toggle_cell(cell: int) -> void:
 
 
 func _draft_touched() -> void:
+	if _status_text == "此格不可割让。":
+		_set_status("", false)
 	_refresh_now()
-	_paint_draft_highlights()
-	if _map_pick_mode and _map_pick_pill != null and is_instance_valid(_map_pick_pill):
-		_map_pick_pill.call("update_prompt", _map_pick_prompt())
 	draft_changed.emit(draft_cells())
 
 
@@ -757,7 +773,7 @@ func _clear_highlights() -> void:
 # ── submit ───────────────────────────────────────────────────────────────
 
 func _on_submit() -> void:
-	if not visible or _data.get("terms", {}).get("pending", false):
+	if not visible or _is_waiting_submission():
 		return
 	var blocked := _blocked_reason()
 	if not blocked.is_empty():

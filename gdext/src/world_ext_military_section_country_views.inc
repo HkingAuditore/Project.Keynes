@@ -243,6 +243,10 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         if (personnel.active[i] && personnel.country_slot[i] == slot && personnel.location_kind[i] == MILITARY_LOT_ARMY)
             units_by_army[personnel.location[i]][personnel.unit_type[i]] += personnel.count[i];
     }
+    PackedInt32Array rally_cells;
+    for (int c = 0; c < core->terrain().cell_count; ++c)
+        if (core->rally_eligible(slot, c, core->last_digest())) rally_cells.push_back(c);
+    out["rally_cells"] = rally_cells;
     Array corps, templates;
     for (const auto &row : core->_corps) {
         if (row.country != static_cast<uint64_t>(country)) continue;
@@ -264,6 +268,8 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             blockers.push_back(blocker);
         }
         entry["order_blockers"] = blockers;
+        entry["rally_cell"] = row.rally_cell;
+        entry["effective_rally_cell"] = core->corps_rally(row, core->last_digest());
         entry["priority"] = int32_t(row.priority);
         String name;
         for (auto c : row.name) name += String::chr(c);
@@ -428,7 +434,18 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
             int32_t army = -1;
             if (core->resolve_army(handle, army)) incoming += core->armies().cached_headcount[army];
         }
-        for (const auto &move : row.transfers) incoming += move.heads;
+        for (const auto &move : row.transfers) if (!move.course) incoming += move.heads;
+        int64_t studying = 0, waiting = 0, frozen = 0;
+        for (const auto &order : core->training()) if (order.corps == row.id) {
+            const int controller = core->controller_of(order.cell);
+            if (controller >= 0 && controller != slot) frozen += order.count;
+            else if (order.days_done == order.days_total) waiting += order.count;
+            else studying += order.count;
+        }
+        entry["training_heads"] = studying;
+        entry["ready_heads"] = waiting;
+        entry["frozen_heads"] = frozen;
+        entry["unscheduled_heads"] = std::max<int64_t>(0, total - actual - incoming - studying - waiting - frozen);
         entry["incoming_heads"] = incoming;
         entry["closing"] = row.closing;
         int64_t returning = 0;
@@ -458,6 +475,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
     }
     for (const auto &group : core->_corps) if (group.country == core->country_handle_for_slot(slot)) {
         for (const auto &move : group.transfers) {
+            if (move.course) continue;
             in_armies += move.heads;
             if (core->catalog().units[move.unit].is_default_militia) militia += move.heads;
             else trained += move.heads;
@@ -653,9 +671,11 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         Dictionary row;
         row["cell"] = static_cast<int64_t>(state.cell);
         row["post_count"] = static_cast<int64_t>(posts);
-        row["present"] = core->present_for_cell(state.cell);
-        row["open"] = static_cast<int64_t>(std::max<int64_t>(
-            0, posts - core->present_for_cell(state.cell) - state.pending_enlist));
+        int64_t seats = 0;
+        for (const auto &course : core->training()) if (course.cell == state.cell && course.country_slot == slot)
+            seats += course.count;
+        row["present"] = seats;
+        row["open"] = std::max<int64_t>(0, posts - seats);
         row["quota"] = state.quota;
         row["pending_enlist"] = state.pending_enlist;
         row["paused"] = state.paused != 0;
@@ -696,6 +716,7 @@ Dictionary DCWorldExt::get_military_country_snapshot(int64_t country) const {
         if (order.country_slot != slot) continue;
         Dictionary row;
         row["id"] = static_cast<int64_t>(order.id);
+        row["corps_id"] = static_cast<int64_t>(order.corps);
         row["cell"] = static_cast<int64_t>(order.cell);
         row["from_unit"] = static_cast<int64_t>(order.from_unit);
         row["to_unit"] = static_cast<int64_t>(order.to_unit);

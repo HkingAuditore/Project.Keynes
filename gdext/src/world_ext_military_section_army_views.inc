@@ -117,6 +117,9 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
         : economy_army_lane_funds(_economy_runtime, core->army_handle(slot));
     out["lane_supported"] = published ? published->lane_supported : economy_army_lane_supported(_economy_runtime);
     out["lane_population"] = lane_population;
+    // Confirmed replacements already belong to the corps while Economy
+    // folds their individual custody records into its main lane.
+    out["serving_population"] = core->corps_member(core->army_handle(slot)) ? armies.cached_headcount[s] : 0;
     out["lane_funds"] = lane_funds;
     out["lane_pay_supported"] = published ? published->lane_pay_supported :
         army_lane_pay_supported(static_cast<const NativeEconomyRuntime *>(_economy_runtime));
@@ -297,8 +300,11 @@ Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer
     out["controller_slot"] = static_cast<int64_t>(
         controller >= 0 ? controller : owner_slot);
     out["post_count"] = static_cast<int64_t>(core->posts_for_cell(c, owner_slot));
-    out["present"] = core->present_for_cell(c);
-    out["garrison"] = core->present_for_cell(c);
+    int64_t training_seats = 0;
+    for (const auto &order : core->training()) if (order.cell == c && order.country_slot == owner_slot)
+        training_seats += order.count;
+    out["present"] = training_seats;
+    out["garrison"] = core->garrison_heads_at(c, owner_slot);
     int64_t quota = 0, pending = 0, fort_tier = -1, college_tier = -1;
     bool paused = false, disrepair = false;
     // Per-tier barracks counts and running state builds, so the tile dossier can
@@ -395,6 +401,8 @@ Dictionary DCWorldExt::get_military_cell_snapshot(int64_t cell, int64_t observer
         Dictionary row;
         row["id"] = static_cast<int64_t>(order.id);
         row["country_slot"] = static_cast<int64_t>(order.country_slot);
+        if (observer && core->country_handle_for_slot(order.country_slot) == uint64_t(observer))
+            row["corps_id"] = int64_t(order.corps);
         row["from_unit"] = static_cast<int64_t>(order.from_unit);
         row["to_unit"] = static_cast<int64_t>(order.to_unit);
         row["count"] = order.count;

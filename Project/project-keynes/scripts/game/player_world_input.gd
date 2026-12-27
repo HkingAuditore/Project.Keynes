@@ -77,7 +77,12 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 			owner._ui_manager.dismiss_overlay_menu()
 		owner.get_viewport().set_input_as_handled()
 		return
-	if owner._state.military_order_mode.is_empty() and not _peace_window_open(owner) \
+	var rally := _rally_picking(owner)
+	if rally and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		owner._ui_manager.cancel_rally_pick()
+		owner.get_viewport().set_input_as_handled()
+		return
+	if not rally and owner._state.military_order_mode.is_empty() and not _peace_window_open(owner) \
 			and owner._state.military_drag.handle(owner, event):
 		owner.get_viewport().set_input_as_handled()
 		return
@@ -148,6 +153,11 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 	var map = owner._runtime_host.current_map()
 	var cell: Variant = HexUtils.world_to_wrapped_cell(map, world_pos,
 		owner._runtime_host.hex_size)
+	# A unit flag over a highlighted settlement must not steal the pick.
+	if _rally_picking(owner):
+		if cell != null:
+			owner._ui_manager.pick_rally_cell(int(cell.index))
+		return
 	# 议和窗口开着时地图就是「交割选格」：部队/战线拾取必须让路，否则停在候选格上的
 	# 部队棋子会先抢走这次点击。
 	if owner.WorldInput._peace_window_open(owner) or _tax_paint_open(owner):
@@ -241,7 +251,10 @@ static func _paint_screen_pos(owner: PlayerController, screen_pos: Vector2, add_
 			UIAudioFeedback.play_tile(owner, &"tile_paint", 0.62, 1.06)
 
 
-## True while the peace window owns map clicks (see select_cell / _on_tile_tapped).
+static func _rally_picking(owner: PlayerController) -> bool:
+	return owner._ui_manager != null and owner._ui_manager.has_method("is_rally_picking") and owner._ui_manager.is_rally_picking()
+
+
 static func _peace_window_open(owner: PlayerController) -> bool:
 	return owner._ui_manager != null and owner._ui_manager.has_method("is_peace_window_open") \
 		and bool(owner._ui_manager.call("is_peace_window_open"))

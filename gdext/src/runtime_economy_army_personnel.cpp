@@ -56,6 +56,9 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             return false;
         }
         if (heads <= 0) return true;
+        // A recruiting claim is conditional on the source still belonging to
+        // the issuer. A refused claim leaves the training progress intact.
+        if (cmd.i64_1 && army_lane_country_handle(cell) != cmd.i64_1) return true;
         int64_t remaining = heads;
         auto consume_signature = [&](int32_t source_signature) -> bool {
             if (remaining <= 0) return true;
@@ -116,8 +119,11 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
         // authoritative target identity; rejecting the command here would
         // strand the heads after Military has already returned the lots to the
         // destination garrison.
-        if (signature < 0)
-            signature = _army_personnel.signature_id[static_cast<size_t>(row)];
+        if (signature == -2 && !casualty) {
+            const auto person = _army_personnel.signature_id[static_cast<size_t>(row)];
+            if (size_t(person) >= _signatures.size()) { error = "army_identity_invalid"; return false; }
+            signature = unemployed_signature_for_ethnicity(_signatures[person].ethnicity_id);
+        } else if (signature < 0) signature = _army_personnel.signature_id[static_cast<size_t>(row)];
         if (cell < 0 || cell >= _cell_count.get() || signature < 0 ||
             signature >= static_cast<int32_t>(_signatures.size())) {
             error = "army_disembark_target_invalid";

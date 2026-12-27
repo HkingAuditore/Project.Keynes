@@ -33,39 +33,9 @@
                               [](const AdminDistrictSpec &a, const AdminDistrictSpec &b) {
                                   return a.district_id < b.district_id;
                               });
-                    AdminDistrictTopology ai_topo;
-                    ai_topo.cell_count = static_cast<int32_t>(state.cell_count);
-                    ai_topo.neighbors = pod.district_topology_neighbors;
-                    ai_topo.is_land = pod.district_topology_is_land;
-                    ai_topo.static_land_enter_cost = pod.district_topology_land_cost;
-                    ai_topo.has_river = pod.district_topology_has_river;
-                    ai_topo.water_class = pod.district_topology_water_class;
-                    ai_topo.canal_edge_mask = pod.district_topology_canal_mask;
-                    uint8_t water_cap = ADMIN_WATER_NONE;
-                    if (pod.water_tech_river >= 0 && view.done(pod.water_tech_river))
-                        water_cap |= ADMIN_WATER_RIVER_INLAND;
-                    if (pod.water_tech_shallow >= 0 && view.done(pod.water_tech_shallow))
-                        water_cap |= ADMIN_WATER_COASTAL;
-                    if (pod.water_tech_far >= 0 && view.done(pod.water_tech_far))
-                        water_cap |= ADMIN_WATER_FAR_SEA;
-                    if (pod.water_tech_deep >= 0 && view.done(pod.water_tech_deep))
-                        water_cap |= ADMIN_WATER_DEEP_SEA;
-                    int32_t era_idx = 0;
-                    for (size_t e = 0; e < pod.technology_era_milestone_indices.size(); ++e) {
-                        const int32_t m = pod.technology_era_milestone_indices[e];
-                        if (m >= 0 && view.done(m)) era_idx = static_cast<int32_t>(e) + 1;
-                    }
-                    int32_t era_limit = 1, era_radius = kAdminDistrictDefaultRadiusCost;
-                    admin_district_era_baseline(era_idx, era_limit, era_radius);
-                    int32_t ai_radius = era_radius;
-                    if (obs.slot >= 0 &&
-                        obs.slot < static_cast<int32_t>(state.country_district_radii.size()) &&
-                        state.country_district_radii[static_cast<size_t>(obs.slot)] > 0) {
-                        ai_radius = std::max(
-                            era_radius,
-                            state.country_district_radii[static_cast<size_t>(obs.slot)]);
-                    }
-                    ai_radius = std::clamp<int32_t>(ai_radius, 10, 1000);
+                    const auto ai_topo = pod_district_topology(pod, static_cast<int32_t>(state.cell_count));
+                    const auto water_cap = pod_country_water_capability(state, pod, obs.slot);
+                    const int32_t ai_radius = pod_country_district_radius(state, pod, obs.slot);
 
                     reachable_did.assign(static_cast<size_t>(state.cell_count), -1);
                     solve_country_admin_districts(

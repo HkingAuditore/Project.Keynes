@@ -94,17 +94,27 @@ static func _on_search_submitted(owner: TechnologyWorkspace, query: String) -> v
 		"technology_states", PackedInt32Array()))
 	var best := -1
 	var content_best := -1
-	var hidden_match_name := ""
+	var unlock := -1
+	var clue := -1
+	var parents: Array = owner._tree.topology_report().get("parents", []) if owner._tree != null else []
 	for index in range(owner._definitions.size()):
 		if owner._is_retired(index):
 			continue
 		var definition: Dictionary = owner._definitions[index]
 		var name := String(definition.get("display_name", ""))
 		var visible := index < states.size() and TechnologyTreeView.presents_state(states[index])
+		# An exact product search should find its unlock before incidental
+		# production bonuses. Hidden nodes keep the tree's masked detail view.
+		for effect in definition.get("content_effects", []):
+			if effect.get("operation") != "unlock" or effect.get("kind") not in ["good", "building"]:
+				continue
+			if String(effect.get("display_name", "")).to_lower() != normalized:
+				continue
+			if visible and unlock < 0:
+				unlock = index
+			elif not visible and clue < 0 and index < states.size() and _tree_visible_from_states(owner, index, states, parents):
+				clue = index
 		if not visible:
-			if hidden_match_name.is_empty() and (name.to_lower().contains(normalized)
-					or _definition_matches_content(definition, normalized)):
-				hidden_match_name = name
 			continue
 		if name.to_lower() == normalized:
 			best = index
@@ -113,16 +123,21 @@ static func _on_search_submitted(owner: TechnologyWorkspace, query: String) -> v
 			best = index
 		if content_best < 0 and _definition_matches_content(definition, normalized):
 			content_best = index
-	var target := best if best >= 0 else content_best
+	var target := best if best >= 0 else unlock
+	if target < 0 and clue >= 0:
+		owner._focus_technology(clue)
+		owner._search.text = query.strip_edges()
+		if owner._compact:
+			owner._set_detail_open(true)
+		return
+	if target < 0:
+		target = content_best
 	if target >= 0:
 		owner._focus_technology(target)
 		owner._search.text = String((owner._definitions[target] as Dictionary).get("display_name", ""))
 	else:
 		owner._search.text = ""
-		if not hidden_match_name.is_empty():
-			owner._search.placeholder_text = "对应科技「%s」尚未揭示" % hidden_match_name
-		else:
-			owner._search.placeholder_text = "未找到可见科技"
+		owner._search.placeholder_text = "未找到可见科技或生产线索"
 
 
 

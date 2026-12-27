@@ -4,8 +4,6 @@ extends RefCounted
 
 var klass := PackedByteArray()
 var heading := PackedInt32Array()
-var last_attack_seq := PackedInt32Array()
-var last_hit_seq := PackedInt32Array()
 var formed_start := PackedInt32Array()
 var formed_proto := PackedByteArray()
 var agg_slot := PackedInt32Array()

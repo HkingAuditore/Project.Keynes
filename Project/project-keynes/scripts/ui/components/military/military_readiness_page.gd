@@ -39,6 +39,7 @@ var _rules_box := Kit.vbox(8)
 var _rules_area: ScrollContainer
 var _rules := {}
 var _reserve := Kit.select(120)
+var _manning := Kit.Gauge.new(90)
 var _show_barracks := Kit.button("兵营明细")
 var _show_rules := Kit.button("高级条例")
 var _note := Kit.wrapped("", Kit.BODY, Kit.MUTED)
@@ -78,8 +79,10 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var head := Kit.hbox(14)
+	head.add_child(MilitaryPaperStyle.sticker("military.army.organization", 32))
 	head.add_child(_title)
 	head.add_child(_now)
+	head.add_child(_manning)
 	head.add_child(_mob_note)
 	add_child(head)
 	_tiers.columns = 2
@@ -118,7 +121,14 @@ func _init() -> void:
 	_goods_box.add_child(_goods)
 	_goods_box.add_child(_goods_note)
 	_school.add_child(Kit.new_label("训练与兵营", Kit.TITLE, Kit.INK, "title"))
-	for _index in 4: _school.add_child(Kit.pair())
+	for key in ["military.plan.training", "military.supply.equipment", "military.unit.legionary", "military.building.barracks"]:
+		var pair := Kit.pair()
+		pair.custom_minimum_size.y = 38
+		pair.add_child(MilitaryPaperStyle.sticker(key, 32))
+		pair.move_child(pair.get_child(2), 0)
+		_school.add_child(pair)
+	Kit.illustrate(_show_barracks, &"military.building.barracks")
+	Kit.illustrate(_show_rules, &"military.plan.quality")
 	_barracks_box.size_flags_stretch_ratio = 1.4
 	_barracks_box.add_child(Kit.new_label("兵营明细", Kit.TITLE, Kit.INK, "title"))
 	_barracks_box.add_child(Kit.scroll(_barracks))
@@ -228,11 +238,15 @@ func _conscript_quota(snap: Dictionary) -> int:
 func _show() -> void:
 	var snap := _vm.snapshot()
 	var at_war: bool = not snap.get("wars", []).is_empty()
-	_title.text = "兵役与军备"
-	_now.text = ("战时体制 · " if at_war else ("复员中 · " if snap.get("demobilizing", false) else "和平体制 · ")) + \
-		"现有 %s / 目标 %s 人" % [Kit.heads(snap.get("soldiers_total", 0)), Kit.heads(snap.get("effective_target", 0))]
-	_mob_note.text = "兵力完全由各军团编制自动决定：民兵 0%↔100%、征召兵 50%↔100%、常备军 100%"
-	_mob_note.visible = true
+	_title.text = "战时体制" if at_war else ("复员中" if snap.get("demobilizing", false) else "和平体制")
+	var have := int(snap.get("soldiers_total", 0))
+	var target := int(snap.get("effective_target", 0))
+	_now.text = "%s / %s 人" % [Kit.heads(have), Kit.heads(target)]
+	_manning.visible = target > 0
+	_manning.display(float(have) / maxi(1, target))
+	_mob_note.text = "按预算" if int(snap.get("target_mode", 0)) == 1 else ("定额" if int(snap.get("target_value", 0)) > 0 else "按编制")
+	_mob_note.mouse_filter = Control.MOUSE_FILTER_PASS
+	_mob_note.tooltip_text = "平时 / 战时\n民兵　0% / 100%\n征召　50% / 100%\n常备　100% / 100%"
 	_tiers.visible = false
 	_pick = -1
 	_ask.visible = false
@@ -272,11 +286,14 @@ func _show_goods(snap: Dictionary) -> void:
 			var line := Kit.hbox(10)
 			line.custom_minimum_size.y = 38
 			line.add_child(MilitaryPaperStyle.sticker(ICONS[mini(cls, ICONS.size() - 1)], 32))
-			line.add_child(Kit.column(Kit.new_label(Read.SUPPLY[cls], Kit.BODY, Kit.INK, "strong"), 70))
-			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 120))
-			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 100))
+			line.add_child(Kit.column(Kit.new_label(Read.SUPPLY[cls], Kit.BODY, Kit.INK, "strong"), 54))
+			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 80))
+			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK, "strong"), 48))
 			var reason := Kit.new_label("", Kit.BODY, Kit.MUTED)
+			reason.custom_minimum_size.x = 72
 			line.add_child(reason)
+			line.add_child(Kit.Gauge.new(48))
+			line.move_child(line.get_child(5), 3)
 			return line,
 		func(line: Control, cls: int):
 			var row: Dictionary = rows[cls]
@@ -286,12 +303,14 @@ func _show_goods(snap: Dictionary) -> void:
 			var pct := clampi(floori(100.0 * float(met) / float(need)), 0, 100)
 			var daily := UITokens.format_compact_number_cn(float(need) / MilitaryViewModel.GOODS_SCALE, 3)
 			Kit.say(line.get_child(2), "每日 %s" % daily, Kit.INK)
-			Kit.say(line.get_child(3), "满足 %d%%" % pct, Kit.FOE if pct < 50 else (Kit.WARN if short else Kit.INK))
+			var ink := Kit.FOE if pct < 50 else (Kit.WARN if short else Kit.OURS)
+			line.get_child(3).display(float(met) / need, ink)
+			Kit.say(line.get_child(4), "%d%%" % pct, ink)
 			var worst := ""
 			if short:
 				for code in why.get(cls, {}):
 					if worst.is_empty() or why[cls][code] > why[cls][worst]: worst = code
-			Kit.say(line.get_child(4), Read.SHORTAGES.get(worst, ""), Kit.MUTED))
+			Kit.say(line.get_child(5), Read.SHORTAGES.get(worst, ""), Kit.MUTED))
 	_goods_note.text = ""
 	_goods_note.visible = false
 
@@ -299,18 +318,22 @@ func _show_goods(snap: Dictionary) -> void:
 func _show_school(snap: Dictionary) -> void:
 	var waiting := 0
 	var soonest := -1
+	var ready := 0
 	for order in snap.get("training", []):
+		if order.days_done == order.days_total:
+			ready += int(order.count)
+			continue
 		if not order.equipment_ready: waiting += int(order.count)
 		else:
 			var left := maxi(0, int(order.days_total) - int(order.days_done))
 			soonest = left if soonest < 0 else mini(soonest, left)
-	var training := int(snap.get("soldiers_training", 0))
+	var training := maxi(0, int(snap.get("soldiers_training", 0)) - ready)
 	var open := 0
 	for row in snap.get("barracks", []): open += int(row.open)
 	var posts := int(snap.get("post_count", 0))
 	var pairs := [["训练中", "%s 人" % Kit.heads(training) + (" · 最快 %d 天" % soonest if soonest >= 0 else ""), Kit.INK],
 		["等待装备", "%s 人" % Kit.heads(waiting) if waiting else "", Kit.WARN],
-		["等待入伍", "%s 人" % Kit.heads(snap.get("enlisting_heads", 0)) if int(snap.get("enlisting_heads", 0)) else "", Kit.INK],
+		["完训待入伍", "%s 人" % Kit.heads(ready) if ready else "", Kit.INK],
 		["兵营空位", "%s / %s" % [Kit.heads(open), Kit.heads(posts)] if posts else "还没有兵营", Kit.INK if posts else Kit.WARN]]
 	for index in pairs.size():
 		var row = _school.get_child(index + 1)
@@ -347,7 +370,7 @@ func _show_barracks_rows(snap: Dictionary) -> void:
 			var row: Dictionary = rows[cell]
 			var paused := bool(_sent["barracks_%d" % cell][0]) if _sent.has("barracks_%d" % cell) else bool(row.paused)
 			line.get_child(0).text = row.name
-			line.get_child(1).text = "%s / %s 人" % [Kit.heads(row.present), Kit.heads(row.posts)]
+			line.get_child(1).text = "%s / %s 个名额" % [Kit.heads(row.present), Kit.heads(row.posts)]
 			Kit.say(line.get_child(2), "失修" if row.disrepair else ("暂停招募" if paused else "招募中"), Kit.FOE if row.disrepair else Kit.MUTED)
 			var pause: Button = line.get_child(3)
 			pause.set_meta("paused", paused)

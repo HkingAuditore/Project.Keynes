@@ -748,7 +748,7 @@ int64_t MilitaryCore::country_soldiers(int32_t slot) const {
         if (_lots.active[i] && _lots.country_slot[i] == slot) total += _lots.count[i];
     }
     for (const auto &group : _corps) if (group.country == country_handle_for_slot(slot))
-        for (const auto &move : group.transfers) total += move.heads;
+        for (const auto &move : group.transfers) if (!move.course) total += move.heads;
     return total;
 }
 

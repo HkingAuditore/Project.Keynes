@@ -106,7 +106,7 @@ void MilitaryCore::prepare_deployment_quotes(int32_t observer) {
                     auto &route = routes[key];
                     path = &route;
                     return find_path(s, targets.front(), _last_digest, route, true,
-                        staging || targets.size() > 1 ? &targets : nullptr, &searches);
+                        staging || targets.size() > 1 ? &targets : nullptr, &searches, false, true);
                 };
                 if ((goals.staging.empty() || !approach(goals.staging, true)) &&
                     (blocked || !approach(goals.destinations, false))) {

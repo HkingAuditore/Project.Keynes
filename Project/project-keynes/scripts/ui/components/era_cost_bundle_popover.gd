@@ -181,6 +181,17 @@ func _append_cost_section(row: Dictionary, candidates: Array, show_bar: bool) ->
 				"icon": StringName(row.get("icon", IconCatalog.good_semantic(good_id))),
 			}
 			_current_items.append(single)
+	if show_bar:
+		for text in row.get("route_notes", PackedStringArray()):
+			var note := UIControlParts.label()
+			note.text = text
+			note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			note.custom_minimum_size.x = 292.0
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			note.add_theme_font_override("font", UITokens.dossier_font("sans"))
+			note.add_theme_font_size_override("font_size", 13)
+			note.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+			_root.add_child(note)
 
 
 func _build_good_pill(item: Dictionary) -> PanelContainer:

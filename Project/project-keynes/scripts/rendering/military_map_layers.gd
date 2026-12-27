@@ -491,7 +491,8 @@ func has_command_at(screen: Vector2) -> bool:
 
 
 func select_corps(id: int) -> void:
-	if strategy_layer.selected != id:
+	if strategy_layer.selected != id or not strategy_layer.additional.is_empty():
+		strategy_layer.additional = PackedInt64Array()
 		strategy_layer.selected = id
 		_apply_visibility()
 

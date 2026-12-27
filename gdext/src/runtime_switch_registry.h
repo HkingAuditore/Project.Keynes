@@ -102,6 +102,7 @@ enum class RuntimeSwitch {
     PK_WS_PROBE_CELL,
     PK_X16_PROBE,
     PK_WEB_ALLOW_GDSCRIPT_DAILY_FALLBACK,
+    PK_NATIVE_WORKER_CAP,
     COUNT
 };
 struct RuntimeSwitchDescriptor {

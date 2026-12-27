@@ -1,3 +1,4 @@
+#include "economy_production_tasks.h"
 #include "economy_runtime_building_employment_includes.inc"
 
 namespace pk {
@@ -64,8 +65,31 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
     }
     const int64_t daily_merchant_cash =
         merchant_cash / std::max(1, _epoch_days.get());
-    for (int32_t signal = _labor_signals.cell_offsets[cell];
-         signal < _labor_signals.cell_offsets[cell + 1]; ++signal) {
+    // Bucket each available group once per distinct employee profession.
+    // Appending in group order preserves the signal-major quote/write order.
+    const int32_t signal_begin = _labor_signals.cell_offsets[cell];
+    const int32_t signal_end = _labor_signals.cell_offsets[cell + 1];
+    thread_local std::vector<std::vector<int32_t>> wage_groups;
+    const size_t signal_count = static_cast<size_t>(std::max(0, signal_end - signal_begin));
+    if (wage_groups.size() < signal_count) wage_groups.resize(signal_count);
+    for (size_t i = 0; i < signal_count; ++i) wage_groups[i].clear();
+    const auto &type_ids = buildings_store().type_id;
+    for (int32_t g = begin; g < end && signal_count > 0; ++g) {
+        const int32_t type_id = type_ids[g];
+        if (!building_available(cell, type_id, true)) continue;
+        const BuildingType &type = _building_types[type_id];
+        if (type.kind == 3) continue; // Military pay comes from the treasury.
+        for (int32_t r = 0; r < type.employee_count; ++r) {
+            const auto &role = _building_employee_roles[type.employee_begin + r];
+            const int32_t signal = labor_signal_index(cell, role.profession_id);
+            if (signal < signal_begin || signal >= signal_end) continue;
+            auto &groups = wage_groups[static_cast<size_t>(signal - signal_begin)];
+            if (groups.empty() || groups.back() != g) groups.push_back(g);
+        }
+    }
+    for (int32_t signal = signal_begin; signal < signal_end; ++signal) {
+        const auto &groups = wage_groups[static_cast<size_t>(signal - signal_begin)];
+        if (groups.empty()) continue;
         const int32_t profession = _labor_signals.profession_ids[signal];
         const int64_t general_cost = _labor_signals.base_living_cost[signal];
         int64_t role_cost = _labor_signals.role_living_cost[signal];
@@ -77,27 +101,9 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
             : (_labor_signals.paid_wage_ema[signal] > 0
                 ? _labor_signals.paid_wage_ema[signal]
                 : std::max(general_cost, role_cost));
-        for (int32_t g = begin; g < end; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
-            if (!building_available(cell, group.type_id, true)) continue;
+        for (int32_t g : groups) {
+            const auto group = building_view(static_cast<size_t>(g));
             const BuildingType &type = _building_types[group.type_id];
-            // Military v1: a state-owned lot runs the "state_payroll" policy.
-            // Its wage is the country military pay paid by the treasury
-            // directly to the soldier cohort, so the lot posts no contract
-            // wage of its own. Leaving the lane at zero keeps the labour quote
-            // out of it without pretending the role pays "nothing".
-            if (type.kind == 3) continue;
-            // Only this profession's employee roles consume the quote below.
-            // Previously every labor signal evaluated every producer's inputs,
-            // outputs and workforce, even when the final role loop was empty.
-            bool has_profession = false;
-            for (int32_t role = 0; role < type.employee_count; ++role) {
-                if (_building_employee_roles[type.employee_begin + role].profession_id == profession) {
-                    has_profession = true;
-                    break;
-                }
-            }
-            if (!has_profession) continue;
             ++quoted_pairs;
             cost.set_work(quoted_pairs);
             // Affordability damping is a daily-flow calculation. Historical
@@ -448,10 +454,13 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
 }
 
 void NativeEconomyRuntime::update_cell_labor_signals(int32_t cell) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     const auto started = Clock::now();
     const int64_t alpha = std::min<int64_t>(
         Q16_ONE, saturating_mul(_wage_ema_alpha_q16,
                                 std::max(1, _epoch_days.get()), _saturation_count));
+    int64_t updates = 0;
     const int32_t signal_begin = _labor_signals.cell_offsets[cell];
     const int32_t signal_end = _labor_signals.cell_offsets[cell + 1];
     const int32_t signal_count = signal_end - signal_begin;
@@ -506,10 +515,16 @@ void NativeEconomyRuntime::update_cell_labor_signals(int32_t cell) {
             _labor_signals.pay_ratio_q16.write_scalar(signal, static_cast<int32_t>(
                 std::clamp<int64_t>(mul_div_sat(paid, Q16_ONE,
                     std::max<int64_t>(1, due), _saturation_count), 0, Q16_ONE)), market_mutation_sink());
-            ++_labor_signal_updates;
+            ++updates;
         }
     }
-    _labor_signal_ms += elapsed_ms(started);
+    if (auto *stats = ProductionCellCounters::current) {
+        stats->labor_updates += updates;
+        stats->labor_ms += elapsed_ms(started);
+    } else {
+        _labor_signal_updates += updates;
+        _labor_signal_ms += elapsed_ms(started);
+    }
 }
 
 } // namespace pk

@@ -1,6 +1,12 @@
 #include "country_core_apply.h"
 
 #include "country_core.h"
+#include "country_column_memo.h"
+#include "runtime_switch_registry.h"
+#include <cstdlib>
+#include <cstdio>
+#include "country_research_column_hash.h"
+#include "country_tax_column_hash.h"
 #include "fnv1a_bytes.h"
 
 #include <algorithm>
@@ -212,14 +218,48 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
             hash *= FNV_PRIME;
         }
     };
-    const auto hash_vector = [&](const auto &values) {
+    const auto hash_count = [&](const auto &values) {
         const uint32_t count = static_cast<uint32_t>(values.size());
         for (size_t i = 0; i < sizeof(count); ++i) {
             hash ^= static_cast<uint8_t>(count >> (i * 8u));
             hash *= FNV_PRIME;
         }
+    };
+    const auto hash_tax_column = [&](const std::vector<int32_t> &values) {
+        hash_count(values);
+        hash = country_tax_column_hash(hash, values.data(), values.size());
+    };
+    const auto hash_vector = [&](const auto &values) {
+        hash_count(values);
         hash = hashing::fnv1a::bytes(hash, reinterpret_cast<const uint8_t *>(values.data()),
                             values.size() * sizeof(values[0]));
+    };
+    // Asset settlements may change the incoming seed dozens of times per day
+    // while map ownership and business tax columns remain identical.
+    struct Columns {
+        CountryColumnMemo owners, territory, policies, districts, rates, modes, signal_cells;
+    };
+    static thread_local Columns columns;
+    static const bool verify = [] {
+        const char *value = runtime_switch_value(RuntimeSwitch::PK_RUNTIME_INPUT_HASH_VERIFY);
+        return value && std::strcmp(value, "1") == 0;
+    }();
+    const auto raw = [](uint64_t seed, const auto &values) {
+        return hashing::fnv1a::bytes(seed, reinterpret_cast<const uint8_t *>(values.data()),
+            values.size() * sizeof(values[0]));
+    };
+    const auto tax = [](uint64_t seed, const auto &values) {
+        return country_tax_column_hash(seed, values.data(), values.size());
+    };
+    const auto hash_stable = [&](const auto &values, CountryColumnMemo &memo, auto direct) {
+        hash_count(values);
+        const uint64_t seed = hash;
+        hash = memo.mix(seed, values, [&] { return direct(seed, values); });
+        if (verify && hash != direct(seed, values)) {
+            std::fprintf(stderr, "[country-column-mismatch] day=%lld size=%zu\n",
+                static_cast<long long>(state.committed_day), values.size());
+            std::abort();
+        }
     };
     // generation is transport/bookkeeping state, not Country business state.
     // Production and SHADOW can publish the same canonical Country values
@@ -256,22 +296,26 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
     hash_vector(state.country_political_regime_capabilities);
     hash_vector(state.country_cash);
     hash_vector(state.country_goods);
-    hash_vector(state.cell_country_slot);
+    hash_stable(state.cell_country_slot, columns.owners, raw);
     hash_vector(state.territory_offsets);
-    hash_vector(state.territory_cells);
+    hash_stable(state.territory_cells, columns.territory, raw);
     hash_vector(state.country_technologies);
     hash_vector(state.country_discovered);
     hash_vector(state.country_pending_technologies);
     hash_vector(state.country_research_signals);
     hash_vector(state.research_signal_cell_offsets);
-    hash_vector(state.research_signal_cells);
+    // Treasury commits can change the seed while the packed research keys
+    // remain identical. Keep the original count and native-byte encoding.
+    hash_stable(state.research_signal_cells, columns.signal_cells,
+                country_research::mix_signal_cells);
     hash_vector(state.research_signal_evidence_offsets);
-    for (const auto &entry : state.research_signal_evidence) {
-        mix_u64(static_cast<uint64_t>(entry.signal));
-        mix_u64(static_cast<uint64_t>(entry.count));
-        mix_u64(static_cast<uint64_t>(entry.first_day));
-        mix_u64(static_cast<uint64_t>(entry.last_day));
-        mix_u64(static_cast<uint64_t>(entry.first_cell));
+    static thread_local country_research::EvidenceMemo evidence;
+    const uint64_t evidence_seed = hash;
+    hash = evidence.mix(evidence_seed, state.research_signal_evidence);
+    if (verify && hash != evidence.direct(evidence_seed, state.research_signal_evidence)) {
+        std::fprintf(stderr, "[country-evidence-mismatch] day=%lld size=%zu\n",
+            static_cast<long long>(state.committed_day), state.research_signal_evidence.size());
+        std::abort();
     }
     hash_vector(state.research_queues);
     hash_vector(state.research_queue_lengths);
@@ -285,17 +329,17 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
     hash_vector(state.research_completed_total);
     hash_vector(state.country_tax_defaults);
     hash_vector(state.country_tax_default_modes);
-    hash_vector(state.country_income_tax_overrides);
-    hash_vector(state.country_consumption_tax_overrides);
-    hash_vector(state.country_business_tax_overrides);
-    hash_vector(state.country_import_tax_overrides);
-    hash_vector(state.country_export_tax_overrides);
-    hash_vector(state.country_income_tax_mode_overrides);
-    hash_vector(state.country_consumption_tax_mode_overrides);
-    hash_vector(state.country_business_tax_mode_overrides);
-    hash_vector(state.country_import_tax_mode_overrides);
-    hash_vector(state.country_export_tax_mode_overrides);
-    hash_vector(state.cell_tax_policy_ids);
+    hash_tax_column(state.country_income_tax_overrides);
+    hash_tax_column(state.country_consumption_tax_overrides);
+    hash_stable(state.country_business_tax_overrides, columns.rates, tax);
+    hash_tax_column(state.country_import_tax_overrides);
+    hash_tax_column(state.country_export_tax_overrides);
+    hash_tax_column(state.country_income_tax_mode_overrides);
+    hash_tax_column(state.country_consumption_tax_mode_overrides);
+    hash_stable(state.country_business_tax_mode_overrides, columns.modes, tax);
+    hash_tax_column(state.country_import_tax_mode_overrides);
+    hash_tax_column(state.country_export_tax_mode_overrides);
+    hash_stable(state.cell_tax_policy_ids, columns.policies, raw);
     for (const auto &policy : state.cell_tax_policies) {
         for (const int32_t value : policy.defaults)
             mix_u64(static_cast<uint64_t>(value));
@@ -317,7 +361,7 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
         mix_u64(static_cast<uint64_t>(d.tax_policy_id));
         hash_string(d.name_override);
     }
-    hash_vector(state.cell_district_id);
+    hash_stable(state.cell_district_id, columns.districts, raw);
     if (!state.cell_district_override.empty() || state.admin_cash_spent_total != 0) {
         mix_u64(static_cast<uint64_t>(state.cell_district_override.size()));
         for (const auto &entry : state.cell_district_override) {

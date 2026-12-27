@@ -12,7 +12,7 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         sim.submit(MCMD_CORPS_CREATE, 0, group), "campaign builds national quota before recruitment");
     ST_STEP(sim, 25);
     ST_CHECK(sim.core._corps.size() == 1 && !sim.core._corps[0].armies.empty() &&
-        sim.core.country_soldiers(0) == 100, "campaign auto-recruits and fills without manual embark");
+        sim.core.country_soldiers(0) == 90 && sim.enlist_by_cell[base] == 0, "campaign fills only the 90 assigned posts");
     // Whom does the AI attack? 0 baseline, 1 an army hidden inland, 2 the same
     // army on the border, 3 no money, 4 nothing at all known about anyone.
     int choice[5];
@@ -33,9 +33,13 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
                 if (near == (mode == 2)) cell = c;
             }
             const auto lot = review.lot_find_or_create(MILITARY_LOT_GARRISON, cell, choice[0], 0, 256);
-            ST_CHECK(cell >= 0 && lot >= 0, "neighbor sighting fixture");
+            ST_CHECK(cell >= 0 && lot >= 0, "neighbor sighting fixture mode=" + std::to_string(mode) + " victim=" + std::to_string(choice[0]) + " cell=" + std::to_string(cell));
             review._lots.count[lot] = 10000;
         }
+        // A hostile border dispute supplies a motive even in mode 4 where
+        // an unseen neighbour has no measurable population or military strength.
+        review.adjust_dynamic_opinion(handle_for(0), handle_for(2), -100);
+        review._last_digest = d;
         review.set_ai_country(0, true);
         review._ai_next_decision_day[0] = 30;
         std::vector<MilitaryIntent> requests;
@@ -307,6 +311,9 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(first && sim.core.controller_of(second) == 0,
         "standing order takes two successive contacts without retargeting; activity=" +
         std::to_string(sim.core._corps[0].activity) + " first=" + std::to_string(first));
+    int departing = -1;
+    ST_CHECK(sim.core.resolve_army(sim.core._corps.front().armies.front(), departing), "field identity before peace");
+    const auto abroad = sim.core._armies.cell[departing];
     MilitaryCommand peace;
     peace.other = sim.core.war_between(0, 2);
     ST_CHECK(sim.submit(MCMD_PEACE_PROPOSE, 0, peace), "campaign proposes legal peace");
@@ -332,28 +339,14 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
     const auto formation = sim.core._corps.front().armies.front();
     int32_t leader = -1;
     ST_CHECK(sim.core.resolve_army(formation, leader), "returning formation still exists");
-    const auto capital = sim.dg.country_capital_cell[0];
-    ST_CHECK(sim.core._armies.cell[leader] == second && !sim.core.passable_for(kEnclave, 0, sim.dg) &&
-        !sim.core.exploration_passable_for(kEnclave, 0, sim.dg), "no teleport or general border opening on peace");
-    {
-        auto preview = sim.core;
-        int32_t budget = 1;
-        std::vector<int32_t> path;
-        ST_CHECK(!preview.find_path(leader, capital, sim.dg, path, true, nullptr, &budget) && path.empty() &&
-            preview.find_path(leader, capital, sim.dg, path, true) && !path.empty(),
-            "deployment quote cannot borrow a recall-only passage, but real withdrawal keeps it");
+    int nearest = -1;
+    for (int cell = 0; cell < t.cell_count; ++cell) {
+        if (sim.dg.cell_owner_slot[cell] != 0 || t.is_water[cell] || sim.core.controller_of(cell) > 0) continue;
+        if (nearest < 0 || sim.core.cell_distance(abroad, cell) < sim.core.cell_distance(abroad, nearest)) nearest = cell;
     }
-    for (int blocked = 0; blocked < 4; ++blocked) {
-        auto denied = sim.core;
-        auto view = sim.dg;
-        if (blocked == 0) denied._corps.front().recalling = false;
-        if (blocked == 1) denied._truces.clear();
-        if (blocked == 2) denied.set_controller(kEnclave, 1);
-        if (blocked == 3) denied._terrain.cover[kEnclave] = 5;
-        std::vector<int32_t> path;
-        ST_CHECK(!denied.find_path(leader, capital, view, path, true),
-            "withdrawal requires recall, truce, same signatory and real passability");
-    }
+    ST_CHECK(sim.core._armies.cell[leader] == nearest && !sim.core._corps.front().recalling &&
+        !sim.core.passable_for(kEnclave, 0, sim.dg) && !sim.core.exploration_passable_for(kEnclave, 0, sim.dg),
+        "white peace returns the whole formation without opening borders or marching");
     for (int elapsed = 0; elapsed < 45; ++elapsed) {
         ST_STEP(sim, sim.day + 1);
         ST_STEP(peacetime, peacetime.day + 1);
@@ -363,10 +356,10 @@ bool test_front_campaign(const MilitaryTerrainInput &t, std::string &report) {
         if (sim.core.encode() != peacetime.core.encode() || sim.max_abs_reconcile || peacetime.max_abs_reconcile)
             ST_CHECK(false, "daily peacetime withdrawal or inventory divergence D" + std::to_string(sim.day));
     }
-    ST_CHECK(sim.core.resolve_army(formation, leader) && sim.core._armies.cell[leader] == capital &&
+    ST_CHECK(sim.core.resolve_army(formation, leader) && sim.core._armies.cell[leader] == nearest &&
         !sim.core._corps.front().recalling && sim.core._corps.front().quotas == group.ints &&
         sim.core._armies.engagement[leader] < 0 && !sim.core._armies.path_len[leader],
-        "peace returns actual troops to capital: location=" + std::to_string(sim.core._armies.cell[leader]) +
+        "peace returns actual troops to nearest friendly land: location=" + std::to_string(sim.core._armies.cell[leader]) +
         " activity=" + std::to_string(sim.core._corps.front().activity));
     return true;
 }
@@ -405,8 +398,9 @@ bool test_war_peace_save(const MilitaryTerrainInput &t, std::string &report, uin
         target.value = 100;
         ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target), "force.set_target 100");
     }
+    sim.seed_local_personnel(C, 100);
     ST_STEP(sim, 21);
-    ST_CHECK(sim.core.country_soldiers(0) == 100, "staging garrison recruited");
+    ST_CHECK(sim.core.country_soldiers(0) == 100, "staging fixture conserved");
     {
         MilitaryCommand c;
         c.cell = C;

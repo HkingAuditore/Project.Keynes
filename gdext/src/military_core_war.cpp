@@ -31,14 +31,14 @@ constexpr int32_t kLineDefenceQ16 = 75366;          // line infantry hold +15%
 constexpr int32_t kBaseDailyDeltaQ16 = 3932;        // 6%
 constexpr int32_t kBattleChanceBaseQ16 = 983;       // 1.5%
 constexpr int32_t kBattleChanceIntensityQ16 = 2621; // 4% * intensity
-constexpr int32_t kBattleSigmaQ16 = 11796;          // sigma 0.18
+constexpr int32_t kEngagementSigmaQ16 = 11796; // separate tactical engagement draw
+constexpr int32_t kBattleSigmaQ16 = 7864;           // sigma 0.12
 constexpr int32_t kBattleMinDeltaQ16 = 7864;        // 12%
 constexpr int32_t kBattleSpanDeltaQ16 = 26214;      // +40% * |r-0.5|
 constexpr int64_t kAssaultBattleIntervalDays = 5;
 constexpr int32_t kFlankBonusQ16 = 6554;            // +10% per extra direction
 constexpr int32_t kFlankBonusCapQ16 = 19661;        // +30%
 constexpr int64_t kFlankMinimumBp = 1500;           // a feint below 15% does not count
-constexpr int64_t kGarrisonEfficiencyBp = 7500;
 constexpr int32_t kOrgLossBaseQ16 = 2621;           // 4% * enemy share
 constexpr int32_t kOrgLossBattleLoserQ16 = 19661;   // 30%
 constexpr int32_t kOrgLossBattleWinnerQ16 = 6554;   // 10%
@@ -137,6 +137,16 @@ int32_t terrain_width_q16(const MilitaryCore &core, int32_t cell) {
         const size_t lf = t.landform[(size_t)cell];
         if (lf < c.landform_width_q8.size() && c.landform_width_q8[lf] > 0) {
             width = (int32_t)c.landform_width_q8[lf] * 256;
+        }
+    }
+    if (size_t(cell) < t.vegetation.size()) {
+        switch (t.vegetation[cell]) {
+            case 9: case 10: return int32_t(mul_div(width,110,100));
+            case 1: case 17: return int32_t(mul_div(width,90,100));
+            case 5: case 7: case 8: case 12: case 14: case 15: case 24: case 25:
+                return int32_t(mul_div(width,70,100));
+            case 19: case 20: case 21: case 27: return int32_t(mul_div(width,55,100));
+            default: break;
         }
     }
     return width;
@@ -247,38 +257,7 @@ void add_force(CombatForce &sum, const CombatForce &part, std::initializer_list<
     }
 }
 
-int64_t local_defence(const MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t cell) {
-    int64_t population = 0;
-    if ((size_t)cell < digest.cell_population.size()) population = digest.cell_population[(size_t)cell];
-    if (population <= 0) return 0;
-    const int32_t controller = effective_controller(core, digest, cell);
-    int32_t era = 0;
-    if (controller >= 0 && (size_t)controller < digest.country_era.size()) {
-        era = digest.country_era[(size_t)controller];
-    }
-    int32_t best_defence_q16 = MILITARY_Q16;
-    for (const MilitaryUnitType &type : core.catalog().units) {
-        if (type.unit_class != (uint8_t)MILITARY_CLASS_LINE) continue;
-        if (type.era_index > era) continue;
-        if (type.defense_q16 > best_defence_q16) best_defence_q16 = type.defense_q16;
-    }
-    for (const MilitaryGear &gear : core.catalog().gear) {
-        if (gear.slot != MILITARY_GEAR_WEAPON || gear.gun || gear.era > era) continue;
-        if (gear.defense_q16 > best_defence_q16) best_defence_q16 = gear.defense_q16;
-    }
-    // Local resistance and deployed strength must use the same Q16 scale.
-    const int64_t base = combat_mul_div(population, int64_t(kLocalDefenceBp) * MILITARY_Q16, 10000);
-    // v5: 民兵训练与筑城科技此前对城防毫无影响（两个 stat 从未被读取）。
-    // 现在按控制国的 MSTAT_MILITIA / MSTAT_FORTIFICATION 各乘一次；
-    // 没有相关科技时 stat_q16 返回 1.0，行为与改造前一致。
-    const int32_t militia_q16 =
-        (controller >= 0) ? stat_q16(digest, controller, MSTAT_MILITIA) : MILITARY_Q16;
-    const int32_t fort_stat_q16 =
-        (controller >= 0) ? stat_q16(digest, controller, MSTAT_FORTIFICATION) : MILITARY_Q16;
-    return mul_q(mul_q(mul_q(mul_q(base, best_defence_q16), fort_q16(core, cell)),
-                       militia_q16),
-                 fort_stat_q16);
-}
+#include "military_core_war_section_local_defence.inc"
 
 // Deterministic gaussian sample (Box-Muller on two keyed uniforms).
 int32_t gauss_q16(uint64_t seed, uint64_t key, int64_t day, int32_t sigma_q16) {

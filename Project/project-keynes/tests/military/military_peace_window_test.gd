@@ -450,11 +450,40 @@ func _check_window() -> void:
 	_expect("annex stays disabled in this fixture",
 		(window.get_node("%PeaceAnnex") as CheckBox).disabled)
 
+	var large := _fixture_model()
+	var owners := PackedInt32Array()
+	owners.resize(300)
+	owners.fill(ENEMY_SLOT)
+	large.military.cell_owners.owners = owners
+	var occupied: Dictionary = large.military.snapshot.control
+	occupied.cells = PackedInt32Array(range(300))
+	occupied.controller_slots.resize(300)
+	occupied.controller_slots.fill(PLAYER_SLOT)
+	window.open(WAR_ID, large)
+	_expect("map candidates extend beyond the drawn list", controller.candidates.size() == 300 and window._map_pick_button.visible)
+	window._map_pick_button.pressed.emit()
+	window.handle_map_cell(299)
+	_expect("map and draft show the same quoted territory", window.is_map_pick_mode() and controller.draft == PackedInt32Array([299])
+		and window._ceding_list.checked_ids() == [299] and "意愿" in window._map_pick_prompt())
+	if "shots" in OS.get_cmdline_user_args(): await _shot("map_quote")
+	occupied.controller_slots[299] = ENEMY_SLOT
+	window.refresh_model(large)
+	window.handle_map_cell(298)
+	_expect("lost occupation remains removable but cannot be submitted", window._submit.disabled and controller.candidates.size() == 299
+		and window._data.cession.invalid == 1 and window._ceding_list.checked_ids().has(299))
+	window.handle_map_cell(299)
+	_expect("removing a stale demand keeps the other term", controller.draft == PackedInt32Array([298]) and window._data.cession.invalid == 0)
+	large.military.snapshot.wars = []
+	window.refresh_model(large)
+	window._refresh_now()
+	_expect("ended war leaves map mode and blocks stale terms", not window.is_map_pick_mode() and window._submit.disabled and not window._map_pick_button.visible)
 	var objective := _fixture_model()
 	var war: Dictionary = objective.military.snapshot.wars[0]
 	war.recommended_term = {"kind": "cede", "cell": CANDIDATES[0]}
 	window.open(WAR_ID, objective)
 	_expect("treaty starts with the published objective", window.draft_terms() == [war.recommended_term])
+	_expect("opening objective also paints the map", controller.draft == PackedInt32Array([CANDIDATES[0]]))
+	if "shots" in OS.get_cmdline_user_args(): await _shot("peace")
 	window._on_row_toggled(CANDIDATES[0], false)
 	window._on_row_toggled(CANDIDATES[1], true)
 	window.refresh_model(objective)
@@ -591,3 +620,11 @@ func _fixture_model() -> Dictionary:
 			"tech_gate_known": false,
 		},
 	}
+
+
+func _shot(tag: String) -> void:
+	await create_timer(0.4).timeout
+	await RenderingServer.frame_post_draw
+	var folder := ProjectSettings.globalize_path("res://../../tmp/military_v3/live").simplify_path()
+	DirAccess.make_dir_recursive_absolute(folder)
+	root.get_texture().get_image().save_png(folder.path_join(tag + ".png"))

@@ -369,7 +369,8 @@
     }
     std::map<std::vector<int64_t>, int32_t> preview_basis_sources;
     for (int32_t n = 0; n < static_cast<int32_t>(_needs.size()); ++n) {
-        const Need &need = _needs[n];
+        Need &need = _needs[n];
+        need.retention_goods = 0;
         std::vector<int64_t> key{need.quantity_env_curve,
             need.price_quantity_elasticity_q16, need.price_quantity_floor_q16,
             need.variant_count};
@@ -381,6 +382,7 @@
                 variant.reference_unit_price, variant.component_count});
             for (int32_t c = 0; c < variant.component_count; ++c) {
                 const NeedComponent &component = _components[variant.component_begin + c];
+                need.retention_goods |= Need::retention_bit(component.good_id);
                 key.insert(key.end(), {component.good_id, component.qty_per_need});
             }
         }

@@ -5,14 +5,19 @@ using E = NativeEconomyRuntime;
 auto fixture = std::make_unique<E>();
 auto &world_rt = *fixture;
 world_rt._cell_count = 1;
-world_rt._signatures.resize(2);
+// Embark converts each source ethnicity to its soldier identity.
+world_rt._profession_ids = {"unemployed", "soldier"};
+world_rt._unemployed_profession_id = 0;
+world_rt._signatures.resize(4);
 world_rt._ethnicity_ids = std::vector<std::string>{"first", "second"};
-world_rt._signature_by_profession_ethnicity = {0, 1};
+world_rt._signature_by_profession_ethnicity = {0, 1, 2, 3};
 auto &pop = world_rt.population_store();
 pop.clear(1);
 for (int i = 0; i < 2; ++i) {
     world_rt._signatures[i].profession_id = 0;
     world_rt._signatures[i].ethnicity_id = i;
+    world_rt._signatures[i + 2].profession_id = 1;
+    world_rt._signatures[i + 2].ethnicity_id = i;
     const int slot = pop.allocate_slot(0, i);
     if (!expect(slot >= 0, "personnel_test_slot")) return false;
     pop.population.write_scalar(slot, i ? 4 : 2);
@@ -50,6 +55,9 @@ if (!expect(read(1, order.opcode, 5) && read(2, order.opcode, 1) && read(3, orde
             "personnel_exact_partial_zero_typed")) return false;
 if (!expect(world_rt.military_army_population(101) == 6 && world_rt.military_army_funds(101) == 61,
             "personnel_embark_cash_and_heads")) return false;
+const auto embarked = world_rt._army_personnel.find(101);
+if (!expect(embarked >= 0 && world_rt._army_personnel.signature_id[embarked] == 2 &&
+            world_rt._army_personnel.profession_id[embarked] == 1, "personnel_embark_identity")) return false;
 order.request_id = 4;
 order.opcode = E::COMMAND_ARMY_SPLIT_LANES;
 order.payload0 = 3;

@@ -23,6 +23,7 @@ struct TrainingReservations {
         if (retain_sources) { ranges.resize(orders.size()); claims.reserve(orders.size()); }
         for (bool specific : {true, false}) for (size_t i = 0; i < orders.size(); ++i) {
             const auto &order = orders[i];
+            if (order.corps) continue;
             if ((order.source_partial_equipment != 0) != specific) continue;
             const size_t begin = claims.size();
             auto remaining = order.count;

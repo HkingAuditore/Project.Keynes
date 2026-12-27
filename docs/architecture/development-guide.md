@@ -216,6 +216,13 @@ python3 tools/ci/check_golden_determinism.py --godot $(which godot) --log-dir /t
 
 ## 性能验证
 
+复盘存档时，用 `tools/runtime/Invoke-SaveReplay.ps1 -SavePath <副本> -Days 60 -Speed 10`。进程启动前可设置以下诊断变量，每轮使用独立的输出文件。图形测试使用相同的存档副本和回放入口，去掉 Godot 的 `--headless`，按逐帧文件的实际窗口尺寸分组。
+
+- `PK_NATIVE_WORKER_CAP` 限制进程级原生执行器线程池，取十进制 1 到 16。未设置或非法值沿用上限 16。硬件、交互和串行限制仍然有效，核对实测 workers。每个并行组中调用者也承担一个执行通道。
+- `PK_RUNTIME_WATERFALL_CSV` 和 `PK_ECONOMY_COST_CSV` 使用不同的绝对路径。前者记录每次尝试的连续分段，含 12 个域和从 post_loop 拆出的 11 个 tail 阶段。用 `python tools/perf/analyze_waterfall.py <路径> --min-day N` 排除预热。后者包含嵌套的经济子阶段，不能与前者相加。
+- `PK_REPLAY_FRAME_CSV` 指向尚不存在的绝对 CSV 路径。逐帧记录从上一次 process_frame 到当前信号的微秒数、上帧宿主处理、轮询、提交早期三个信号以及执行器累计计时。worker_day 是后台进度，state_hash 与 display_day 同属一条前台已收到的提交。多日合帧可能漏日，只能核对实际覆盖的日期。输出文件写入本身会影响测量。
+- 普通性能 CSV 的 frame_max_us 是相邻采样之间最慢的宿主帧间隔。sched_poll_us、sched_poll_max_us、sched_signal_us 分别是区间内轮询总耗时、最慢一次和命令结果、殖民报价、地图字段通知的同步耗时。第一行可能含开录前历史。runtime_graph_poll_lock_wait_us 只累计宿主取显示批次和边界结果时竞争控制锁的等待。runtime_graph_native_dispatch_wait_us 和 runtime_graph_native_join_wait_us 分别累计进程内执行器取派发锁、调用者等待已启动任务结束的时间。累计量应取差分，勿重复加到阶段墙钟。main_wait_on_sim_us 是协议占位字段，不能据此判断锁竞争。
+
 无界面录制：`godot --headless --path Project/project-keynes --script res://tests/game/headless_perf_record.gd -- days=N speed=50 seed=… width=60 height=40 …`，产出 `tmp/perf_record_*.csv`。结果行是 `[headless-perf/result] … run_ms=… ledger_failures=… fatal=… rows=… expected_rows=… path=…`。有效运行要求 `fatal=false`、`ledger_failures=0`、`rows=expected_rows`；exit 9 只表示 M7 吞吐门槛（≥50 日/秒）没过，不使结果无效。
 
 模拟在 worker 上跑时 `t_sus_ms` 恒为 0，不能用来比较。看这三项：结果行的 `run_ms`；CSV 中 `runtime_graph_worker_time_execute_us` 末行减首行（worker 实际执行时间）；`sched_day_total_ms` 的均值/p95/最大值（每日墙钟）。比较两个版本时，用两个检出（旧版本用 `git worktree` 建、构建并 `--import`），同参数交替运行至少 3 轮，各用独立 `HOME`，取中位数；单次噪声很大。

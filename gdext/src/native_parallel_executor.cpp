@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "runtime_switch_registry.h"
+#include "runtime_perf_diagnostics.h"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -66,7 +67,8 @@ NativeParallelExecutor::NativeParallelExecutor()
     : _hardware_threads(detected_hardware_threads()) {
     // Normal simulation keeps two logical cores for the main/render threads.
     const uint32_t worker_count = _hardware_threads > 2
-        ? std::min<uint32_t>(_hardware_threads - 2, 16) : 0;
+        ? std::min<uint32_t>(_hardware_threads - 2, executor_cap(
+              runtime_switch_value(RuntimeSwitch::PK_NATIVE_WORKER_CAP))) : 0;
     // 内联日不 spawn 任何 worker：浏览器里每一个 wasm pthread 都是一次真正的
     // worker 启动（池满时直接失败），而内联日不需要它们。
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
@@ -126,6 +128,8 @@ uint32_t NativeParallelExecutor::active_worker_limit() const {
 
 NativeParallelExecutor::Report NativeParallelExecutor::report() const {
     Report out;
+    out.dispatch_wait_us = _dispatch_wait_ns.load(std::memory_order_relaxed) / 1000;
+    out.join_wait_us = _join_wait_ns.load(std::memory_order_relaxed) / 1000;
     out.hardware_threads = _hardware_threads;
     out.worker_threads = static_cast<uint32_t>(_workers.size());
     out.active_worker_limit = active_worker_limit();
@@ -142,7 +146,11 @@ NativeParallelExecutor::Report NativeParallelExecutor::report() const {
 void NativeParallelExecutor::run_group(uint32_t task_count, TaskFn fn,
                                        void *userdata) {
     if (task_count == 0 || fn == nullptr) return;
+    using Clock = std::chrono::steady_clock;
+    const auto submitted = Clock::now();
     std::lock_guard<std::mutex> dispatch_guard(_dispatch_mutex);
+    _dispatch_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        Clock::now() - submitted).count(), std::memory_order_relaxed);
     ++_dispatch_count;
     _task_count.fetch_add(task_count, std::memory_order_relaxed);
     const uint32_t lanes = std::min(task_count, active_worker_limit());
@@ -170,7 +178,12 @@ void NativeParallelExecutor::run_group(uint32_t task_count, TaskFn fn,
     std::unique_lock<std::mutex> state_lock(_state_mutex);
     _task_fn = nullptr;
     _task_userdata = nullptr;
-    _done_cv.wait(state_lock, [this]() { return _active_workers == 0; });
+    if (_active_workers != 0) {
+        const auto join_start = Clock::now();
+        _done_cv.wait(state_lock, [this]() { return _active_workers == 0; });
+        _join_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            Clock::now() - join_start).count(), std::memory_order_relaxed);
+    }
 }
 
 void NativeParallelExecutor::run_remaining_tasks(TaskFn fn, void *userdata, uint32_t task_count) {

@@ -76,7 +76,11 @@
                     x.casualty_baseline = r.i64();
                     if (x.casualty_baseline < 200) { error = "pkmi_bad_war_score_ledger"; return false; }
                     x.ended = r.i64(); x.campaign_days = r.i64();
-                    bool valid = x.ended >= -1 && x.campaign_days >= 0 && x.start_day >= 0;
+                    x.territory_pending = r.i32();
+                    const auto repatriate = r.u8();
+                    x.repatriate = repatriate != 0;
+                    bool valid = repatriate <= 1 && x.territory_pending >= 0 &&
+                        (!x.territory_pending || x.repatriate) && x.ended >= -1 && x.campaign_days >= 0 && x.start_day >= 0;
                     for (auto &a : x.account) {
                         MilitaryCampaignAccount::fields(a, [&](int64_t &value) {
                             value = r.i64(); if (value < 0) valid = false;
@@ -84,6 +88,7 @@
                         if (a.annexed > 1 || a.claim_received > 1 || a.home_secured > 1 || a.compensation > a.promised ||
                             a.pending > kMaxRows) valid = false;
                     }
+                    if (valid && x.territory_pending > x.account[0].pending + x.account[1].pending) valid = false;
                     x.next_goods = r.u32();
                     const uint32_t due_count = r.u32();
                     has_goods_history |= x.next_goods != MilitaryWar::FIRST_GOODS;

@@ -30,6 +30,13 @@
         }
     }
     if (any_eligible) {
+    EconomyCostProbe construction_probe("publish.country_ai.treasury", _current_day.get());
+    uint64_t dependency_checks = 0;
+    static const bool verify_quotes = [] {
+        const char *value = runtime_switch_value(RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
+        return value && std::strcmp(value, "1") == 0;
+    }();
+    int64_t checked_plans = 0;
 
     const int32_t cell_count = _cell_count.get();
     std::vector<uint8_t> cell_busy(static_cast<size_t>(cell_count), 0);
@@ -85,6 +92,25 @@
     std::vector<int64_t> existing_count(_building_types.size(), 0);
     std::vector<uint8_t> existing_idle(_building_types.size(), 0);
 
+    // Only the technology closure is country-wide. Use the same non-frozen
+    // country lookup as cell_has_technology, even during a territory change.
+    std::vector<int8_t> constructible(_building_types.size(), -1);
+    // Only existence matters here. The fallback in treasury_build_owner_signature
+    // starts at -1, so even a zero-population ethnicity with a signature qualifies.
+    // If none exists, still check for an incumbent owner on this particular cell.
+    std::vector<uint8_t> has_owner(_building_types.size(), 0);
+    for (size_t t = 0; t < _building_types.size(); ++t) {
+        const int32_t profession = _building_types[t].owner_profession_id;
+        for (size_t e = 0; e < _ethnicity_ids.size(); ++e) {
+            if (signature_for_profession_ethnicity(profession, static_cast<int32_t>(e)) >= 0) {
+                has_owner[t] = 1;
+                break;
+            }
+        }
+    }
+    std::vector<int64_t> opening_stock, trial_stock;
+    int32_t technology_country = -1;
+    const auto country_view = country_reads();
     for (size_t c = 0; c < countries; ++c) {
         if (eligible_country[c] == 0) continue;
         auto &cells = country_cells[c];
@@ -102,7 +128,7 @@
             ? _epoch_country_construction_cost_factor_q16[c] : Q16_ONE;
         for (size_t good = 0; good < country_stock.size(); ++good) {
             country_stock[good] = std::max<int64_t>(0,
-                country_reads().good_for_handle(
+                country_view.good_for_handle(
                     static_cast<int64_t>(handle), static_cast<int32_t>(good)));
         }
 
@@ -129,21 +155,64 @@
                 }
             }
 
+            const int32_t current_country = country_view.country_slot_for_cell(cell);
+            if (technology_country != current_country) {
+                std::fill(constructible.begin(), constructible.end(), int8_t{-1});
+                technology_country = current_country;
+            }
+            // Rebuild lazily for each cell. Every independent proposal must start
+            // with the same local and national balances, even after a failed plan.
+            bool stock_ready = false;
             const size_t type_count = _building_types.size();
             for (size_t t = 0; t < type_count; ++t) {
                 const int32_t type_id = static_cast<int32_t>(t);
                 const BuildingType &type = _building_types[t];
                 if (type.kind == 3) continue; // State/military buildings belong to Military AI.
                 if (existing_idle[t] != 0) continue; // Do not build over idle/unprofitable shells.
-                if (!building_available(cell, type_id, false)) continue;
-                if (!building_constructible(cell, type_id, false)) continue;
+                // building_constructible already checks building_available.
+                if (constructible[t] < 0) {
+                    constructible[t] = building_constructible(cell, type_id, false) ? 1 : 0;
+                    ++dependency_checks;
+                }
+                if (!constructible[t]) continue;
                 if (!evaluate_building_conditions(type_id, cell)) continue;
                 if (!family_free_building_resources_legal(cell, type_id, 1)) continue;
-                if (treasury_build_owner_signature(cell, type_id) < 0) continue;
-
+                const bool owner_ok = has_owner[t] || treasury_build_owner_signature(cell, type_id) >= 0;
+                if (verify_quotes && owner_ok != (treasury_build_owner_signature(cell, type_id) >= 0)) {
+                    std::fprintf(stderr, "[treasury-owner-mismatch] cell=%d type=%d\n", cell, type_id);
+                    std::abort();
+                }
+                if (!owner_ok) continue;
+                if (!stock_ready) {
+                    opening_stock = country_stock;
+                    const auto goods = std::min<int32_t>(market_store().good_count.get(),
+                        static_cast<int32_t>(opening_stock.size()));
+                    for (int32_t good = 0; good < goods; ++good) {
+                        const int64_t local = std::max<int64_t>(0,
+                            market_store().stock[market_store().index(market, good)]);
+                        opening_stock[good] = saturating_add(local, country_stock[good], sat);
+                    }
+                    stock_ready = true;
+                }
+                trial_stock = opening_stock;
                 ConstructionMaterialPlan plan;
-                if (!plan_construction_materials(cell, type_id, 1, cost_factor, plan, &country_stock))
-                    continue;
+                // Passing both keeps treasury substitution rules; a trial balance
+                // alone would request the market-only virtual quote preference.
+                const bool feasible = plan_construction_materials(cell, type_id, 1, cost_factor,
+                    plan, &country_stock, &trial_stock);
+                if (verify_quotes) {
+                    ConstructionMaterialPlan reference;
+                    const bool expected = plan_construction_materials(cell, type_id, 1,
+                        cost_factor, reference, &country_stock);
+                    ++checked_plans;
+                    if (feasible != expected || plan.feasible != reference.feasible ||
+                        plan.failed_group != reference.failed_group || plan.total_cost != reference.total_cost ||
+                        plan.good_ids != reference.good_ids || plan.quantities != reference.quantities) {
+                        std::fprintf(stderr, "[treasury-plan-mismatch] cell=%d type=%d\n", cell, type_id);
+                        std::abort();
+                    }
+                }
+                if (!feasible) continue;
                 bool stock_ok = true;
                 int64_t total_cash = 0;
                 GoodsBill bill;
@@ -238,6 +307,9 @@
         for (const auto &cand : local_cands) out.push_back(cand);
     }
 
+    if (verify_quotes) EconomyCostProbe::record("publish.treasury.checked_plans",
+        _current_day.get(), 0.0, checked_plans);
+    construction_probe.set_work(dependency_checks);
     std::sort(out.begin(), out.end(),
         [](const CountryAiTreasuryBuildCandidate &a, const CountryAiTreasuryBuildCandidate &b) {
             if (a.country_handle != b.country_handle) return a.country_handle < b.country_handle;

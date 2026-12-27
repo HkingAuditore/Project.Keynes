@@ -3,6 +3,24 @@
 #include <algorithm>
 
 namespace pk {
+bool MilitaryCore::rally_eligible(int owner, int cell, const MilitaryWorldDigest &d) const {
+    if (owner < 0 || size_t(cell) >= d.cell_owner_slot.size() || d.cell_owner_slot[cell] != owner ||
+        size_t(cell) >= d.cell_population.size() || d.cell_population[cell] <= 0 ||
+        cell >= terrain().cell_count || (size_t(cell) < terrain().is_water.size() && terrain().is_water[cell])) return false;
+    const int controller = controller_of(cell);
+    return controller < 0 || controller == owner;
+}
+
+int MilitaryCore::corps_rally(const MilitaryCorps &row, const MilitaryWorldDigest &d) const {
+    const int owner = country_slot_for_handle(row.country);
+    if (owner < 0 || row.is_template) return -1;
+    if (rally_eligible(owner, row.rally_cell, d)) return row.rally_cell;
+    const int capital = size_t(owner) < d.country_capital_cell.size() ? d.country_capital_cell[owner] : -1;
+    if (rally_eligible(owner, capital, d)) return capital;
+    for (int c = 0; c < terrain().cell_count; ++c) if (rally_eligible(owner, c, d)) return c;
+    return -1;
+}
+
 void MilitaryCore::prepare_corps_quotes() {
     std::vector<int64_t> held(_catalog.units.size());
     std::vector<int32_t> route;
@@ -197,6 +215,8 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             return "front_bad_objective";
         return nullptr;
     }
+    if (cmd.cell < -1 || (cmd.cell >= 0 && (cmd.op == MCMD_CORPS_TEMPLATE ||
+        !core.rally_eligible(owner, cmd.cell, core.last_digest())))) return "corps_bad_rally";
     const bool creating = cmd.op == MCMD_CORPS_CREATE || cmd.op == MCMD_CORPS_TEMPLATE;
     if (creating && (core._next_corps_id >= INT64_MAX || core._corps.size() >= 65536))
         return "corps_capacity_full";
@@ -211,6 +231,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             return "corps_unknown";
         if (it->closing) return "corps_closing";
         if (cmd.op == MCMD_CORPS_REMOVE) return nullptr;
+        if (cmd.op == MCMD_CORPS_EDIT && it->is_template && cmd.cell >= 0) return "corps_bad_rally";
         if (cmd.op == MCMD_CORPS_EDIT) { historical = &it->quotas; historical_mix = &it->mix; }
         if (creating) {
             if (!cmd.ints.empty()) return "corps_ambiguous_source";
@@ -287,22 +308,8 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
         return;
     }
-    auto maybe_default_advance = [&](uint64_t front_id, uint64_t country) {
-        auto f = std::lower_bound(_fronts.begin(), _fronts.end(), front_id,
-            [](const auto &front, uint64_t id) { return front.id < id; });
-        if (f == _fronts.end() || f->id != front_id) return;
-        const auto *war = find_war_const(f->war);
-        if (!war) return;
-        const int side = war->attacker_handle == country ? 0 : 1;
-        if (f->orders[side] != 0) return;
-        const bool already_staffed = std::any_of(_corps.begin(), _corps.end(), [&](const MilitaryCorps &c) {
-            return !c.is_template && !c.closing && c.front == front_id && c.country == country;
-        });
-        if (!already_staffed) f->orders[side] = 1;
-    };
     if (military_corps_batch(cmd.op)) {
         // All targets and the source were checked before touching the first row.
-        if (cmd.op == MCMD_CORPS_DEPLOY_BATCH) maybe_default_advance(cmd.other, cmd.country);
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
             if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE)
@@ -337,7 +344,6 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
             [](const auto &c, uint64_t id) { return c.id < id; });
         const bool next_recalling = cmd.op == MCMD_CORPS_RECALL;
         const uint64_t next_front = next_recalling ? 0 : cmd.other;
-        if (!next_recalling) maybe_default_advance(next_front, cmd.country);
         const bool changed = row.front != next_front || row.recalling != next_recalling || row.opening != 0;
         row.recalling = next_recalling;
         row.front = next_front;
@@ -376,6 +382,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     } else {
         split_establishment(cmd.ints, int32_t(_catalog.units.size()), it->quotas, it->mix);
     }
+    it->rally_cell = cmd.cell;
     it->name.clear();
     for (int64_t c : cmd.longs) it->name.push_back(int32_t(c));
     it->priority = uint8_t(cmd.count);

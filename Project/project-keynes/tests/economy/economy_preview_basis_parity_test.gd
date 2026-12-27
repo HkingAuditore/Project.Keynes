@@ -14,6 +14,8 @@ func _run() -> void:
 		OS.set_environment("PK_ECONOMY_MEMO_VERIFY", "1")
 		OS.set_environment("PK_ECONOMY_FAMILY_LOOKUP_VERIFY", "1")
 		if reference:
+			# Recompute market substitution for every actor, including repeated prices.
+			OS.set_environment("PK_ECONOMY_MEMO_DISABLE", "1")
 			OS.set_environment("PK_ECONOMY_PREVIEW_BASIS_DISABLE", "1")
 			OS.set_environment("PK_ECONOMY_ACTIVE_WORKSET_DISABLE", "1")
 			OS.set_environment("PK_ECONOMY_FAMILY_LOOKUP_LINEAR", "1")
@@ -34,6 +36,7 @@ func _run() -> void:
 			OS.set_environment("PK_TRIGGER_COMMAND_COPY_SCALAR", "1")
 			OS.set_environment("PK_ECONOMY_FOOD_CAPACITY_SERIAL", "1")
 		else:
+			OS.unset_environment("PK_ECONOMY_MEMO_DISABLE")
 			OS.unset_environment("PK_ECONOMY_PREVIEW_BASIS_DISABLE")
 			OS.unset_environment("PK_ECONOMY_ACTIVE_WORKSET_DISABLE")
 			OS.unset_environment("PK_ECONOMY_FAMILY_LOOKUP_LINEAR")

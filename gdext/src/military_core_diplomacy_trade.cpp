@@ -29,7 +29,7 @@ int32_t cash_to_points(int64_t amount, int64_t target_revenue, bool target_low_c
     // base: 120 points per annual revenue, scaled up 20% when target treasury is tight.
     const int64_t mult = target_low_cash ? 144 : 120;
     const int64_t pts = mul_div(std::min<int64_t>(amount, income * 50), mult, income);
-    return (int32_t)std::clamp<int64_t>(pts, 1, 100000);
+    return (int32_t)std::clamp<int64_t>(pts, 0, 100000);
 }
 
 // Inverse of cash_to_points: smallest whole currency unit amount yielding >= need_points.
@@ -37,13 +37,10 @@ int64_t points_to_cash(int32_t need_points, int64_t target_revenue, bool target_
     if (need_points <= 0) return 0;
     const int64_t income = std::max<int64_t>(MILITARY_MONEY_SCALE * 10, target_revenue);
     const int64_t mult = target_low_cash ? 144 : 120;
-    int64_t raw = ceil_div_pos(mul_div(income, need_points, 1), mult);
-    int64_t units = ceil_div_pos(raw, MILITARY_MONEY_SCALE);
-    int64_t amount = units * MILITARY_MONEY_SCALE;
-    while (cash_to_points(amount, target_revenue, target_low_cash) < need_points) {
-        amount += MILITARY_MONEY_SCALE;
-    }
-    return amount;
+    // cash_to_points caps the amount at 50 years of income. Never search past that cap.
+    if (need_points > 50 * mult) return -1;
+    const int64_t raw = ceil_div_pos(mul_div(income, need_points, 1), mult);
+    return ceil_div_pos(raw, MILITARY_MONEY_SCALE) * MILITARY_MONEY_SCALE;
 }
 
 // Required value ratio (bp, 10000 = 1.00x) demanded by target based on opinion & reputation.
@@ -204,22 +201,15 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
     if (items.empty() || items.size() > DIPLOMACY_TRADE_MAX_ITEMS) return reject("trade_empty_or_too_large");
 
     const int64_t day = std::max<int64_t>(0, _last_day);
-    const DiplomacyOpinionBreakdown op = compute_opinion(target_slot, proposer_slot, digest, neighbours);
-    out.opinion = op.total;
-    out.proposer_reputation = country_reputation(h_prop);
-    out.required_ratio_bp = required_trade_ratio_bp(out.opinion, out.proposer_reputation);
-
     // Structural & ownership validation.
-    const auto &owners = digest.cell_owner_slot.empty() ? _last_digest.cell_owner_slot : digest.cell_owner_slot;
-    int32_t prop_total_cells = 0, targ_total_cells = 0;
-    for (int32_t o : owners) {
-        if (o == proposer_slot) ++prop_total_cells;
-        else if (o == target_slot) ++targ_total_cells;
-    }
     int32_t prop_ceded_cells = 0, targ_ceded_cells = 0;
     bool has_cash_give = false, has_cash_want = false;
+    int64_t offered_cash = 0;
+    int64_t cash_amount = 0;
+    int32_t offered_cash_points = 0;
     std::set<int32_t> seen_cells;
     std::set<uint8_t> seen_treaties;
+    bool needs_lift = false;
     bool lift_embargo_side[2] = {false, false};
     bool tariff_cap_side[2] = {false, false};
 
@@ -230,6 +220,7 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
         switch (it.kind) {
             case DIPLO_ITEM_CASH:
                 if (it.amount <= 0) return reject("trade_bad_cash");
+                cash_amount = it.amount;
                 if (it.side == 0) {
                     if (has_cash_give) return reject("trade_duplicate_cash");
                     has_cash_give = true;
@@ -252,23 +243,11 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
                     return reject("trade_bad_treaty");
                 const uint8_t tk = static_cast<uint8_t>(it.subject);
                 if (!seen_treaties.insert(tk).second) return reject("trade_duplicate_treaty");
-                if (treaty_in_force(proposer_slot, target_slot, tk, day)) return reject("treaty_already_active");
+                if (treaty_in_force(proposer_slot, target_slot, tk, day) &&
+                    !treaty_renewable(proposer_slot, target_slot, tk, day)) return reject("treaty_already_active");
                 if (const char *blk = treaty_block_reason(proposer_slot, target_slot, tk, day)) {
-                    // Allow embargo lift in the same bundle to unblock treaties.
-                    bool unblocked = false;
-                    if (std::string(blk) == "embargo_active") {
-                        const bool need_us = has_embargo(proposer_slot, target_slot);
-                        const bool need_them = has_embargo(target_slot, proposer_slot);
-                        bool has_us = false, has_them = false;
-                        for (const DiplomacyTradeItem &other : items) {
-                            if (other.kind == DIPLO_ITEM_LIFT_EMBARGO) {
-                                if (other.side == 0) has_us = true;
-                                else has_them = true;
-                            }
-                        }
-                        unblocked = (!need_us || has_us) && (!need_them || has_them);
-                    }
-                    if (!unblocked) return reject(blk);
+                    if (std::string(blk) != "embargo_active") return reject(blk);
+                    needs_lift = true;
                 }
                 break;
             }
@@ -290,9 +269,28 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
                 return reject("trade_bad_item");
         }
     }
-    if (prop_total_cells - prop_ceded_cells < 1 || targ_total_cells - targ_ceded_cells < 1)
-        return reject("trade_cannot_cede_last_cell");
+    const bool lifting_embargo = (lift_embargo_side[0] || lift_embargo_side[1]) &&
+        (lift_embargo_side[0] || !has_embargo(proposer_slot, target_slot)) &&
+        (lift_embargo_side[1] || !has_embargo(target_slot, proposer_slot));
+    if (needs_lift && !lifting_embargo) return reject("embargo_active");
+    if (cash_amount > 0) {
+        if (last_country_cash(has_cash_give ? proposer_slot : target_slot) < cash_amount)
+            return reject(has_cash_give ? "trade_treasury_short" : "trade_target_treasury_short");
+        for (const MilitaryReparation &row : _reparations)
+            if ((row.payer == h_prop && row.receiver == h_targ) || (row.payer == h_targ && row.receiver == h_prop))
+                return reject("deal_reparations_due");
+    }
+    // Only territory trades need a map scan. Treaty quotes are published for every partner.
+    if (prop_ceded_cells || targ_ceded_cells) {
+        const auto &owners = digest.cell_owner_slot.empty() ? _last_digest.cell_owner_slot : digest.cell_owner_slot;
+        if ((prop_ceded_cells && std::count(owners.begin(), owners.end(), proposer_slot) <= prop_ceded_cells) ||
+            (targ_ceded_cells && std::count(owners.begin(), owners.end(), target_slot) <= targ_ceded_cells))
+            return reject("trade_cannot_cede_last_cell");
+    }
 
+    out.opinion = compute_opinion(target_slot, proposer_slot, digest, neighbours, lifting_embargo).total;
+    out.proposer_reputation = country_reputation(h_prop);
+    out.required_ratio_bp = required_trade_ratio_bp(out.opinion, out.proposer_reputation);
     out.valid = true;
 
     // Opinion hard floor for AI negotiations (still valid for human review / UI display).
@@ -302,7 +300,8 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
         return out;
     }
 
-    const int64_t target_rev = annual_revenue_q16(target_slot);
+    const int64_t quoted = size_t(target_slot) < _trade_quote_income.size() ? _trade_quote_income[target_slot] : -1;
+    const int64_t target_rev = quoted >= 0 ? quoted : annual_revenue_q16(target_slot);
     const bool target_low_cash = last_country_cash(target_slot) < target_rev / 3;
     const int32_t cred_bp = promise_credibility_bp(out.proposer_reputation);
 
@@ -311,11 +310,14 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
         if (it.kind == DIPLO_ITEM_CASH) {
             int32_t pts = cash_to_points(it.amount, target_rev, target_low_cash);
             // Target values parting with its own cash slightly higher than receiving it.
-            if (it.side == 1) pts = (int32_t)mul_div(pts, target_low_cash ? 13000 : 11500, 10000);
+            if (it.side == 1) pts = std::max(1, (int32_t)mul_div(pts, target_low_cash ? 13000 : 11500, 10000));
             val.value = pts;
             val.note = it.side == 0 ? "cash_received" : "cash_paid";
-            if (it.side == 0) out.give_value += pts;
-            else out.want_value += pts;
+            if (it.side == 0) {
+                offered_cash = it.amount;
+                offered_cash_points = pts;
+                out.give_value += pts;
+            } else out.want_value += pts;
         } else if (it.kind == DIPLO_ITEM_CELL) {
             const int32_t owner_slot = it.side == 0 ? proposer_slot : target_slot;
             const bool eval_is_owner = (it.side == 1);
@@ -326,7 +328,8 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
             else out.want_value += pts;
         } else if (it.kind == DIPLO_ITEM_TREATY) {
             const DiplomacyAcceptanceResult ev =
-                evaluate_treaty_acceptance(proposer_slot, target_slot, static_cast<uint8_t>(it.subject), digest, neighbours);
+                evaluate_treaty_acceptance(proposer_slot, target_slot, static_cast<uint8_t>(it.subject), digest, neighbours,
+                                           lifting_embargo);
             // Positive score means target wants the treaty (counts as give_value);
             // negative score means target is reluctant (counts as want_value cost).
             if (ev.score >= 0) {
@@ -345,7 +348,8 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
                     out.reason = ev.primary_reason;
                     return out;
                 }
-                const int32_t cost = (-ev.score) * 3;
+                // Two willingness points per trade point, about 0.42% of income per point at parity.
+                const int32_t cost = (1 - ev.score) / 2;
                 val.value = cost;
                 val.note = "treaty_concession";
                 out.want_value += cost;
@@ -396,7 +400,8 @@ DiplomacyTradeEvaluation MilitaryCore::evaluate_trade_offer(
         const int32_t deficit = std::max(1, required_give - out.give_value);
         // Only quote cash_to_balance when proposer is not also demanding cash from target.
         if (!has_cash_want) {
-            out.cash_to_balance = points_to_cash(deficit, target_rev, target_low_cash);
+            const int64_t total = points_to_cash(deficit + offered_cash_points, target_rev, target_low_cash);
+            if (total > offered_cash) out.cash_to_balance = total - offered_cash;
         }
     }
     return out;
@@ -447,16 +452,14 @@ void MilitaryCore::commit_trade_bundle(uint64_t proposer, uint64_t target,
         intent.count = 1;
         intent.country_b = to_country;
         _war_intents.push_back(intent);
-        // Transfer any local garrison ownership seamlessly.
-        const int32_t from_slot = it.side == 0 ? prop_slot : targ_slot;
-        const int32_t to_slot = country_slot_for_handle(to_country);
-        if (from_slot >= 0 && to_slot >= 0) transfer_garrison_owner(it.subject, from_slot, to_slot);
     }
     // 4. Sign bundled treaties.
     for (const DiplomacyTradeItem &it : items) {
         if (it.kind != DIPLO_ITEM_TREATY) continue;
         sign_treaty(static_cast<uint8_t>(it.subject), proposer, target, day);
     }
+    // A single treaty has the same goodwill and history as a direct proposal.
+    if (items.size() == 1 && items.front().kind == DIPLO_ITEM_TREATY) return;
     adjust_dynamic_opinion(proposer, target, 5);
     adjust_dynamic_opinion(target, proposer, 5);
     ++_diplomacy_revision;
@@ -483,15 +486,6 @@ const char *MilitaryCore::execute_trade_command(const MilitaryCommand &cmd, int3
         receiver = it.side == 0 ? hb : ha;
         cash_amount = it.amount;
     }
-    if (cash_amount > 0) {
-        const int32_t payer_slot = country_slot_for_handle(payer);
-        if (payer_slot < 0 || last_country_cash(payer_slot) < cash_amount)
-            return payer == ha ? "trade_treasury_short" : "trade_target_treasury_short";
-        for (const MilitaryReparation &row : _reparations)
-            if ((row.payer == ha && row.receiver == hb) || (row.payer == hb && row.receiver == ha))
-                return "deal_reparations_due";
-    }
-
     // Human target: enqueue envoy proposal so the player answers via event system.
     if (human_country(target)) {
         DiplomacyProposal envoy;

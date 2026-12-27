@@ -1,4 +1,5 @@
 #include "runtime_ideology_pod_save_internal.h"
+#include "runtime_agrarian_catalog_migration.h"
 #include <algorithm>
 #include <utility>
 
@@ -314,7 +315,17 @@ bool RuntimeIdeologyPodAuthority::restore(
         !read_le(data,end,cursor,state.pending_cursor) || !read_le(data,end,cursor,state.command_cursor) ||
         !read_le(data,end,cursor,state.active_country_cursor) || !read_le(data,end,cursor,state.active_idea_cursor) ||
         !read_le(data,end,cursor,state.next_submit_order) || magic != SAVE_MAGIC ||
-        abi != RUNTIME_IDEOLOGY_POD_ABI_VERSION || catalog_hash != _catalog.catalog_hash) { error = "ideology_pod_save_header_invalid"; return false; }
+        abi != RUNTIME_IDEOLOGY_POD_ABI_VERSION) { error = "ideology_pod_save_header_invalid"; return false; }
+    if (catalog_hash != _catalog.catalog_hash) {
+        if (_catalog.country_catalog_hash != AGRARIAN_CURRENT_COUNTRY_POD) {
+            error = "ideology_pod_save_header_invalid"; return false;
+        }
+        auto previous = _catalog;
+        previous.country_catalog_hash = AGRARIAN_PRIOR_COUNTRY_POD;
+        if (compute_catalog_hash(previous) != catalog_hash) {
+            error = "ideology_pod_save_header_invalid"; return false;
+        }
+    }
     state.catalog_hash = catalog_hash;
     uint32_t count = 0;
     if (!read_le(data, end, cursor, count) ||
@@ -435,6 +446,10 @@ bool RuntimeIdeologyPodAuthority::restore(
         state.active_country_cursor > state.countries.size()) { error = "ideology_pod_cursor_invalid"; return false; }
     state.state_hash = compute_state_hash(state);
     if (state.state_hash != saved_hash) { error = "ideology_pod_save_state_hash_failed"; return false; }
+    if (state.catalog_hash != _catalog.catalog_hash) {
+        state.catalog_hash = _catalog.catalog_hash;
+        state.state_hash = compute_state_hash(state);
+    }
     _current = std::move(state); _planned = _current; _plan_ready = false;
     // A restore MEANS "your authoritative state is now this" -- whether the bytes came
     // from this POD's own save or from the main-thread runtime's import. Its committed

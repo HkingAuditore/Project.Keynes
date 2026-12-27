@@ -86,16 +86,7 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     } else {
         ++_report.event_coalesced;
     }
-    // Cancel training at the captured cell (sec 11.6.6).
-    for (size_t t = 0; t < _training.size();) {
-        if (_training[t].cell == target) {
-            _training[t] = _training.back();
-            _training.pop_back();
-            continue;
-        }
-        ++t;
-    }
-    const int64_t quartered = previous >= 0 ? garrison_heads_at(target, previous) : 0;
+    // Occupation suspends the local training queue until control returns.
     // Defender armies retreat or are annihilated (sec 11.6.2/3).
     std::vector<int32_t> defenders;
     for (int32_t other = _cell_head[(size_t)target]; other >= 0;
@@ -121,61 +112,6 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
     }
     index_insert(best, target);
     _corps_contact_armies_today.push_back(army_handle(best));
-    // Garrison soldiers of the previous owner fall back with the retreating
-    // armies (sec 11.6.4); their people board the new formation there.
-    if (previous >= 0 && previous != attacker) {
-        const int64_t garrison = garrison_heads_at(target, previous);
-        if (garrison > 0) {
-            const int32_t refuge = nearest_friendly_cell(target, previous, digest);
-            if (refuge >= 0) {
-                const int32_t army = create_army(previous, refuge);
-                if (army >= 0) {
-                    // Move the trainable garrison heads into the retreat army.
-                    military_for_each_lot(*this, (uint8_t)MILITARY_LOT_GARRISON, target, [&](int32_t i) {
-                        if (_lots.count[(size_t)i] <= 0) return;
-                        if (_lots.country_slot[(size_t)i] != previous) return;
-                        const int64_t move = _lots.count[(size_t)i];
-                        const int32_t to = lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, army,
-                                                              previous, _lots.unit_type[(size_t)i],
-                                                              _lots.equip_quality_q8[(size_t)i],
-                                                              _lots.kit_q16[(size_t)i],
-                                                              _lots.partial_equipment[(size_t)i]);
-                        if (to < 0) return;
-                        _lots.count[(size_t)to] += move;
-                        _lots.count[(size_t)i] = 0;
-                    });
-                    _armies.organization_q16[(size_t)army] =
-                        clamp_q16_i32((int64_t)_armies.organization_q16[(size_t)army] -
-                                          kOrgLossCaptureQ16, 0, MILITARY_Q16);
-                    refresh_army_cache(army);
-                    // They board from the cell they defended. Publish with
-                    // today's orders: the lane queue is not part of a save.
-                    const size_t lane = _lane_intents.size();
-                    emit_army_lane_intent(MILITARY_INTENT_ARMY_EMBARK, army, target, garrison);
-                    out.insert(out.end(), _lane_intents.begin() + lane, _lane_intents.end());
-                    _lane_intents.resize(lane);
-                }
-            } else {
-                // No refuge: two fifths of the post dies, the rest scatters
-                // into the population with any routed formation.
-                apply_garrison_casualties(mul_div(quartered, 4, 10), target, previous, out);
-                for (int64_t left = garrison_heads_at(target, previous); left > 0;) {
-                    const int64_t gone = lot_remove_casualties((uint8_t)MILITARY_LOT_GARRISON, target,
-                        std::min(left, MILITARY_DISCHARGE_CHUNK));
-                    if (gone <= 0) break;
-                    MilitaryIntent row;
-                    row.kind = MILITARY_INTENT_DISCHARGE;
-                    row.cell = target;
-                    row.country_a = country_handle_for_slot(previous);
-                    row.count = gone;
-                    row.source_id = military_discharge_source(target, previous, gone);
-                    out.push_back(row);
-                    left -= gone;
-                }
-            }
-            transfer_garrison_owner(target, previous, attacker);
-        }
-    }
     int32_t capture_score = 6 * MILITARY_Q16;
     if (MilitaryWar *w = find_war(e.war_id)) {
         const int side = (attacker == w->attacker_slot) ? 0 : 1;
@@ -221,27 +157,7 @@ void MilitaryCore::retreat_or_annihilate(int32_t army, int32_t from_cell, int32_
             lot_remove_casualties((uint8_t)MILITARY_LOT_ARMY, army, dead);
             _report.casualties_annihilation += dead;
         }
-        // The routed survivors become that cell's garrison — exactly where Economy
-        // keeps them after the disembark — so the two books stay equal and a dead
-        // army slot never keeps lots nobody can see (soldiers_total counts lots).
-        for (size_t i = 0; i < _lots.active.size(); ++i) {
-            if (!_lots.active[i] || _lots.count[i] <= 0) continue;
-            if (_lots.location_kind[i] != (uint8_t)MILITARY_LOT_ARMY) continue;
-            if (_lots.location[i] != army) continue;
-            const int32_t dest = lot_find_or_create((uint8_t)MILITARY_LOT_GARRISON, from_cell,
-                                                    _lots.country_slot[i], _lots.unit_type[i],
-                                                    _lots.equip_quality_q8[i], _lots.kit_q16[i],
-                                                    _lots.partial_equipment[i]);
-            if (dest < 0) continue;
-            _lots.count[(size_t)dest] += _lots.count[i];
-            _lots.count[i] = 0;
-        }
-        for (size_t i = 0; i < _lots.active.size(); ++i) {
-            if (_lots.active[i] && _lots.count[i] <= 0) {
-                _lots.active[i] = 0;
-                _lots.free_list.push_back((int32_t)i);
-            }
-        }
+        // The survivors return directly to civilian life via the disembark receipt.
         // The victor seizes the supply stock of the annihilated formation.
         if (victor >= 0) {
             int32_t victor_army = -1;
@@ -346,15 +262,4 @@ int64_t MilitaryCore::garrison_heads_at(int32_t cell, int32_t country_slot) cons
         for (size_t i = 0; i < _lots.active.size(); ++i) add(i);
     }
     return total;
-}
-
-void MilitaryCore::transfer_garrison_owner(int32_t cell, int32_t from, int32_t to) {
-    military_for_each_lot(*this, (uint8_t)MILITARY_LOT_GARRISON, cell, [&](int32_t i) {
-        // Cession does not know the previous owner, so it calls this with
-        // `from = -1`. Treat a negative source as "every garrison lot in the
-        // cell"; the previous exact match made the cession path a silent no-op
-        // and left the old owner's roster in a cell it no longer owned.
-        if (from >= 0 && _lots.country_slot[(size_t)i] != from) return;
-        _lots.country_slot[(size_t)i] = to;
-    });
 }

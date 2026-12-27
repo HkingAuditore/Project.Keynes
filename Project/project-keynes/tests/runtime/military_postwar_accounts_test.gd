@@ -54,7 +54,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			else: _audit_history(day, workspace)
 		if day >= 21: _audit_peace(day, snap, scenario.wars)
 	_expect("both final accounts survive to D45", _reports.size() == 2 and _payroll.has(45)
-		and _payroll[45] == _payroll[12] and _payroll[45] > 0 and _payroll[20] == 2 * _payroll[45])
+		and _payroll[12] == 0 and _payroll[20] > 0 and _payroll[45] == 0)
 	print("POSTWAR expenses=", _expenses, " consumed=", _consumed, " reports=", _reports)
 	workspace.queue_free()
 	return {}
@@ -103,11 +103,14 @@ func _audit_personnel(day: int, frame: Dictionary, daily: Dictionary, scenario: 
 	_field += daily.settled_embarked - daily.settled_disembarked
 	var resident := Labor._profession_population(pop, "soldier")
 	var lanes := 0
+	var merging := 0
 	for army in scenario._military.armies(scenario._player):
-		lanes += scenario._military.army(army.handle).lane_population
+		var detail: Dictionary = scenario._military.army(army.handle)
+		lanes += detail.lane_population
+		merging += detail.personnel_pending
 	_expect("D%d economy lane, employment, requests and roster agree" % day, pop.read_view_day == day
-		and lanes == _field and resident + lanes == _settled and not daily.settled_casualties
-		and frame.soldiers_total == _settled + frame.enlisting_heads - frame.outgoing_heads)
+		and resident == 0 and lanes + merging == _field and _field == _settled and not daily.settled_casualties
+		and frame.soldiers_total == _settled and not frame.soldiers_garrisoned and not frame.enlisting_heads and not frame.outgoing_heads)
 	_expect("D%d two organizations preserved" % day, frame.corps.size() == 2)
 	if frame.corps.size() != 2: return
 	for i in 2:
@@ -119,15 +122,17 @@ func _audit_personnel(day: int, frame: Dictionary, daily: Dictionary, scenario: 
 			and group.front_id == (_lines[i] if deployed else 0) and not group.closing)
 	_expect("D%d mobilization follows last peace only" % day, frame.mobilization == (3 if day >= 13 and day < 24 else 0))
 	match day:
-		12: _expect("peacetime reserve", resident == 1 and lanes == 1 and _received > _used)
-		17: _expect("automatic second wave waits for receipt", frame.corps[1].incoming_heads == 2 and not frame.corps[1].actual_heads)
-		18: _expect("two real arrivals", lanes == 3 and frame.corps[1].actual_heads == 2)
-		24: _expect("last treaty requests a field return before discharge", frame.demobilizing and frame.corps[0].returning_heads == 1 and lanes == 3)
-		25: _expect("one returned and two pending discharge", daily.settled_disembarked == 1 and frame.outgoing_heads == 2 and not daily.settled_discharges)
-		27: _expect("exactly two released by Economy", daily.settled_discharges == 2 and not frame.outgoing_heads)
-	if day >= 27:
-		_expect("D%d no repeated discharge, recall or reboarding" % day, not frame.demobilizing and _settled == 2
-			and lanes == 2 and not resident and not frame.corps[0].recalling and not frame.corps[1].recalling)
+		12: _expect("peacetime militia remains civilian", resident == 0 and lanes == 0 and not frame.enlisting_heads)
+		14: _expect("three completed seats still have no military identity", not _settled and not frame.armies.size()
+			and frame.corps[0].ready_heads == 1 and frame.corps[1].ready_heads == 2)
+		15: _expect("three recruits join their two organizations directly", daily.settled_recruits == 3 and merging == 3
+			and frame.corps[0].actual_heads == 1 and frame.corps[1].actual_heads == 2 and not lanes)
+		16: _expect("custody settles without a second recruitment", not daily.settled_recruits and lanes == 3 and not merging)
+		24: _expect("last treaty requests a field return before discharge", frame.demobilizing and frame.corps[0].returning_heads == 1 and frame.corps[1].returning_heads == 2 and lanes == 3)
+		25: _expect("both organizations release all three militia", daily.settled_disembarked == 3 and daily.settled_discharges == 3)
+	if day >= 26:
+		_expect("D%d no repeated discharge, recall or reboarding" % day, not frame.demobilizing and _settled == 0
+			and not daily.settled_discharges and lanes == 0 and resident == 0 and not frame.corps[0].recalling and not frame.corps[1].recalling)
 
 
 func _audit_shortage(day: int, frame: Dictionary, workspace) -> void:
@@ -160,7 +165,7 @@ func _audit_peace(day: int, frame: Dictionary, wars: Array) -> void:
 		if not _reports.has(index): _reports[index] = row.duplicate(true)
 		_expect("D%d war %d exact and frozen" % [day, index], row == _reports[index]
 			and row.spending == _expenses[index] and row.consumed == _consumed[index]
-			and row.joined == index * 2 and row.end_day == 21 + index * 3 and row.days == row.end_day - 13
+			and row.joined == index + 1 and row.end_day == 21 + index * 3 and row.days == row.end_day - 13
 			and row.achieved and not row.pending and not row.unconfirmed and not row.losses)
 
 
@@ -174,5 +179,5 @@ func _audit_history(day: int, workspace) -> void:
 		_expect("latest campaign has two real arrivals", report._older.visible and "24 日" in report._title.text
 			and "补员到队 2 人" in report._people.text and not "损失" in report._people.text)
 		report._older.pressed.emit()
-	_expect("D%d earlier report retains selection and clears arrivals" % day,
-		"21 日" in report._title.text and not "补员" in report._people.text and not "损失" in report._people.text)
+	_expect("D%d earlier report retains selection and one arrival" % day,
+		"21 日" in report._title.text and "补员到队 1 人" in report._people.text and not "损失" in report._people.text)

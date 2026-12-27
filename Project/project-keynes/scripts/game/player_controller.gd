@@ -686,6 +686,13 @@ func set_cell_highlight_set(node) -> void:
 func highlight_cells(cells: PackedInt32Array, frame: bool = true) -> int:
 	return _selection_component.highlight_cells(self, cells, frame)
 
+func mark_highlight_choice(cell: int) -> void:
+	if _cell_highlight_set == null or cell < 0:
+		return
+	var centers: PackedVector2Array = _selection_component._cell_centers(self, PackedInt32Array([cell]))
+	if not centers.is_empty():
+		_cell_highlight_set.mark_choice(centers[0])
+
 func clear_cell_highlights() -> void:
 	_selection_component.clear_cell_highlights(self)
 

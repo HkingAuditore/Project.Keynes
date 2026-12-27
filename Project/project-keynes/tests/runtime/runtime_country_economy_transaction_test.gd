@@ -24,11 +24,13 @@ func _run() -> void:
 		return
 	var ext: Object = DCWorldExt.new()
 	var country = CountryFacadeScript.new()
+	var modifiers = preload("res://scripts/modifier/modifier_facade.gd").new()
+	_expect("modifiers configure", bool(modifiers.configure(ext, 1).get("ok", false)))
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
 	_expect("country configures", bool(country.configure(
 		ext, 1, 620260909, load("res://data/country/default_country.tres"),
-		compiled).get("ok", false)))
+		compiled, null, modifiers.compiled_catalog()).get("ok", false)))
 	var goods: PackedStringArray = compiled.get("good_ids", PackedStringArray())
 	var grain := goods.find("grain")
 	var points := goods.find("technology_points")
@@ -486,7 +488,11 @@ func _run() -> void:
 func _test_delayed_peer_ack(compiled: Dictionary, packet: Dictionary) -> void:
 	var ext := DCWorldExt.new()
 	var country = CountryFacadeScript.new()
-	country.configure(ext, 1, 620260909, load("res://data/country/default_country.tres"), compiled)
+	var modifiers = preload("res://scripts/modifier/modifier_facade.gd").new()
+	_expect("modifiers configure", bool(modifiers.configure(ext, 1).get("ok", false)))
+	_expect("delayed peer country configures", bool(country.configure(ext, 1, 620260909,
+		load("res://data/country/default_country.tres"), compiled, null,
+		modifiers.compiled_catalog()).get("ok", false)))
 	country.bootstrap(PackedByteArray([0]), packet)
 	var handle := int(country.cell_summary(0).get("country_handle", 0))
 	var boundary: Dictionary = ext.run_country_slice({"day_index": 2})

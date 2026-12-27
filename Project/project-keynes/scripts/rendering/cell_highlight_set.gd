@@ -27,6 +27,7 @@ extends Node2D
 var _centers: PackedVector2Array = PackedVector2Array()
 var _hex_size: float = 22.0
 var _wrap_period_x: float = 0.0
+var _focus := Vector2.INF
 
 
 ## Replace the whole set. Empty input clears, which is what the caller wants on
@@ -36,10 +37,18 @@ func set_cells(centers: PackedVector2Array, hex_size: float,
 	_hex_size = maxf(1.0, hex_size)
 	_wrap_period_x = maxf(0.0, wrap_period_x)
 	_centers = centers
+	_focus = Vector2.INF
+	queue_redraw()
+
+
+## A separate marker keeps the current choice visible among adjacent candidates.
+func mark_choice(center: Vector2) -> void:
+	_focus = center
 	queue_redraw()
 
 
 func clear() -> void:
+	_focus = Vector2.INF
 	if _centers.is_empty():
 		return
 	_centers = PackedVector2Array()
@@ -62,6 +71,17 @@ func _draw() -> void:
 		if _wrap_period_x > 0.0001:
 			_draw_hex(center + Vector2(_wrap_period_x, 0.0), pts)
 			_draw_hex(center - Vector2(_wrap_period_x, 0.0), pts)
+	if _focus.is_finite():
+		_mark(_focus)
+		if _wrap_period_x > 0.0001:
+			_mark(_focus + Vector2(_wrap_period_x, 0.0))
+			_mark(_focus - Vector2(_wrap_period_x, 0.0))
+
+
+func _mark(center: Vector2) -> void:
+	var radius := _hex_size * 0.64
+	draw_circle(center, radius, Color("342815"), false, 5.0, true)
+	draw_circle(center, radius, Color("ffda75"), false, 3.0, true)
 
 
 func _draw_hex(center: Vector2, pts: PackedVector2Array) -> void:

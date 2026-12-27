@@ -11,6 +11,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, row.front);
         h = mix_scalar<uint8_t>(h, row.is_template);
         h = mix_scalar<uint8_t>(h, row.priority);
+        h = mix_scalar<int32_t>(h, row.rally_cell);
         h = mix_scalar<uint64_t>(h, row.name.size());
         for (auto v : row.name) h = mix_scalar<int32_t>(h, v);
         h = mix_scalar<uint64_t>(h, row.quotas.size());
@@ -25,6 +26,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint64_t>(h, row.transfers.size());
         for (const auto &m : row.transfers) {
             h = mix_scalar<uint64_t>(h, m.lane);
+            h = mix_scalar<uint64_t>(h, m.course);
             h = mix_scalar<int64_t>(h, m.heads);
             for (int32_t value : {m.origin, m.cell, m.unit, m.kit, m.condition, int32_t(m.quality),
                     int32_t(m.equipment), int32_t(m.phase), m.credit}) h = mix_scalar<int32_t>(h, value);
@@ -223,6 +225,7 @@ uint64_t MilitaryCore::state_hash() const {
     h = mix_scalar<uint64_t>(h, (uint64_t)_training.size());
     for (const MilitaryTrainingOrder &o : _training) {
         h = mix_scalar<uint64_t>(h, o.id);
+        h = mix_scalar<uint64_t>(h, o.corps);
         h = mix_scalar<int32_t>(h, o.country_slot);
         h = mix_scalar<int32_t>(h, o.cell);
         h = mix_scalar<int16_t>(h, o.from_unit);
@@ -361,6 +364,8 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_a);
         h = mix_scalar<int64_t>(h, w.fully_occupied_since_b);
         h = mix_scalar<int64_t>(h, w.ended);
+        h = mix_scalar<int32_t>(h, w.territory_pending);
+        h = mix_scalar<uint8_t>(h, w.repatriate);
         h = mix_scalar<int64_t>(h, w.campaign_days);
         for (const auto &a : w.account)
             MilitaryCampaignAccount::fields(a, [&](int64_t value) { h = mix_scalar<int64_t>(h, value); });

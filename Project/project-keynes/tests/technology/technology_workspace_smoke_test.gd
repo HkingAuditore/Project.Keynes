@@ -34,6 +34,8 @@ func _init() -> void:
 
 	get_root().size = Vector2i(1280, 720)
 	var host := Control.new()
+	# Match the inherited drawer styles on the player_game scene.
+	host.theme = load("res://assets/themes/player_session_theme.tres")
 	host.size = Vector2(1240.0, 600.0)
 	get_root().add_child(host)
 	var workspace := WorkspaceScene.instantiate() as Control

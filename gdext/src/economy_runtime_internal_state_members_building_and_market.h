@@ -226,6 +226,30 @@
     std::unordered_map<uint64_t, int32_t> _tariff_history_index;
     std::vector<std::vector<int32_t>> _country_good_display_rows;
     std::vector<std::vector<int32_t>> _country_partner_display_rows;
+    struct PartnerGoodDisplayRow {
+        int64_t export_quantity = 0;
+        int64_t import_quantity = 0;
+        int64_t export_base = 0;
+        int64_t import_base = 0;
+        int64_t export_tariff = 0;
+        int64_t import_tariff = 0;
+        int32_t export_orders = 0;
+        int32_t import_orders = 0;
+    };
+    std::map<std::array<int32_t, 3>, PartnerGoodDisplayRow> _partner_good_display_ledger;
+    struct PartnerRecentTradeEntry {
+        int64_t day = 0;
+        int32_t source_country = -1;
+        int32_t destination_country = -1;
+        int32_t good = -1;
+        int64_t quantity = 0;
+        int64_t base_value = 0;
+        int64_t import_transfer = 0;
+        int64_t export_transfer = 0;
+    };
+    // Display only. Both directions share one bounded history per country pair.
+    static constexpr size_t MAX_RECENT_PARTNER_TRADES = 20;
+    std::map<std::pair<int32_t, int32_t>, std::vector<PartnerRecentTradeEntry>> _partner_recent_trades;
     std::vector<uint8_t> _country_good_display_dirty;
     std::vector<uint8_t> _country_partner_display_dirty;
     EconomyTrackedScalar<uint64_t> _country_trade_revision{_metadata_changes, {{15, 5}, "metadata.country_trade_revision", EconomyFieldEncoding::U64, 8}, 0};

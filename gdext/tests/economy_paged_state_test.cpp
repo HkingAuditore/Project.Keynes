@@ -30,6 +30,54 @@ static void check_page_bytes(const EconomyPagedColumn::View &view, const std::ve
 }
 
 int main() {
+    for (uint32_t width = 1; width <= 4096; width *= 2) {
+        ChangeRegistry changes;
+        const EconomyFieldId id{4, width};
+        const uint64_t per_page = 4096 / width;
+        auto writer = changes.register_field({id, "record", EconomyFieldEncoding::CanonicalRecord, width}, 3 * per_page);
+        changes.touch(writer, per_page, per_page);
+        const auto first = changes.seal();
+        assert(first.columns.at(0).pages == std::vector<uint64_t>{1});
+        // All consumers still pending, but the new seal must include this page again.
+        changes.touch(id, per_page, 1);
+        const auto second = changes.seal();
+        assert(second.columns.at(0).pages == std::vector<uint64_t>{1});
+        changes.reshape(id, per_page - 1);
+        const auto shrunk = changes.seal();
+        assert(shrunk.columns.at(0).pages == std::vector<uint64_t>({0, 1, 2}));
+    }
+    {
+        // Worker writes can repeat within a seal and across independent consumer drains.
+        ChangeRegistry changes;
+        const EconomyFieldId cash{4, 1}, other{5, 1}, sparse{4, UINT32_MAX};
+        changes.register_field({cash, "cash", EconomyFieldEncoding::I64, 8, EconomyAuditRole::Cash}, 2048);
+        changes.register_field({other, "other", EconomyFieldEncoding::U8, 1}, 8192);
+        changes.register_field({sparse, "sparse", EconomyFieldEncoding::CanonicalRecord, 4096}, 2);
+        for (int i = 0; i < 4; ++i) {
+            changes.capture_before(cash, 511, 17 + i);
+            changes.touch(cash, 511, 2);
+        }
+        const std::vector<uint64_t> both{0, 1};
+        assert(changes.mutation_revision(cash) == 4);
+        assert(changes.take_pages(cash, EconomyChangeConsumer::Hash) == both);
+        changes.touch(cash, 512, 1);
+        assert(changes.take_pages(cash, EconomyChangeConsumer::Hash) == std::vector<uint64_t>{1});
+        assert(changes.take_pages(cash, EconomyChangeConsumer::Audit) == both);
+        assert(changes.seal().columns.at(0).pages == both);
+        changes.touch(cash, 511, 2);
+        changes.touch(cash, 511, 2);
+        assert(changes.seal().columns.at(0).pages == both);
+        assert(changes.take_pages(cash, EconomyChangeConsumer::Publish) == both);
+        const auto before = changes.take_audit(cash);
+        assert(before.preimages.size() == 1 && before.preimages[0].bits == 17);
+        changes.touch(other, 4095, 2);
+        changes.touch(sparse, 0, 2);
+        assert(changes.take_pages(other, EconomyChangeConsumer::Hash) == both);
+        assert(changes.take_pages(sparse, EconomyChangeConsumer::Hash) == both);
+        try { changes.touch(EconomyFieldId{6, 1}, 0, 1); assert(false); } catch (const std::out_of_range &) {}
+        try { changes.touch(cash, 2047, 2); assert(false); } catch (const std::out_of_range &) {}
+        assert(changes.mutation_revision(cash) == 7);
+    }
     {
         EconomyOwnedColumn<int32_t> route({{11, 1}, "expedition.route", EconomyFieldEncoding::I32, 4});
         route.assign(std::vector<int32_t>{3, 5});

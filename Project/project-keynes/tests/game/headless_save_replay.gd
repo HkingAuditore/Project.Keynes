@@ -14,6 +14,7 @@ extends Node
 ##   $env:PK_SAVE_REPLAY_SLOT = "autosave"     # manual_1|manual_2|manual_3|autosave
 ##   $env:PK_SAVE_REPLAY_DAYS = "60"
 ##   $env:PK_SAVE_REPLAY_SPEED = "20"
+##   $env:PK_SAVE_REPLAY_CONFIRM_ANNUAL = "1"  # 模拟玩家确认读档时待阅的年报
 ##   godot --headless --path Project/project-keynes
 ##
 ## 回放任意 .pksv 文件用 tools/runtime/Invoke-SaveReplay.ps1：它把文件拷进临时
@@ -113,14 +114,37 @@ func _run() -> void:
 		JSON.stringify(generator.get_economy_report().get("state_hash", "")),
 	])
 
+	if OS.get_environment("PK_SAVE_REPLAY_CONFIRM_ANNUAL") == "1":
+		var report_id := int(host.annual_report_status().get("ready_report_id", 0))
+		if report_id > 0 and not bool(host.annual_report_snapshot(report_id).get("presented", false)):
+			var receipt := host.mark_annual_report_presented(report_id)
+			if not bool(receipt.get("admitted", false)):
+				_fail("annual_report_confirmation_failed:%s" % receipt.get("code", ""))
+				return
+			_result["annual_report_confirmed"] = report_id
 	await _advance(host, clock, generator, start_day + days, day_timeout)
 	_finish()
+
+
+static func valid_frame_output(path: String) -> bool:
+	return path.is_absolute_path() and path.get_extension() == "csv" and not FileAccess.file_exists(path)
 
 
 ## 推进到目标日。每帧检查三件事：fatal、日推进、单日超时。
 ## 不复制 WorldRuntimeHost 的调度，只是驱动时钟并观察。
 func _advance(host: WorldRuntimeHost, clock: WorldClock, generator,
 		target_day: int, day_timeout: int) -> void:
+	var frame_path := OS.get_environment("PK_REPLAY_FRAME_CSV")
+	var frame_file: FileAccess
+	if not frame_path.is_empty():
+		if not valid_frame_output(frame_path):
+			_fail("frame_csv_requires_new_absolute_csv_path")
+			return
+		frame_file = FileAccess.open(frame_path, FileAccess.WRITE)
+		if frame_file == null:
+			_fail("frame_csv_open_failed")
+			return
+		frame_file.store_line("frame,wall_us,worker_day,display_day,state_hash,poll_lock_wait_us,workers,poll_us,signal_us,host_ms,dispatch_wait_us,join_wait_us,width,height")
 	clock.set_speed(_result["speed"])
 	clock.pause(false)
 	# 时钟前进不等于模拟前进。经济结算水位不动的话，这轮回放什么也没验证。
@@ -134,6 +158,7 @@ func _advance(host: WorldRuntimeHost, clock: WorldClock, generator,
 	var worker_end := worker_start
 	var last_day := worker_start if worker_start >= 0 else clock.day_index()
 	var warmup_days := maxi(0, int(_env("PK_SAVE_REPLAY_WARMUP_DAYS", "0")))
+	var previous_us := Time.get_ticks_usec()
 	var warmup_target := worker_start + warmup_days
 	var measuring := warmup_days == 0
 	_result["warmup_days"] = warmup_days
@@ -143,6 +168,18 @@ func _advance(host: WorldRuntimeHost, clock: WorldClock, generator,
 		await get_tree().process_frame
 		var progress: Dictionary = generator.get_runtime_perf_snapshot(0)
 		worker_end = int(progress.get("simulation_committed_day", -1))
+		if frame_file != null:
+			var now_us := Time.get_ticks_usec()
+			if measuring:
+				var display: Dictionary = host._runtime_last_commit
+				frame_file.store_line("%d,%d,%d,%d,%d,%d,%d,%d,%d,%.3f,%d,%d,%d,%d" % [Engine.get_process_frames(),
+					now_us - previous_us, worker_end, int(display.get("committed_day", -1)),
+					int(display.get("state_hash", 0)),
+					int(progress.get("poll_lock_wait_us", -1)), int(progress.get("native_executor_workers", -1)),
+					host._last_poll_us, host._last_signal_us, host._sched_proc_last_total_ms,
+					int(progress.get("native_dispatch_wait_us", -1)), int(progress.get("native_join_wait_us", -1)),
+					get_window().size.x, get_window().size.y])
+			previous_us = now_us
 		if not measuring and worker_start >= 0 and worker_end >= warmup_target:
 			# Anchor to the actual observed commit, including any frame coalescing.
 			worker_start = worker_end
@@ -208,6 +245,12 @@ func _advance(host: WorldRuntimeHost, clock: WorldClock, generator,
 	var process_cpu_delta := int(final_progress.get("process_cpu_us", 0)) - int(
 		thread_start.get("process_cpu_us", 0))
 	_result["measurement_process_cpu_us"] = process_cpu_delta
+	if frame_file != null:
+		frame_file.flush()
+		if frame_file.get_error() != OK:
+			_fail("frame_csv_write_failed")
+			return
+		frame_file.close()
 	# The compatibility bridge deliberately returns its last safe report while
 	# the worker owns mutable arrays. A final assertion must wait for a fresh
 	# boundary report, rather than interpret a marked cached revision as final.

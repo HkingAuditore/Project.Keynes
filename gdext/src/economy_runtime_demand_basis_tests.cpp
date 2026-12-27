@@ -13,6 +13,25 @@ bool EconomyInvariantProbe::run_demand_basis_cache(std::string &error) {
     constexpr int32_t last_cell = cells - 1;
     rt._cell_count = cells;
     rt._sample_day = 7;
+    // Incomplete catalogs and overflow-prone quantities must use the full scan.
+    NativeEconomyRuntime::Need need;
+    need.base_qty_per_person = 1;
+    if (!need.may_retain_output(47, 1)) {
+        error = "retention_uncompiled_need_filtered";
+        return false;
+    }
+    need.retention_goods = need.retention_bit(0) | need.retention_bit(127);
+    if (need.may_retain_output(47, 1) || !need.may_retain_output(127, 1) ||
+        !need.may_retain_output(64, 1) || !need.may_retain_output(63, 1) ||
+        !need.may_retain_output(47, INT64_MAX)) {
+        error = "retention_filter_collision_or_slot_bound";
+        return false;
+    }
+    need.base_qty_per_person = INT64_MAX;
+    if (!need.may_retain_output(47, 2)) {
+        error = "retention_quantity_overflow_filtered";
+        return false;
+    }
     rt._needs.resize(2);
     rt._variants.resize(3);
     rt._needs[0].variant_count = 1;
@@ -84,6 +103,61 @@ bool EconomyInvariantProbe::run_demand_basis_cache(std::string &error) {
         return false;
     }
 
+    // Two settlements share a market and climate, but a local modifier changes
+    // the physical basket and hence the price seen by the second household.
+    {
+        using Runtime = NativeEconomyRuntime;
+        auto preview = std::make_unique<Runtime>();
+        auto &r = *preview;
+        r._cell_count = 2;
+        r._epoch_active = true;
+        r._epoch_country_count = 1;
+        r._epoch_cell_country = {0, 0};
+        r._epoch_country_variant_available = {1};
+        r._good_ids = {"grain"};
+        r._need_ids = {"food"};
+        r._signatures = {{0, 0, 0}};
+        r._ethnicity_need_factor_q16 = {Runtime::Q16_ONE};
+        r._plans = {{0, 1}};
+        r._needs.resize(1);
+        r._needs[0].stable_id = 0;
+        r._needs[0].variant_count = 1;
+        r._needs[0].base_qty_per_person = 1000;
+        r._needs[0].wealth_lut_q16.fill(Runtime::Q16_ONE);
+        r._variants.resize(1);
+        r._variants[0].component_count = 1;
+        r._variants[0].reference_unit_price = 1000;
+        r._variants[0].wealth_lut_q16.fill(Runtime::Q16_ONE);
+        r._components = {{0, Runtime::GOODS_SCALE}};
+        r._local_factors.household_use = {3};
+        r._local_factors.values[r._local_factors.key(1, 3)] = Runtime::Q16_ONE * 2;
+        r._local_factors.cell_flags = {0, Runtime::LocalEconomyFactors::HAS_LOCAL_VALUE |
+            Runtime::LocalEconomyFactors::HAS_HOUSEHOLD_USE};
+        auto &market = r.market_store();
+        market.market_count = 1;
+        market.good_count = 1;
+        market.cell_to_market = {0, 0};
+        market.price = {1000};
+        market.stock = {1000};
+        auto &pop = r.population_store();
+        pop.clear(2);
+        const int32_t a = pop.allocate_slot(0, 0), b = pop.allocate_slot(1, 0);
+        pop.population.write_scalar(a, 1);
+        pop.population.write_scalar(b, 1);
+        int64_t expected_sat = 0, actual_sat = 0;
+        std::vector<int64_t> expected, actual;
+        r.compute_cohort_demand_preview(b, 0, warm, nullptr, 10000, expected, expected_sat);
+        {
+            Runtime::LivingCostMemoScope scope(r, false, false, true);
+            int64_t scratch_sat = 0;
+            r.compute_cohort_demand_preview(a, 0, warm, nullptr, 10000, actual, scratch_sat);
+            r.compute_cohort_demand_preview(b, 0, warm, nullptr, 10000, actual, actual_sat);
+        }
+        if (expected.size() != 1 || expected[0] <= 0 || expected != actual || actual_sat != expected_sat) {
+            error = "demand_preview_shared_market_local_factor_mismatch";
+            return false;
+        }
+    }
     constexpr int32_t dense_cells = 3;
     auto dense = std::make_unique<NativeEconomyRuntime>();
     dense->_cell_count = dense_cells;

@@ -6,6 +6,20 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     MilitaryCommand standing;
     standing.value = 20;
     ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, standing), "twenty standing personnel");
+    {
+        auto pending = sim;
+        auto &c = pending.core;
+        c._last_day = 15;
+        auto *st = c.cell_state(post, true);
+        st->pending_enlist = 2;
+        std::vector<MilitaryIntent> intents;
+        c.run_recruitment(pending.dg, intents);
+        ST_CHECK(c.cell_state(post,false)->pending_enlist == 2,
+            "sampling cannot cancel two outstanding heads before their receipts");
+    }
+    MilitaryCommand group;
+    group.ints = {0,40}; group.longs = {65};
+    ST_CHECK(sim.submit(MCMD_CORPS_CREATE,0,group), "mobilization has an assigned corps");
     auto other = sim;
     other.record_lot(foreign, 0);
     ST_STEP(sim, 13); ST_STEP(other, 13);
@@ -73,7 +87,7 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
         "mobilization raises demand, not soldiers");
     ST_STEP(sim, 19); ST_STEP(cold, 19);
     ST_CHECK(sim.core.state_hash() == cold.core.state_hash() && sim.core.country_soldiers(0) == 40 &&
-        sim.enlist_by_cell[post] == 40 && sim.dg.cell_unemployed[post] == 160,
+        sim.enlist_by_cell[post] == 0 && sim.dg.cell_unemployed[post] == 160,
         "mobilized posts debit the labor pool once after cold load");
     auto bad = sim.core;
     bad._policies[0].mobilization = 4;
@@ -95,6 +109,7 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     for (int i = 3; i <= 365; ++i) tax.observe_tax(100, i);
     ST_CHECK(tax.observe_tax(107, 366) == 7, "first receipt expires after exactly 365 days");
     bad._last_day = 366;
+    for (auto &g : bad._corps) g.history.clear(); // the fixture advanced beyond the 30-day ledger window
     bytes = bad.encode();
     auto restored_tax = sim.core;
     ST_CHECK(restored_tax.restore(bytes.data(), bytes.size(), sim.error) && restored_tax.encode() == bytes &&
@@ -133,13 +148,13 @@ bool test_mobilization(const MilitaryTerrainInput &t, std::string &report) {
     order.count = 0;
     ST_CHECK(sim.submit(MCMD_SET_MOBILIZATION, 0, order), "stand down");
     ST_STEP(sim, 31);
-    ST_CHECK(sim.core.country_soldiers(0) == 20 && sim.enlist_by_cell[post] == 20 &&
+    ST_CHECK(sim.core.country_soldiers(0) == 20 && sim.enlist_by_cell[post] == 0 &&
         sim.dg.cell_unemployed[post] == 180 && !sim.core._policies[0].demobilizing,
         "standing target restored without duplicate labor refunds");
-    MilitaryCommand group, war, treaty;
+    MilitaryCommand war, treaty;
     group.ints = {0, 40}; group.longs = {65};
     order.count = 3; war.other = handle_for(2);
-    ST_CHECK(sim.submit(MCMD_CORPS_CREATE, 0, group) && sim.submit(MCMD_SET_MOBILIZATION, 0, order) &&
+    ST_CHECK(sim.submit(MCMD_SET_MOBILIZATION, 0, order) &&
         sim.submit(MCMD_WAR_DECLARE, 0, war), "same-day wartime posture and corps");
     war.other = handle_for(1);
     ST_CHECK(sim.submit(MCMD_WAR_DECLARE, 0, war), "second independent conflict");

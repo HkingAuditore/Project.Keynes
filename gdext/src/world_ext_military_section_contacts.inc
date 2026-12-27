@@ -18,6 +18,17 @@ Dictionary front_assessment_view(const MilitaryFrontAssessment &a) {
     out["own_power"] = a.own_power;
     out["enemy_power_min"] = a.enemy_power_min;
     out["enemy_known"] = sights[a.enemy_known];
+    if (a.enemy_known == FRONT_ENEMY_SEEN) {
+        out["effective_power"] = a.effective_power;
+        out["opposing_power"] = a.opposing_power;
+        out["deployed"] = a.deployed;
+        out["reserves"] = a.reserves;
+        out["front_width"] = a.width;
+        out["contacts"] = a.contacts;
+        out["win_bp"] = a.win_bp;
+        out["daily_bp"] = a.daily_bp;
+        out["blocked"] = a.blocked;
+    }
     out["verdict"] = verdicts[a.verdict];
     out["attacking"] = a.attacking;
     out["target_cell"] = a.target_cell;

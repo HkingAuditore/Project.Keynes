@@ -135,6 +135,7 @@ func selected() -> Array:
 func refresh(vm: MilitaryViewModel) -> void:
 	_vm = vm
 	var snap := vm.snapshot()
+	_card.prune_drafts(snap.get("fronts", []))
 	var wars := vm.war_cards()
 	_war_root.visible = not wars.is_empty()
 	_neighbors.visible = wars.is_empty()
@@ -150,7 +151,6 @@ func refresh(vm: MilitaryViewModel) -> void:
 		war = wars[0]
 		_front = 0
 	_war = war.id
-	_overview_bar.refresh(war, wars)
 	var names := Read.front_names(vm)
 	var corps_names := Read.corps_names(snap)
 	var all_lines := {}
@@ -161,7 +161,8 @@ func refresh(vm: MilitaryViewModel) -> void:
 	var lines: Dictionary = all_lines.get(_war, {})
 	var block := Read.open_front_block_for_war(snap, _war)
 	if (_front == NEW_FRONT and not block.is_empty()) or (_front != NEW_FRONT and _front != OVERVIEW and not lines.has(_front)):
-		_front = _worst(lines) if not lines.is_empty() else OVERVIEW
+		_front = OVERVIEW
+	_overview_bar.refresh(war, wars, _front == OVERVIEW)
 	_show_alerts(vm, names, corps_names)
 	_show_list(wars, all_lines, names, snap)
 	_card.visible = lines.has(_front)
@@ -177,21 +178,6 @@ func refresh(vm: MilitaryViewModel) -> void:
 
 
 ## Open on the line that needs a decision most.
-static func _worst(lines: Dictionary) -> int:
-	var rank := {"weak": 2, "behind": 3, "even": 4, "unknown": 5, "ahead": 6, "strong": 7}
-	var best := 0
-	var worst := 99
-	for id in lines:
-		var line: Dictionary = lines[id]
-		var food := Read.ration_share(line)
-		var level: int = 8 if not line.get("active", false) else (0 if line.get("uncovered", false)
-			else (1 if food >= 0.0 and food < 0.5 else rank[line.get("assessment", {}).get("verdict", "unknown")]))
-		if level < worst or (level == worst and id < best):
-			worst = level
-			best = id
-	return best
-
-
 func _show_alerts(vm: MilitaryViewModel, names: Dictionary, corps_names: Dictionary) -> void:
 	var items := Read.alerts(vm, _war, names, corps_names)
 	_alerts.visible = not items.is_empty()
@@ -261,9 +247,8 @@ func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, snap: Dic
 				var w: Dictionary = war_by_id[wid]
 				var collapsed := bool(_collapsed_wars.get(wid, false))
 				var glyph := "▸ " if collapsed else "▾ "
-				var sc := float(w.get("war_score_q16", 0)) / 65536.0
-				node.show_row(glyph + "对 %s 之战" % String(w.get("enemy", "")),
-					"总览 · %d 条战线 · %s" % [wlines.size(), Read.signed_score(sc)],
+				node.show_row(glyph + ("战局总览" if wars.size() == 1 else w.enemy_name),
+					"" if wid == _war else Read.signed_score(float(w.score)),
 					Kit.INK, wid == _war and _front == OVERVIEW)
 				return
 			var row = node.get_meta("row")
@@ -274,9 +259,7 @@ func _show_list(wars: Array, all_lines: Dictionary, names: Dictionary, snap: Dic
 				var fid := int(parts[2])
 				var line: Dictionary = wlines[fid]
 				var head := Read.headline(line)
-				var push_pct := clampi(roundi(float(line.get("push_q16", 32768)) * 100.0 / 65536.0), 0, 100)
-				var sc := float(line.get("front_score_total_q16", 0)) / 65536.0
-				var subtitle := "%s · %d/%d · %s" % [head[0], push_pct, 100 - push_pct, Read.signed_score(sc)]
+				var subtitle := "" if wid == _war and fid == _front else String(head[0])
 				row.show_row(names[fid], subtitle, head[1], wid == _war and fid == _front))
 
 

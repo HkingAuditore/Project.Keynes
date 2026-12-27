@@ -32,7 +32,23 @@ struct AuditedCampaign : Sim {
         }
         for (const auto &group : core._corps) for (const auto &move : group.transfers)
             actual[move.lane] += move.heads;
+        int64_t admissions = 0, returns = 0;
+        for (const auto &group : core._corps) for (const auto &move : group.transfers) if (move.course) {
+            const auto r = std::find_if(receipts.begin(), receipts.end(), [&](const auto &a) {
+                return a.kind == MILITARY_INTENT_ARMY_EMBARK && a.source_id == move.lane && a.cell == move.origin;
+            });
+            if (r == receipts.end() || r->committed_count < 0 || r->committed_count > move.heads) return fail("induction receipt mismatch");
+            admissions += r->committed_count;
+            if (r->committed_count) actual[move.lane] = r->committed_count;
+            else actual.erase(move.lane);
+        }
         for (const auto &o : core.training()) {
+            if (o.corps) {
+                if (o.from_unit != -1 || o.count <= 0 || o.days_done > o.days_total ||
+                    std::none_of(core._corps.begin(),core._corps.end(),[&](const auto &g){return g.id == o.corps;}))
+                    return fail("invalid civilian training order");
+                continue;
+            }
             const Source key{o.cell, o.from_unit};
             if (o.country_slot != 0 || o.count <= 0 || (eligible[key] -= o.count) < 0 ||
                 (o.source_partial_equipment && (partial[{key, o.source_partial_equipment}] -= o.count) < 0))
@@ -52,14 +68,14 @@ struct AuditedCampaign : Sim {
             if (!ack || !ack->ok || ack->committed_count != move.count || size_t(move.cell) >= local.size() ||
                 move.count <= 0 || actual[move.army] < move.count) return fail("return receipt mismatch");
             if (!(actual[move.army] -= move.count)) actual.erase(move.army);
-            local[move.cell] += move.count;
+            returns += move.count;
         }
         if (local != enlist_by_cell) return fail("garrison differs from settled local cohorts");
         if (actual != lanes) return fail("lane differs from settled transfer book");
         int64_t total = 0;
         for (auto n : local) total += n;
         for (const auto &entry : lanes) total += entry.second;
-        if (total != joined - released - lost || total != core.country_soldiers(0)) return fail("national balance");
+        if (total != joined - released - lost || total != core.country_soldiers(0) + admissions - returns) return fail("national balance");
         return true;
     }
     bool same_books(const AuditedCampaign &other) const {
@@ -80,13 +96,16 @@ struct AuditedCampaign : Sim {
                 case MILITARY_INTENT_ENLIST:
                 case MILITARY_INTENT_LEVY: joined += n; break;
                 case MILITARY_INTENT_DISCHARGE: released += n; break;
-                case MILITARY_INTENT_ARMY_EMBARK: lanes[r.source_id] += n; embarked += n; break;
+                case MILITARY_INTENT_ARMY_EMBARK:
+                    lanes[r.source_id] += n; embarked += n;
+                    for (const auto &in : last) if (in.kind == r.kind && in.source_id == r.source_id && in.reserved) joined += n;
+                    break;
                 case MILITARY_INTENT_ARMY_DISEMBARK:
                 case MILITARY_INTENT_CASUALTY:
                     if (!r.source_id || lanes[r.source_id] < n) return fail("overdrawn lane " + std::to_string(r.source_id));
                     if (!(lanes[r.source_id] -= n)) lanes.erase(r.source_id);
                     if (r.kind == MILITARY_INTENT_CASUALTY) lost += n;
-                    else returned += n;
+                    else { returned += n; released += n; }
                     break;
                 default: continue;
             }
@@ -122,7 +141,9 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     d.country_equipment_available.assign(6, 1);
     MilitaryCommand build, target, reserve;
     build.cell = post; build.unit_to = 0; target.value = 60; // 50 field posts plus 10 retained at home
-    reserve.count = 2;
+    // Begin with ten days on hand. The subsequent thirty-day order must
+    // exceed both carried stores and consignments already on the road.
+    reserve.count = 1;
     ST_CHECK(sim.submit(MCMD_STATE_BUILD, 0, build) && sim.submit(MCMD_FORCE_SET_TARGET, 0, target) &&
         sim.submit(MCMD_POLICY_SET_RESERVE, 0, reserve), "peace: open posts and buy reserves");
     const std::vector<std::vector<int32_t>> quotas = {{0, 20}, {1, 15}, {0, 15}};
@@ -137,12 +158,22 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     ST_STEP(constrained, 25);
     constrained.dg.market_sellable[1] = 10000;
     ST_STEP(constrained, 60);
-    ST_CHECK(constrained.core.country_soldiers(0) == 50 && constrained.enlist_by_cell[post] >= 1 &&
-        constrained.core.training().size() == 1 && constrained.core.training().front().count == 1,
-        "zero margin leaves a local reserve and one trainee, not fifty deployed soldiers");
+    // 5ba956fd removed the implicit 10% post holdback. With no margin all
+    // fifty posts must be filled, including the fifteen trained infantry.
+    int64_t field = 0, trained = 0;
+    for (const auto &group : constrained.core._corps) for (auto handle : group.armies) {
+        int slot = -1;
+        ST_CHECK(constrained.core.resolve_army(handle, slot), "zero-margin deployed army");
+        const auto n = constrained.core._armies.cached_headcount[slot];
+        field += n;
+        if (group.quotas.front() == 1) trained += n;
+    }
+    ST_CHECK(constrained.core.country_soldiers(0) == 50 && constrained.enlist_by_cell[post] == 0 &&
+        constrained.core.training().empty() && constrained.training_days > 0 && field == 50 && trained == 15,
+        "zero margin deploys all fifty after training with no duplicate reservation");
     ST_STEP(sim, 25);
     ST_CHECK(core._corps.size() == 3 && !core.training().empty() && core._corps[1].armies.empty() &&
-        core.country_soldiers(0) == 60 && core._fronts.empty(), "peace: equipment shortage defers trained strength");
+        core.country_soldiers(0) == 35 && core._fronts.empty(), "peace: equipment shortage defers trained strength");
     d.market_sellable[1] = 10000;
     ST_STEP(sim, 60);
     int64_t deployed = 0;
@@ -151,7 +182,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
         if (!core.resolve_army(handle, slot)) ST_CHECK(false, "unresolved corps member before deployment");
         deployed += core._armies.cached_headcount[slot];
     }
-    ST_CHECK(deployed == 50 && sim.enlist_by_cell[post] == 10, "all quotas filled, ten retained at post");
+    ST_CHECK(deployed == 50 && sim.enlist_by_cell[post] == 0, "all quotas filled without retaining soldiers at post");
     ST_CHECK(core.training().empty() && !core._corps[0].armies.empty() && !core._corps[1].armies.empty() &&
         !core._corps[2].armies.empty() && core._ledger_received > 0 && !sim.max_abs_reconcile,
         "peace: delivered purchases and training staff all three corps");
@@ -304,7 +335,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
             "last peace, not first peace, stands down");
     }
     ST_STEP(sim, 240);
-    ST_CHECK(core._fronts.empty() && core._corps.size() == 3 && core.country_soldiers(0) == 60 &&
+    ST_CHECK(core._fronts.empty() && core._corps.size() == 3 && core.country_soldiers(0) == 50 &&
         !core._policies[0].demobilizing && !sim.max_abs_reconcile,
         "postwar standing roster and stock: " + std::to_string(core.country_soldiers(0)));
     for (size_t i = 0; i < quotas.size(); ++i)
@@ -348,7 +379,7 @@ bool test_two_front_campaign(const MilitaryTerrainInput &terrain, std::string &r
     }
     ST_CHECK(sim.audited == 300 && cold.audited == 155 && sim.joined > 60 && sim.lost > 0 && sim.released >= 50 &&
         sim.embarked >= 50 && sim.returned > 0 && sim.training_days && sim.lanes.empty() && core._corps.empty() &&
-        core.country_soldiers(0) == 10 && sim.joined - sim.released - sim.lost == 10,
+        core.country_soldiers(0) == 0 && sim.joined - sim.released - sim.lost == 0,
         "daily personnel days/joined/lost/discharged/embarked/returned/end: " + std::to_string(sim.audited) + "/" +
         std::to_string(sim.joined) + "/" + std::to_string(sim.lost) + "/" + std::to_string(sim.released) + "/" +
         std::to_string(sim.embarked) + "/" + std::to_string(sim.returned) + "/" + std::to_string(core.country_soldiers(0)));

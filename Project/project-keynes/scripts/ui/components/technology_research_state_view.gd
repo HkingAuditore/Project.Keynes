@@ -88,6 +88,7 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 			TechnologyWorkspace.TechnologyDetails._unknown_condition_summaries(owner, states)
 		owner._tree.set_unknown_condition_summaries(owner._state.unknown_summaries)
 	if force or owner._available.visible:
+		owner._available.set_clue_reader(owner._condition_items, summary_key)
 		owner._available.patch_states(states, progress)
 	if owner._overview_host != null and owner._overview_host.visible:
 		owner._overview.patch_states(states)

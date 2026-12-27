@@ -6,6 +6,7 @@
 #include "economy_graph_kernels.h"
 
 #include <array>
+#include <functional>
 #include <cstdint>
 #include <string>
 #include <mutex>
@@ -134,13 +135,17 @@ public:
     // snapshot back out for the main-thread write-back ring. `intents` is filled
     // from the plan even when the commit fails, because an incomplete ACK
     // barrier is exactly the case where the caller must publish them.
+    // Called synchronously with _trigger_mutex held. Only the transport may be
+    // touched here. Never re-enter an authority or acquire the control mutex.
+    using TriggerAckDrain = std::function<bool(const std::vector<RuntimeTriggerEffectIntent> &,
+                                               std::vector<RuntimeDomainAck> &)>;
     bool run_trigger_active_day(int64_t day, uint64_t input_generation,
-                                const std::vector<RuntimeDomainAck> &acks,
+                                std::vector<RuntimeDomainAck> &acks,
                                 std::vector<RuntimeTriggerEffectIntent> &intents,
                                 RuntimeTriggerSnapshot &snapshot,
                                 uint32_t &required_ack_count,
                                 uint64_t &state_hash, double &replay_ms,
-                                std::string &error);
+                                std::string &error, const TriggerAckDrain &drain = {});
     RuntimeTriggerPodDiagnostics trigger_pod_diagnostics() const;
     bool set_trigger_reference_frame(int64_t day, uint64_t input_hash,
                                      uint64_t state_hash, uint64_t effect_hash,

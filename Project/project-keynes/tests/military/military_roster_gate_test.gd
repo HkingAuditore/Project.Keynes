@@ -103,7 +103,8 @@ func _check_country_model_wires_names_and_gate() -> void:
 	_expect("catalog gear carries authored name and technology",
 		(catalog.get("gear", []) as Array).any(func(row) -> bool:
 			return row.get("id") == "horses" and row.get("name") == "战马" \
-				and String(row.get("tech", "")).begins_with("tech.")))
+				and row.get("tech") == "tech.horse_domestication" \
+				and "tech.horse_domestication" in row.get("good_techs", [])))
 	_expect("catalog maps unit id to its required technology",
 		String((catalog.get("unit_tech", {}) as Dictionary).get("standing", "")) ==
 			standing_tech)

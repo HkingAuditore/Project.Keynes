@@ -391,8 +391,12 @@ func _test_batch_construction(catalog: Dictionary, profile: Dictionary) -> void:
 		var military: Dictionary = materials.get_treasury_construction_quotes(handle, 0, lodge, count)
 		_expect("military batch %d uses full treasury recipe under private construction" % count,
 			military.eligible[0] == 1 and military.treasury_goods_used[0] == count * 30000)
-	var stock := _fixture(catalog, profile, 1000000000000, {"logs": 300000}, tech, "logs", 150000)
-	_run_day(stock, 0)
+	# Day zero also consumes logs. Leave enough for one mixed-source batch,
+	# but less than the 450000 local units needed to cover both batches.
+	var stock := _fixture(catalog, profile, 1000000000000, {"logs": 450000}, tech, "logs", 150000)
+	_expect("mixed-source fixture commits day zero", bool(_run_day(stock, 0).get("done", false)))
+	var local_logs := _market_good_stock(stock, "logs")
+	_expect("local logs cover exactly one mixed-source batch", local_logs >= 150000 and local_logs < 450000)
 	var combined: Dictionary = stock.get_treasury_construction_quotes(handle, 0, lodge, 10)
 	_expect("lot uses treasury and local market", combined.eligible[0] == 1
 		and combined.treasury_goods_used[0] == 150000 and combined.market_goods_used[0] == 150000

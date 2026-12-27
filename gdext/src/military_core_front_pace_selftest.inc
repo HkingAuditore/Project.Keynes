@@ -25,8 +25,10 @@ bool test_front_pace(const MilitaryTerrainInput &t, std::string &report) {
         core._last_digest = f.sim.dg;
         std::vector<MilitaryIntent> out;
         core._front_recompute = 1;
-        core.run_wars(f.sim.dg, out);
+        core.sync_fronts(f.sim.dg, true);
         if (core._fronts.size() != 1) { report += "FAIL pace front\n"; return false; }
+        // Start with an intact, stationary garrison before the first clash.
+        core._fronts[0].orders[1] = 0;
         core._corps[0].front = core._fronts[0].id;
         core._fronts[0].orders[0] = 1;
         const auto view = core.assess_front(core._fronts[0], 0, core.military_sight(0));

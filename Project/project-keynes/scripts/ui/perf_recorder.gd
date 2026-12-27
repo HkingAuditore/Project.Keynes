@@ -330,6 +330,7 @@ func _build_row(sample: Dictionary, missing_graph_value: Variant = 0) -> Diction
 				"coverage_blocker",
 				"simulation_worker_ready",
 				"native_executor_workers", "native_executor_interactive",
+				"poll_lock_wait_us", "native_dispatch_wait_us", "native_join_wait_us",
 				"native_executor_fault_count", "simulation_host_state",
 				"country_pod_active_index_count",
 				"climate_pod_ready", "climate_pod_plan_ms",

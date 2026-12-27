@@ -88,6 +88,7 @@ void MilitaryCore::run_wages_and_upkeep(const MilitaryWorldDigest &digest,
         const auto country = country_slot_for_handle(group.country);
         if (country < 0) continue;
         for (const auto &move : group.transfers) {
+            if (move.course) continue; // no pay before Economy confirms enlistment
             const auto amount = size_t(move.unit) < _catalog.units.size()
                 ? (wages[country] * move.heads * _catalog.units[(size_t)move.unit].wage_q16) >> 16
                 : wages[country] * move.heads;

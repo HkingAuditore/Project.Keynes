@@ -28,7 +28,8 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
     // ENLIST source. The candidate list is built from the province catalog
     // (dense profession ids), never from a cohort scan.
     std::vector<int32_t> levy_professions;
-    if (intent.kind == MILITARY_INTENT_LEVY && economy_runtime != nullptr) {
+    const bool induction = intent.kind == MILITARY_INTENT_ARMY_EMBARK && intent.reserved != 0;
+    if ((intent.kind == MILITARY_INTENT_LEVY || (induction && intent.reserved == 2)) && economy_runtime != nullptr) {
         const int32_t count = economy_api::profession_count(*economy_runtime);
         levy_professions.reserve(static_cast<size_t>(std::max(0, count)));
         for (int32_t profession = 0; profession < count; ++profession) {
@@ -293,7 +294,24 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         const int64_t heads = std::max<int64_t>(0, intent.count);
         if (heads == 0) return;
         int32_t signature = -1;
-        if (intent.kind != MILITARY_INTENT_CASUALTY && soldier_profession >= 0) {
+        if (induction) {
+            const auto source = intent.reserved == 1 ? unemployed_profession :
+                (levy_professions.empty() ? -1 : levy_professions.front());
+            if (source >= 0) signature = economy_api::military_signature_for(*economy_runtime, source, 0);
+            if (intent.reserved == 2) {
+                signature = -1;
+                for (int profession : levy_professions) {
+                    const auto cohort = economy_api::military_cohort_handle_any_ethnicity(*economy_runtime, intent.cell, profession);
+                    if (!cohort) continue;
+                    const auto ethnicity = economy_api::military_cohort_ethnicity(*economy_runtime, cohort);
+                    signature = economy_api::military_signature_for(*economy_runtime, profession, ethnicity);
+                    if (signature >= 0) break;
+                }
+            }
+            if (signature < 0) { row.authority = 2; row.receipt_pending = 0; pending.push_back(row); return; }
+        } else if (intent.kind == MILITARY_INTENT_ARMY_DISEMBARK && intent.reserved) {
+            signature = -2; // demobilize with the lane's ethnicity
+        } else if (intent.kind != MILITARY_INTENT_CASUALTY && soldier_profession >= 0) {
             signature = economy_api::military_signature_for_cell_ethnicity(*economy_runtime,
                 intent.cell, soldier_profession);
         }
@@ -306,7 +324,7 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         command.i32_0 = intent.cell;
         command.i32_1 = signature;
         command.i64_0 = heads;
-        command.i64_1 = intent.kind == MILITARY_INTENT_CASUALTY ? 1 : 0;
+        command.i64_1 = induction ? int64_t(intent.country_a) : (intent.kind == MILITARY_INTENT_CASUALTY ? 1 : 0);
         row.authority = 2;
         row.sequence = command.sequence;
         row.receipt_pending = 1;

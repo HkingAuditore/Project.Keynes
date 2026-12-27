@@ -26,6 +26,7 @@ bool test_military_review_p0_fixes(const MilitaryTerrainInput &base_t, std::stri
             MilitaryCommand tgt;
             tgt.value = 100;
             ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, tgt), "review_p0 supply: target 100");
+        sim.seed_local_personnel(market_cell, 100);
         }
         ST_STEP(sim, 20);
         {

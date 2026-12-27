@@ -256,7 +256,10 @@ func _test_front_page() -> void:
 
 func _test_panel_integration() -> void:
 	_panel = _panel_scene.instantiate()
-	get_root().add_child(_panel)
+	var hud := Control.new()
+	hud.size = Vector2(1600, 960)
+	root.add_child(hud)
+	hud.add_child(_panel)
 	await process_frame
 	# InspectorPanel 依赖一大片 UI/经济脚本。别的改动把依赖弄坏时，
 	# 这里必须报失败，而不是让整段测试悄悄跳过（假绿）。
@@ -273,10 +276,40 @@ func _test_panel_integration() -> void:
 	_expect(_panel.military_dossier_identity() == "army:7", "the panel reports the open identity")
 	_panel.refresh_military_dossier(_army_payload(7, true))
 	_expect(_panel.military_dossier_open(), "refresh keeps the page open")
+	await _test_unit_widths(hud)
 	_panel.close_detail(false)
 	await process_frame
 	_expect(not _panel.military_dossier_open(), "close_detail hides the military page")
 	_expect(not _panel.detail_open(), "close_detail closes the detail shell")
+
+
+func _test_unit_widths(hud: Control) -> void:
+	var fixture = load("res://tests/military/military_ui_fixture.gd")
+	var vm = _vm_script.new()
+	vm.configure(fixture.model(fixture.Session.new()))
+	var layout = load("res://scripts/ui/game_hud_layout.gd").new()
+	layout._ui_root = hud
+	layout._viewport = root
+	layout._right_panel = _panel
+	layout._panel_diag_printed = true
+	_panel.visible = true
+	_panel.set_directory_available(false)
+	for kind in ["army", "field", "army"]:
+		layout._military_dossier_context = {"kind": kind}
+		var payload: Dictionary = (vm.MilitaryDossiers.corps_dossier(vm, 101, -1)
+			if kind == "field" else _army_payload(8, false))
+		_panel.show_military_dossier(payload)
+		layout._layout_right_panel()
+		await process_frame
+		await process_frame
+		_expect(is_equal_approx(_panel.size.x, 520.0),
+			"%s map dossier should be 520px wide, got %.0f" % [kind, _panel.size.x])
+		var bounds: Rect2 = _panel.get_global_rect()
+		for button in _panel.get_node("%MilitaryDossier").find_children("*", "Button", true, false):
+			if button.is_visible_in_tree():
+				var rect: Rect2 = button.get_global_rect()
+				_expect(rect.position.x >= bounds.position.x and rect.end.x <= bounds.end.x,
+					"%s button %s exceeds dossier width" % [kind, button.name])
 
 
 func _test_view_model_shapes() -> void:

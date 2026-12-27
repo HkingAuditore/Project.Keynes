@@ -108,6 +108,7 @@ constexpr RuntimeSwitchDescriptor switches[] = {
     {"PK_WS_PROBE_CELL", "-1（不追踪）", "指定地块地表风探针", true},
     {"PK_X16_PROBE", "关闭；任意已设置值（含空串）开启", "冻结 Modifier 职业容忍参数诊断", true},
     {"PK_WEB_ALLOW_GDSCRIPT_DAILY_FALLBACK", "关闭；脚本导出属性或精确字符串 1 开启", "Web 原生执行器不可用时允许旧脚本日推进；桌面不读取", false},
+    {"PK_NATIVE_WORKER_CAP", "默认上限 16", "诊断用原生线程池上限 1 到 16", true},
 };
 static_assert(sizeof(switches) / sizeof(switches[0]) == static_cast<std::size_t>(RuntimeSwitch::COUNT));
 constexpr RuntimeFaultDescriptor faults[] = {

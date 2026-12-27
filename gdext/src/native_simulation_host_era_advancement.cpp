@@ -266,6 +266,19 @@ std::shared_ptr<const RuntimeEraAdvancementView> make_view(
         row["era_signature"] = bool(good.get("era_signature", false));
         row["required"] = need;
         row["in_treasury"] = have;
+        if (have < need) {
+            const Dictionary routes = good.get("production_routes", Dictionary());
+            Dictionary learned;
+            const Array ids = routes.keys();
+            for (int64_t j = 0; j < ids.size(); ++j) {
+                const PackedInt32Array techs = routes[ids[j]];
+                bool known = false;
+                for (int64_t t = 0; t < techs.size() && !known; ++t)
+                    known = input.has_technology(techs[t]);
+                learned[ids[j]] = known;
+            }
+            row["production_knowledge"] = learned;
+        }
         row["ratio"] = ratio;
         costs.push_back(row);
         progress += ratio;

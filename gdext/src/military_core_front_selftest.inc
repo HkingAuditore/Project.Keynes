@@ -82,6 +82,8 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
     owners[middle] = owners[far] = 1;
     step(1);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().edges.size() == 3, "adjacent sides form one front");
+    ST_CHECK(core._fronts.front().orders[0] == 1 && core._fronts.front().orders[1] == 1,
+        "both sides default to steady advance before any deployment");
     const auto id = core._fronts.front().id;
 
     MilitaryCorps row;
@@ -105,20 +107,21 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         ST_CHECK(!team._corps.front().front && !team._corps.back().front &&
             team.take_player_command_rejections().size() == 1, "last closing corps blocks whole deployment");
         team._corps.back().closing = false;
+        auto hold = deploy; hold.op = MCMD_FRONT_SET_ORDER; hold.count = 0;
+        team.apply_command(hold, 2);
         team.apply_command(batch, 2);
         ST_CHECK(team._corps.front().front == id && team._corps.back().front == id, "whole batch assigned together");
-        ST_CHECK(team._fronts.front().orders[0] == 1 && team._fronts.front().orders[1] == 0,
-            "deploying to an unstaffed front defaults to steady advance");
+        ST_CHECK(team._fronts.front().orders[0] == 0 && team._fronts.front().orders[1] == 1,
+            "first batch deployment preserves explicit hold");
         auto third = row; third.id = team._next_corps_id++;
         team._corps.push_back(third);
-        team._fronts.front().orders[0] = 0;
         auto reinforce = deploy; reinforce.count = third.id;
         team.apply_command(reinforce, 2);
         ST_CHECK(team._corps.back().front == id && team._fronts.front().orders[0] == 0,
             "reinforcing an already staffed front preserves explicit hold");
     }
     core.apply_command(deploy, 2);
-    ST_CHECK(core._fronts.front().orders[0] == 1 && core._fronts.front().orders[1] == 0,
+    ST_CHECK(core._fronts.front().orders[0] == 1 && core._fronts.front().orders[1] == 1,
         "single deploy to an unstaffed front defaults to steady advance");
     auto recall = deploy; recall.op = MCMD_CORPS_RECALL; recall.other = 0;
     ST_CHECK(core._corps[0].front == id && core.validate_command(recall, sim.error), "deployed corps may return");
@@ -131,7 +134,7 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
         order.count = i;
         ST_CHECK(core.validate_command(order, sim.error), "strategy accepted");
         core.apply_command(order, 2);
-        ST_CHECK(core._fronts.front().orders[0] == i && !core._fronts.front().orders[1], "strategy affects owner only");
+        ST_CHECK(core._fronts.front().orders[0] == i && core._fronts.front().orders[1] == 1, "strategy affects owner only");
     }
     // Retired national haulage tier (15) and front supply priority (56).
     for (uint16_t retired : {uint16_t(15), uint16_t(56)}) {
@@ -450,9 +453,9 @@ bool test_front_lifecycle(const MilitaryTerrainInput &t, std::string &report) {
              "disconnected front concludes immediately without ghost shell");
     owners[b] = 1; step(5);
     ST_CHECK(core._fronts.size() == 1 && core._fronts.front().id > id, "expired id never reused");
-    order.effective_day = 6; order.value = 42;
+    order.effective_day = 6; order.value = 42; order.count = 2;
     core.apply_command(order, 6);
-    ST_CHECK(!core._player_command_rejections.empty() && core._fronts.front().orders[1] == 0,
+    ST_CHECK(!core._player_command_rejections.empty() && core._fronts.front().orders[1] == 1,
              "expired id refused on application; replacement receives no stale order");
     core._corps[0].front = core._fronts.front().id;
     core._wars[0].active = 0;
@@ -531,10 +534,18 @@ bool test_front_side_index(const MilitaryTerrainInput &t, std::string &report) {
         }
         const auto donor = world._fronts[0].id;
         world._fronts[0].orders[0] = 2;
+        for (int k : {0,2}) {
+            auto &day = world._fronts[k].journal.emplace_back();
+            day.day = 1; day.control = 1; day.side[0].heads = k+1;
+            day.side[0].organization = k ? 40000 : 20000;
+        }
         owners[t.neighbors[key + 1]] = owners[t.neighbors[key]];
         sim.dg.day = world._last_day = 2;
         world.run_wars(sim.dg, out);
         const auto &merged = world._fronts[0];
+        ST_CHECK(merged.journal.size() == 1 && merged.journal[0].control == 2 &&
+            merged.journal[0].side[0].heads == 4 && merged.journal[0].side[0].organization == 35000,
+            "merged history counts both front samples once with weighted organization");
         ST_CHECK(merged.id == donor && merged.orders[0] == 2 && merged.edges.size() == 3 && merged.edges[0] == key &&
             merged.edges[1] == key + 1 && merged.edges[2] == key + 2, "equal-score merge retains lowest existing identity and order");
     }

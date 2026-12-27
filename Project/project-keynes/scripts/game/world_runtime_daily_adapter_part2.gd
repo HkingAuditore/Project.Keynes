@@ -107,6 +107,8 @@ func _consume_country_worker_read_view_if_authoritative(host) -> void:
 		"changed_owners", PackedInt32Array())
 	var full_required = bool(view.get("full_snapshot_required", false))
 	var territory_changed_count = 0
+	var affected_slots := {}
+	var owners_known := true
 	if full_required:
 		var full_owners: PackedInt32Array = view.get(
 			"full_cell_owners", PackedInt32Array())
@@ -121,8 +123,11 @@ func _consume_country_worker_read_view_if_authoritative(host) -> void:
 		if previous_owners.size() == cell_count:
 			for cell in range(cell_count):
 				if int(previous_owners[cell]) != int(full_owners[cell]):
+					affected_slots[previous_owners[cell]] = true
+					affected_slots[full_owners[cell]] = true
 					territory_changed_count += 1
 		else:
+			owners_known = false
 			territory_changed_count = cell_count
 		host._current_map.country_slot_arr = full_owners
 		host._country_worker_read_full_snapshot_count += 1
@@ -141,6 +146,8 @@ func _consume_country_worker_read_view_if_authoritative(host) -> void:
 				host._country_worker_read_rejected_count += 1
 				push_warning("[country-authority] sparse read view rejected: cell out of range")
 				return
+			affected_slots[host._current_map.country_slot_arr[cell]] = true
+			affected_slots[changed_owners[i]] = true
 			host._current_map.country_slot_arr[cell] = int(changed_owners[i])
 		territory_changed_count = changed_cells.size()
 		host._country_worker_read_patch_count += 1
@@ -165,6 +172,8 @@ func _consume_country_worker_read_view_if_authoritative(host) -> void:
 	worker_report["changed_cell_count"] = territory_changed_count
 	worker_report["full_snapshot_applied"] = full_required
 	worker_report["country_generation"] = generation
+	if owners_known and territory_changed_count > 0:
+		worker_report["territory_affected_slots"] = affected_slots
 	# CountryFacade is the existing notification path.  It emits the same
 	# country_committed signal consumed by borders, the controller and UI.
 	var facade = host._generator.get_country_facade() \

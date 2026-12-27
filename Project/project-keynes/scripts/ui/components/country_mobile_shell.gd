@@ -42,6 +42,11 @@ func sync(panel) -> void:
 		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
 
+	if panel._docked and panel.is_rally_picking():
+		panel._center.visible = false
+		_show_dock_pill(panel)
+		return
+
 	if not active:
 		_dismiss_dock_pill()
 		if is_instance_valid(_drawer):
@@ -191,6 +196,13 @@ func _show_dock_pill(panel) -> void:
 		_dock_pill = MapWorkModePillScene.instantiate() as Control
 		_dock_pill.name = "CountryDockPill"
 		host.add_child(_dock_pill)
+	if panel.is_rally_picking():
+		_dock_pill.call("present", {
+			"id": &"country_dock", "prompt": panel._military_workspace.rally_prompt,
+			"icon_key": &"military.plan.target", "return_label": "取消选点", "show_cancel": false,
+			"on_return": panel.undock_from_player,
+		})
+		return
 	var def: Dictionary = panel._definition_for(panel._section_id)
 	var sec_label := String(def.get("title", def.get("label", "国家事务")))
 	var portrait := bool(ViewportProfileScript.from_control(panel).get("portrait", false))

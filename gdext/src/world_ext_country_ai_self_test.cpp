@@ -382,6 +382,7 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
         auto res14 = r.commit(14);
         if (!res14.construction.empty()) return fail("treasury_build_zero_cash_not_refused");
 
+        RuntimeCountryPodSnapshot lib_state = rstate;
         // Day 34 (strategy_days=30 elapsed): tech 1 completed -> switches to local_council.
         rstate.country_cash[1] = 1000000;
         rstate.country_technologies[1] |= (uint64_t{1} << 1);
@@ -406,20 +407,36 @@ bool DCWorldExt::runtime_country_ai_self_test() const {
         auto res39 = r.commit(39);
         if (!res39.construction.empty()) return fail("treasury_build_after_leaving_clan");
 
-        // Day 64: tech 2 completed -> advances to classical_liberalism.
+        // Both laws require a technology and have equal rank. Unlocking a
+        // peer must not churn the incumbent law during the next review.
         rstate.country_technologies[1] |= (uint64_t{1} << 2);
         if (!r.plan(64, rstate, rpod, &rdig, cmds)) return fail("regime_plan_day64");
+        for (const auto &cmd : cmds)
+            if (cmd.opcode == CountryApi::COMMAND_SET_POLITICAL_REGIME)
+                return fail("regime_switched_equal_rank");
+        r.commit(64);
+
+        // Independent branch from the original clan: only tech 2 unlocks.
+        // Verify the alternative is actually emitted and applied, too.
+        CountryAiRuntime lib;
+        if (!lib.configure(rcat, error)) return fail("regime_lib_configure");
+        lib.set_mode(CountryAiMode::ACTIVE);
+        lib.set_excluded_handles({(uint64_t{1} << 32) | 0u});
+        lib_state.country_cash[1] = 1000000;
+        lib_state.country_technologies[1] |= (uint64_t{1} << 2);
+        if (!lib.plan(64, lib_state, rpod, &rdig, cmds)) return fail("regime_lib_plan_day64");
+        RuntimeCountryPodPlan lib_plan;
         bool switched_lib = false;
         for (uint32_t i = 0; i < cmds.size(); ++i) {
             if (cmds[i].opcode != CountryApi::COMMAND_SET_POLITICAL_REGIME) continue;
             if (cmds[i].stable_id != "classical_liberalism") return fail("regime_wrong_target_lib");
-            if (!country_core_apply_command(rstate, rpod,
-                    CountryAiRuntime::to_runtime_command(cmds[i], 64, i), rplan, error))
+            if (!country_core_apply_command(lib_state, rpod,
+                    CountryAiRuntime::to_runtime_command(cmds[i], 64, i), lib_plan, error))
                 return fail((std::string("regime_apply_lib:") + error).c_str());
             switched_lib = true;
         }
-        r.commit(64);
-        if (!switched_lib || rstate.country_political_regime_ids[1] != 2)
+        lib.commit(64);
+        if (!switched_lib || lib_state.country_political_regime_ids[1] != 2)
             return fail("regime_lib_not_applied");
     }
     return true;

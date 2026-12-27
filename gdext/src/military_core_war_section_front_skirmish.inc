@@ -32,6 +32,7 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
             });
         }
     }
+    if (best < 0) return false;
     momentum_out_q16 = column > 0 ? (int32_t)clamp64(mul_div(kFrontMomentumMaxQ16, riders, column), 0, kFrontMomentumMaxQ16) : 0;
 
     // Emit control transfer & update controller.
@@ -64,16 +65,7 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
         ++_report.event_coalesced;
     }
 
-    // Cancel training at captured cell.
-    for (size_t t = 0; t < _training.size();) {
-        if (_training[t].cell == target) {
-            _training[t] = _training.back();
-            _training.pop_back();
-            continue;
-        }
-        ++t;
-    }
-
+    // Occupation suspends the local training queue until control returns.
     // Retreat or annihilate defending armies in target.
     std::vector<int32_t> defenders;
     for (int32_t other = _cell_head[(size_t)target]; other >= 0; other = _armies.next_in_cell[(size_t)other]) {
@@ -95,53 +87,6 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
         _corps_contact_armies_today.push_back(army_handle(best));
     }
 
-    // Retreat or scatter previous owner's garrison.
-    if (previous >= 0 && previous != victor_slot) {
-        const int64_t garrison = garrison_heads_at(target, previous);
-        if (garrison > 0) {
-            const int32_t refuge = nearest_friendly_cell(target, previous, digest);
-            if (refuge >= 0) {
-                const int32_t army = create_army(previous, refuge);
-                if (army >= 0) {
-                    military_for_each_lot(*this, (uint8_t)MILITARY_LOT_GARRISON, target, [&](int32_t i) {
-                        if (_lots.count[(size_t)i] <= 0 || _lots.country_slot[(size_t)i] != previous) return;
-                        const int64_t move = _lots.count[(size_t)i];
-                        const int32_t to = lot_find_or_create((uint8_t)MILITARY_LOT_ARMY, army, previous,
-                            _lots.unit_type[(size_t)i], _lots.equip_quality_q8[(size_t)i],
-                            _lots.kit_q16[(size_t)i], _lots.partial_equipment[(size_t)i]);
-                        if (to < 0) return;
-                        _lots.count[(size_t)to] += move;
-                        _lots.count[(size_t)i] = 0;
-                    });
-                    _armies.organization_q16[(size_t)army] = clamp_q16_i32(
-                        (int64_t)_armies.organization_q16[(size_t)army] - kOrgLossCaptureQ16, 0, MILITARY_Q16);
-                    refresh_army_cache(army);
-                    const size_t lane = _lane_intents.size();
-                    emit_army_lane_intent(MILITARY_INTENT_ARMY_EMBARK, army, target, garrison);
-                    out.insert(out.end(), _lane_intents.begin() + lane, _lane_intents.end());
-                    _lane_intents.resize(lane);
-                    refresh_contact_neighborhood(refuge);
-                }
-            } else {
-                apply_garrison_casualties(mul_div(garrison, 4, 10), target, previous, out);
-                for (int64_t left = garrison_heads_at(target, previous); left > 0;) {
-                    const int64_t gone = lot_remove_casualties((uint8_t)MILITARY_LOT_GARRISON, target,
-                        std::min(left, MILITARY_DISCHARGE_CHUNK));
-                    if (gone <= 0) break;
-                    MilitaryIntent row;
-                    row.kind = MILITARY_INTENT_DISCHARGE;
-                    row.cell = target;
-                    row.country_a = country_handle_for_slot(previous);
-                    row.count = gone;
-                    row.source_id = military_discharge_source(target, previous, gone);
-                    out.push_back(row);
-                    left -= gone;
-                }
-            }
-            transfer_garrison_owner(target, previous, victor_slot);
-        }
-    }
-
     // Credit front occupation score (never battle score!).
     if (const MilitaryWar *w = find_war_const(front.war)) {
         const int side = (victor_slot == w->attacker_slot) ? 0 : 1;
@@ -158,6 +103,15 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
 
 void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out) {
     if (_fronts.empty()) return;
+    // Freeze all exposures before casualties. Each shared bank has a single
+    // partition across all wars. Movement and control transfers commit last.
+    _front_plans.resize(_fronts.size());
+    for (size_t i = 0; i < _fronts.size(); ++i) {
+        const auto &line = _fronts[i];
+        const auto *w = find_war_const(line.war);
+        if (w && w->active && line.last_contact == digest.day && !line.edges.empty())
+            measure_front(_front_plans[i],line,*w,digest,line.orders,nullptr,0);
+    }
     bool captured_any = false;
     for (auto &front : _fronts) {
         if (front.last_contact != digest.day || front.edges.empty()) continue;
@@ -166,13 +120,10 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
         if (front.days_since_battle < 9999) ++front.days_since_battle;
 
         const int32_t slots[2] = {war->attacker_slot, war->defender_slot};
-        const MilitaryFrontClash clash = measure_front(front, *war, digest, front.orders, nullptr, 0);
-        const auto &side_armies = clash.armies;
+        auto &plan = _front_plans[size_t(&front - _fronts.data())];
+        const auto &clash = plan.sum;
         const auto &total_force = clash.total;
-        const auto &line0 = clash.line[0];
-        const auto &line1 = clash.line[1];
         const auto &pushing = clash.pushing;
-        const auto &best_from = clash.best_from;
         const auto &best_target = clash.best_target;
         const auto &field_heads = clash.field_heads;
         for (int s : {0, 1}) front.focus_target_cell[s] = best_target[s];
@@ -189,9 +140,9 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
             continue;
         }
 
-        const int32_t width_cell = clash.width_cell;
+        const int32_t width_cell = clash.battle_cell;
         const int64_t s0 = clash.strength[0], s1 = clash.strength[1];
-        const int64_t denom = std::max<int64_t>(s0 + s1, 1);
+        const int64_t denom = std::max<int64_t>(add_strength(s0,s1), 1);
 
         const int64_t noise = 58982 + (int64_t)rng_q16(_seed, mix_key(front.id, 0x534b4952ull), digest.day) * 13107 / 65536;
         int64_t delta = mul_q(mul_div(kFrontBaseSkirmishDeltaQ16, s0 - s1, denom), noise);
@@ -209,31 +160,23 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
         front.daily_push_delta_q16 = next_push - front.push_q16;
         front.push_q16 = next_push;
 
-        // Helper to apply casualties to a side's armies/garrison and record on front + war.
+        // Helper to apply casualties to a side's armies and record on front + war.
         auto apply_side_loss = [&](int s, int64_t want_loss) -> int64_t {
             if (want_loss <= 0) return 0;
             int64_t actual = 0;
             const size_t first = out.size();
-            if (!side_armies[s].empty()) {
-                int64_t total_h = 0;
-                for (int32_t a : side_armies[s]) total_h += _armies.cached_headcount[(size_t)a];
-                if (total_h > 0) {
-                    const int64_t cap = std::min(want_loss, total_h);
-                    int64_t rem = cap;
-                    for (size_t i = 0; i < side_armies[s].size() && rem > 0; ++i) {
-                        const int32_t a = side_armies[s][i];
-                        const int64_t h = _armies.cached_headcount[(size_t)a];
-                        const int64_t take = (i + 1 == side_armies[s].size()) ? std::min(rem, h) : mul_div(h, cap, total_h);
-                        if (take <= 0) continue;
-                        const int64_t before = h;
-                        apply_casualties(take, a, _armies.cell[(size_t)a], out);
-                        const int64_t lost = before - _armies.cached_headcount[(size_t)a];
-                        actual += lost;
-                        rem -= lost;
-                    }
-                }
-            } else if (best_target[1 - s] >= 0) {
-                actual += apply_garrison_casualties(want_loss, best_target[1 - s], slots[s], out);
+            int64_t available = 0;
+            for (const auto &src : plan.sources[s]) available += src.exposed;
+            int64_t prefix = 0;
+            for (auto &src : plan.sources[s]) {
+                const auto take = front_share(std::min(want_loss,available),prefix,src.exposed,available);
+                prefix += src.exposed;
+                if (!take) continue;
+                src.exposed -= take;
+                const int32_t a = src.army;
+                const auto before = _armies.cached_headcount[a];
+                apply_casualties(take,a,src.cell,out);
+                actual += before - _armies.cached_headcount[a];
             }
             if (actual > 0) {
                 front.losses[s] += actual;
@@ -242,23 +185,26 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
             return actual;
         };
 
+        // Only opposing troops sharing an active approach exchange losses.
+        const auto p0 = clash.battle_power[0], p1 = clash.battle_power[1];
+        const auto contest = std::max<int64_t>(1,add_strength(p0,p1));
         // Daily skirmish casualties (light continuous attrition: ~0.25%/day * enemy pressure).
         const auto roll_heads = [&](int64_t heads, int64_t opp, int32_t country, uint64_t salt, int32_t rate_permille) -> int64_t {
             if (heads <= 0 || opp <= 0) return 0;
             const int64_t base = mul_div(heads, (int64_t)rate_permille * MILITARY_Q16, 10000);
-            const int64_t exposed = mul_div(base, opp, denom);
+            const int64_t exposed = mul_div(base, opp, contest);
             const int64_t q16 = mul_q(exposed, stat_q16(digest, country, MSTAT_CASUALTY));
             if (q16 <= 0) return 0;
             const auto r = rng_q16(_seed, mix_key(front.id, salt), digest.day);
             return std::min<int64_t>(heads, q16 / MILITARY_Q16 + (r < q16 % MILITARY_Q16));
         };
-        apply_side_loss(0, roll_heads(line0.heads, s1, slots[0], 0x46534b30ull, 25));
-        apply_side_loss(1, roll_heads(line1.heads, s0, slots[1], 0x46534b31ull, 25));
+        apply_side_loss(0, roll_heads(clash.contested[0], p1, slots[0], 0x46534b30ull, 25));
+        apply_side_loss(1, roll_heads(clash.contested[1], p0, slots[1], 0x46534b31ull, 25));
 
         // Pitched battle buildup when both sides have real troops contesting.
-        if (total_force[0].heads() > 0 && total_force[1].heads() > 0) {
-            const int64_t minority = std::min(s0, s1);
-            const int32_t intensity_q16 = (int32_t)mul_div(minority, MILITARY_Q16, denom);
+        if (clash.battle_cell >= 0) {
+            const int64_t minority = std::min(p0, p1);
+            const int32_t intensity_q16 = (int32_t)mul_div(minority, MILITARY_Q16, contest);
             int32_t build = kFrontBattleBaseBuildQ16 + (int32_t)mul_div(kFrontBattleIntensityQ16, intensity_q16, MILITARY_Q16);
             if ((pushing[0] && front.orders[0] == 2) || (pushing[1] && front.orders[1] == 2))
                 build += kFrontBattleAssaultBonusQ16;
@@ -267,7 +213,7 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
             if (front.battle_meter_q16 >= MILITARY_Q16) {
                 front.battle_meter_q16 = 0;
                 const uint64_t bkey = mix_key(front.id, 0x42415454ull);
-                const int32_t base_r = (int32_t)mul_div(s0, MILITARY_Q16, denom);
+                const int32_t base_r = (int32_t)mul_div(p0, MILITARY_Q16, contest);
                 const int32_t r_q16 = clamp_q16_i32((int64_t)base_r + gauss_q16(_seed, bkey, digest.day, kBattleSigmaQ16), 0, MILITARY_Q16);
                 const int64_t span = kBattleMinDeltaQ16 + mul_div(kBattleSpanDeltaQ16, std::llabs((int64_t)r_q16 - 32768), 32768);
                 const bool att_wins = r_q16 >= 32768;
@@ -275,8 +221,13 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
                 const int32_t b_score = (int32_t)(2 * MILITARY_Q16 + mul_div(6 * MILITARY_Q16, intensity_q16, MILITARY_Q16));
                 const int32_t win_bp = 150 + (int32_t)(rng_q16(_seed, bkey ^ 0x11u, digest.day) % 151);
                 const int32_t los_bp = 400 + (int32_t)(rng_q16(_seed, bkey ^ 0x22u, digest.day) % 401);
-                const int64_t loss0 = apply_side_loss(0, mul_div(line0.heads, att_wins ? win_bp : los_bp, 10000));
-                const int64_t loss1 = apply_side_loss(1, mul_div(line1.heads, att_wins ? los_bp : win_bp, 10000));
+                const auto battle_loss = [&](int side, int64_t heads, int bp) {
+                    const auto q = mul_div(heads,int64_t(bp) * MILITARY_Q16,10000);
+                    const auto roll = rng_q16(_seed,mix_key(bkey,0x4c4f5353ull + side),digest.day);
+                    return apply_side_loss(side,q / MILITARY_Q16 + (roll < q % MILITARY_Q16));
+                };
+                const int64_t loss0 = battle_loss(0,clash.contested[0],att_wins ? win_bp : los_bp);
+                const int64_t loss1 = battle_loss(1,clash.contested[1],att_wins ? los_bp : win_bp);
 
                 front.push_q16 = clamp_q16_i32((int64_t)front.push_q16 + b_delta, 0, MILITARY_Q16);
                 front.days_since_battle = 0;
@@ -309,16 +260,26 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
             }
         }
 
-        // Check 100/0 or 0/100 push -> capture target hex, preserve breakthrough momentum, keep front alive!
+    }
+    for (size_t i = 0; i < _fronts.size(); ++i) {
+        auto &front = _fronts[i];
+        const auto *war = find_war_const(front.war);
+        if (!war || !war->active || front.last_contact != digest.day || front.edges.empty()) continue;
+        const auto &clash = _front_plans[i].sum;
+        if (!clash.pushing[0] && !clash.pushing[1]) continue;
         if (front.push_q16 >= MILITARY_Q16 || front.push_q16 <= 0) {
-            const int victor_side = front.push_q16 >= MILITARY_Q16 ? 0 : 1;
-            const int32_t target = best_target[victor_side];
-            int32_t momentum_q16 = 0;
-            if (target >= 0 && capture_front_target(front, slots[victor_side], best_from[victor_side], target, digest, out, momentum_q16)) {
-                front.push_q16 = 32768 + (victor_side == 0 ? momentum_q16 : -momentum_q16);
+            const int side = front.push_q16 >= MILITARY_Q16 ? 0 : 1;
+            const int slots[] = {war->attacker_slot,war->defender_slot};
+            const auto target = clash.best_target[side], from = clash.best_from[side];
+            int32_t momentum = 0;
+            // Retain progress if a different front took this cell or the
+            // assault has no surviving force here. No remote captures.
+            const auto origin = from < 0 ? -1 : effective_controller(*this,digest,from);
+            if (target >= 0 && from >= 0 && (origin < 0 || origin == slots[side]) && clash.best_margin[side] > 0 &&
+                effective_controller(*this,digest,target) == slots[1-side] &&
+                capture_front_target(front,slots[side],from,target,digest,out,momentum)) {
+                front.push_q16 = 32768 + (side ? -momentum : momentum);
                 captured_any = true;
-            } else {
-                front.push_q16 = 32768;
             }
         }
 

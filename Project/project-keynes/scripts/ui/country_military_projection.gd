@@ -428,6 +428,7 @@ static func _merge_military_catalog(owner: CountryViewModel, native_catalog: Dic
 		var written: Dictionary = authored_gear.get(String(row.get("id", "")), {})
 		row["name"] = String(written.get("name", row.get("id", "")))
 		row["tech"] = String(written.get("tech", ""))
+		row["good_techs"] = written.get("good_techs", PackedStringArray())
 		var steps: Array = written.get("upgrades", [])
 		var upgrades: Array = row.get("upgrades", [])
 		for i in range(mini(upgrades.size(), steps.size())):

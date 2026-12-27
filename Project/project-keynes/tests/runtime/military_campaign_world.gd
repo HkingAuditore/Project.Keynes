@@ -11,6 +11,7 @@ extends WorldRuntimeHost
 
 # Hands-off statistics: the player country is run by the military AI too.
 var everyone_is_ai := false
+var neutral_corridor := false
 
 static func campaign_config(base_config: NewGameConfig) -> NewGameConfig:
 	base_config.country.foreign_count = 2
@@ -29,6 +30,7 @@ func _apply_runtime_climate_profile(generator_ref: MapGenerator) -> void:
 	var initializer := CampaignInitializer.new()
 	initializer._generator = generator_ref
 	initializer.everyone_is_ai = everyone_is_ai
+	initializer.neutral_corridor = neutral_corridor
 	initializer.requested = int(context.config.country.foreign_count)
 	context.config.country.foreign_count = 0
 	generator_ref._map_country_initializer = initializer
@@ -36,6 +38,7 @@ func _apply_runtime_climate_profile(generator_ref: MapGenerator) -> void:
 
 class CampaignInitializer extends "res://scripts/country/map_country_initializer.gd":
 	const Policy = preload("res://scripts/game/start_location_policy.gd")
+	var neutral_corridor := false
 	var requested := 0
 	var everyone_is_ai := false
 	var route: Array[int] = [] # capital, four player settlements, north capital
@@ -74,8 +77,9 @@ class CampaignInitializer extends "res://scripts/country/map_country_initializer
 				"selection_distance": 5 if i == 0 else 1}, true)
 			capitals.append(start)
 		settlements.assign(capitals)
-		for i in range(1, 5):
-			settlements.append(plans[route[i]])
+		if not neutral_corridor:
+			for i in range(1, 5):
+				settlements.append(plans[route[i]])
 		for cell in north_depth:
 			settlements.append(plans[cell])
 		# Same natural-deposit policy and production planner as a new game.
@@ -102,12 +106,12 @@ class CampaignInitializer extends "res://scripts/country/map_country_initializer
 		var packet := super._build_gameplay_country_packet()
 		if packet.is_empty() or packet.country_ids.size() != 3:
 			return {}
-		var cells := PackedInt32Array(route)
+		var cells := PackedInt32Array([route.front(), route.back()]) if neutral_corridor else PackedInt32Array(route)
 		cells.append_array(PackedInt32Array(north_depth))
 		var south_offset := cells.size()
 		cells.append(south)
 		packet.territory_cells = cells
-		packet.territory_offsets = PackedInt32Array([0, route.size() - 1, south_offset, cells.size()])
+		packet.territory_offsets = PackedInt32Array([0, 1 if neutral_corridor else route.size() - 1, south_offset, cells.size()])
 		_generator._gameplay_start_context.country_starts = settlements
 		return packet
 

@@ -373,7 +373,7 @@ void MilitaryCore::adjust_dynamic_opinion(uint64_t from_handle, uint64_t to_hand
 
 DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t slot_b,
                                                         const MilitaryWorldDigest &digest,
-        const std::vector<uint8_t> *neighbours) const {
+        const std::vector<uint8_t> *neighbours, bool lifting_embargo) const {
     DiplomacyOpinionBreakdown out;
     if (slot_a < 0 || slot_b < 0 || slot_a == slot_b) return out;
     const uint64_t ha = country_handle_for_slot(slot_a);
@@ -433,8 +433,8 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
     // 6. Embargo & bilateral tariff stance.
     const DiplomacyDirectedRow *a_to_b = find_diplo_directed(ha, hb);
     const DiplomacyDirectedRow *b_to_a = find_diplo_directed(hb, ha);
-    if (b_to_a && b_to_a->embargo) out.trade_and_tariff -= 30;
-    if (a_to_b && a_to_b->embargo) out.trade_and_tariff -= 15;
+    if (!lifting_embargo && b_to_a && b_to_a->embargo) out.trade_and_tariff -= 30;
+    if (!lifting_embargo && a_to_b && a_to_b->embargo) out.trade_and_tariff -= 15;
     // Read the policy in force, never the act of changing it: stepping a rate up
     // and back must leave the relation where it started.
     if (b_to_a) {
@@ -478,14 +478,15 @@ DiplomacyOpinionBreakdown MilitaryCore::compute_opinion(int32_t slot_a, int32_t 
 DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
         int32_t proposer_slot, int32_t target_slot, uint8_t treaty_kind,
         const MilitaryWorldDigest &digest,
-        const std::vector<uint8_t> *neighbours) const {
+        const std::vector<uint8_t> *neighbours, bool lifting_embargo) const {
     DiplomacyAcceptanceResult res;
     res.threshold = 0;
     if (proposer_slot < 0 || target_slot < 0 || proposer_slot == target_slot) {
         res.primary_reason = "invalid_target";
         return res;
     }
-    if (const char *blocked = treaty_block_reason(proposer_slot, target_slot, treaty_kind, std::max<int64_t>(0, _last_day))) {
+    if (const char *blocked = treaty_block_reason(proposer_slot, target_slot, treaty_kind, std::max<int64_t>(0, _last_day));
+        blocked && !(lifting_embargo && std::string(blocked) == "embargo_active")) {
         res.score = -100;
         res.primary_reason = blocked;
         res.factors.push_back({blocked, -100});
@@ -493,7 +494,7 @@ DiplomacyAcceptanceResult MilitaryCore::evaluate_treaty_acceptance(
     }
 
     // Target's opinion of proposer is the primary driver.
-    const DiplomacyOpinionBreakdown op = compute_opinion(target_slot, proposer_slot, digest, neighbours);
+    const DiplomacyOpinionBreakdown op = compute_opinion(target_slot, proposer_slot, digest, neighbours, lifting_embargo);
     int32_t score = 0;
     auto add = [&](const char *code, int32_t delta) {
         if (delta == 0) return;

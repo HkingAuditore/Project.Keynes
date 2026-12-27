@@ -1,30 +1,37 @@
     for (int32_t g = begin; g < end; ++g) {
-        {
-            const auto group_view = building_view(static_cast<size_t>(g));
-            if (group_view.cell != cell || group_view.count <= 0) continue;
-        }
-        auto group = building_at(static_cast<size_t>(g));
-        group.last_capacity_q16 = 0;
-        group.last_input = group.last_output = group.last_sold = group.last_discarded = 0;
-        group.last_resource = group.last_revenue = 0;
-        group.last_resource_generated = 0;
-        group.last_input_cost = group.last_wages_paid = group.last_wages_due = 0;
-        group.last_operating_cost = 0;
-        group.last_maintenance_cost = 0;
-        group.last_market_receipt = 0;
-        group.last_bullion_mint_receipt = 0;
-        group.last_producer_support_receipt = 0;
-        group.last_business_tax_paid = 0;
-        group.last_business_subsidy_received = 0;
-        group.last_maintenance_due = 0;
+        const auto group = building_view(static_cast<size_t>(g));
+        if (group.cell != cell || group.count <= 0) continue;
+        auto &rows = buildings_store();
+        auto *sink = market_mutation_sink();
+        rows.last_capacity_q16.write_scalar(g, 0, sink);
+        rows.last_discarded.write_scalar(g, 0, sink);
+        rows.last_sold.write_scalar(g, 0, sink);
+        rows.last_output.write_scalar(g, 0, sink);
+        rows.last_input.write_scalar(g, 0, sink);
+        rows.last_revenue.write_scalar(g, 0, sink);
+        rows.last_resource.write_scalar(g, 0, sink);
+        rows.last_resource_generated.write_scalar(g, 0, sink);
+        rows.last_wages_due.write_scalar(g, 0, sink);
+        rows.last_wages_paid.write_scalar(g, 0, sink);
+        rows.last_input_cost.write_scalar(g, 0, sink);
+        rows.last_operating_cost.write_scalar(g, 0, sink);
+        rows.last_maintenance_cost.write_scalar(g, 0, sink);
+        rows.last_market_receipt.write_scalar(g, 0, sink);
+        rows.last_bullion_mint_receipt.write_scalar(g, 0, sink);
+        rows.last_producer_support_receipt.write_scalar(g, 0, sink);
+        rows.last_business_tax_paid.write_scalar(g, 0, sink);
+        rows.last_business_subsidy_received.write_scalar(g, 0, sink);
+        rows.last_maintenance_due.write_scalar(g, 0, sink);
         // This flag is refreshed from the current period's actual workforce.
         // A positive value means receipts are factual for this period; zero
         // keeps a genuinely unstaffed greenfield group eligible for bootstrap.
-        group.last_observed_capacity_days_q16 = 0;
-        group.purchase_intent_capacity_q16 = 0;
-        group.last_base_wages_paid = group.last_base_wages_due = 0;
-        group.last_bonus_paid = group.last_bonus_due = 0;
-        group.wage_suspended = 0;
+        rows.last_observed_capacity_days_q16.write_scalar(g, 0, sink);
+        rows.purchase_intent_capacity_q16.write_scalar(g, 0, sink);
+        rows.last_base_wages_due.write_scalar(g, 0, sink);
+        rows.last_base_wages_paid.write_scalar(g, 0, sink);
+        rows.last_bonus_due.write_scalar(g, 0, sink);
+        rows.last_bonus_paid.write_scalar(g, 0, sink);
+        rows.wage_suspended.write_scalar(g, 0, sink);
         const BuildingType &type = _building_types[group.type_id];
         {
             const int32_t climate_type_id = group.type_id;
@@ -52,10 +59,10 @@
                     climate_type_water_fit[slot] = water_fit;
                 }
             }
-            group.last_climate_capacity_q16 = capacity;
-            group.last_temperature_fit_q16 = temperature_fit;
-            group.last_water_fit_q16 = water_fit;
-            group.last_climate_lost_output = 0;
+            rows.last_climate_capacity_q16.write_scalar(g, capacity, sink);
+            rows.last_temperature_fit_q16.write_scalar(g, temperature_fit, sink);
+            rows.last_water_fit_q16.write_scalar(g, water_fit, sink);
+            rows.last_climate_lost_output.write_scalar(g, 0, sink);
         }
         for (int32_t input = 0; input < type.input_count; ++input) {
             _building_last_input_selected_goods[
@@ -88,10 +95,10 @@
             _building_role_base_wage_paid.write_scalar(role_index, 0, market_mutation_sink());
             _building_role_bonus_due.write_scalar(role_index, 0, market_mutation_sink());
             _building_role_bonus_paid.write_scalar(role_index, 0, market_mutation_sink());
-            group.last_base_wages_due = saturating_add(
-                group.last_base_wages_due, wage_due, _saturation_count);
+            rows.last_base_wages_due.write_scalar(g, saturating_add(
+                group.last_base_wages_due, wage_due, _saturation_count), sink);
         }
-        group.last_wages_due = group.last_base_wages_due;
+        rows.last_wages_due.write_scalar(g, group.last_base_wages_due, sink);
     }
     thread_local std::vector<int32_t> payroll_owners;
     payroll_owners.clear();

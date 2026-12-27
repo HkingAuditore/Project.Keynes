@@ -727,6 +727,17 @@ func _on_dispatch_closed() -> void:
 func open_military_peace(war_id: int) -> void: _country_component.open_military_peace(self, war_id)
 func close_military_peace() -> void: _country_component.close_military_peace(self)
 func is_peace_window_open() -> bool: return _country_component.is_peace_window_open(self)
+func is_rally_picking() -> bool:
+	return _country_panel != null and _country_panel.is_panel_open() and _country_panel.is_rally_picking()
+
+func pick_rally_cell(cell: int) -> void:
+	if is_rally_picking():
+		_country_panel._military_workspace.pick_map_cell(cell)
+
+func cancel_rally_pick() -> void:
+	if is_rally_picking():
+		_country_panel.undock_from_player()
+
 func handle_peace_map_cell(cell: int) -> bool: return _country_component.handle_peace_map_cell(self, cell)
 func open_tax_paint(_initial_profile: Dictionary = {}) -> void: open_country_district_tax(0)
 func close_tax_paint() -> void: TaxPaintRoutesScript.close_tax_paint(self)

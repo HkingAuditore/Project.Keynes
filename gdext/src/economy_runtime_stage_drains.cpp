@@ -1,3 +1,4 @@
+#include "economy_production_tasks.h"
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"
@@ -498,6 +499,8 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
         }
         int64_t estimated_work = 0;
         bool disjoint_markets = true;
+        bool signals_ready = true;
+        std::vector<int32_t> markets(static_cast<size_t>(total_cells));
         _production_cell_weights_scratch.resize(static_cast<size_t>(total_cells));
         for (int32_t relative = 0; relative < total_cells; ++relative) {
             const int32_t cell = cells[static_cast<size_t>(relative)];
@@ -526,14 +529,28 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
                     const int32_t input_index = type.input_begin + input_offset;
                     if (input_index >= 0 &&
                         input_index < static_cast<int32_t>(_building_inputs.size())) {
-                        cell_work += _building_inputs[input_index].candidate_count;
+                        const auto &input = _building_inputs[input_index];
+                        cell_work += input.candidate_count;
+                        // A substitute may insert a signal and shift every later cell's
+                        // CSR lanes. Only dispatch when all potential credits fit.
+                        if (signals_ready && input.candidate_count > 1) {
+                            for (int32_t k = 0; k < input.candidate_count; ++k) {
+                                const int32_t good = _building_input_candidates[input.candidate_begin + k].good_id;
+                                const int32_t signal = market_signal_index(cell, good);
+                                if ((signal < 0 || static_cast<size_t>(signal) >= _epoch_substitute_business_demand.size()) &&
+                                    good_input_candidate_available(cell, good, true)) {
+                                    signals_ready = false;
+                                    break;
+                                }
+                            }
+                        }
                     }
                 }
             }
             _production_cell_weights_scratch[relative] = cell_work;
             estimated_work += cell_work;
-            disjoint_markets = disjoint_markets &&
-                market_store().cell_to_market[cell] == cell;
+            markets[relative] = market_store().cell_to_market[cell];
+            disjoint_markets = disjoint_markets && markets[relative] == cell;
         }
         static const int32_t production_tasks_env = [] {
             const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_PRODUCTION_TASKS);
@@ -545,7 +562,7 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
             ? 1
             : static_cast<int32_t>(std::clamp<int64_t>(
                 (estimated_work + 1023) / 1024, 2, _worker_task_cap));
-        const int32_t worker_tasks = _worker_enabled && disjoint_markets &&
+        const int32_t task_cap = _worker_enabled && signals_ready &&
                 total_cells >= 2 &&
                 estimated_work >= 256 &&
                 parallel_has_real_worker_threads()
@@ -555,27 +572,36 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
                     _worker_tasks_hint > 0
                     ? _worker_tasks_hint : production_default_tasks}))
             : 1;
+        auto tasks = task_cap > 1 ? production_market_tasks(
+            markets, _production_cell_weights_scratch, task_cap) : std::vector<std::vector<int32_t>>{};
+        const int32_t worker_tasks = std::max(1, static_cast<int32_t>(tasks.size()));
+        std::vector<ProductionCellCounters> counters(static_cast<size_t>(total_cells));
+        EconomyCostProbe::record("production.signal_growth_fallback", _current_day.get(), 0.0,
+                                 signals_ready ? 0u : 1u);
+        EconomyCostProbe::record("production.tasks", _current_day.get(), 0.0,
+                                 static_cast<uint64_t>(worker_tasks));
+        EconomyCostProbe::record("production.nonidentity_market", _current_day.get(), 0.0,
+                                 disjoint_markets ? 0u : 1u);
         _production_worker_tasks = worker_tasks;
         _production_worker_tasks_max = std::max(_production_worker_tasks_max, worker_tasks);
         _production_worker_task_sum += worker_tasks;
         _production_worker_weight_total += estimated_work;
         if (worker_tasks > 1) ++_production_worker_parallel_dispatches;
-        auto run_cells = [&](int32_t range_begin, int32_t range_end) {
-            for (int32_t relative = range_begin; relative < range_end; ++relative) {
-                ProductionResult &result = _production_results_scratch[relative];
-                const int32_t cell = cells[static_cast<size_t>(relative)];
-                result.cell = cell;
-                const int64_t capacity_before = result.capacity_bytes();
-                std::string production_error;
-                result.ok = run_building_production_cell(
-                    cell, result, production_error);
-                result.error = std::move(production_error);
-                const int64_t capacity_after = result.capacity_bytes();
-                if (capacity_after > capacity_before) {
-                    result.allocation_growth_count = 1;
-                    result.allocation_growth_bytes =
-                        capacity_after - capacity_before;
-                }
+        auto run_cell = [&](int32_t relative) {
+            ProductionCellCounters::ProductionCounterScope scope(counters[relative]);
+            ProductionResult &result = _production_results_scratch[relative];
+            const int32_t cell = cells[static_cast<size_t>(relative)];
+            result.cell = cell;
+            const int64_t capacity_before = result.capacity_bytes();
+            std::string production_error;
+            result.ok = run_building_production_cell(
+                cell, result, production_error);
+            result.error = std::move(production_error);
+            const int64_t capacity_after = result.capacity_bytes();
+            if (capacity_after > capacity_before) {
+                result.allocation_growth_count = 1;
+                result.allocation_growth_bytes =
+                    capacity_after - capacity_before;
             }
         };
         const auto compute_started = Clock::now();
@@ -583,38 +609,14 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
             EconomyCostProbe probe("production.compute", _current_day.get(),
                                    static_cast<uint64_t>(total_cells));
             if (worker_tasks > 1) {
-                _production_task_offsets_scratch.assign(
-                    static_cast<size_t>(worker_tasks + 1), 0);
-                _production_task_offsets_scratch[worker_tasks] = total_cells;
-                int32_t previous = 0;
-                int64_t prefix_work = 0;
-                for (int32_t task = 1; task < worker_tasks; ++task) {
-                    const int64_t target =
-                        (estimated_work * task + worker_tasks - 1) / worker_tasks;
-                    const int32_t last_allowed =
-                        total_cells - (worker_tasks - task);
-                    int32_t boundary = previous;
-                    while (boundary < last_allowed && prefix_work < target) {
-                        prefix_work += _production_cell_weights_scratch[boundary];
-                        ++boundary;
-                    }
-                    if (boundary <= previous) {
-                        prefix_work += _production_cell_weights_scratch[previous];
-                        boundary = previous + 1;
-                    }
-                    _production_task_offsets_scratch[task] = boundary;
-                    previous = boundary;
-                }
-                auto run_tasks = [&](int32_t task_begin, int32_t task_end) {
-                    for (int32_t task = task_begin; task < task_end; ++task) {
-                        run_cells(_production_task_offsets_scratch[task],
-                                  _production_task_offsets_scratch[task + 1]);
-                    }
+                auto run_tasks = [&](int32_t begin, int32_t end) {
+                    for (int32_t task = begin; task < end; ++task)
+                        for (const int32_t relative : tasks[task]) run_cell(relative);
                 };
                 parallel_for_range("pk_economy_building_production",
                                    worker_tasks, worker_tasks, 1, run_tasks);
             } else {
-                run_cells(0, total_cells);
+                for (int32_t relative = 0; relative < total_cells; ++relative) run_cell(relative);
             }
         }
         _production_worker_ms += elapsed_ms(compute_started);
@@ -625,6 +627,13 @@ bool NativeEconomyRuntime::run_building_production_drain(int64_t &work_done,
             for (int32_t relative = 0; relative < total_cells; ++relative) {
                 ProductionResult &prod = _production_results_scratch[relative];
                 const int32_t produced_cell = cells[static_cast<size_t>(relative)];
+                const auto &stats = counters[relative];
+                population_store().scan_steps += stats.scan_steps;
+                _scan_steps_find_signature += stats.scan_steps;
+                _scan_calls_find_signature += stats.scan_calls;
+                note_scan_steps(stats.scan_steps);
+                _labor_signal_updates += stats.labor_updates;
+                _labor_signal_ms += stats.labor_ms;
                 merge_building_production_result(prod);
                 stage_cell_summary(
                     produced_cell, build_cell_summary(produced_cell));

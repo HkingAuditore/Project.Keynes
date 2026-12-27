@@ -753,6 +753,26 @@
                 _saturation_count), market_mutation_sink());
             _country_partner_trade.batch_order_count.write_scalar(exporter_partner, saturating_add(_country_partner_trade.batch_order_count[
                     exporter_partner], 1, _saturation_count), market_mutation_sink());
+            if (clipped.good >= 0 && source_country >= 0 && destination_country >= 0) {
+                int64_t display_saturations = 0;
+                auto &exp_row = _partner_good_display_ledger[{source_country, destination_country, clipped.good}];
+                exp_row.export_quantity = saturating_add(exp_row.export_quantity, clipped.quantity, display_saturations);
+                exp_row.export_base = saturating_add(exp_row.export_base, clipped.base_value, display_saturations);
+                exp_row.export_tariff = saturating_add(exp_row.export_tariff, clipped.export_transfer, display_saturations);
+                ++exp_row.export_orders;
+                auto &imp_row = _partner_good_display_ledger[{destination_country, source_country, clipped.good}];
+                imp_row.import_quantity = saturating_add(imp_row.import_quantity, clipped.quantity, display_saturations);
+                imp_row.import_base = saturating_add(imp_row.import_base, clipped.base_value, display_saturations);
+                imp_row.import_tariff = saturating_add(imp_row.import_tariff, clipped.import_transfer, display_saturations);
+                ++imp_row.import_orders;
+                auto &recent = _partner_recent_trades[std::minmax(source_country, destination_country)];
+                if (recent.size() == MAX_RECENT_PARTNER_TRADES) {
+                    recent.erase(recent.begin());
+                }
+                recent.push_back({
+                    _sample_day, source_country, destination_country, clipped.good,
+                    clipped.quantity, clipped.base_value, clipped.import_transfer, clipped.export_transfer});
+            }
             const auto update_tariff_history = [&](int32_t country, int32_t kind,
                                                     int64_t transfer) {
                 const int32_t row = ensure_tariff_history(country, kind);

@@ -398,17 +398,28 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         case MCMD_DIPLOMACY_OPEN_BORDERS:
         case MCMD_DIPLOMACY_NON_AGGRESSION:
         case MCMD_DIPLOMACY_ALLIANCE:
+        case MCMD_DIPLOMACY_DEFENSIVE_PACT:
+        case MCMD_DIPLOMACY_TRADE_AGREEMENT:
+        case MCMD_DIPLOMACY_TRADE_PROPOSE:
         case MCMD_DIPLOMACY_EMBARGO:
         case MCMD_DIPLOMACY_TARIFF_DEFAULT:
         case MCMD_DIPLOMACY_TARIFF_GOOD:
         case MCMD_DIPLOMACY_TRADE_STANCE:
         case MCMD_DIPLOMACY_GIFT:
-        case MCMD_DIPLOMACY_DEAL:
             if (!need_country()) return false;
             if (command.other == 0 || command.other == command.country ||
                 country_slot_for_handle(command.other) < 0) {
                 error = "command_country_unknown";
                 return false;
+            }
+            if (command.op == MCMD_DIPLOMACY_TRADE_PROPOSE) {
+                // The caller is in value. Each item owns one entry in longs, including zero for treaties.
+                std::vector<DiplomacyTradeItem> items;
+                if (command.value < 0 || !decode_trade_items(command.ints, command.longs, items)) {
+                    error = "trade_bad_arguments";
+                    return false;
+                }
+                break;
             }
             if (command.longs.size() > 1) { error = "command_bad_receipt"; return false; }
             if (command.op == MCMD_DIPLOMACY_TARIFF_GOOD && command.count < 0) {
@@ -421,15 +432,11 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
             if (command.op == MCMD_DIPLOMACY_GIFT && (command.count < 0 || command.count > 2)) {
                 error = "command_bad_gift"; return false;
             }
-            if (command.op == MCMD_DIPLOMACY_DEAL && (command.count < DIPLO_TREATY_OPEN_BORDERS ||
-                    command.count > DIPLO_TREATY_ALLIANCE || command.value <= 0)) {
-                error = "command_bad_deal"; return false;
-            }
             break;
         case MCMD_DIPLOMACY_RESPOND:
             if (!need_country()) return false;
             if (!command.other || command.count < 0 || command.count > 2 ||
-                command.value < DIPLO_PROPOSE_OPEN_BORDERS || command.value > DIPLO_PROPOSE_CALL_TO_ARMS ||
+                command.value < DIPLO_PROPOSE_OPEN_BORDERS || command.value > DIPLO_PROPOSE_TRADE ||
                 !command.longs.empty()) { error = "command_bad_response"; return false; }
             break;
         default:

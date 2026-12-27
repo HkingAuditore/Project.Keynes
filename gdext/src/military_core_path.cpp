@@ -489,17 +489,17 @@ void MilitaryCore::bounded_dijkstra(int32_t source, int32_t country_slot, int32_
 bool MilitaryCore::find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                              std::vector<int32_t> &out, bool transit_only,
                              const std::vector<int32_t> *sorted_goals, int32_t *quote_budget,
-                             bool allow_hostile_target) {
+                             bool allow_hostile_target, bool front_deployment) {
     out.clear();
     if (!army_alive(_armies, army_slot)) return false;
     return find_transfer_path(_armies.owner_slot[army_slot], _armies.cell[army_slot], target, digest,
-                              out, army_slot, transit_only, sorted_goals, quote_budget, allow_hostile_target);
+                              out, army_slot, transit_only, sorted_goals, quote_budget, allow_hostile_target, front_deployment);
 }
 
 bool MilitaryCore::find_transfer_path(int32_t owner, int32_t src, int32_t target, const MilitaryWorldDigest &digest,
                                      std::vector<int32_t> &out, int32_t army_slot, bool transit_only,
                                      const std::vector<int32_t> *sorted_goals, int32_t *quote_budget,
-                                     bool allow_hostile_target) {
+                                     bool allow_hostile_target, bool front_deployment) {
     out.clear();
     if (target < 0 || target >= _terrain.cell_count || owner < 0) return false;
     if (src < 0 || src >= _terrain.cell_count) return false;
@@ -543,16 +543,34 @@ bool MilitaryCore::find_transfer_path(int32_t owner, int32_t src, int32_t target
     int32_t expansions = 0;
     bool found = false;
     int32_t target_state = -1;
+    int64_t best = INT64_MAX;
     while (!s.heap.empty() && expansions < kMaxPathNodes) {
         const HeapEntry e = heap_pop(s.heap);
         if (s.closed[(size_t)e.node]) continue;
         s.closed[(size_t)e.node] = 1;
         ++expansions;
         const int32_t cell = e.node;
+        // One bounded Dijkstra. A full bank costs up to two extra steps
+        // when choosing a destination, never when passing through it.
+        if (found && s.dist[cell] >= best) break;
         if (reached(cell)) {
-            found = true;
-            target_state = e.node;
-            break;
+            int64_t penalty = 0;
+            if (front_deployment && sorted_goals) {
+                int64_t deployed = 0;
+                for (int a = _cell_head[cell]; a >= 0; a = _armies.next_in_cell[a])
+                    if (_armies.active[a] && _armies.owner_slot[a] == owner) deployed += _armies.cached_headcount[a];
+                const int era = size_t(owner) < digest.country_era.size() ? std::clamp<int>(digest.country_era[owner],0,10) : 0;
+                const size_t lf = size_t(cell) < _terrain.landform.size() ? _terrain.landform[cell] : 0;
+                const auto width = std::max<int64_t>(1,int64_t(_catalog.frontage[era]) *
+                    (lf < _catalog.landform_width_q8.size() ? _catalog.landform_width_q8[lf] : 256) / 256);
+                penalty = std::min(deployed,width) * 2 * kOne / width;
+            }
+            if (s.dist[cell] + penalty < best) {
+                found = true;
+                target_state = cell;
+                best = s.dist[cell] + penalty;
+            }
+            if (!penalty) break;
         }
         const int32_t base = cell * 6;
         for (int32_t d = 0; d < 6; ++d) {

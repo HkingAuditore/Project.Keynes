@@ -165,7 +165,10 @@ domain, and `pending` activation does not re-evaluate a gate. `COUNTRY_FLAG`, st
 transient event sequences and `WITHIN_DAYS` remain unsupported authoring extensions.
 
 Static signal discovery is country-local. The native vision/research pass submits landform/resource
-CSR plus the cell's **current** `bio.*` occupancy bits for player-owned territory. After
+CSR plus the cell's **current** `bio.*` occupancy bits for player-owned territory.
+The military movement trail also contributes species on cells actually entered that day,
+including intermediate steps. This does not grant landform/resource evidence or persistent
+remote observation. Observations are sorted and deduplicated before next-day submission. After
 `tech.magnetic_navigation` grants `research.observe_visible_foreign`, the same pass also accepts
 currently visible foreign or unowned cells; historical exploration alone never supplies research
 evidence. A cell is submitted when it first becomes eligible, and occupancy 0→1 on an eligible cell

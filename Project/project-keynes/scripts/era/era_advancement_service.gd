@@ -169,6 +169,9 @@ static func _migrate_basket_good_ids(good_ids: PackedStringArray) -> PackedStrin
 func _compile(economy) -> Dictionary:
 	var technology_ids: PackedStringArray = _catalog().get("technology_ids", PackedStringArray())
 	var good_ids: PackedStringArray = economy.good_ids()
+	var goods_catalog: Dictionary = economy.native_catalog() if economy.has_method("native_catalog") else {}
+	var offsets: PackedInt32Array = goods_catalog.get("good_technology_tag_offsets", PackedInt32Array())
+	var tags: PackedStringArray = goods_catalog.get("good_technology_tags", PackedStringArray())
 	var eras := []
 	var labels := PackedStringArray()
 	for key in CatalogScript.CONDITION_KEYS:
@@ -187,6 +190,20 @@ func _compile(economy) -> Dictionary:
 			if cand_indices.is_empty() and index >= 0:
 				cand_indices.append(index)
 			row["candidate_indices"] = cand_indices
+			# Compile once from the actual production bindings. Industry tags
+			# aren't technology IDs. Keep all alternative technologies per good.
+			var routes := {}
+			for candidate in cand_indices:
+				if candidate + 1 >= offsets.size():
+					continue
+				var unlocks := PackedInt32Array()
+				for edge in range(offsets[candidate], offsets[candidate + 1]):
+					var tech := technology_ids.find(tags[edge])
+					if tech >= 0:
+						unlocks.append(tech)
+				if not unlocks.is_empty():
+					routes[good_ids[candidate]] = unlocks
+			row["production_routes"] = routes
 			var category_name := String(row.get("category_name", "")).strip_edges()
 			if not category_name.is_empty():
 				row["name"] = category_name
@@ -206,9 +223,7 @@ func _compile(economy) -> Dictionary:
 			"buffs": CatalogScript.buff_lines(era, false) if era > 0 else PackedStringArray(),
 			"buffs_with_prelude": CatalogScript.buff_lines(era, true) if era > 0 else PackedStringArray(),
 		})
-	var econ_catalog: Dictionary = economy.native_catalog() \
-		if economy != null and economy.has_method("native_catalog") else {}
-	var era_tables := CatalogScript.compile_era_tables(_catalog(), econ_catalog)
+	var era_tables := CatalogScript.compile_era_tables(_catalog(), goods_catalog)
 	return {
 		"eras": eras,
 		"conditions_required": CatalogScript.CONDITIONS_REQUIRED,

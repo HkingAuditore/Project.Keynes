@@ -1,3 +1,4 @@
+#include "economy_derived_technology_scope.h"
 #include "economy_runtime.h"
 #include "economy_cost_probe.h"
 #include "parallel_dispatcher.h"
@@ -177,10 +178,6 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
     // market-signal lanes are deferred to the ordered merge below, so the
     // parallel pass never mutates shared state.
     //
-    // Parallel is the default production path with a hard task cap of two:
-    // the 2026-10-19 task sweeps show per-cell slowdown under concurrency grows
-    // faster than the extra workers help (T2 beats T3/T4 on wall clock), while
-    // the ordered merge stays bit-identical regardless of task count.
     // PK_ECONOMY_DERIVED_PARALLEL=0 restores the serial reference path.
     static const bool derived_parallel_enabled = [] {
         const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_DERIVED_PARALLEL);
@@ -211,12 +208,6 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 producer_output_goods.push_back(good);
         }
     }
-    const int32_t tasks = (derived_parallel_enabled && use_snapshot &&
-            _worker_enabled && cells >= 2 && parallel_has_real_worker_threads())
-        ? (derived_forced_tasks > 0
-            ? std::min({cells, derived_forced_tasks, _worker_task_cap})
-            : std::min({cells, static_cast<int32_t>(2), _worker_task_cap}))
-        : 1;
     // Plain local: parallel tasks write disjoint elements of one vector.
     // A thread_local here would be resolved per executing thread inside the
     // lambda and the worker tasks would index an empty vector (crash seen
@@ -244,6 +235,14 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
              track_b_derived_spread) % track_b_derived_spread);
 
     }
+    // Aim for six refreshed cells per task. The 120-day sweep peaked at eight
+    // tasks with captured technology reads. Only scheduling depends on this.
+    const int32_t stride = derived_spread_active && !derived_spread_refresh_all ? track_b_derived_spread : 1;
+    const int32_t target = std::clamp(1 + (cells - 1) / (6 * stride), 2, 8);
+    const int32_t tasks = (derived_parallel_enabled && use_snapshot &&
+            _worker_enabled && cells >= 2 && parallel_has_real_worker_threads())
+        ? std::min({cells, derived_forced_tasks > 0 ? derived_forced_tasks : target, _worker_task_cap})
+        : 1;
     // Diagnostics only: prove whether the parallel group really runs more than
     // one task at a time. Never feeds simulation state.
     static std::atomic<int32_t> derived_task_active{0};
@@ -289,6 +288,7 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                !derived_task_max.compare_exchange_weak(
                    observed_max, task_active, std::memory_order_relaxed)) {
         }
+        DerivedTechnologyScope technology_scope(*this);
         LivingCostMemoScope worker_memo(*this, false, use_snapshot);
         StartupProducerMemoScope worker_startup_memo(*this);
         thread_local std::vector<int64_t> actor_preview;

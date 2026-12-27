@@ -97,13 +97,7 @@ void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWo
             remaining_establishment -= quota;
         }
     }
-    const int32_t owner = core.country_slot_for_handle(row.country);
     if (row.armies.empty() && row.incoming.empty()) return;
-    auto friendly = [&](int32_t cell) {
-        return size_t(cell) < digest.cell_owner_slot.size() && digest.cell_owner_slot[cell] == owner &&
-            size_t(cell) < digest.cell_population.size() && digest.cell_population[cell] > 0 &&
-            (core.controller_of(cell) < 0 || core.controller_of(cell) == owner);
-    };
     for (const auto *list : {&row.armies, &row.incoming}) {
         for (auto handle : *list) {
             int32_t slot = -1;
@@ -118,27 +112,11 @@ void plan_corps_returns(MilitaryCore &core, MilitaryCorps &row, const MilitaryWo
             if (!excess || army.engagement[slot] >= 0 || core.army_lane_pending(slot) ||
                 std::any_of(row.returns.begin(), row.returns.end(),
                     [handle](const auto &move) { return move.army == handle; })) continue;
-            const int32_t cell = army.cell[slot];
-            if (!friendly(cell)) {
-                if (friendly(army.target_cell[slot]) && army.path_cursor[slot] < army.path_len[slot]) continue;
-                army.path_len[slot] = army.path_cursor[slot] = 0;
-                army.target_cell[slot] = -1;
-                std::vector<int32_t> candidates;
-                for (int32_t to = 0; to < core.terrain().cell_count; ++to)
-                    if (friendly(to)) candidates.push_back(to);
-                std::vector<int32_t> path;
-                if (!candidates.empty() && core.find_path(slot, candidates.front(), digest, path, true,
-                        candidates.size() > 1 ? &candidates : nullptr) && !path.empty()) {
-                    army.target_cell[slot] = path.back();
-                    core.assign_path(slot, path);
-                }
-                continue;
-            }
-            army.path_len[slot] = army.path_cursor[slot] = 0;
-            army.mission[slot] = MILITARY_MISSION_NONE;
-            army.target_cell[slot] = -1;
+            const int32_t cell = core.corps_rally(row, digest);
+            if (cell < 0) continue;
             row.returns.push_back({handle, cell, excess});
             core.emit_army_lane_intent(MILITARY_INTENT_ARMY_DISEMBARK, slot, cell, excess);
+            core._lane_intents.back().reserved = 1;
         }
     }
 }
@@ -151,7 +129,9 @@ bool embark(MilitaryCore &core, MilitaryCorps &row, size_t src, int64_t count,
     const auto home = lots.location[src], owner = lots.country_slot[src];
     const auto target = rendezvous(core, row);
     if (target >= 0) return book_transfer(core, row, src, count, target, digest);
-    const auto slot = core.create_army(owner, home);
+    const int rally = core.corps_rally(row, digest);
+    if (rally < 0) return false;
+    const auto slot = core.create_army(owner, rally);
     if (slot < 0) return false;
     const auto dest = core.lot_find_or_create(MILITARY_LOT_ARMY, slot, owner,
         lots.unit_type[src], lots.equip_quality_q8[src], lots.kit_q16[src], lots.partial_equipment[src]);
@@ -211,6 +191,11 @@ static void return_to_post(MilitaryCore &core, int32_t slot, int32_t cell, int64
             limit -= retained;
             const auto count = std::min(left, lots.count[src] - retained);
             if (count <= 0) return;
+            if (row) {
+                lots.count[src] -= count;
+                left -= count;
+                return;
+            }
             const int32_t dest = core.lot_find_or_create(MILITARY_LOT_GARRISON, cell,
                 lots.country_slot[src], lots.unit_type[src], lots.equip_quality_q8[src],
                 lots.kit_q16[src], lots.partial_equipment[src]);
@@ -233,10 +218,25 @@ bool MilitaryCore::settle_transfer(const MilitaryIntentReceipt &receipt) {
         auto it = std::find_if(moves.begin(), moves.end(), [&](const auto &m) { return m.lane == receipt.source_id; });
         if (it == moves.end()) continue;
         const bool boarding = receipt.kind == MILITARY_INTENT_ARMY_EMBARK;
-        if (it->cell != receipt.cell || it->phase != (boarding ? MilitaryTransfer::BOARDING : MilitaryTransfer::RETURNING)) return true;
+        if ((receipt.country_handle && receipt.country_handle != row.country) || it->cell != receipt.cell || it->phase != (boarding ? MilitaryTransfer::BOARDING : MilitaryTransfer::RETURNING)) return true;
         const int64_t accepted = receipt.ok ? std::clamp<int64_t>(receipt.committed_count, 0, it->heads) : 0;
+        if (it->course) {
+            if (!boarding) return true;
+            for (auto &order : _training) if (order.id == it->course && order.corps == row.id) {
+                mil::resize_training_claim(order, _catalog.units[order.to_unit], std::max<int64_t>(0, order.count - accepted));
+                break;
+            }
+            // The confirmed course moves civilians directly into a military
+            // lane. Ordinary inter-unit transfers must not count as recruits.
+            if (accepted > 0) MilitaryCampaignAccount::credit(_report.personnel[row.country].recruited,accepted);
+            it->course = 0;
+            it->heads = accepted;
+            it->phase = MilitaryTransfer::TRAVELLING;
+            if (!accepted) moves.erase(it);
+            return true;
+        }
         const auto returned = boarding ? it->heads - accepted : accepted;
-        if (returned) deposit_transfer(*this, *it, country_slot_for_handle(row.country), MILITARY_LOT_GARRISON, it->cell, returned);
+        if (boarding && returned) deposit_transfer(*this, *it, country_slot_for_handle(row.country), MILITARY_LOT_GARRISON, it->cell, returned);
         it->heads -= returned;
         it->phase = MilitaryTransfer::TRAVELLING;
         if (!it->heads) moves.erase(it);
@@ -260,7 +260,10 @@ void MilitaryCore::settle_corps_return(const MilitaryIntentReceipt &receipt) {
         if (it == row.returns.end()) continue;
         const auto count = std::min(it->count, receipt.committed_count);
         row.returns.erase(it);
-        if (receipt.ok && count > 0) return_to_post(*this, slot, receipt.cell, count, &row);
+        if (receipt.ok && count > 0) {
+            MilitaryCampaignAccount::credit(_report.personnel[row.country].discharged, count);
+            return_to_post(*this, slot, receipt.cell, count, &row);
+        }
         return;
     }
 }

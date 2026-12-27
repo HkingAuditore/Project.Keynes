@@ -277,11 +277,11 @@ func apply_trade_map_pick(side: int, picked_cells: Array) -> void:
 	_trade_table.apply_map_picked_cells(side, picked_cells)
 
 
-func _open_trade_table() -> void:
+func _open_trade_table(items: Array = [], cash_to_balance: int = 0) -> void:
 	var data := sheet()
 	if _trade_table == null or not bool(data.get("ok", false)):
 		return
-	_trade_table.open_for(_vm, data)
+	_trade_table.open_for(_vm, data, items, cash_to_balance)
 
 
 func apply_command_settled(id: StringName, result: Dictionary) -> void:
@@ -376,7 +376,11 @@ func _refresh_now() -> void:
 	if _pending_drill and not (_directory.rows as Array).is_empty():
 		_pending_drill = false
 		_detail_open = true
-	_selected_country = int(_directory.selected) if not (_directory.rows as Array).is_empty() else _selected_country
+	var empty := (_directory.rows as Array).is_empty()
+	if _bilateral_trade_popup.visible and (empty or int(_directory.selected) != _selected_country):
+		_bilateral_trade_popup.close()
+	if not empty:
+		_selected_country = int(_directory.selected)
 	_apply_layout()
 	_apply_rows()
 	_apply_sheet()
@@ -549,7 +553,11 @@ func _apply_market(data: Dictionary) -> void:
 	var trade_disabled := _commands.pending_for(int(data.get("handle", 0))).has("trade_deal")
 	var import_tariffs: Dictionary = dip.get("tariff_goods", {}) as Dictionary
 	var export_tariffs: Dictionary = dip.get("export_tariff_goods", {}) as Dictionary
-	_market_prices.set_market_intel(_vm.market_intel(int(data.get("id", 0))),
+	var row_id := int(data.get("id", 0))
+	var intel: Dictionary = _vm.market_intel(row_id)
+	if _bilateral_trade_popup.visible:
+		_bilateral_trade_popup.refresh_details(_vm.partner_trade_goods(row_id))
+	_market_prices.set_market_intel(intel,
 		can_trade, trade_disabled, import_tariffs, export_tariffs)
 
 
@@ -581,11 +589,9 @@ func _open_bilateral_trade_popup(source: Control) -> void:
 	if _bilateral_trade_popup == null or not bool(data.get("ok", false)):
 		return
 	var row_id := int(data.get("id", 0))
-	var intel: Dictionary = _vm.market_intel(row_id)
-	var partner_trade: Dictionary = intel.get("partner_trade", {}) as Dictionary
 	var goods_detail: Dictionary = _vm.partner_trade_goods(row_id)
 	%Shade.visible = true
-	_bilateral_trade_popup.open_for(String(data.name), partner_trade, goods_detail, source)
+	_bilateral_trade_popup.open_for(String(data.name), goods_detail, source)
 
 
 func _toggle_reasons(treaty_id: String) -> void:

@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "runtime_agrarian_catalog_migration.h"
 #include "economy_cost_probe.h"
 #include "economy_hash.h"
 #include "economy_runtime_persistence_codec.h"

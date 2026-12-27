@@ -2,6 +2,7 @@
 // military_core.h inside the class.
     void update_force_targets(const MilitaryWorldDigest &digest);
     void run_recruitment(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
+    void plan_inductions(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_training(const MilitaryWorldDigest &digest);
     void run_reequipment(const MilitaryWorldDigest &digest, int32_t country, bool upgrade_quality);
     const MilitaryWar *engagement_contact_war(uint32_t key, bool undirected = false) const;

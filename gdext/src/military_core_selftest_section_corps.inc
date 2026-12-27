@@ -309,21 +309,19 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
     };
     int64_t waiting = 0;
     for (const auto &order : c.training()) if (order.to_unit == 1 && !order.days_done) waiting += order.count;
-    ST_CHECK(c._corps.size() == 1 && !roster() && waiting == 40 && c.country_soldiers(0) == 100,
-        "short supply leaves exactly forty trainees at their post, no free readiness: " + std::to_string(waiting));
+    ST_CHECK(c._corps.size() == 1 && !roster() && waiting == 40 && !c.country_soldiers(0) && !sim.enlist_by_cell[post],
+        "a course lacking equipment consumes no people: " + std::to_string(waiting));
     {
-        auto competing = sim;
-        auto &school = competing.core;
-        school._training.clear();
-        school._corps[0].quotas = {1, 10, 2, 10};
-        competing.dg.country_unlock_bits[0] = 1;
-        school.lot_remove_casualties(MILITARY_LOT_GARRISON, post, 90);
-        competing.dg.cell_soldiers[post] = 10;
-        school.run_training(competing.dg);
-        int64_t reserved = 0;
-        for (const auto &o : school.training()) reserved += o.count;
-        ST_CHECK(reserved == 10 && school.country_soldiers(0) == 10,
-            "two training needs cannot reserve the same ten recruits twice: " + std::to_string(reserved));
+        auto occupied = sim;
+        auto &school = occupied.core;
+        school.set_controller(post, 1);
+        school._training.front().days_done = 1;
+        school.run_training(occupied.dg);
+        ST_CHECK(school.training().size() == 1 && school.training().front().days_done == 1,
+            "occupation keeps the course without claiming population");
+        occupied.dg.cell_owner_slot[post] = 1;
+        school.run_training(occupied.dg);
+        ST_CHECK(school.training().empty() && !school.country_soldiers(0), "confirmed cession cancels the course");
     }
     const auto id = c._corps.front().id;
     d.market_sellable[1] = 10000;
@@ -335,11 +333,11 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
     bool saw_transit = false;
     for (int day = 27; day <= 50; ++day) {
         ST_STEP(sim, day); ST_STEP(cold, day);
-        saw_transit |= !c._corps[0].incoming.empty();
-        if (c.encode() != cold.core.encode() || c.country_soldiers(0) != 100 || sim.max_abs_reconcile)
+        saw_transit |= !c._corps[0].transfers.empty();
+        if (c.encode() != cold.core.encode() || c.country_soldiers(0) != roster() || sim.max_abs_reconcile)
             ST_CHECK(false, "training continuation or custody mismatch on " + std::to_string(day));
     }
-    ST_CHECK(saw_transit && roster() == 40 && sim.enlist_by_cell[post] == 60 && c.training().empty(),
+    ST_CHECK(saw_transit && roster() == 40 && sim.enlist_by_cell[post] == 0 && c.training().empty(),
         "paid training goes through personnel transfer and forms a forty-person corps");
     {
         Sim edited = sim;
@@ -357,7 +355,7 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
             return heads;
         };
         ST_STEP(edited, 51);
-        ST_CHECK(strength() == 40 && !edited.core.training().empty() && edited.core.country_soldiers(0) == 100,
+        ST_CHECK(strength() == 40 && !edited.core.training().empty() && edited.core.country_soldiers(0) == 40,
             "increasing the trained quota creates training demand, not ready soldiers");
         while (edited.day < 80 && edited.core._corps.front().transfers.empty()) ST_STEP(edited, edited.day + 1);
         ST_CHECK(!edited.core._corps.front().transfers.empty(), "expanded quota has an outstanding personnel transfer");
@@ -382,7 +380,7 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
                     "reduce a filled quota on both timelines");
             }
             ST_STEP(edited, day); ST_STEP(resumed, day);
-            if (edited.core.encode() != resumed.core.encode() || edited.core.country_soldiers(0) != 100 ||
+            if (edited.core.encode() != resumed.core.encode() || edited.core.country_soldiers(0) != strength() ||
                 edited.max_abs_reconcile || resumed.max_abs_reconcile)
                 ST_CHECK(false, "in-flight custody or replay mismatch on " + std::to_string(day));
         }
@@ -412,7 +410,7 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
         c.apply_casualties(c._armies.cached_headcount[slot], slot, post, losses);
     }
     c.update_morale_org(d);
-    ST_CHECK(c.country_soldiers(0) == 60 && !losses.empty() && c._corps[0].id == id &&
+    ST_CHECK(c.country_soldiers(0) == 0 && !losses.empty() && c._corps[0].id == id &&
         c._corps[0].armies.empty() && c._corps[0].quotas == group.ints,
         "total loss removes personnel, not organization or quotas");
     for (const auto &stock : c.stocks()) if (stock.holder_kind == MILITARY_LOT_ARMY)
@@ -429,7 +427,7 @@ bool test_corps_training_and_loss(const MilitaryTerrainInput &t, std::string &re
     ST_STEP(sim, 52);
     ST_CHECK(!c.training().empty() && !roster(), "loss triggers a new training request, not instant replacements");
     ST_STEP(sim, 85);
-    ST_CHECK(c._corps[0].id == id && roster() == 40 && c.country_soldiers(0) == 100 && !sim.max_abs_reconcile,
+    ST_CHECK(c._corps[0].id == id && roster() == 40 && c.country_soldiers(0) == 40 && !sim.max_abs_reconcile,
         "same organization rebuilds after real recruitment and training");
     return true;
 }
@@ -594,7 +592,7 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     ST_CHECK(core._lots.count[lot] == 5 && roster[2].incoming.empty() && core.country_soldiers(0) == 14,
         "failed embark returns original lot to garrison");
     view.cell_soldiers[origin] = 5;
-    core._training[0].count = 5;
+    core._training.back().count = 5; // the explicit claim added after automatic plans
     core.run_corps_reinforcement(view);
     ST_CHECK(roster[0].armies.size() == 1 && roster[1].armies.size() == 1 && roster[2].armies.empty(),
         "receipt graduates same-cell batches exactly once");
@@ -610,40 +608,40 @@ bool test_corps(const MilitaryTerrainInput &t, std::string &report) {
     auto ack = acks.front(); ack.source_id = batch; ack.committed_count = 6; ack.cell = remote;
     core.reconcile_receipts({ack});
     core.run_corps_reinforcement(view);
-    const auto &transfer = roster[1].transfers.front();
-    ST_CHECK(!transfer.path.empty() && transfer.path.back() == origin && transfer.cell == remote, "remote personnel take a route");
-    {
-        auto published = core;
-        const auto before = published.encode();
-        published.prepare_corps_quotes();
-        const int days = published.transfer_days(transfer, 0);
-        ST_CHECK(days > 0 && published._corps[1].fill_days == days + 1 && published.encode() == before,
-            "forecast includes the rendezvous phase without mutating the save");
-        published._armies.cell[lead] = cell_at(6, 12);
-        published.prepare_corps_quotes();
-        ST_CHECK(published._corps[1].fill_days == -1, "stale rendezvous cannot promise an arrival date");
-    }
+    ST_CHECK(roster[1].transfers.empty() && core._armies.cell[lead] == origin &&
+        core._armies.cached_headcount[lead] == 10 && core.country_soldiers(0) == 44,
+        "remote replacements join once without marching or moving the recipient");
+    core.reconcile_receipts({ack});
+    ST_CHECK(core._armies.cached_headcount[lead] == 10 && core.country_soldiers(0) == 44,
+        "late duplicate acknowledgement cannot add soldiers");
+    MilitaryIntentReceipt merged;
+    merged.kind = MILITARY_INTENT_ARMY_MERGE_LANES;
+    merged.source_id = core.army_handle(lead);
+    merged.ok = true; merged.committed_count = 6;
+    core.reconcile_receipts({merged});
     core._armies.cell[lead] = cell_at(6, 12);
     core.rebuild_cell_index();
-    core.run_corps_reinforcement(view);
-    ST_CHECK(roster[1].transfers.size() == 1 && !transfer.path.empty() && transfer.path.back() == cell_at(6, 12) &&
-        transfer.lane == batch && core.country_soldiers(0) == 44, "retargeting preserves transfer custody");
+    roster[1].rally_cell = remote;
+    ST_CHECK(core.corps_rally(roster[1], view) == remote, "custom rally accepts controlled settlement");
+    auto occupied = view;
+    occupied.cell_owner_slot[remote] = 1;
+    ST_CHECK(core.corps_rally(roster[1], occupied) == origin, "invalid rally falls back to capital");
     MilitaryCommand close;
     close.op = MCMD_CORPS_REMOVE; close.country = handle_for(0); close.other = roster[1].id;
     core.apply_corps(close);
     core._lane_intents.clear();
     core.run_corps_reinforcement(view);
-    ST_CHECK(roster[1].closing && roster[1].returns.size() == 1 && roster[1].transfers.size() == 1 && core.country_soldiers(0) == 44,
-        "disband retains the moving batch and settled members until return receipts");
+    ST_CHECK(roster[1].closing && roster[1].returns.size() == 1 && roster[1].returns[0].cell == remote && roster[1].transfers.empty() && core.country_soldiers(0) == 44,
+        "disband names the rally without moving the field entity");
     const auto returning = core.encode();
     ST_CHECK(restored.restore(returning.data(), returning.size(), error) && restored.encode() == returning &&
-        restored._corps[1].returns.size() == 1 && restored._corps[1].transfers.size() == 1, "in-flight disband survives save");
+        restored._corps[1].returns.size() == 1 && restored._corps[1].rally_cell == remote && restored._corps[1].transfers.empty(), "in-flight disband survives save");
     auto rejected = roster[1].returns.front();
     MilitaryIntentReceipt reject;
     reject.kind = MILITARY_INTENT_ARMY_DISEMBARK; reject.source_id = rejected.army;
     reject.cell = rejected.cell; reject.ok = 0;
     core.reconcile_receipts({reject});
-    ST_CHECK(roster[1].returns.empty() && roster[1].transfers.size() == 1 && core.country_soldiers(0) == 44 &&
+    ST_CHECK(roster[1].returns.empty() && roster[1].transfers.empty() && core.country_soldiers(0) == 44 &&
         core.corps_member(rejected.army), "failed return cannot erase soldiers or dissolve their corps");
     Sim recycle;
     ST_CHECK(recycle.init(t, 936), "recycled formation fixture");

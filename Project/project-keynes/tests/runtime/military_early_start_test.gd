@@ -43,7 +43,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 				player.panel_access.lock_reason("military").is_empty() == has_war_bands)
 		_expect("D%d war_bands gate and zero barracks" % day, snap.published_day == day
 			and war_bands >= 0 and has_war_bands == (day >= 2)
-			and snap.barracks.is_empty() and not snap.post_count and snap.training.is_empty())
+			and snap.barracks.is_empty() and not snap.post_count and (snap.training.size() == (1 if day in [3, 4] else 0)))
 		var ledger := military.last_daily_report()
 		if day <= 2:
 			_expect("D%d empty opening skips military execution" % day, ledger.get("path") == "native_military_skip"
@@ -80,57 +80,45 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day == 2:
 			_expect("D2 unlocks militia on idle skip day without free troops", snap.corps.is_empty() and snap.soldiers_total == 0)
 			clock.current_day = 3.0
+			var enemy := 0
+			for candidate in host.current_map().cell_count():
+				var other := int(country.cell_summary(candidate).get("country_handle", 0))
+				if other > 0 and other != handle:
+					enemy = other
+					break
+			var declaration := military.declare_war_forced(handle, enemy)
+			_expect("war activates the local militia on D3", enemy > 0 and declaration.get("effective_day") == 3)
 			for order in [[&"military.corps.create", {"name": "河谷军团", "int_pairs": PackedInt32Array([militia, 3])}],
 				[&"military.force.set_target", {"mode": 0, "value": 4}], [&"military.force.set_levy", {"enabled": true}]]:
 				var ticket := player.request_command(order[0], order[1])
 				_expect("%s sealed for D3" % order[0], ticket.get("ok", false) and ticket.get("effective_day") == 3)
 			continue
-		_expect("D%d one local organization" % day, snap.local_muster_limit == 4 and snap.corps.size() == 1)
+		_expect("D%d one local organization" % day, snap.corps.size() == 1 and snap.local_muster_limit == (3 if day < 5 else 1))
 		if snap.corps.size() != 1: break
 		var row: Dictionary = snap.corps[0]
-		_expect("D%d personnel accounted for once" % day, snap.soldiers_total <= 4
-			and snap.soldiers_total == snap.soldiers_militia and row.target_heads == 3
-			and snap.soldiers_total == snap.soldiers_garrisoned + row.actual_heads + row.incoming_heads)
-		if day == 3:
-			_expect("preview grants no troops or training", snap.soldiers_total == 0 and snap.effective_target == 4
-				and snap.mobilization_preview[0].recruits == 4 and not snap.mobilization_preview[0].training_days)
+		var actual := 0 if day < 5 else 3
+		_expect("D%d personnel accounted for once" % day, snap.soldiers_total == actual and row.actual_heads == actual
+			and snap.soldiers_militia == actual and not snap.soldiers_garrisoned and not row.incoming_heads
+			and row.target_heads == 3 and snap.soldiers_in_armies == actual and not snap.enlisting_heads)
+		if day in [3, 4]:
+			_expect("training remains civilian", not settled and not arrived and snap.armies.is_empty()
+				and row.training_heads == (3 if day == 3 else 0) and row.ready_heads == (3 if day == 4 else 0))
 		if day in [5, 10]:
 			vm.configure({"military": {"snapshot": snap, "available": true, "map": host.current_map()}})
 			panel.refresh(vm)
-			_expect("D%d the page counts each soldier once" % day, panel._now.text == "现有 4 人"
-				and panel._school.get_child(3).visible == (day == 5))
-		if day == 5:
-			_expect("unsettled levy cannot deploy or draw from an unfilled order", snap.enlisting_heads == 4
-				and not settled and not row.actual_heads and not snap.reserve_coverage[0].fulfilled)
-		if day == 6:
-			var food: Dictionary = snap.reserve_coverage[0]
-			_expect("local market settles a paid ration and reserve", purchases > 0 and food.class_id == 0
-				and food.daily_need > 0 and food.fulfilled == food.daily_need and food.remaining > 0)
-		if day >= 10:
+			_expect("D%d the page counts each soldier once" % day, panel._title.text == "战时体制"
+				and snap.soldiers_total == 3 and snap.effective_target == 4
+				and panel._now.text == "3 / 4 人" and panel._manning.visible
+				and not panel._school.get_child(3).visible)
+		if day >= 6:
 			var local := await _published_economy(economy.population_cell_snapshot.bind(cell), day)
-			var resident := Labor._profession_population(local, "soldier")
-			# Explicitly release one post, then refill it. This keeps the D77
-			# vacancy and D82 replacement independent of random opening mortality.
-			if day == 73 or day == 78:
-				clock.current_day = float(day + 1)
-				var change := player.request_command(&"military.force.set_target", {"mode": 0, "value": 3 if day == 73 else 4})
-				_expect("temporary guard release and replacement ordered", change.get("effective_day") == day + 1)
-				if day == 73:
-					var discharge := player.request_command(&"military.force.set_auto_discharge", {"enabled": true})
-					_expect("guard exit ordered", discharge.get("effective_day") == 74)
-			_expect("D%d guard matched to employment and unsettled replacements" % day,
-				local.get("read_view_day") == day and resident == (0 if day >= 77 and day < 82 else 1)
-				and snap.enlisting_heads == (1 if day in [80, 81] else 0)
-				and snap.outgoing_heads == (1 if day in [75, 76] else 0)
-				and snap.soldiers_garrisoned == resident + snap.enlisting_heads - snap.outgoing_heads)
-			_expect("D%d three settled in the field" % day, settled == (5 if day >= 82 else 4) and arrived == 3
-				and row.actual_heads == 3 and row.fill_status == "full")
+			_expect("D%d no resident soldier or double allocation" % day, local.get("read_view_day") == day
+				and not Labor._profession_population(local, "soldier") and settled == 3 and arrived == 3
+				and row.army_handles.size() == 1 and military.army(row.army_handles[0]).lane_population == 3)
 		if day in [10, 30, 45, 77, 80, 82, 85]:
-			var army := military.army(row.army_handles[0])
-			_expect("D%d army lane matches settled strength" % day,
-				army.lane_population == 3 and army.cell == cell and army.ration_ratio_q16 > 0)
-			print("EARLY D", day, " settled=", settled, " field=", arrived, " wages=", paid, " purchases=", purchases)
-	_expect("one funded corps without logistics facilities", settled == 5 and arrived == 3 and paid > 0 and purchases > 0)
+			_expect("D%d actual field troops receive rations" % day, row.army_handles.size() == 1
+				and military.army(row.army_handles[0]).ration_ratio_q16 > 0)
+	_expect("one funded corps without logistics facilities", settled == 3 and arrived == 3 and paid > 0 and purchases > 0)
 	panel.queue_free()
 	player.queue_free()
 	return {}

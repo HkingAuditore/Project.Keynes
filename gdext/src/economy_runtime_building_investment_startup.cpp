@@ -1,3 +1,4 @@
+#include "economy_derived_technology_scope.h"
 #include "economy_runtime.h"
 #include "economy_runtime_building_investment_internal.h"
 #include "economy_cost_probe.h"
@@ -153,7 +154,9 @@ int32_t NativeEconomyRuntime::select_startup_input_candidate(
             return memo.input_good[static_cast<size_t>(input_index)];
         }
     }
-    const int32_t market = market_store().cell_to_market[cell];
+    const auto &store = market_store();
+    const int32_t market = store.cell_to_market[cell];
+    if (market < 0 || market >= store.market_count.get()) return -1;
     int32_t best_good = -1;
     int64_t best_coverage = -1;
     int64_t best_cold_cover = -1;
@@ -163,7 +166,10 @@ int32_t NativeEconomyRuntime::select_startup_input_candidate(
     for (int32_t cursor = input.candidate_begin;
          cursor < input.candidate_begin + input.candidate_count; ++cursor) {
         const InputCandidate &candidate = _building_input_candidates[cursor];
-        if (!good_input_candidate_available(cell, candidate.good_id, true)) continue;
+        if (candidate.good_id < 0 || candidate.good_id >= static_cast<int32_t>(_good_ids.size())) continue;
+        const int64_t lane = store.index(market, candidate.good_id);
+        const int64_t stock = std::max<int64_t>(0, store.stock[lane]);
+        if (stock == 0 && !good_input_candidate_available(cell, candidate.good_id, true)) continue;
         int64_t physical = cursor >= 0 && cursor < static_cast<int32_t>(
                 _building_input_candidate_physical_daily.size())
             ? _building_input_candidate_physical_daily[
@@ -176,8 +182,6 @@ int32_t NativeEconomyRuntime::select_startup_input_candidate(
                     Q16_ONE, sat) < input.quantity) ++physical;
         }
         const int32_t signal = market_signal_index(cell, candidate.good_id);
-        const int64_t stock = std::max<int64_t>(0,
-            market_store().stock[market_store().index(market, candidate.good_id)]);
         const int64_t supply = signal >= 0
             ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
         const int64_t required_period = saturating_mul(
@@ -195,7 +199,7 @@ int32_t NativeEconomyRuntime::select_startup_input_candidate(
             ? startup_producer_hard_input_cover_q16(cell, candidate.good_id, sat)
             : Q16_ONE;
         const int64_t price = mul_div_sat(
-            market_store().price[market_store().index(market, candidate.good_id)], Q16_ONE,
+            store.price[lane], Q16_ONE,
             std::max<int32_t>(1, candidate.efficiency_q16), sat);
         if (startup_candidate_better(coverage, cold_cover, price,
                 candidate.good_id, best_coverage, best_cold_cover,
@@ -239,8 +243,12 @@ int32_t NativeEconomyRuntime::select_startup_construction_candidate(
             return memo.construction_good[slot_idx];
         }
     }
-    const int32_t market = market_store().cell_to_market[cell];
+    const auto &store = market_store();
+    const int32_t market = store.cell_to_market[cell];
+    if (market < 0 || market >= store.market_count.get()) return -1;
     const GoodAmount &preferred = _building_construction_goods[group];
+    const bool frozen = _epoch_active ||
+        (_country_runtime != nullptr && DerivedTechnologyScope::owns(*this));
     int32_t best_good = -1;
     int64_t best_coverage = -1;
     int64_t best_price = std::numeric_limits<int64_t>::max();
@@ -250,23 +258,26 @@ int32_t NativeEconomyRuntime::select_startup_construction_candidate(
          cursor < _building_construction_candidate_offsets[group + 1]; ++cursor) {
         const ConstructionCandidate &candidate =
             _building_construction_candidates[cursor];
+        if (candidate.good_id < 0 || candidate.good_id >= static_cast<int32_t>(_good_ids.size())) continue;
+        const int64_t lane = store.index(market, candidate.good_id);
+        const int64_t stock = std::max<int64_t>(0, store.stock[lane]);
         // Construction materials must be able to bootstrap their own supply.
         // A zero-stock good is still a valid candidate when a locally available
         // producer can be started for it; otherwise the selector drops the
         // material before demand is recorded and upstream pressure never forms.
-        if (!good_input_candidate_available(cell, candidate.good_id, _epoch_active) &&
+        // Before activation, only a derived worker can use captured technology.
+        // Detached fixtures without a Country view retain their live lookup.
+        if (stock == 0 && !good_input_candidate_available(cell, candidate.good_id, frozen) &&
             select_startup_producer(cell, candidate.good_id) < 0) continue;
         int64_t physical = mul_div_sat(preferred.quantity, Q16_ONE,
             std::max<int32_t>(1, candidate.efficiency_q16), sat);
         if (mul_div_sat(physical, candidate.efficiency_q16,
                 Q16_ONE, sat) < preferred.quantity) ++physical;
-        const int64_t stock = std::max<int64_t>(0,
-            market_store().stock[market_store().index(market, candidate.good_id)]);
-        const int64_t coverage = physical > 0
-            ? std::min<int64_t>(Q16_ONE,
-                mul_div_sat(stock, Q16_ONE, physical, sat)) : Q16_ONE;
+        const int64_t coverage = stock >= physical ? Q16_ONE
+            : mul_div_sat(stock, Q16_ONE, physical, sat);
+        if (coverage < best_coverage) continue;
         const int64_t price = mul_div_sat(
-            market_store().price[market_store().index(market, candidate.good_id)], Q16_ONE,
+            store.price[lane], Q16_ONE,
             std::max<int32_t>(1, candidate.efficiency_q16), sat);
         if (startup_candidate_better(coverage, 0, price, candidate.good_id,
                 best_coverage, 0, best_price, best_good)) {
@@ -396,7 +407,9 @@ int32_t NativeEconomyRuntime::select_startup_producer(
     }();
     double trace_cond_ms = 0.0;
     double trace_climate_ms = 0.0;
-    double trace_inputs_ms = 0.0;
+    double trace_edges_ms = 0.0;
+    double trace_wages_ms = 0.0;
+    double trace_construct_ms = 0.0;
     double trace_tail_ms = 0.0;
     // Most callers only need the selected type id (cover/construction probes).
     // Skip the plan vectors and the best-plan copy for them: the copies were
@@ -489,8 +502,6 @@ int32_t NativeEconomyRuntime::select_startup_producer(
             climate_cap, Q16_ONE, sat);
         if (output_quantity <= 0) continue;
         candidate_plan.utilization_q16 = climate_cap;
-        const auto trace_inputs_started = startup_trace ? Clock::now()
-            : Clock::time_point{};
         const auto trace_edges_started = startup_trace ? Clock::now()
             : Clock::time_point{};
         int64_t operating_cost = 0;
@@ -608,13 +619,12 @@ int32_t NativeEconomyRuntime::select_startup_producer(
         }
         if (construction_cost == std::numeric_limits<int64_t>::max()) continue;
         if (startup_trace) {
-            trace_inputs_ms += elapsed_ms(trace_inputs_started);
-            EconomyCostProbe::record("startup.in_edges", _current_day.get(),
-                                     elapsed_ms(trace_edges_started));
-            EconomyCostProbe::record("startup.in_wages", _current_day.get(),
-                                     elapsed_ms(trace_wages_started));
-            EconomyCostProbe::record("startup.in_construct", _current_day.get(),
-                                     elapsed_ms(trace_construct_started));
+            // Measure adjacent intervals before recording anything. Keep the
+            // same completed candidates in the three parts and their total.
+            using Milliseconds = std::chrono::duration<double, std::milli>;
+            trace_edges_ms += Milliseconds(trace_wages_started - trace_edges_started).count();
+            trace_wages_ms += Milliseconds(trace_construct_started - trace_wages_started).count();
+            trace_construct_ms += Milliseconds(Clock::now() - trace_construct_started).count();
         }
         const auto trace_tail_started = startup_trace ? Clock::now()
             : Clock::time_point{};
@@ -670,7 +680,10 @@ int32_t NativeEconomyRuntime::select_startup_producer(
         EconomyCostProbe::record("startup.sec_climate", _current_day.get(),
                                  trace_climate_ms);
         EconomyCostProbe::record("startup.sec_inputs", _current_day.get(),
-                                 trace_inputs_ms);
+                                 trace_edges_ms + trace_wages_ms + trace_construct_ms);
+        EconomyCostProbe::record("startup.in_edges", _current_day.get(), trace_edges_ms);
+        EconomyCostProbe::record("startup.in_wages", _current_day.get(), trace_wages_ms);
+        EconomyCostProbe::record("startup.in_construct", _current_day.get(), trace_construct_ms);
         EconomyCostProbe::record("startup.sec_tail", _current_day.get(),
                                  trace_tail_ms);
     }

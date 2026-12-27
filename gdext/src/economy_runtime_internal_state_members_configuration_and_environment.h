@@ -390,6 +390,15 @@
         std::vector<int32_t> trade_goods, inputs, resource_use, household_use, professions;
         std::vector<int32_t> stats;
         std::unordered_map<uint64_t, int32_t> values;
+        // Derived with values. Missing metadata (including test fixtures) uses
+        // the ordinary lookup and isolates the cell's preview conservatively.
+        static constexpr uint8_t HAS_LOCAL_VALUE = 1, HAS_HOUSEHOLD_USE = 2;
+        std::vector<uint8_t> cell_flags;
+        bool has_household_factor(int32_t cell) const {
+            return !values.empty() && cell >= 0 &&
+                (static_cast<size_t>(cell) >= cell_flags.size() ||
+                 (cell_flags[cell] & HAS_HOUSEHOLD_USE) != 0);
+        }
         uint64_t version = 0;
         bool valid = false;
 
@@ -398,6 +407,7 @@
         }
         int32_t get(int32_t cell, int32_t stat, int32_t neutral = Q16_ONE) const {
             if (values.empty() || cell < 0 || stat < 0) return neutral;
+            if (static_cast<size_t>(cell) < cell_flags.size() && !cell_flags[cell]) return neutral;
             const auto it = values.find(key(cell, stat));
             return it == values.end() ? neutral : it->second;
         }

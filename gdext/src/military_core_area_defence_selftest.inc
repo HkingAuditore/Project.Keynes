@@ -93,58 +93,50 @@ bool test_area_defence(const MilitaryTerrainInput &t, std::string &report) {
 }
 
 bool test_garrison_defence(const MilitaryTerrainInput &t, std::string &report) {
-    int64_t empty = 0, held = 0, dead = 0, captures = 0;
+    AreaDefence captured, ceded;
+    ST_CHECK(captured.init(t, 7) && ceded.init(t, 8), "occupation fixture");
+    captured.garrison(6);
+    captured.attack(0, 0, 1000);
+    captured.sim.core.capture_cell(0, captured.sim.dg, captured.out);
+    ceded.garrison(9);
+    ceded.sim.core.on_cells_ceded_or_annexed({ceded.target}, 0);
+    const auto inherited = ceded.sim.core.garrison_heads_at(ceded.target, 0);
+    int64_t embarked = 0;
+    for (const auto &intent : captured.out)
+        if (intent.kind == MILITARY_INTENT_ARMY_EMBARK) embarked += intent.count;
+    ST_CHECK(embarked == 0 && inherited == 0, "no independent recruits on loss or cession: embarked=" +
+        std::to_string(embarked) + " inherited=" + std::to_string(inherited));
+    AreaDefence annex;
+    ST_CHECK(annex.init(t, 17), "annexation fixture");
+    auto &core = annex.sim.core;
+    const int away = annex.army(1, annex.from.front(), 0, 9);
+    MilitaryCorps g;
+    g.id = core._next_corps_id++; g.country = core.country_handle_for_slot(1);
+    g.armies.push_back(core.army_handle(away));
+    core._corps.push_back(g);
+    core.demobilize_annexed(1, 0, annex.sim.dg);
+    core.demobilize_annexed(1, 0, annex.sim.dg);
+    ST_CHECK(core._corps.empty() && !core._armies.active[away] && core._lane_intents.size() == 1 &&
+        core._lane_intents.front().kind == MILITARY_INTENT_ARMY_DISEMBARK && core._lane_intents.front().reserved &&
+        core._lane_intents.front().count == 9 && core._lane_intents.front().source_id == g.armies.front(),
+        "annexation demobilizes the overseas formation exactly once");
+    int64_t baseline = 0;
     for (uint64_t seed = 1; seed <= 64; ++seed) for (int64_t heads : {int64_t(0), int64_t(1000)}) {
         AreaDefence f;
         ST_CHECK(f.init(t, seed), "garrison defence fixture");
+        // Keep settlement resistance fixed across the pair.
         if (heads) f.garrison(heads);
+        f.sim.dg.cell_population[f.target] = 1000 + heads;
+        f.sim.dg.cell_soldiers[f.target] = heads;
         f.attack(0, 0, 1000);
         f.run();
-        (heads ? held : empty) += f.progress(0) - 32768;
-        // A lost post marches out: its people board from the cell they held.
-        int64_t left = f.sim.core.garrison_heads_at(f.target, 1), marched = 0, billed = 0, boarded = 0;
-        for (size_t a = 0; a < f.sim.core._armies.active.size(); ++a)
-            if (f.sim.core._armies.active[a] && f.sim.core._armies.owner_slot[a] == 1) marched += f.sim.core._armies.cached_headcount[a];
-        for (const auto &row : f.out) {
-            if (row.kind == MILITARY_INTENT_ARMY_EMBARK && row.cell == f.target) boarded += row.count;
-            if (row.kind != MILITARY_INTENT_GARRISON_CASUALTY) continue;
-            ST_CHECK(row.cell == f.target && row.country_a == handle_for(1), "garrison loss names its cell and country");
-            billed += row.count;
-        }
-        const int64_t loss = heads - left - marched;
-        captures += marched > 0;
-        ST_CHECK(billed == loss && boarded == marched && loss == (heads ? f.sim.core._engagements[0].casualties_defender : 0),
-            "garrison roster, edge and economic bill agree");
-        dead += loss;
+        if (!heads) baseline = f.progress(0);
+        else ST_CHECK(f.progress(0) == baseline, "unattached personnel cannot change battle progress");
+        ST_CHECK(f.sim.core.garrison_heads_at(f.target, 1) == heads &&
+                 f.sim.core._engagements[0].casualties_defender == 0, "no local soldiers charged as defenders");
     }
-    const auto text = " empty=" + std::to_string(empty) + " held=" + std::to_string(held) + " dead=" + std::to_string(dead) +
-        " captures=" + std::to_string(captures);
-    report += "Garrison defence:" + text + "\n";
-    ST_CHECK(held < empty / 2 && dead > 0 && captures > 0, "a garrison resists, bleeds and withdraws" + text);
-    // Surrounded: 40% die, 60% scatter into the population. Nobody vanishes.
-    AreaDefence cut;
-    ST_CHECK(cut.init(t, 7), "surrounded garrison fixture");
-    for (auto &owner : cut.sim.dg.cell_owner_slot) if (owner == 1) owner = 0;
-    cut.sim.dg.cell_owner_slot[cut.target] = 1;
-    cut.garrison(100);
-    cut.attack(0, 0, 1000);
-    cut.sim.core.capture_cell(0, cut.sim.dg, cut.out);
-    int64_t killed = 0, scattered = 0;
-    for (const auto &row : cut.out) {
-        if (row.kind == MILITARY_INTENT_GARRISON_CASUALTY) killed += row.count;
-        if (row.kind == MILITARY_INTENT_DISCHARGE) scattered += row.count;
-    }
-    ST_CHECK(killed == 40 && scattered == 60 && !cut.sim.core.garrison_heads_at(cut.target, -1),
-        "a surrounded garrison is settled in full " + std::to_string(killed) + "/" + std::to_string(scattered));
-    // Trainees sit out; a formation attacking elsewhere lends half its heads.
     AreaDefence busy;
     ST_CHECK(busy.init(t, 7), "reduced defender fixture");
-    busy.garrison(100);
-    MilitaryTrainingOrder school;
-    school.cell = busy.target; school.country_slot = 1; school.from_unit = 0; school.to_unit = 1; school.count = 30;
-    busy.sim.core._training.push_back(school);
-    const auto post = busy.sim.core.garrison_force(busy.target, 1);
-    ST_CHECK(post.heads() == 70 && post.troops.attack == int64_t(70) * MILITARY_Q16 * 3 / 4 && post.troops.defence > post.troops.attack, "only trained soldiers man the walls");
     const int sortie = busy.army(1, busy.target, 0, 11);
     ST_CHECK(busy.sim.core.defending_heads(sortie, busy.target) == 11, "an idle formation defends in full");
     busy.sim.core.open_engagement(busy.target, busy.from[0], sortie, 0);

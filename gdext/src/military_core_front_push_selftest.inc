@@ -44,7 +44,7 @@ bool test_persistent_front_push_and_war_rollup(const MilitaryTerrainInput &base_
     core.refresh_contact_neighborhood(c_a);
     std::vector<MilitaryIntent> out;
     sim.dg.day = core._last_day = 1;
-    core.run_wars(sim.dg, out);
+    core.sync_fronts(sim.dg, true); // Establish contact before either side advances.
     ST_CHECK(core._fronts.size() == 1 && !core.front_edges().empty(),
              "army-territory contact in unowned cell creates persistent front");
 

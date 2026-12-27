@@ -44,15 +44,15 @@ const LANE_OWNER_EMPLOYED := 63
 const LANE_EMPLOYEE_EMPLOYED := 71
 const PAGE_RECORD_BYTES := PAGE_RECORD_HEADER + COHORT_PAGE_SIZE * LANE_STRIDE
 
-# Schema-56 SAVE_SECTION_BUILDINGS record: i32 cell, i32 type, i32 owner
+# Schema-77 SAVE_SECTION_BUILDINGS record: i32 cell, i32 type, i32 owner
 # signature, i64 count, ... fixed business payload ..., i32 roles, then
 # roles * 9 x i64 (the first i64 of each role block is the fill count).
 const BUILDING_RECORD_COUNT_AT := 12
 const BUILDING_RECORD_FILLED_OWNER_AT := 20
-const BUILDING_RECORD_ROLES_AT := 327
-const BUILDING_RECORD_ROLE_DATA_AT := 331
+const BUILDING_RECORD_ROLES_AT := 345
+const BUILDING_RECORD_ROLE_DATA_AT := BUILDING_RECORD_ROLES_AT + 4
 const BUILDING_RECORD_ROLE_STRIDE := 72
-const BUILDING_SCHEMA_VERSION := 57
+const BUILDING_SCHEMA_VERSION := 77
 
 const SOURCE_SEED := 4242
 const SOURCE_TEMPERATURE := 0.5
@@ -110,7 +110,10 @@ func _run() -> void:
 		return
 	var schema_version := chunks[buildings_chunk].decode_u16(4)
 	_expect("fixture ECP2 includes the covered building fields",
-		schema_version >= BUILDING_SCHEMA_VERSION)
+		schema_version == BUILDING_SCHEMA_VERSION)
+	if schema_version != BUILDING_SCHEMA_VERSION:
+		_finish()
+		return
 	var records: Array = _decode_building_records(chunks[buildings_chunk])
 	var target_record: Dictionary = {}
 	for record in records:
@@ -120,6 +123,11 @@ func _run() -> void:
 	_expect("fixture save contains the committed mine record",
 		not target_record.is_empty() and int(target_record.count) == LOT_COUNT)
 	if target_record.is_empty():
+		_finish()
+		return
+
+	_expect("saved mine roles match the catalog", int(target_record.roles) == role_slots.size())
+	if int(target_record.roles) != role_slots.size():
 		_finish()
 		return
 
@@ -234,7 +242,7 @@ func _configured_source(catalog: Dictionary, profile: Dictionary) -> Object:
 		bool(ext.configure_economy(catalog, profile, 1, SOURCE_SEED).get("ok", false)))
 	var keys: PackedStringArray = catalog.signature_keys
 	var signatures := PackedInt32Array()
-	for key in ["industrialist|default", "miner|default", "manager|default",
+	for key in ["landlord|default", "miner|default", "manager|default",
 			"merchant|default"]:
 		var signature := keys.find(key)
 		_expect("fixture signature %s exists" % key, signature >= 0)
@@ -275,7 +283,7 @@ func _build_committed_mine(ext: Object, catalog: Dictionary,
 		mine_id: int) -> Dictionary:
 	var population: Dictionary = ext.get_population_cell_snapshot(0)
 	var owner_signature := (catalog.signature_keys as PackedStringArray).find(
-		"industrialist|default")
+		"landlord|default")
 	var owner_row := (population.signature_ids as PackedInt32Array).find(owner_signature)
 	var owner_handle := int((population.handles as PackedInt64Array)[owner_row]) \
 		if owner_row >= 0 else 0
@@ -489,7 +497,7 @@ func _ensure_employed_lane(chunks: Array[PackedByteArray], catalog: Dictionary,
 		var profession_ids: PackedStringArray = catalog.profession_ids
 		var unemployed_profession := profession_ids.find("unemployed")
 		var merchant_profession := profession_ids.find("merchant")
-		var industrialist_profession := profession_ids.find("industrialist")
+		var landlord_profession := profession_ids.find("landlord")
 		for lane in lanes:
 			var lane_signature := int(lane.signature)
 			if lane_signature >= signature_professions.size():
@@ -507,7 +515,7 @@ func _ensure_employed_lane(chunks: Array[PackedByteArray], catalog: Dictionary,
 					continue
 				var profession := int(signature_professions[lane_signature])
 				if profession == merchant_profession \
-						or profession == industrialist_profession \
+						or profession == landlord_profession \
 						or profession == unemployed_profession:
 					continue
 				if int(lane.employee_employed) != 0 or int(lane.owner_employed) != 0:

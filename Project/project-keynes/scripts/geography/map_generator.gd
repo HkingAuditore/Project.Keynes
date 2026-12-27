@@ -151,6 +151,9 @@ func native_daily_climate_suppressed() -> bool:
 func set_gameplay_start_config(config: Dictionary) -> void:
 	_gameplay_start_context = {"config": config.duplicate(true)} if not config.is_empty() else {}
 	_gameplay_start_report.clear()
+# 日常 HUD 只需要有效的开局格，避免复制整份嵌套报告。
+func gameplay_start_cell() -> int:
+	return int(_gameplay_start_report.get("cell", -1)) if _gameplay_start_report.get("ok", false) else -1
 func gameplay_start_report() -> Dictionary:
 	return _gameplay_start_report.duplicate(true)
 func consume_continuation_perf_summary() -> Dictionary:

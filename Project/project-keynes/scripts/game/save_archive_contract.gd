@@ -10,9 +10,9 @@ const REQUIRED_SECTIONS := [
 	"pkmi",
 ]
 ## New campaigns only. Container schema and native core move together.
-const PKMI_SCHEMA := 15
+const PKMI_SCHEMA := 16
 const MILB_SCHEMA := 6
-const LEGACY_MILITARY_REASON := "军事系统已升级，旧存档需要重新开局。"
+const LEGACY_MILITARY_REASON := "该存档无法使用。"
 
 const TECHNOLOGY_INDUSTRY_PROVIDER_ID := "technology_industry"
 const TECHNOLOGY_INDUSTRY_REVISION := 2

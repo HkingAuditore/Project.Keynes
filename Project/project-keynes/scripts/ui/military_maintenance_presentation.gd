@@ -88,7 +88,7 @@ static func building_hover_preview(host, role: String, row: Dictionary, disrepai
 	if not row.is_empty():
 		match role:
 			"barracks":
-				outputs.append({"name": "驻军名额", "icon": &"military.banner",
+				outputs.append({"name": "训练名额", "icon": &"military.banner",
 					"text": "+%s 人" % host._count_text(int(row.get("capacity", 0)))})
 			"fortification":
 				var bonus := float(row.get("fort_bonus", 0.0)) * (0.5 if disrepair else 1.0)

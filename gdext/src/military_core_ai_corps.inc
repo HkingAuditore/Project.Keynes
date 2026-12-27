@@ -153,16 +153,17 @@ bool decide_establishment(MilitaryCore &core, const MilitaryWorldDigest &digest,
 bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int32_t slot, uint64_t handle, bool austerity) {
     struct WarLine { const MilitaryFront *front; int side; MilitaryFrontAssessment view; bool covered = false; int32_t home = 0; };
     std::vector<WarLine> lines;
-    std::vector<uint8_t> sight;
+    static thread_local std::vector<uint8_t> sight;
+    sight.clear();
     const int32_t capital = (size_t)slot < digest.country_capital_cell.size() ? digest.country_capital_cell[(size_t)slot] : -1;
     for (const auto &line : core._fronts) {
         const auto *war = core.find_war_const(line.war);
         if (line.last_contact != core.last_day() || line.edges.empty() || !war || !war->active ||
             (war->attacker_handle != handle && war->defender_handle != handle)) continue;
-        if (sight.empty()) sight = core.military_sight(slot);
+        if (sight.empty()) core.fill_military_sight(slot,sight);
         WarLine row{&line, war->attacker_handle == handle ? 0 : 1};
         // Judge every line as an attack: that decides whether to attack.
-        row.view = core.assess_front(line, row.side, sight, 1);
+        row.view = core.assess_front(line, row.side, sight, 1, false);
         row.home = INT32_MAX;
         for (auto key : line.edges) row.home = std::min(row.home, core.cell_distance(capital,
             row.side ? core._terrain.neighbors[key] : (int32_t)(key / 6)));
@@ -182,6 +183,12 @@ bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int
         const auto &x = lines[a], &y = lines[b];
         if (x.covered != y.covered) return !x.covered;
         if (!x.covered && x.home != y.home) return x.home < y.home;
+        // Prefer a gap over piling another corps behind a full line.
+        const auto gap = [](const auto &line) {
+            const auto &v = line.view;
+            return v.width && v.enemy_known == FRONT_ENEMY_SEEN && v.deployed < v.width && v.enemy_heads_min > 0;
+        };
+        if (gap(x) != gap(y)) return gap(x);
         const int32_t dx = std::abs(x.view.share_bp - 5000), dy = std::abs(y.view.share_bp - 5000);
         return dx != dy ? dx < dy : x.front->id < y.front->id;
     });

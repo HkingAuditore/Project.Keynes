@@ -1,5 +1,10 @@
 #include "economy_runtime.h"
 #include "economy_cost_probe.h"
+#include "runtime_switch_registry.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "country_api.h"
 #include "country_ai_core.h"
 #include "economy_hash.h"
@@ -344,19 +349,31 @@ void NativeEconomyRuntime::publish_country_ai_digest() {
     }
     auto &facts = digest->district_facts;
     facts.assign(cell_people.size(), 0);
-    std::unordered_map<int32_t, std::unordered_set<uint64_t>> residents;
-    for (const auto &edge : family_memberships()) {
-        int32_t slot = -1, family = -1;
-        if (edge.people <= 0 || !population_store().valid_handle(edge.cohort_handle, slot) ||
-            !families_store().valid_handle(edge.family_handle, family)) continue;
-        const int32_t cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
-        if (district_index(cell) < 0) residents[cell].insert(edge.family_handle);
+    // Only the room flag is published. Stop collecting distinct residents as
+    // soon as that cell is full. Reuse capacity, never counts, between days.
+    const size_t limit = static_cast<size_t>(_family_max_per_district.get());
+    thread_local std::vector<std::vector<uint64_t>> residents;
+    residents.resize(cell_people.size());
+    for (auto &ids : residents) ids.clear();
+    {
+        EconomyCostProbe resident_probe("publish.country_ai.residents", _current_day.get());
+        resident_probe.set_work(family_memberships().size());
+        for (const auto &edge : family_memberships()) {
+            int32_t slot = -1, family = -1;
+            if (edge.people <= 0 || !pop.valid_handle(edge.cohort_handle, slot)) continue;
+            const int32_t cell = pop.page_cell[slot / COHORT_PAGE_SIZE];
+            if (static_cast<size_t>(cell) >= cell_people.size() || cell_people[cell] <= 0 ||
+                district_index(cell) >= 0) continue;
+            auto &ids = residents[cell];
+            if (ids.size() >= limit || !families.valid_handle(edge.family_handle, family)) continue;
+            if (std::find(ids.begin(), ids.end(), edge.family_handle) == ids.end())
+                ids.push_back(edge.family_handle);
+        }
     }
     for (size_t c = 0; c < cell_people.size(); ++c) {
         if (cell_people[c] <= 0 || district_index(static_cast<int32_t>(c)) >= 0) continue;
         if (!national_market()) facts[c] |= CountryAiEconomyDigest::REGIONAL;
-        if (residents[static_cast<int32_t>(c)].size() < static_cast<size_t>(_family_max_per_district.get()))
-            facts[c] |= CountryAiEconomyDigest::FAMILY_ROOM;
+        if (residents[c].size() < limit) facts[c] |= CountryAiEconomyDigest::FAMILY_ROOM;
         const size_t reached = c < _family_milestones_reached.size() ? _family_milestones_reached[c] : 0;
         if (reached < _family_milestone_populations.size() && cell_people[c] >= _family_milestone_populations[reached])
             facts[c] |= CountryAiEconomyDigest::MILESTONE;

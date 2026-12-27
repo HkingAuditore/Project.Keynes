@@ -130,7 +130,11 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
         const uint16_t moved_composite = population_store().composite_satisfaction[source];
         const int64_t source_handle =
             static_cast<int64_t>(population_store().handle_for_slot(source));
-        const int32_t signature = static_cast<int32_t>(population_store().signature_id[source]);
+        const auto source_identity = population_store().signature_id[source];
+        if (source_identity >= _signatures.size()) { error = "army_source_identity_invalid"; return false; }
+        const auto soldier = military_soldier_profession();
+        const int32_t signature = signature_for_profession_ethnicity(soldier, _signatures[source_identity].ethnicity_id);
+        if (signature < 0) { error = "army_soldier_identity_missing"; return false; }
         const int32_t profession = signature >= 0 &&
                 signature < static_cast<int32_t>(_signatures.size())
             ? _signatures[signature].profession_id : -1;

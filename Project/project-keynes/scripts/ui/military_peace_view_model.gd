@@ -10,13 +10,8 @@ class_name MilitaryPeaceViewModel
 ## (price / willingness / gap). Nothing here writes back, and no node is created
 ## — the window only writes values into a static scene.
 ##
-## Why `ceding_cells` is computed twice: `MilitaryViewModel.ceded_cells()`
-## treats a missing checkbox entry as checked (the old inline editor shipped
-## every occupied cell pre-ticked). A peace draft starts empty, so every
-## candidate is first pinned to false and the draft then re-enables the picked
-## ones. When `ceded_cells()` grows a `default_checked` parameter this shim goes
-## away; until then it keeps the default in one place (here) instead of changing
-## the meaning for the workspace.
+## Read all candidate rows once. Only the drawn list is capped; selection,
+## map highlights and invalidated demands always use the complete publication.
 
 const MilitaryViewModelScript = preload("res://scripts/ui/military_view_model.gd")
 
@@ -153,7 +148,8 @@ func peace_model(war_id: int, draft: Dictionary) -> Dictionary:
 			"enemy_owned": enemy_owned,
 		},
 		"incoming_offer": _incoming_offer(war, String(card.get("enemy_name", "敌国"))),
-		"terms": _evaluate(war_id, float(card.get("score", 0.0)), terms),
+		"terms": {"ok": false, "reason": "有 %d 格已不可割让，请取消勾选。" % cession.invalid}
+			if cession.invalid else _evaluate(war_id, float(card.get("score", 0.0)), terms),
 	}
 
 
@@ -240,36 +236,32 @@ func _enemy_slot(war: Dictionary) -> int:
 
 
 func _cession(war: Dictionary, draft: Dictionary) -> Dictionary:
-	var all: Dictionary = _vm.ceded_cells(war, {})
-	var checked := {}
-	for row in all.get("rows", []):
-		checked[int((row as Dictionary).get("id", -1))] = false
-	var picked := {}
-	var raw = draft.get("ceding", {})
-	if raw is Dictionary:
-		picked = raw
-	for key in picked.keys():
-		if bool(picked[key]):
-			checked[int(key)] = true
-	var result: Dictionary = _vm.ceded_cells(war, checked)
-	var rows: Array = result.get("rows", [])
-	var total := int(result.get("total", 0))
-	var capped := rows.size() > MAX_LIST_CELLS
-	if capped:
-		rows = rows.slice(0, MAX_LIST_CELLS)
-	# Every candidate belongs to the same enemy, so the per-row "原属〈国〉" note
-	# only repeats the window title and steals the label column.
-	var cleaned: Array = []
-	for row_value in rows:
-		var row: Dictionary = (row_value as Dictionary).duplicate()
-		row["note"] = ""
-		cleaned.append(row)
+	var source: Array = _vm.ceded_cells(war, {}).get("rows", [])
+	var candidates := PackedInt32Array()
+	var selected := selected_cells(draft)
+	var remaining := {}
+	for cell in selected:
+		remaining[cell] = true
+	var rows := []
+	var overflow := []
+	for entry in source:
+		var cell := int(entry.id)
+		candidates.append(cell)
+		var picked := remaining.erase(cell)
+		if rows.size() < MAX_LIST_CELLS:
+			rows.append(entry.merged({"note": ""}, true))
+		elif picked:
+			overflow.append(entry.merged({"note": "已选"}, true))
+	# Keep the first page stable while ticking. Include selected cells beyond
+	# the cutoff and retain invalidated demands as removable checked rows.
+	rows.append_array(overflow)
+	var invalid := []
+	for cell in remaining:
+		invalid.append({"id": cell, "label": _vm.cell_name(cell), "note": "已失效", "tooltip": "取消勾选以移除该要求"})
 	return {
-		"rows": cleaned,
-		"cells": result.get("cells", PackedInt32Array()),
-		"total": total,
-		"checked": int(result.get("checked", 0)),
-		"capped": capped,
+		"rows": invalid + rows, "candidates": candidates, "cells": selected,
+		"total": candidates.size(), "checked": selected.size(), "invalid": invalid.size(),
+		"capped": candidates.size() > MAX_LIST_CELLS,
 	}
 
 

@@ -234,6 +234,15 @@ bool NativeCountryRuntime::decode_save(const std::vector<uint8_t> &bytes, std::s
         staged._modifier_runtime = staged_modifier.get();
     }
     if (!staged.decode_save_in_place(bytes, error)) return false;
+    size_t header_cursor = 8; // validated PKCN magic + schema
+    uint64_t saved_catalog = 0;
+    if (read_le(bytes, header_cursor, saved_catalog) && saved_catalog != staged.catalog_hash()) {
+        staged._legacy_district_hash = staged.compute_state_hash();
+        for (size_t slot = 0; slot < staged._countries.active.size(); ++slot)
+            if (staged._countries.active[slot]) staged.refresh_discovery(static_cast<int32_t>(slot));
+        staged._normalized_district_hash = staged.compute_state_hash();
+        staged._state_hash_cache_valid = false;
+    }
 
     ModifierRuntime *live_modifier = _modifier_runtime;
     NativeEconomyRuntime *live_economy = _economy_runtime;
@@ -288,7 +297,10 @@ bool NativeCountryRuntime::decode_save_in_place(
         return false;
     }
     const uint64_t expected_catalog = catalog_hash();
-    if (saved_catalog != expected_catalog ||
+    // PKCN 20, agrarian route revision. Only prerequisites and reveal predicates
+    // changed. Both endpoints are pinned, and all ordered IDs are checked below.
+    const bool migrate_agrarian_routes = agrarian_route_migration(version, saved_catalog, expected_catalog);
+    if ((saved_catalog != expected_catalog && !migrate_agrarian_routes) ||
         cell_count != _cell_count ||
         good_count_value != static_cast<int32_t>(_good_ids.size()) ||
         profession_count != static_cast<int32_t>(_profession_ids.size()) ||

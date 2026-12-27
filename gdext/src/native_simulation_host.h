@@ -3,6 +3,7 @@
 #include "runtime_pod_protocol.h"
 #include "native_simulation_host_status.h"
 #include "runtime_worker_timing.h"
+#include "runtime_perf_diagnostics.h"
 #include "runtime_thread_retirement.h"
 #include "runtime_authority_control.h"
 #include "runtime_execution_context.h"

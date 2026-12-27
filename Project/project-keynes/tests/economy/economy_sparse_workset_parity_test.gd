@@ -1,6 +1,13 @@
 extends "res://tests/economy/economy_preview_basis_parity_test.gd"
 
 ## 大图两处聚落、仅早期技术；与全图/晚过滤路径比较逐日完整状态。
+func _profile() -> Dictionary:
+	var profile := super._profile()
+	# 未划区的两个聚落各自结算，明确覆盖两行分配。
+	profile.market_scope = WorldDifficulty.MarketScope.ADMIN_DISTRICT
+	return profile
+
+
 func _boot(compiled: Dictionary, _cells: int, seed: int) -> Object:
 	var cells := 6400
 	var ext := _new_ext(cells)
@@ -34,14 +41,18 @@ func _boot(compiled: Dictionary, _cells: int, seed: int) -> Object:
 func _run_compact_day(ext: Object, day: int) -> Dictionary:
 	var result := super._run_compact_day(ext, day)
 	if day == 0:
-		var cache: Dictionary = ext.get_economy_report().get("demand_basis_cache", {})
-		var slots := int(cache.get("allocated_slots", -1))
-		var row_bytes := 8 * (2 * int(cache.get("variant_count", 0))
-			+ 3 * int(cache.get("need_count", 0)))
-		_expect("only the two distant populated cells have a demand row on opening day",
-			int(cache.get("sample_day", -1)) == day and int(cache.get("registered_cells", -1)) == 2
-			and int(cache.get("valid_cells", -1)) == 2)
-		_expect("need and variant storage follows slot capacity on the 6400-cell map",
-			row_bytes > 0 and slots >= 2 and slots <= 4
-			and int(cache.get("values_bytes", -1)) == slots * row_bytes)
+		_check_opening_cache(ext, day)
 	return result
+
+
+func _check_opening_cache(ext: Object, day: int) -> void:
+	var cache: Dictionary = ext.get_economy_report().get("demand_basis_cache", {})
+	var slots := int(cache.get("allocated_slots", -1))
+	var row_bytes := 8 * (2 * int(cache.get("variant_count", 0))
+		+ 3 * int(cache.get("need_count", 0)))
+	_expect("only the two distant populated cells have a demand row on opening day",
+		int(cache.get("sample_day", -1)) == day and int(cache.get("registered_cells", -1)) == 2
+		and int(cache.get("valid_cells", -1)) == 2)
+	_expect("need and variant storage follows slot capacity on the 6400-cell map",
+		row_bytes > 0 and slots >= 2 and slots <= 4
+		and int(cache.get("values_bytes", -1)) == slots * row_bytes)

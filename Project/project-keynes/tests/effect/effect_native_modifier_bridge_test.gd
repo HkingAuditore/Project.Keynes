@@ -18,7 +18,8 @@ func _init() -> void:
 	_require(bool(ext.configure_effects(effect_catalog.compile_native_catalog()).get("ok", false)),
 		"effect configure")
 	var country := CountryFacadeScript.new()
-	_require(bool(country.configure(ext, 1, 991).get("ok", false)), "country configure")
+	_require(bool(country.configure(ext, 1, 991, null, {}, null,
+		modifier.compiled_catalog()).get("ok", false)), "country configure")
 	_require(bool(country.bootstrap(PackedByteArray([0])).get("ok", false)), "country bootstrap")
 
 	var handle := int(ext.get_country_cell_summary(0).get("country_handle", 0))

@@ -48,6 +48,8 @@ int64_t NativeEconomyRuntime::available_resource_amount(
 }
 
 void NativeEconomyRuntime::ensure_resource_lane(size_t idx) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     std::vector<int64_t> &remaining_lanes = resource_remaining_lanes();
     std::vector<int64_t> &harvest_lanes = resource_harvest_remaining_lanes();
     std::vector<uint32_t> &lane_generation = resource_lane_generation_lanes();
@@ -80,6 +82,8 @@ void NativeEconomyRuntime::ensure_resource_lane(size_t idx) {
 
 void NativeEconomyRuntime::consume_resource_amount(
         const ResourceAmount &item, int32_t cell, int64_t quantity) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     if (cell < 0 || cell >= _cell_count.get() || item.resource_id < 0 ||
         item.resource_id >= static_cast<int32_t>(_resource_ids.size())) return;
     const size_t idx = static_cast<size_t>(item.resource_id) * _cell_count.get() + cell;

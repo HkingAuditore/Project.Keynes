@@ -1,8 +1,23 @@
 extends SceneTree
 
 
+class VisibilityProbe extends CellInspectorViewModel:
+	var reads := 0
+	var resource_reads: Array[int] = []
+
+	func _resource_visibility_context(_cell_idx: int) -> Dictionary:
+		reads += 1
+		return {"sample": reads}
+
+	func _resource_state(_idx: int, _is_water: bool, visibility: Dictionary = {}) -> Array:
+		resource_reads.append(int(visibility.get("sample", -1)))
+		return []
+
+
 func _initialize() -> void:
 	var map := MapData.new(1, 1)
+	map.published_biome_history.resize(HexCell.HISTORY_LEN)
+	map.published_vegetation_history.resize(HexCell.HISTORY_LEN)
 	var cell := HexCell.new(0, 0)
 	cell.index = 0
 	cell.terrain = TerrainType.TERRAIN.STEPPE
@@ -27,6 +42,19 @@ func _initialize() -> void:
 	var vegetation := _find_metric(ecology.get("metrics", []), "ecology_vegetation")
 
 	var failures := PackedStringArray()
+	var probe := VisibilityProbe.new()
+	probe.set_context(map, null, null, null, 0.42, 22.0)
+	map.visible_arr = PackedByteArray([1])
+	map.explored_arr = PackedByteArray([1])
+	probe.build_tab_category(cell, "geography")
+	probe.build_tab_category(cell, "geography")
+	if probe.reads != 2 or probe.resource_reads != [1, 2]:
+		failures.append("geography must share one visibility sample per build, got %s" % [probe.resource_reads])
+	map.visible_arr[0] = 0
+	probe.build_tab_category(cell, "geography")
+	if probe.resource_reads.size() != 2:
+		failures.append("explored cells must not request current reserves")
+	map.visible_arr[0] = 1
 	var elevation := _find_metric(physical.get("gauges", []), "geography_elevation_gauge")
 	if elevation.get("value_text") != "+0.130":
 		failures.append("elevation gauge must report height above sea level, independent of landform")

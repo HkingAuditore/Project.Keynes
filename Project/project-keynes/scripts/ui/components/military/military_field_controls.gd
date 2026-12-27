@@ -95,7 +95,7 @@ func build(panel) -> void:
 	for action in [&"manage", &"deploy"]:
 		var link := UIControlParts.button()
 		link.text = "编制" if action == &"manage" else "调整战线"
-		link.tooltip_text = "打开战局，调整军团驻守的战线。" if action == &"deploy" \
+		link.tooltip_text = "右键战线直接部署，Shift 点选其他军团可一并调动。点击此处打开战局。" if action == &"deploy" \
 			else "打开军团编制与纪要。"
 		link.pressed.connect(panel._emit_action.bind(action, {}))
 		if action == &"deploy":

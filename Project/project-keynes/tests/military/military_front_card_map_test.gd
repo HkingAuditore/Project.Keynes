@@ -24,6 +24,9 @@ class Host extends Node:
 	var messages: Array = []
 	var _player_controller
 
+	func is_peace_window_open() -> bool:
+		return false
+
 	func _military_view_model() -> MilitaryViewModel:
 		return vm
 
@@ -33,6 +36,11 @@ class Host extends Node:
 
 class Camera extends RefCounted:
 	var events: Array = []
+	var offset := Vector2.ZERO
+	var zoom := 1.0
+
+	func safe_world_to_screen(world: Vector2) -> Vector2:
+		return world * zoom + offset
 
 	func safe_screen_to_world(screen: Vector2) -> Vector2:
 		return screen
@@ -43,6 +51,7 @@ class Camera extends RefCounted:
 
 
 class Layers extends RefCounted:
+	var strategy_layer := {"selected": 0, "additional": PackedInt64Array()}
 	func pick_at_world(world: Vector2) -> Dictionary:
 		if world.distance_to(FLAG) < 30.0:
 			return {"kind": "corps", "id": 102}
@@ -88,6 +97,7 @@ func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	root.theme = preload("res://assets/themes/player_session_theme.tres")
 	await _test_card()
+	await _test_tracking()
 	_test_offers()
 	await _test_drag()
 	print("military front card: %d failures" % _failures)
@@ -113,6 +123,10 @@ func _test_card() -> void:
 	_expect("ready corps first with backend days and rations",
 		not offers[0].disabled and "6 天可到" in offers[0].text and "口粮 +18" in offers[0].text)
 	_expect("unreachable corps says why and is disabled", offers[1].disabled and "没有可走的路线" in offers[1].text)
+	_expect("roster visible, reinforcements collapsed", card._stationed.get_child_count() == 1 and not card._offers.visible)
+	card._toggle.button_pressed = true
+	await process_frame
+	_expect("reinforcements expand", offers[0].is_visible_in_tree())
 	await _shot("front_card")
 	(card.find_child("Order2", true, false) as Button).pressed.emit()
 	_expect("order goes through the existing command", _session.orders.back()
@@ -144,6 +158,56 @@ func _sector(vm: MilitaryViewModel, front: int) -> Dictionary:
 	return {"front_id": front, "published_day": vm.published_day(),
 		"published_revision": vm.snapshot().get("published_revision"),
 		"publication_id": vm.snapshot().get("publication_id")}
+
+
+func _test_tracking() -> void:
+	var host := Host.new()
+	var hud := Control.new()
+	hud.name = "UIRoot"
+	hud.size = Vector2(1440, 850)
+	hud.position = Vector2(16, 20)
+	hud.scale = Vector2(0.8, 0.8)
+	host.add_child(hud)
+	root.add_child(host)
+	host.vm = _vm()
+	var camera := Camera.new()
+	var sector := _sector(host.vm, 31)
+	_expect("map route opens", Routes.open(host, sector, FRONT, camera.safe_world_to_screen))
+	var card := hud.get_node("MilitaryFrontPopup") as FrontPopup
+	await process_frame
+	await process_frame
+	var dock := card.position
+	camera.offset = Vector2(-80, 40)
+	await process_frame
+	_expect("side panel stays docked while panning", card.position == dock and card.visible)
+	camera.offset = Vector2.ZERO
+	card.docked = false
+	await process_frame
+	var start := card.position
+	camera.offset = Vector2(-80, 40)
+	await process_frame
+	_expect("pan follows the map in scaled HUD space", card.position.is_equal_approx(start + Vector2(-100, 50)))
+	camera.zoom = 0.8
+	await process_frame
+	_expect("zoom follows the same world point", card.position.is_equal_approx(start + Vector2(-275, -25)))
+	camera.offset.x = -900
+	await process_frame
+	_expect("offscreen anchor hides card", not card.visible and card.front == 31)
+	camera.offset = Vector2.ZERO
+	camera.zoom = 1.0
+	await process_frame
+	_expect("return restores card", card.visible and card.position.is_equal_approx(start))
+	camera.offset.x = -900
+	await process_frame
+	var ended := Fixture.model(_session)
+	ended.military.snapshot.fronts[0].active = false
+	host.vm = _vm(ended)
+	Routes.refresh(host)
+	camera.offset = Vector2.ZERO
+	await process_frame
+	_expect("ended offscreen front stays closed", not card.visible and card.front == 0 and not card.is_processing())
+	host.queue_free()
+	await process_frame
 
 
 func _test_offers() -> void:
@@ -229,6 +293,25 @@ func _test_drag() -> void:
 	drag.handle(owner, _button(false, FRONT, finger))
 	_expect("touch drop deploys", _session.orders.size() == sent + 1)
 
+	owner.layers.strategy_layer.selected = 102
+	var single := _button(true, FRONT, 0, MOUSE_BUTTON_RIGHT)
+	sent = _session.orders.size()
+	_expect("right click sends a single selected corps", drag.handle(owner, single) and _session.orders.size() == sent + 1
+		and _session.orders.back()[1] == {"corps_ids": PackedInt64Array([102]), "front_id": 31})
+	owner.layers.strategy_layer.selected = 103
+	var add := _button(true, FLAG)
+	add.shift_pressed = true
+	drag.handle(owner, add)
+	drag.handle(owner, _button(false, FLAG))
+	var right := _button(true, FRONT, 0, MOUSE_BUTTON_RIGHT)
+	sent = _session.orders.size()
+	_expect("one unreachable member blocks the whole command", drag.handle(owner, right) and _session.orders.size() == sent)
+	owner.sector = _sector(host.vm, 32)
+	_expect("right click deploys the selected group", drag.handle(owner, right) and _session.orders.size() == sent + 1
+		and _session.orders.back()[1] == {"corps_ids": PackedInt64Array([102, 103]), "front_id": 32})
+	owner.sector.published_day -= 1
+	_expect("stale right click refused", drag.handle(owner, right) and _session.orders.size() == sent + 1)
+	owner.sector = _sector(host.vm, 31)
 	_session.refuse = "军费不足"
 	drag.handle(owner, _button(true, FLAG))
 	drag.handle(owner, _motion(FRONT))

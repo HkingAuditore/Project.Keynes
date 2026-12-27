@@ -1,6 +1,7 @@
 #pragma once
 
 #include "military_core_catalog.h"
+#include "military_core_front_topology.h"
 #include "military_core_front_views.h"
 #include <algorithm>
 #include <map>
@@ -26,6 +27,7 @@ enum CorpsActivity : uint8_t {
 // A transfer owns an Economy custody key, never a combat, AI or map slot.
 struct MilitaryTransfer {
     enum Phase : uint8_t { BOARDING, TRAVELLING, RETURNING };
+    uint64_t course = 0; // nonzero until a civilian induction receipt arrives
     uint64_t lane = 0;
     int64_t heads = 0;
     int32_t origin = -1, cell = -1, unit = -1, kit = 0, condition = 0;
@@ -62,6 +64,7 @@ struct MilitaryCorps {
     std::vector<Deployment> deployments; // Published view only; never part of PKMI.
     bool template_locked = false;
     int64_t joined_today = 0; // scratch: reset by reinforcement before the report samples it
+    int32_t rally_cell = -1; // -1 follows the national capital
     bool recalling = false;
     int64_t opening = 0; // border stretch this idle corps marches to, 0 when none
     CorpsActivity activity = CORPS_IDLE;
@@ -131,6 +134,7 @@ struct MilitaryTrainingOrder {
     uint64_t equipped_slot_mask = 0;   // one bit per delivered equipment category
     std::array<int8_t, MILITARY_MAX_EQUIP_SLOTS> slot_delivered_quality{};
     std::array<int64_t, MILITARY_MAX_EQUIP_SLOTS> issued_goods{}; // paid milli-goods already fitted
+    uint64_t corps = 0; // civilian training plan, no personnel reserved
     uint16_t source_partial_equipment = 0; // same-unit re-equipment only
 };
 
@@ -317,7 +321,7 @@ struct MilitaryFront {
     uint64_t id = 0;
     int32_t war = -1;
     int64_t last_contact = -1;
-    uint8_t orders[2] = {0, 0};
+    uint8_t orders[2] = {1, 1}; // Steady advance for both sides on a new front.
     // One geographical focus per participant, never a formation waypoint.
     int32_t objective[2] = {-1, -1};
     enum Notice : uint8_t { NONE, SECURED, INVALIDATED };
@@ -365,21 +369,14 @@ struct MilitaryFront {
     };
     static constexpr int WINDOW = 14;
     std::vector<Day> journal;
-    // Derived on the immutable publication copy only. No alert history in PKMI.
-    struct Period {
-        int64_t first = -1, last = -1, heads = 0, arrivals = 0, losses = 0, control = 0;
-        int32_t samples = 0, organization = -1, ration_sum = 0, ration_days = 0, short_days = 0;
-    };
-    struct Briefing {
-        Period periods[2];
-        int32_t assigned = 0, focus = -1, short_classes = 0;
-        int64_t heads = 0, target = 0;
-        uint8_t staff_level = 0, supply_level = 0; // clear, warning, severe
-    } brief[2];
+    using Period = MilitaryFrontPeriod;
+    using Briefing = MilitaryFrontBriefing;
+    Briefing brief[2];
     MilitaryFrontAssessment assessment; // publication only, for the observing country
     // Last conflicting order absorbed on this side. A fresh order acknowledges it.
     uint64_t merged_from[2] = {0, 0};
     std::vector<uint32_t> edges;
+    FrontTopology topology; // derived after sync and load
 };
 
 // War aims are unilateral and non-binding. Reuse the treaty kind numbers;
@@ -433,6 +430,8 @@ struct MilitaryWar {
     MilitaryWarAim aims[2];
     MilitaryCampaignAccount account[2];
     int64_t ended = -1, campaign_days = 0;
+    int32_t territory_pending = 0;
+    bool repatriate = false;
     void finish(int64_t day) {
         if (!active) return;
         ended = day; active = 0;

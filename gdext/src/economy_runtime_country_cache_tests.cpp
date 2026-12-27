@@ -1,3 +1,4 @@
+#include "economy_derived_technology_scope.h"
 #include "economy_runtime.h"
 #include "economy_runtime_test_access.h"
 
@@ -48,6 +49,30 @@ bool EconomyTargetSelectorTests::run_country_epoch_cache(std::string &error) {
         rt._building_dependency_branch_group_offsets = {0, 0, 0};
     };
     initialize();
+    // Before activation the detached fixture has no live country. Only the
+    // derived worker may see the captured bitset, including a recursive query.
+    rt._technology_words = 1;
+    {
+        DerivedTechnologyScope scope(rt);
+        if (!expect(rt.cell_has_technology(0, 0, true) &&
+                rt.good_production_available(0, 0, true) &&
+                !rt.cell_has_technology(0, 0, false) &&
+                !rt.cell_has_technology(1, 0, true) &&
+                !rt.cell_has_technology(2, 0, true) &&
+                !rt.cell_has_technology(5, 0, true) &&
+                !rt.cell_has_technology(0, 3, true),
+                "derived_technology_pre_activation_scope")) return false;
+        {
+            auto other = std::make_unique<NativeEconomyRuntime>();
+            DerivedTechnologyScope nested(*other);
+            if (!expect(!rt.cell_has_technology(0, 0, true),
+                        "derived_technology_world_isolation")) return false;
+        }
+        if (!expect(rt.cell_has_technology(0, 0, true),
+                    "derived_technology_nested_restore")) return false;
+    }
+    if (!expect(!rt.cell_has_technology(0, 0, true),
+                "derived_technology_scope_leaked")) return false;
     rt.refresh_country_availability_cache();
     rt.refresh_country_territory_cache();
     if (!expect(rt._epoch_country_good_available ==

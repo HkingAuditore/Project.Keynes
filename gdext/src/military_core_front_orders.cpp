@@ -177,7 +177,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
             approaching = std::binary_search(staging.begin(), staging.end(), target) && a.path_cursor[s] < a.path_len[s];
             if (!approaching) {
                 std::vector<int32_t> path;
-                if (find_path(s, staging.front(), d, path, true, &staging) && !path.empty()) {
+                if (find_path(s, staging.front(), d, path, true, &staging, nullptr, false, true) && !path.empty()) {
                     target = path.back();
                     assign_path(s, path);
                     approaching = true;
@@ -221,7 +221,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
             const bool deferred = size_t(owner) < _path_daily_requests.size() &&
                 _path_daily_requests[owner] >= MILITARY_PATH_REQUESTS_PER_COUNTRY_DAY;
             if (deferred || !find_path(s, destinations.front(), d, path, true,
-                destinations.size() > 1 ? &destinations : nullptr) || path.empty()) {
+                destinations.size() > 1 ? &destinations : nullptr, nullptr, false, !returning) || path.empty()) {
                 stop(a, s); report(deferred ? CORPS_PLANNING : CORPS_NO_ROUTE); continue;
             }
             target = path.back();

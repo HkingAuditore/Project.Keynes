@@ -263,11 +263,101 @@ void MilitaryCore::clear_controller(int32_t cell) {
     refresh_contact_neighborhood(cell);
 }
 
+void MilitaryCore::demobilize_annexed(int defeated, int receiver, const MilitaryWorldDigest &d) {
+    const auto victim = country_handle_for_slot(defeated);
+    const auto winner = country_handle_for_slot(receiver);
+    if (!victim || !winner || defeated == receiver) return;
+    MilitaryCorps home;
+    home.country = winner;
+    int destination = corps_rally(home, d);
+    if (destination < 0) {
+        const auto it = std::find(d.cell_owner_slot.begin(), d.cell_owner_slot.end(), receiver);
+        if (it == d.cell_owner_slot.end()) return;
+        destination = int(it - d.cell_owner_slot.begin());
+    }
+    const auto retire = [&](uint64_t lane, int64_t count) {
+        if (count <= 0) return;
+        MilitaryIntent in;
+        in.kind = MILITARY_INTENT_ARMY_DISEMBARK;
+        in.reserved = 1;
+        in.country_a = winner;
+        in.source_id = lane;
+        in.cell = destination;
+        in.count = count;
+        _lane_intents.push_back(in);
+    };
+    for (auto &group : _corps) if (group.country == victim) {
+        for (const auto &move : group.transfers)
+            if (move.phase == MilitaryTransfer::TRAVELLING) retire(move.lane, move.heads);
+    }
+    for (size_t i = 0; i < _armies.active.size(); ++i) {
+        if (!_armies.active[i] || _armies.owner_slot[i] != defeated) continue;
+        retire(army_handle(int(i)), _armies.cached_headcount[i]);
+        handover_army_stock(int(i), MILITARY_LOT_GARRISON, destination, receiver);
+        destroy_army(int(i));
+    }
+    _corps.erase(std::remove_if(_corps.begin(), _corps.end(), [&](const auto &g) {
+        return g.country == victim;
+    }), _corps.end());
+    _training.erase(std::remove_if(_training.begin(), _training.end(), [&](const auto &o) {
+        return o.country_slot == defeated;
+    }), _training.end());
+    for (auto &stock : _stocks) if (stock.country_slot == defeated) stock.country_slot = receiver;
+    _stock_index_ok = false;
+}
+
+// Resolve against committed borders. Never infer a handover from proposed terms.
+void MilitaryCore::repatriate_corps(const MilitaryWorldDigest &digest) {
+    for (auto &war : _wars) {
+        if (!war.repatriate || war.territory_pending) continue;
+        war.repatriate = false;
+        for (auto &group : _corps) {
+            if (group.is_template || (group.country != war.attacker_handle && group.country != war.defender_handle)) continue;
+            const auto owner = country_slot_for_handle(group.country);
+            if (owner < 0) continue;
+            for (const auto *members : {&group.armies, &group.incoming}) for (auto handle : *members) {
+                int slot = -1;
+                if (!resolve_army(handle, slot)) continue;
+                auto &a = _armies;
+                const int from = a.cell[slot];
+                if (owner_of_cell(digest, from) == owner) continue;
+                int home = -1, distance = INT32_MAX;
+                for (int c = 0; c < _terrain.cell_count; ++c) {
+                    if (owner_of_cell(digest, c) != owner || (controller_of(c) >= 0 && controller_of(c) != owner) ||
+                        (size_t(c) < _terrain.is_water.size() && _terrain.is_water[c])) continue;
+                    const int steps = cell_distance(from, c);
+                    if (steps < distance) { home = c; distance = steps; }
+                }
+                if (home < 0) { war.repatriate = true; continue; }
+                if (exploration_is_live_for_army(slot)) cancel_exploration_task(slot, MILITARY_EXPLORATION_RESULT_CANCELLED);
+                if (a.engagement[slot] >= 0) set_army_engagement(slot, -1);
+                index_remove(slot);
+                a.cell[slot] = a.prev_cell[slot] = home;
+                a.target_cell[slot] = a.next_cell[slot] = a.area_id[slot] = -1;
+                a.moved_day[slot] = digest.day;
+                a.path_len[slot] = a.path_cursor[slot] = 0;
+                a.mission[slot] = MILITARY_MISSION_NONE;
+                a.stance[slot] = MILITARY_STANCE_HOLD;
+                index_insert(slot, home);
+                refresh_contact_neighborhood(from);
+                refresh_contact_neighborhood(home);
+                group.front = group.opening = 0;
+                group.recalling = false;
+                group.activity = CORPS_IDLE;
+            }
+        }
+    }
+}
+
 void MilitaryCore::on_cells_ceded_or_annexed(const std::vector<int32_t> &cells, int32_t new_owner) {
     for (int32_t cell : cells) {
         if (cell < 0 || cell >= _terrain.cell_count) continue;
         clear_controller(cell);   // occupation is void after a cession
-        transfer_garrison_owner(cell, -1, new_owner >= 0 ? new_owner : 0);
+        for (auto &stock : _stocks) if (stock.holder_kind == MILITARY_LOT_GARRISON && stock.holder == cell) {
+            stock.country_slot = new_owner;
+            _stock_index_ok = false;
+        }
+
         // Supply connectivity follows the live owner/controller map (design
         // 9.3), so only the ceded cells themselves need a refresh.
         if ((size_t)cell < _cell_owner_dirty.size()) _cell_owner_dirty[(size_t)cell] = 1;

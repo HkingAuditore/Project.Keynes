@@ -23,12 +23,13 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	player.configure(null, null, host, clock, null)
 	player.refresh_country_binding()
 	clock.set_speed(SPEED)
-	var prior_payroll := 0
-	var daily_pay := {}
 	var paid := []
 	var conversion_id := 0
 	var labor := {}
-	for day in range(1, 46):
+	for day in range(1, 55):
+		if day == 1:
+			var grant: Dictionary = scenario._country.grant_technology(scenario._player, &"tech.military.conscription", 2, 920001, true)
+			_expect("unlock conscription", grant.get("ok", false))
 		if day <= 6:
 			scenario.issue_for_day(day)
 		_publish_day(host, clock, day)
@@ -38,13 +39,15 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day == 6:
 			host.simulation_committed.disconnect(scenario._issue_military_on_boundary)
 			clock.current_day = 7.0
+			var corps := player.request_command(&"military.corps.create", {"name": "征召军团",
+				"int_pairs": PackedInt32Array([military.unit_ids().find("conscript"), 4])})
+			_expect("one four-person establishment", corps.get("effective_day") == 7)
 			var initial := player.request_command(&"military.force.set_target", {"mode": 0, "value": 2})
 			_expect("standing policy accepted", initial.get("effective_day") == 7)
 		var snap := military.country_snapshot(scenario._player)
-		if day in [15, 16, 20, 21, 30, 31, 40, 41] and (day < 40 or _stand_down):
-			var request := _conversion_request(military.encode_state())
-			_expect("one stable request while occupation change waits D%d" % day,
-				request > 0 and (request > conversion_id if day % 5 == 0 else request == conversion_id))
+		if day in [23, 34, 38] or (_stand_down and day == 46):
+			var request := _conversion_request(military.encode_state(), 30 if day < 38 else 31)
+			_expect("distinct durable transfer request D%d" % day, request > conversion_id)
 			conversion_id = request
 		paid.append(Vector3i(snap.get("payroll_paid_today", 0), snap.get("procurement_paid_today", 0), snap.get("upkeep_paid_today", 0)))
 		if paid.size() > 30:
@@ -53,8 +56,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 			continue
 		var settlement := military.last_daily_report()
 		_expect("actual structural movement, including final discharge D%d" % day,
-			settlement.get("settled_recruits") == (2 if day in [17, 22] else 0)
-			and settlement.get("settled_discharges") == (2 if day == 32 or (_stand_down and day == 42) else 0))
+			settlement.get("settled_recruits") == (2 if day in [24, 35] else 0)
+			and settlement.get("settled_discharges") == (2 if day == 39 or (_stand_down and day == 47) else 0))
 		_expect("aggregate expense agrees with Economy terminals D%d" % day,
 			settlement.get("booked_payroll", -1) == settlement.get("settled_payroll_cash", -2)
 			and settlement.get("booked_upkeep", -1) + settlement.get("booked_procurement", -1)
@@ -68,58 +71,36 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		var employed := _profession_population(pop, "soldier")
 		var unemployed := _profession_population(pop, "unemployed")
 		labor[day] = unemployed
-		@warning_ignore("integer_division")
-		daily_pay[day] = snap.planned_payroll_30 - prior_payroll + prior_payroll / 30
-		prior_payroll = snap.planned_payroll_30
-		if day in [19, 24, 34]:
-			_expect("treasury actually pays the standing cohort D%d" % day,
-				int(snap.get("payroll_paid_today", -1)) == daily_pay[day - 1] and daily_pay[day - 1] > 0)
-		if day == 37 and _stand_down:
-			clock.current_day = 38.0
-			var stand_down := player.request_command(&"military.force.set_target", {"mode": 0, "value": 0})
-			var discharge := player.request_command(&"military.force.set_auto_discharge", {"enabled": true})
-			_expect("zero-strength policy and discharge accepted", stand_down.get("effective_day") == 38 and discharge.get("effective_day") == 38)
-		if day >= 38:
-			# The same opening gains one resident on D41, before either army
-			# can settle a conversion. Compare with the independent control.
+		if day == 25:
+			clock.current_day = 26.0
+			var war := military.submit([{"op": "war.declare_forced", "country": scenario._player, "other": scenario._enemy, "effective_day": 26}])
+			var call_up := player.request_command(&"military.set_mobilization", {"tier": 3})
+			_expect("mobilization dated D26", war.get("effective_day") == 26 and call_up.get("effective_day") == 26)
+		if day == 37:
+			_expect("one war through D37", snap.wars.size() == 1)
+			if snap.wars.size() == 1:
+				var peace := military.submit([{"op": "test.peace.respond", "country": scenario._player,
+					"other": snap.wars[0].war_id, "count": 1, "effective_day": 38}])
+				_expect("peace dated D38", peace.get("effective_day") == 38)
+		if day == 45 and _stand_down:
+			clock.current_day = 46.0
+			var disband := player.request_command(&"military.corps.remove", {"other": snap.corps[0].id})
+			_expect("disband dated D46", disband.get("effective_day") == 46)
+		var expected := 0 if day < 24 or (_stand_down and day >= 47) else (4 if day >= 35 and day < 39 else 2)
+		_expect("D%d only the corps holds soldiers" % day, snap.soldiers_total == expected and not employed
+			and not snap.soldiers_garrisoned and not snap.enlisting_heads and not snap.outgoing_heads
+			and snap.soldiers_in_armies == expected and _total_population(pop) == pop.population)
+		_expect("D%d training holds no residents" % day, snap.soldiers_training == (2 if day in range(15, 24) or day in range(26, 35) else 0))
+		if day in [25, 36, 40]:
+			_expect("D%d pay reaches only enlisted people" % day, snap.payroll_paid_today == (44387 if day == 36 else 22193))
+		if day >= 45:
 			if not _stand_down:
 				_baseline[day] = [pop.population, unemployed]
-				_expect("control keeps standing strength D%d" % day, not snap.auto_discharge
-					and snap.soldiers_total == 2 and employed == 2 and not snap.outgoing_heads
-					and _total_population(pop) == pop.population)
-				continue
-			_expect("discharge switch delivered D%d" % day, snap.auto_discharge)
-			print("ZERO_DISCHARGE D", day, " roster=", snap.soldiers_total, " employees=", employed,
-				" outgoing=", snap.outgoing_heads, " total=", pop.population, " rows=", _total_population(pop), " labor=", unemployed, " target=", snap.effective_target)
-			_expect("zero-strength demobilization D%d" % day, snap.soldiers_total == (2 if day < 40 else 0)
-				and snap.outgoing_heads == (2 if day in [40, 41] else 0) and employed == (2 if day < 42 else 0))
-			_expect("no phantom refund D%d" % day, employed - snap.outgoing_heads == snap.soldiers_total
-				and _baseline.has(day) and pop.population == _baseline[day][0] and _total_population(pop) == pop.population
-				and unemployed == _baseline[day][1] + (2 if day >= 42 else 0))
-			continue
-		# POD conversion is submitted for E = D+1 after D's roster was booked.
-		# Its structural change becomes visible at E+1, not on E's publication.
-		var entering := 2 if day in [15, 16, 20, 21] else 0
-		var leaving := 2 if day in [30, 31] else 0
-		_expect("pending occupation changes are explicit on D%d" % day,
-			snap.enlisting_heads == entering and snap.outgoing_heads == leaving)
-		_expect("economic occupation plus pending changes equals roster D%d" % day,
-			employed + entering - leaving == snap.soldiers_total and _total_population(pop) == pop.population)
-		if day in [18, 27]:
-			clock.current_day = float(day + 1)
-			var change := player.request_command(&"military.set_mobilization", {"tier": 3 if day == 18 else 0})
-			_expect("mobilization order dated D%d" % (day + 1), change.get("effective_day") == day + 1)
-		if day == 18:
-			_expect("preview respects actual post capacity", snap.mobilization_preview[3].recruits == 2)
-		if day >= 17:
-			var expected := 4 if day >= 20 and day < 30 else 2
-			_expect("no immediate headcount change or duplicate refund D%d" % day, snap.soldiers_total == expected)
-			var occupation := 4 if day >= 22 and day < 32 else 2
-			_expect("economic soldier cohort D%d" % day, employed == occupation)
-	_expect("two volunteers leave the labor pool and return once", labor[21] - labor[22] == 2
-		and labor[32] - labor[31] == 2 and labor[33] == labor[32])
-	_expect("real payroll demand rises and falls with mobilization", daily_pay[19] > 0
-		and daily_pay[22] == 2 * daily_pay[19] and daily_pay[32] == daily_pay[19])
+			else:
+				var returned := 2 if day >= 47 else 0
+				_expect("D%d no phantom refund" % day, pop.population == _baseline[day][0] + returned
+					and unemployed == _baseline[day][1] + returned)
+	_expect("two volunteers leave and return once", labor[34] - labor[35] == 2 and labor[39] - labor[38] == 2)
 	player.queue_free()
 	return {}
 
@@ -145,7 +126,7 @@ static func _profession_population(snapshot: Dictionary, stable_id: String) -> i
 
 
 # PKMI bridge tail: four u64 cursors, count, then 92-byte pending rows.
-static func _conversion_request(bytes: PackedByteArray) -> int:
+static func _conversion_request(bytes: PackedByteArray, opcode: int) -> int:
 	if bytes.size() < 48: return -1
 	var pos := 12 + bytes.decode_u32(8) + 32
 	if pos + 4 > bytes.size(): return -1
@@ -154,7 +135,7 @@ static func _conversion_request(bytes: PackedByteArray) -> int:
 	if pos + rows * 92 != bytes.size(): return -1
 	var request := -1
 	for i in range(rows):
-		if bytes.decode_u32(pos + 88) == 24 and bytes.decode_u32(pos + 72) == 1:
+		if bytes.decode_u32(pos + 88) == opcode and bytes.decode_u32(pos + 72) == 1:
 			if request != -1: return -1
 			request = bytes.decode_s64(pos + 56)
 		pos += 92

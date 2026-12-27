@@ -13,7 +13,6 @@ func _run() -> void:
 	OS.set_environment("PK_GOLDEN_DOMAINS", "1")
 	var directory := ProjectSettings.globalize_path("user://test_diplomacy_envoys_%d" % OS.get_process_id())
 	OS.set_environment("PK_SAVE_DIR", directory)
-	root.get_node("GameSave")._repository = preload("res://scripts/game/save_repository.gd").new(directory)
 	# 只留一个不会自然触发的故事，画面里只剩外交。
 	if not await _start_story({}, ["evt.envoy.tribute"]):
 		return _finish()
@@ -121,8 +120,16 @@ func _peace_offer() -> void:
 
 
 func _paid_treaty_by_player() -> void:
-	var price := int(_relation().accept_non_aggression.get("deal_price", -1))
-	_order_deal(price)
+	var price := int(_relation().accept_non_aggression.get("cash_to_balance", -1))
+	var items := [{"kind": "treaty", "side": 0, "treaty": 2}]
+	var quote: Dictionary = _military.evaluate_diplomacy_trade(story_player, _other, items)
+	_expect("treaty row and trade table quote the same cash", price > 0 and quote.get("cash_to_balance") == price)
+	items.append({"kind": "cash", "side": 0, "amount_q16": price})
+	var preview: Dictionary = _military.evaluate_diplomacy_trade(story_player, _other, items)
+	_expect("exact quote is accepted before the next tax observation", bool(preview.accepted))
+	var receipt: Dictionary = _military.submit([{"op": "diplomacy.propose_trade", "country": story_player,
+		"other": _other, "items": items, "caller_sequence": 7001}])
+	_expect("the priced treaty is admitted: %s" % [receipt], bool(receipt.get("ok", false)))
 	await _advance_story(story_day + 3)
 	_expect("a quoted price is enough", price > 0 and bool(_relation().non_aggression))
 
@@ -134,12 +141,6 @@ func _order(country: int, op: String, extra: Dictionary) -> void:
 	row.merge(extra)
 	var receipt: Dictionary = _military.submit([row])
 	_expect("%s leaves the foreign capital" % op, bool(receipt.get("ok", false)))
-
-
-func _order_deal(price: int) -> void:
-	var receipt: Dictionary = _military.submit([{"op": "diplomacy.propose_deal", "country": story_player,
-		"other": _other, "count": 2, "value": price, "caller_sequence": 7001}])
-	_expect("the priced treaty is admitted: %s" % [receipt], bool(receipt.get("ok", false)))
 
 
 func _relation() -> Dictionary:

@@ -31,6 +31,28 @@ func _run() -> void:
 		_finish()
 		return
 
+	# Keep the original payroll regression's 14 miners and 2 managers per
+	# industrialist-owned lot. The current landlord mine has only 10 jobs.
+	var professions: PackedStringArray = native_catalog.profession_ids
+	var offsets: PackedInt32Array = native_catalog.building_employee_offsets
+	var role := offsets[mine_id]
+	if offsets[mine_id + 1] != role + 1:
+		_expect("payroll fixture expects a single source role", false)
+		_finish()
+		return
+	var owners: PackedInt32Array = native_catalog.building_owner_profession_ids
+	var employees: PackedInt32Array = native_catalog.building_employee_profession_ids
+	var slots: PackedInt64Array = native_catalog.building_employee_slots
+	var policies: PackedInt32Array = native_catalog.building_employee_wage_policies
+	owners[mine_id] = professions.find("industrialist")
+	employees[role] = professions.find("miner")
+	slots[role] = 14
+	employees.insert(role + 1, professions.find("manager"))
+	slots.insert(role + 1, 2)
+	policies.insert(role + 1, policies[role])
+	for index in range(mine_id + 1, offsets.size()):
+		offsets[index] += 1
+
 	var profile: Dictionary = load(
 		"res://data/economy/default_economy.tres").to_native_profile()
 	profile.market_cycle_days = 1
@@ -124,7 +146,9 @@ func _run() -> void:
 		var tids: PackedInt32Array = bsnap.get("group_type_ids", PackedInt32Array())
 		var gi := tids.find(mine_id)
 		if gi < 0:
-			continue
+			_expect("day %d coal mine exists (%s)" % [day,
+				report.get("last_building_rejection_reason", "")], false)
+			break
 		var cnt := int((bsnap.group_counts as PackedInt64Array)[gi])
 		var pu := int((bsnap.get("planned_utilization_q16", PackedInt32Array()) as PackedInt32Array)[gi])
 		var emp_offsets: PackedInt32Array = bsnap.get("employee_fill_offsets", PackedInt32Array())

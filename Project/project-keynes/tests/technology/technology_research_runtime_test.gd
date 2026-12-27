@@ -4,14 +4,18 @@ const EconomyCatalogScript = preload("res://scripts/economy/economy_catalog.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd")
 const TechnologyCatalogScript = preload("res://scripts/economy/technology_catalog.gd")
+const ModifierCatalogScript = preload("res://scripts/modifier/modifier_catalog.gd")
 
 var _failures := 0
+var _modifier_catalog: Dictionary
 
 func _init() -> void:
 	if not ClassDB.class_exists("DCWorldExt"):
 		print("[SKIP] DCWorldExt unavailable")
 		quit()
 		return
+	_modifier_catalog = ModifierCatalogScript.load_default().compile_native_catalog()
+	_expect("research modifier catalog compiles", _modifier_catalog.get("ok", false))
 	var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
 	_expect("catalog compiles", bool(compiled.get("ok", false)))
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
@@ -19,7 +23,7 @@ func _init() -> void:
 	var facade = CountryFacadeScript.new()
 	var profile := load("res://data/country/default_country.tres")
 	_expect("country research configures", bool(facade.configure(
-		ext, 1, 42, profile, compiled).get("ok", false)))
+		ext, 1, 42, profile, compiled, null, _modifier_catalog).get("ok", false)))
 	var goods: PackedStringArray = compiled.good_ids
 	var points_good := goods.find("technology_points")
 	var ids: PackedStringArray = compiled.technology_ids
@@ -166,7 +170,7 @@ func _init() -> void:
 	var restored_ext: Object = ClassDB.instantiate("DCWorldExt")
 	restored_ext.create_entities(1)
 	var restored_facade = CountryFacadeScript.new()
-	restored_facade.configure(restored_ext, 1, 42, profile, compiled)
+	restored_facade.configure(restored_ext, 1, 42, profile, compiled, null, _modifier_catalog)
 	restored_facade.bootstrap(PackedByteArray([0]), packet)
 	restored_ext.begin_country_restore()
 	for chunk in chunks:
@@ -175,7 +179,7 @@ func _init() -> void:
 	var restored_handle := int(restored_facade.cell_summary(0).country_handle)
 	var restored_snapshot: Dictionary = restored_facade.research_snapshot(restored_handle)
 	_expect("PKCN preserves sparse progress queues policy and hash",
-		bool(save_begin.get("ok", false)) and int(save_begin.schema_version) == 16
+		bool(save_begin.get("ok", false)) and int(save_begin.schema_version) == 20
 		and bool(save_end.get("ok", false)) and bool(restore_end.get("ok", false))
 		and int(restored_snapshot.technology_progress[seasonal]) == 7000
 		and restored_snapshot.queue_technology_indices == snapshot.queue_technology_indices
@@ -187,7 +191,7 @@ func _init() -> void:
 	var incompatible_ext: Object = ClassDB.instantiate("DCWorldExt")
 	incompatible_ext.create_entities(1)
 	var incompatible_facade = CountryFacadeScript.new()
-	incompatible_facade.configure(incompatible_ext, 1, 42, profile, incompatible_catalog)
+	incompatible_facade.configure(incompatible_ext, 1, 42, profile, incompatible_catalog, null, _modifier_catalog)
 	incompatible_facade.bootstrap(PackedByteArray([0]), packet)
 	incompatible_ext.begin_country_restore()
 	for chunk in chunks:
@@ -203,7 +207,7 @@ func _init() -> void:
 	trigger_incompatible_ext.create_entities(1)
 	var trigger_incompatible_facade = CountryFacadeScript.new()
 	trigger_incompatible_facade.configure(trigger_incompatible_ext, 1, 42, profile,
-		trigger_incompatible_catalog)
+		trigger_incompatible_catalog, null, _modifier_catalog)
 	trigger_incompatible_facade.bootstrap(PackedByteArray([0]), packet)
 	trigger_incompatible_ext.begin_country_restore()
 	for chunk in chunks:
@@ -226,7 +230,7 @@ func _expect_strict_flax_reveal(compiled: Dictionary, profile: Resource,
 	ext.create_entities(1)
 	var facade = CountryFacadeScript.new()
 	_expect("strict flax country configures", bool(facade.configure(
-		ext, 1, 43, profile, compiled).get("ok", false)))
+		ext, 1, 43, profile, compiled, null, _modifier_catalog).get("ok", false)))
 	var packet := {
 		"country_ids": PackedStringArray(["country.flax"]),
 		"country_names": PackedStringArray(["亚麻门槛测试国"]),
@@ -265,7 +269,7 @@ func _expect_equal_weight_progress_accumulates(compiled: Dictionary, profile: Re
 	ext.create_entities(1)
 	var facade = CountryFacadeScript.new()
 	_expect("equal-weight country configures", bool(facade.configure(
-		ext, 1, 42, profile, compiled).get("ok", false)))
+		ext, 1, 42, profile, compiled, null, _modifier_catalog).get("ok", false)))
 	_expect("equal-weight country bootstraps", bool(facade.bootstrap(
 		PackedByteArray([0]), packet).get("ok", false)))
 	var handle := int(facade.cell_summary(0).country_handle)
@@ -306,7 +310,7 @@ func _expect_equal_weight_progress_accumulates(compiled: Dictionary, profile: Re
 
 func _expect_elevated_cost_progress_roundtrip(compiled: Dictionary, profile: Resource,
 		ids: PackedStringArray) -> void:
-	# Industry era-reward penalty multiplies country.research.cost_factor above 1.0,
+	# Pottery kilns era-reward penalty multiplies country.research.cost_factor above 1.0,
 	# so sparse progress can legally exceed the catalog base cost. Restore must
 	# accept that ceiling instead of rejecting with research_progress_invalid.
 	var ext: Object = ClassDB.instantiate("DCWorldExt")
@@ -316,7 +320,7 @@ func _expect_elevated_cost_progress_roundtrip(compiled: Dictionary, profile: Res
 		ext, 1).get("ok", false)))
 	var facade = CountryFacadeScript.new()
 	_expect("elevated-cost country configures", bool(facade.configure(
-		ext, 1, 9044, profile, compiled).get("ok", false)))
+		ext, 1, 9044, profile, compiled, null, _modifier_catalog).get("ok", false)))
 	var points_good := (compiled.good_ids as PackedStringArray).find("technology_points")
 	var gathering := ids.find("tech.gathering")
 	var stone_knapping := ids.find("tech.stone_knapping")
@@ -350,7 +354,7 @@ func _expect_elevated_cost_progress_roundtrip(compiled: Dictionary, profile: Res
 		PackedByteArray([0]), packet).get("ok", false)))
 	var handle := int(facade.cell_summary(0).country_handle)
 	var apply_request: int = modifiers.queue_apply(
-		&"era_reward.stone.industry.modifier",
+		&"era_reward.agrarian.pottery_kilns.modifier",
 		{"domain": 1, "scope": 2, "entity_handle": handle, "group_handle": 0},
 		{"type": 90, "id": 1}, -1, 1, 0)
 	_expect("elevated-cost era penalty queues", apply_request > 0)
@@ -359,7 +363,7 @@ func _expect_elevated_cost_progress_roundtrip(compiled: Dictionary, profile: Res
 		"ok", false)))
 	var cost_factor := float(ext.evaluate_modifier_stat(
 		1, handle, 0, "country.research.cost_factor", 1.0))
-	_expect("industry era penalty raises research cost_factor", cost_factor > 1.0)
+	_expect("pottery kilns era penalty raises research cost_factor", cost_factor > 1.0)
 	_expect("elevated-cost discovery queues", bool(facade.discover_research_signal(
 		handle, &"resource.arable_land", 0, 1, 0, 1).get("ok", false))
 		# Same fixture requirement as above: the crop sighting reveals the node,
@@ -396,7 +400,7 @@ func _expect_elevated_cost_progress_roundtrip(compiled: Dictionary, profile: Res
 	var restored_modifiers = ModifierFacadeScript.new()
 	restored_modifiers.configure(restored_ext, 1)
 	var restored_facade = CountryFacadeScript.new()
-	restored_facade.configure(restored_ext, 1, 9044, profile, compiled)
+	restored_facade.configure(restored_ext, 1, 9044, profile, compiled, null, _modifier_catalog)
 	restored_facade.bootstrap(PackedByteArray([0]), packet)
 	restored_ext.begin_country_restore()
 	for chunk in chunks:

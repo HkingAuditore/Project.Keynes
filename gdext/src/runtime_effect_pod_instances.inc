@@ -1,3 +1,22 @@
+// Keep command slices and transaction offsets together when retiring rows.
+template <typename StateType, typename Predicate>
+static bool compact_effect_rows(StateType &state, Predicate drop) {
+    if (std::none_of(state.transactions.begin(), state.transactions.end(), drop)) return false;
+    std::vector<RuntimeEffectPodCommand> commands;
+    commands.reserve(state.command_arena.size());
+    size_t write = 0;
+    for (auto tx : state.transactions) {
+        if (drop(tx)) continue;
+        const auto first = state.command_arena.begin() + tx.command_begin;
+        tx.command_begin = static_cast<uint32_t>(commands.size());
+        commands.insert(commands.end(), first, first + tx.command_count);
+        state.transactions[write++] = tx;
+    }
+    state.transactions.resize(write);
+    state.command_arena.swap(commands);
+    return true;
+}
+
 bool RuntimeEffectPodAuthority::upsert_instance(
         const RuntimeEffectPodInstanceInput &input, std::string &error) {
     error.clear();
@@ -92,6 +111,16 @@ bool RuntimeEffectPodAuthority::upsert_instance(
     const bool same_identity =
         instance.instance_id == input.instance_id &&
         instance.generation == input.generation;
+    // A one-shot has no modifier lifecycle to carry to its successor. Leaving
+    // its transaction behind would serialize a reference to a vanished source.
+    if (instance.instance_id == input.instance_id && instance.generation < input.generation &&
+            instance.lifecycle == RuntimeEffectPodLifecycle::EVENT &&
+            definition.lifecycle == RuntimeEffectPodLifecycle::EVENT) {
+        compact_effect_rows(_current, [&](const auto &tx) {
+            return tx.source_instance_id == instance.instance_id &&
+                   tx.source_generation == instance.generation;
+        });
+    }
     // A managed level/location transition advances the generation while the
     // downstream Modifier row still belongs to this instance identity. Losing
     // effect_applied or an in-flight transaction here would make a later

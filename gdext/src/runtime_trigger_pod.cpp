@@ -1,6 +1,7 @@
 #include "runtime_resolve_contract.h"
 #include "runtime_trigger_pod.h"
 #include "runtime_trigger_kernel.h"
+#include "runtime_trigger_empty_keys.h"
 #include "economy_cost_probe.h"
 #include "runtime_switch_registry.h"
 #include <algorithm>
@@ -16,7 +17,7 @@ namespace {
 constexpr uint32_t SAVE_MAGIC = 0x31445054u; // TPD1
 constexpr uint32_t SAVE_END = 0x31444e45u; // END1
 constexpr uint64_t FNV_OFFSET = 1469598103934665603ULL;
-constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+constexpr uint64_t FNV_PRIME = trigger_keys::prime;
 constexpr uint64_t fnv_prime_power(unsigned exponent) {
     uint64_t value = 1;
     for (unsigned i = 0; i < exponent; ++i) value *= FNV_PRIME;
@@ -235,6 +236,8 @@ void hash_snapshot_dual(const RuntimeTriggerSnapshot &snapshot,
             if (scalar_distinct) {
                 mix2_bytes(state.distinct_keys.data(),
                            state.distinct_keys.size() * sizeof(int64_t));
+            } else if (trigger_keys::mix_empty_row(state.distinct_keys, h1, h0, little_endian)) {
+                empty_keys += state.distinct_keys.size();
             } else for (const int64_t key : state.distinct_keys) {
                 if (key == std::numeric_limits<int64_t>::min()) {
                     // The sentinel contains seven zero bytes and one 0x80.

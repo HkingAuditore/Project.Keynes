@@ -31,11 +31,11 @@ bool MilitaryCore::treaty_in_force(int32_t a, int32_t b, uint8_t kind, int64_t d
 
 const char *MilitaryCore::treaty_block_reason(int32_t a, int32_t b, uint8_t kind, int64_t day) const {
     if (at_war(a, b)) return "at_war";
-    if (kind != DIPLO_TREATY_NON_AGGRESSION && any_embargo_between(a, b)) return "embargo_active";
     if (kind == DIPLO_TREATY_NON_AGGRESSION && day < nap_cooldown_until(a, b)) return "recent_breach";
     if (kind == DIPLO_TREATY_DEFENSIVE_PACT && day < defensive_pact_cooldown_until(a, b)) return "recent_breach";
     if (kind == DIPLO_TREATY_TRADE_AGREEMENT && day < trade_agreement_cooldown_until(a, b)) return "recent_breach";
     if (deal_pending(country_handle_for_slot(a), country_handle_for_slot(b))) return "deal_pending";
+    if (kind != DIPLO_TREATY_NON_AGGRESSION && any_embargo_between(a, b)) return "embargo_active";
     return nullptr;
 }
 
@@ -202,8 +202,6 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
                 cash_amount = it.amount;
             }
             if (cash_amount > 0) {
-                const int32_t payer_slot = country_slot_for_handle(payer);
-                if (payer_slot < 0 || last_country_cash(payer_slot) < cash_amount) return withdrawn();
                 DiplomacyPayment pay;
                 pay.id = _next_payment_id++;
                 pay.treaty = DIPLO_PAYMENT_TRADE_BUNDLE;
@@ -287,8 +285,7 @@ void MilitaryCore::withdraw_void_proposals(int64_t day) {
                 : row.kind == DIPLO_PROPOSE_TRADE_AGREEMENT ? DIPLO_TREATY_TRADE_AGREEMENT : row.kind;
             return treaty_block_reason(from, to, tk, day) != nullptr ||
                    (treaty_in_force(from, to, tk, day) &&
-                    !((tk == DIPLO_TREATY_NON_AGGRESSION && non_aggression_until(from, to) <= day + DIPLOMACY_RENEWAL_DAYS) ||
-                      (tk == DIPLO_TREATY_TRADE_AGREEMENT && trade_agreement_until(from, to) <= day + DIPLOMACY_RENEWAL_DAYS)));
+                    !treaty_renewable(from, to, tk, day));
         }
         if (row.kind == DIPLO_PROPOSE_GIFT) return at_war(from, to) || any_embargo_between(from, to);
         if (row.kind == DIPLO_PROPOSE_TRADE) {
@@ -341,22 +338,10 @@ const char *MilitaryCore::gift_block_reason(int32_t from, int32_t to, int64_t am
     return nullptr;
 }
 
-int32_t MilitaryCore::deal_bonus(int64_t amount, int64_t receiver_revenue) {
-    if (amount <= 0) return 0;
-    const int64_t income = std::max<int64_t>(MILITARY_MONEY_SCALE, receiver_revenue);
-    return (int32_t)std::min<int64_t>(30, mul_div(std::min(amount, income), 10000, income) / 40);
-}
-
-int64_t MilitaryCore::deal_price(int32_t to, const DiplomacyAcceptanceResult &answer) const {
-    const int32_t gap = answer.threshold - answer.score;
-    if (answer.accepted || gap < 1 || gap > 30) return -1;
-    const int64_t income = std::max<int64_t>(MILITARY_MONEY_SCALE, annual_revenue_q16(to));
-    // Round up to whole currency units: the quote always closes the gap, and
-    // one unit less never does.
-    int64_t least = mul_div(income, 40 * gap, 10000);
-    if (deal_bonus(least, income) < gap) ++least;
-    const int64_t units = ceil_div_pos(least, MILITARY_MONEY_SCALE);
-    return units * MILITARY_MONEY_SCALE;
+bool MilitaryCore::treaty_renewable(int32_t a, int32_t b, uint8_t kind, int64_t day) const {
+    const int64_t until = kind == DIPLO_TREATY_NON_AGGRESSION ? non_aggression_until(a, b)
+                        : kind == DIPLO_TREATY_TRADE_AGREEMENT ? trade_agreement_until(a, b) : -1;
+    return until > day && until - day <= DIPLOMACY_RENEWAL_DAYS;
 }
 
 bool MilitaryCore::deal_pending(uint64_t a, uint64_t b) const {
@@ -407,8 +392,7 @@ void MilitaryCore::settle_diplomacy_payment(const MilitaryIntentReceipt &receipt
         note_diplomacy(DIPLO_NOTE_GIFT, row.from_handle, row.to_handle, uint8_t(row.gain), row.amount, _last_day);
     }
     if (row.caller >= 0) {
-        const char *cmd_name = row.treaty == DIPLO_PAYMENT_TRADE_BUNDLE ? "diplomacy.propose_trade"
-            : row.treaty ? "diplomacy.propose_deal" : "diplomacy.send_gift";
+        const char *cmd_name = row.treaty ? "diplomacy.propose_trade" : "diplomacy.send_gift";
         _player_command_rejections.push_back({cmd_name, row.caller, paid ? "ok" : "diplomacy_payment_failed", paid});
     }
 }

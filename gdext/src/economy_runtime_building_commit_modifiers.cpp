@@ -3,8 +3,6 @@
 namespace pk {
 
 using namespace godot;
-
-
 using namespace variant_helpers;
 
 namespace {
@@ -12,9 +10,7 @@ using Clock = std::chrono::steady_clock;
 double elapsed_ms(const Clock::time_point &start) {
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
-} // namespace
 
-namespace {
 constexpr int32_t kEconomyDomain = ModifierApi::ECONOMY;
 constexpr int32_t kCountryDomain = ModifierApi::COUNTRY;
 constexpr int32_t kCityGroupScope = ModifierApi::GROUP;
@@ -54,6 +50,7 @@ void NativeEconomyRuntime::refresh_local_economy_factors() {
     modifier_api::collect_scope_stat_entries(*_modifier_runtime,
         kEconomyDomain, kCityGroupScope, local.stats.data(), local.stats.size(), cells, stats);
     local.values.clear();
+    local.cell_flags.assign(_cell_count.get(), 0);
     for (size_t i = 0; i < cells.size(); ++i) {
         if (cells[i] >= static_cast<uint64_t>(_cell_count.get())) continue;
         const int32_t stat = stats[i];
@@ -63,7 +60,13 @@ void NativeEconomyRuntime::refresh_local_economy_factors() {
             kEconomyDomain, stat, 0, cells[i], bias ? 0.0 : 1.0);
         const int32_t value = bias ? static_cast<int32_t>(std::round(result))
                                    : modifier_factor_q16(result);
-        local.values[LocalEconomyFactors::key(static_cast<int32_t>(cells[i]), stat)] = value;
+        const int32_t cell = static_cast<int32_t>(cells[i]);
+        local.values[LocalEconomyFactors::key(cell, stat)] = value;
+        local.cell_flags[cell] |= LocalEconomyFactors::HAS_LOCAL_VALUE;
+        if (value != Q16_ONE && std::find(local.household_use.begin(),
+                local.household_use.end(), stat) != local.household_use.end()) {
+            local.cell_flags[cell] |= LocalEconomyFactors::HAS_HOUSEHOLD_USE;
+        }
     }
     local.version = version;
     local.valid = true;
@@ -495,22 +498,20 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
         if (cache.cell != group.cell || cache.type_id != group.type_id ||
             cache.owner_signature_id != group.owner_signature_id)
             ++_building_factor_miss_identity_epoch;
-        // 命中缓存不申请整行写租约；只有实际重算才进入既有跟踪写路径。
-        auto writable_group = building_at(group_index);
-        writable_group.output_factor_q16 = Q16_ONE;
+        uint64_t modifier_handle = 0;
+        int32_t output_factor_q16;
         if (!cell_country_valid) {
-            writable_group.modifier_handle = 0;
             const double unowned_factors[] = {
                 static_cast<double>(family_owned_factor_q16) / Q16_ONE,
                 static_cast<double>(cell_sector_factor_q16) / Q16_ONE};
-            writable_group.output_factor_q16 = combine_additive_output_q16(
+            output_factor_q16 = combine_additive_output_q16(
                 unowned_factors, 2);
         } else {
-            writable_group.modifier_handle = modifier_api::ensure_building_identity(*_modifier_runtime,
+            modifier_handle = modifier_api::ensure_building_identity(*_modifier_runtime,
                 group.cell, group.type_id, group.owner_signature_id);
             const double building_factor =
                 modifier_api::economy_building_output_factor(*_modifier_runtime,
-                    writable_group.modifier_handle, static_cast<uint64_t>(group.cell), sector);
+                    modifier_handle, static_cast<uint64_t>(group.cell), sector);
             const double exact_building_factor = exact_building_stat_id >= 0
                 ? modifier_api::effective_value(*_modifier_runtime,
                     kEconomyDomain, exact_building_stat_id, 0,
@@ -528,9 +529,11 @@ void NativeEconomyRuntime::refresh_building_modifier_factors() {
                 static_cast<double>(cell_sector_factor_q16) / Q16_ONE,
                 building_factor,
                 exact_building_factor};
-            writable_group.output_factor_q16 = combine_additive_output_q16(
+            output_factor_q16 = combine_additive_output_q16(
                 owned_factors, 11);
         }
+        buildings_store().modifier_handle.write_scalar(group_index, modifier_handle, market_mutation_sink());
+        buildings_store().output_factor_q16.write_scalar(group_index, output_factor_q16, market_mutation_sink());
         cache.country_factor_q16 = country_factor_q16;
         cache.sector_factor_q16 = sector_factor_q16;
         cache.research_factor_q16 = research_factor_q16;

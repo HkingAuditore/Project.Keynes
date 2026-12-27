@@ -8,7 +8,6 @@ const RecallAll := preload("res://scripts/ui/components/military/military_recall
 const PushAxis := preload("res://scripts/ui/components/military/military_front_push_axis.gd")
 const WIDTH := 400.0
 const MARGIN := 12.0
-const OFFERS := 3
 
 signal details_requested(front_id: int)
 signal logistics_requested(front_id: int)
@@ -17,20 +16,29 @@ var submit: Callable
 var front := 0
 var prefer := 0
 var _anchor := Vector2.ZERO
+var _project: Callable
 var _vm: MilitaryViewModel
 var _line := {}
 var _order_sent := []  # [order, first day it can show]
 var _sent := {}        # corps id -> first day it can show
 var _title := Kit.new_label("", Kit.VALUE, Kit.INK, "title")
 var _verdict := Kit.new_label("", Kit.BODY, Kit.MUTED, "strong")
+var _balance := preload("res://scripts/ui/components/military/military_force_versus.gd").new()
 var _axis := PushAxis.new()
-var _sides := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _sides := Kit.vbox(2)
+var _ours := Kit.pair()
+var _enemy := Kit.pair()
 var _outlook := Kit.wrapped("", Kit.BODY, Kit.INK, "strong")
-var _why := Kit.flow(14)
 var _short := Kit.button("")
 var _orders: Array[Button] = []
 var _recall := RecallAll.new()
 var _offers := Kit.vbox(4)
+var _stationed := Kit.vbox(2)
+var _roster := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
+var _toggle := Kit.button("调入军团")
+var _body := Kit.vbox(5)
+var _scroll := Kit.scroll(_body)
+var docked := true
 var _note := Kit.wrapped("", Kit.NOTE, Kit.MUTED)
 
 
@@ -39,28 +47,35 @@ func _init() -> void:
 	content_margin = Vector4(16, 12, 16, 12)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size.x = WIDTH
-	var body := Kit.vbox(5)
-	add_child(body)
+	var body := _body
+	add_child(_scroll)
+	_axis._mid_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_axis._mid_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_axis._mid_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var head := Kit.hbox(8)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(_title)
 	head.add_child(_verdict)
 	var close := Kit.button("×")
+	close.custom_minimum_size.x = 36
 	close.tooltip_text = "关闭"
 	close.pressed.connect(dismiss)
 	close.name = "Close"
 	head.add_child(close)
 	body.add_child(head)
 	body.add_child(_axis)
+	_sides.add_child(_ours)
+	_sides.add_child(_enemy)
 	body.add_child(_sides)
+	body.add_child(_balance)
 	body.add_child(_outlook)
-	body.add_child(_why)
 	_short.pressed.connect(func(): logistics_requested.emit(front))
 	body.add_child(_short)
 	var orders := Kit.flow(6)
 	for index in Read.STANCES:
 		var item := Kit.button(Read.ORDERS[index])
+		Kit.illustrate(item, [&"military.army.defense", &"military.war.front", &"military.army.attack"][index])
 		item.name = "Order%d" % index
 		item.tooltip_text = Read.ORDER_TIPS[index]
 		item.pressed.connect(_order.bind(index))
@@ -68,6 +83,13 @@ func _init() -> void:
 		_orders.append(item)
 	body.add_child(orders)
 	body.add_child(Kit.Rule.new())
+	body.add_child(_roster)
+	body.add_child(_stationed)
+	_toggle.toggle_mode = true
+	_toggle.toggled.connect(func(on):
+		_offers.visible = on
+		_place.call_deferred())
+	body.add_child(_toggle)
 	body.add_child(_offers)
 	_recall.confirmed.connect(_recall_all)
 	body.add_child(_recall.button)
@@ -77,27 +99,35 @@ func _init() -> void:
 	more.pressed.connect(func(): details_requested.emit(front))
 	body.add_child(more)
 	visible = false
+	set_process(false)
 
 
 ## False when the published frame has no live line of that identity.
-func open(vm: MilitaryViewModel, front_id: int, anchor: Vector2, prefer_corps: int = 0) -> bool:
+func open(vm: MilitaryViewModel, front_id: int, anchor: Vector2, prefer_corps: int = 0,
+		project: Callable = Callable()) -> bool:
 	if front_id != front:
 		_order_sent.clear()
 		_sent.clear()
 		_recall.disarm()
-		_note.text = ""
+		_toggle.button_pressed = false
+		_scroll.scroll_vertical = 0
+		_say("", Kit.MUTED)
 	front = front_id
 	prefer = prefer_corps
 	_anchor = anchor
+	_project = project
 	if not refresh(vm):
 		return false
 	visible = true
+	set_process(true)
 	_place()
 	_orders[clampi(int(_line.get("order", 0)), 0, _orders.size() - 1)].grab_focus.call_deferred()
 	return true
 
 
 func dismiss() -> void:
+	set_process(false)
+	_project = Callable()
 	visible = false
 	front = 0
 
@@ -120,15 +150,18 @@ func refresh(vm: MilitaryViewModel) -> bool:
 	var head := Read.headline(line)
 	Kit.say(_verdict, head[0], head[1])
 	_axis.refresh(vm, line)
-	Kit.say(_sides, "我方 %s · 敌方 %s" % [Read.own_text(view), Read.enemy_text(view)], Kit.INK)
-	_outlook.text = Read.forecast(vm, line)
+	_balance.display(int(view.get("effective_power", view.get("own_power", view.get("own_heads", 0)))),
+		int(view.get("opposing_power", view.get("enemy_power_min", view.get("enemy_heads_min", 0)))), String(view.get("enemy_known", "none")))
+	_ours.show_pair("我方", Read.own_text(view), Kit.OURS)
+	_enemy.show_pair("敌方", Read.enemy_text(view), Kit.FOE)
+	_sides.tooltip_text = Read.deployment_text(view)
+	_sides.mouse_filter = Control.MOUSE_FILTER_PASS
+	_outlook.text = Read.forecast(vm, line, true)
 	_outlook.visible = not _outlook.text.is_empty()
 	var why := Read.reasons(line)
-	Kit.rows(_why, range(why.size()), func(_key): return Kit.new_label("", Kit.NOTE, Kit.INK),
-		func(label: Label, index: int):
-			Kit.say(label, ("＋ " if why[index][0] else "－ ") + why[index][1],
-				Kit.OURS if why[index][0] else Kit.FOE))
-	_why.visible = not why.is_empty()
+	for item in why:
+		_sides.tooltip_text += "\n" + ("＋ " if item[0] else "－ ") + item[1]
+	_axis._battle_row.visible = false
 	var short := Read.shortages(line)
 	_short.visible = not short.is_empty()
 	_short.text = "缺%s · 查看后勤" % "、".join(short.map(func(item): return item[0]))
@@ -158,7 +191,7 @@ static func offers(vm: MilitaryViewModel, front_id: int, prefer_corps: int) -> A
 			continue
 		var quote: Dictionary = row.get("deployments", {}).get(front_id, {})
 		out.append({"id": int(row.id), "ready": quote.get("status", "") == "ready",
-			"text": quote_text(quote), "days": int(quote.get("days", 0))})
+			"source": int(row.get("front_id", 0)), "text": quote_text(quote), "days": int(quote.get("days", 0))})
 	out.sort_custom(func(a, b):
 		if (a.id == prefer_corps) != (b.id == prefer_corps): return a.id == prefer_corps
 		if a.ready != b.ready: return a.ready
@@ -184,8 +217,12 @@ func _show_orders() -> void:
 
 
 func _show_offers() -> void:
-	var rows := offers(_vm, front, prefer).slice(0, OFFERS)
+	var rows := offers(_vm, front, prefer)
+	var by_id := {}
+	for row in rows:
+		by_id[row.id] = row
 	var names := Read.corps_names(_vm.snapshot())
+	var sources := Read.front_names(_vm)
 	Kit.rows(_offers, rows.map(func(row): return row.id),
 		func(id: int) -> Control:
 			var item := Kit.button("")
@@ -194,13 +231,14 @@ func _show_offers() -> void:
 			item.pressed.connect(_reinforce.bind(id))
 			return item,
 		func(item: Button, id: int):
-			for row in rows:
-				if row.id != id:
-					continue
-				item.text = "增派 %s\n%s" % [names.get(id, "军团"), "已下令" if _sent.has(id) else row.text]
-				item.tooltip_text = item.text
-				item.disabled = _sent.has(id) or not row.ready)
-	_offers.visible = not rows.is_empty()
+			var row: Dictionary = by_id[id]
+			var source: String = sources.get(row.source, "其他战线") if row.source else "空闲"
+			item.text = "增派 %s · %s\n%s" % [names.get(id, "军团"), source, "已下令" if _sent.has(id) else row.text]
+			item.tooltip_text = item.text
+			item.disabled = _sent.has(id) or not row.ready)
+	_toggle.text = "调入军团　%d" % rows.size()
+	_toggle.visible = not rows.is_empty()
+	_offers.visible = _toggle.button_pressed and _toggle.visible
 
 
 func _order(index: int) -> void:
@@ -214,10 +252,23 @@ func _order(index: int) -> void:
 
 func _show_recall() -> void:
 	var here := []
-	for row in _vm.snapshot().get("corps", []):
+	var roster := {}
+	var snap := _vm.snapshot()
+	var names := Read.corps_names(snap)
+	for row in snap.get("corps", []):
 		if not row.get("closing", false) and int(row.get("front_id", 0)) == front and not _sent.has(int(row.id)):
 			here.append(int(row.id))
+			roster[int(row.id)] = row
 	_recall.offer(here)
+	_roster.text = "驻线军团　%d" % here.size()
+	if _line.has("front_score_total_q16"):
+		_roster.text += "　　战果 " + Read.signed_score(float(_line.front_score_total_q16) / 65536.0)
+	Kit.rows(_stationed, here, func(_id): return Kit.pair(),
+		func(item, id):
+			var row: Dictionary = roster[id]
+			item.key.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			item.tooltip_text = names.get(id, "军团")
+			item.show_pair(names.get(id, "军团"), "%s 人 · %s" % [Kit.heads(row.actual_heads), Read.ACTIVITY[int(row.activity)]], Kit.INK))
 
 
 func _recall_all(ids: Array) -> void:
@@ -243,7 +294,7 @@ func _send(command: StringName, args: Dictionary) -> Dictionary:
 		return {}
 	var result: Dictionary = submit.call(command, args)
 	if result.get("ok", false):
-		_say("已下令，次日生效", Kit.MUTED)
+		_say("已下令 · 第 %d 日生效" % int(result.get("effective_day", _vm.published_day() + 1)), Kit.MUTED)
 		_note.set_meta("waiting", true)
 	else:
 		_say(String(result.get("message", "没能下达，请重试")), Kit.FOE)
@@ -254,7 +305,7 @@ func rejected(text: String) -> void:
 	_order_sent.clear()
 	_sent.clear()
 	_say("未执行：" + text, Kit.FOE)
-	if _vm != null and visible:
+	if _vm != null and front != 0:
 		_show_orders()
 		_show_offers()
 		_show_recall()
@@ -267,18 +318,44 @@ func _say(text: String, color: Color) -> void:
 
 
 func _place() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or front == 0:
 		return
-	reset_size()
+	_update_position()
+
+
+func _process(_delta: float) -> void:
+	_update_position()
+
+
+func _update_position() -> void:
 	var view := get_viewport_rect().size
 	var room := get_parent_control().size if get_parent_control() != null else view
-	var at := _anchor + Vector2(28, -size.y * 0.5)
+	var available := maxf(1, room.y - 2 * MARGIN)
+	var height := minf(available, _body.get_combined_minimum_size().y + get_theme_stylebox("panel").get_minimum_size().y)
+	var target := Vector2(minf(WIDTH + 20, room.x - 2 * MARGIN), height)
+	if not size.is_equal_approx(target):
+		size = target
+	if docked:
+		position = Vector2(MARGIN, (room.y - size.y) * 0.5)
+		return
+	var anchor := _anchor
+	if not _project.is_null():
+		if not _project.is_valid():
+			dismiss()
+			return
+		# Follow the drawn map frame, independent of simulation publications.
+		var screen: Vector2 = _project.call(_anchor)
+		anchor = get_parent_control().get_global_transform_with_canvas().affine_inverse() * screen
+		visible = Rect2(Vector2.ZERO, room).has_point(anchor)
+		if not visible:
+			return
+	var at := anchor + Vector2(28, -size.y * 0.5)
 	if at.x + size.x > room.x - MARGIN:
-		at.x = _anchor.x - size.x - 28
+		at.x = anchor.x - size.x - 28
 	position = at.clamp(Vector2(MARGIN, MARGIN), (room - size - Vector2(MARGIN, MARGIN)).max(Vector2(MARGIN, MARGIN)))
 
 
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed(&"ui_cancel"):
+	if front != 0 and event.is_action_pressed(&"ui_cancel"):
 		dismiss()
 		get_viewport().set_input_as_handled()

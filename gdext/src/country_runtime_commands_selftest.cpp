@@ -36,6 +36,21 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
     // capital, including the old CPD2 identity used by the economy section.
     if (_cell_count == 2 && _countries.territory_count[slot] == 2) {
         NativeCountryRuntime legacy(*this);
+        // v18 supported only a single regime. Use the primary law in this
+        // isolated runtime, keeping its stored capabilities consistent.
+        if (legacy._political_regime_slot_ids.size() > 1) {
+            legacy._political_regime_slot_ids.resize(1);
+            auto &countries = legacy._countries;
+            countries.political_regime_slot_laws = countries.political_regime_id;
+            for (size_t i = 0; i < countries.active.size(); ++i) {
+                const auto law = static_cast<size_t>(countries.political_regime_id[i]);
+                if (law >= legacy._political_regime_capability_bits.size()) {
+                    error = "country_protocol_legacy_regime_invalid";
+                    return false;
+                }
+                countries.political_regime_capability_bits[i] = legacy._political_regime_capability_bits[law];
+            }
+        }
         const int32_t capital = _countries.capital_cell[slot];
         const int32_t released = 1 - capital;
         PackedInt32Array neighbors;
@@ -52,8 +67,45 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
         const uint64_t clean_hash = legacy.compute_state_hash();
         legacy._cell_district_id[released] = legacy._cell_district_id[capital];
         CountryCoreCheckpoint old;
-        if (!legacy.capture_core_checkpoint(old, error) || old.business_state_hash == clean_hash ||
-            !legacy.restore_core_checkpoint(old, error) || legacy._cell_district_id[released] != -1 ||
+        if (!legacy.capture_core_checkpoint(old, error) || old.business_state_hash == clean_hash)
+            return false;
+        // A v20 snapshot with a stale district must be rejected. The historical
+        // repair applies only to v18, before the two decree bytes per district.
+        std::string modern_error;
+        if (legacy.restore_core_checkpoint(old, modern_error) ||
+            modern_error != "country_checkpoint_business_state_mismatch") {
+            error = "country_protocol_modern_release_invalid_hash_accepted";
+            return false;
+        }
+        static_assert(CountryApi::SCHEMA_VERSION == 20, "Review legacy PKCN fixture layout");
+        auto &payload = old.canonical_pkcn;
+        const size_t decree_bytes = legacy._admin_districts.size() * 2;
+        if (payload.size() < 12 + decree_bytes || old.country_schema_version != 20) return false;
+        payload.erase(payload.end() - 4 - decree_bytes, payload.end() - 4);
+        // v19 added a slot count and law indices after each country row.
+        size_t cursor = 2 * 4 + 4 * 8 + 9 * 4; // PKCN fixed header
+        for (const auto *ids : {&legacy._good_ids, &legacy._profession_ids,
+                &legacy._building_type_ids, &legacy._technology_ids, &legacy._research_signal_ids}) {
+            for (const auto &id : *ids) cursor += 4 + id.size();
+        }
+        const auto &rows = legacy._countries;
+        const size_t slot_bytes = 4 * (1 + legacy._political_regime_slot_ids.size());
+        for (size_t i = 0; i < rows.active.size(); ++i) {
+            cursor += 1 + 4 + 8 + rows.stable_id[i].size() + rows.display_name[i].size()
+                    + 4 + 8 + 8 + 3 * 4;
+            if (cursor + slot_bytes > payload.size()) {
+                error = "country_protocol_legacy_row_bounds";
+                return false;
+            }
+            payload.erase(payload.begin() + cursor, payload.begin() + cursor + slot_bytes);
+        }
+        payload[4] = 18; // Little-endian uint32 schema after the four-byte magic.
+        old.country_schema_version = 18;
+        std::vector<uint8_t> legacy_wire;
+        if (!encode_country_core_checkpoint(old, legacy_wire, error) ||
+            !decode_country_core_checkpoint(legacy_wire.data(), legacy_wire.size(), old, error) ||
+            !legacy.restore_core_checkpoint(old, error)) return false;
+        if (legacy._cell_district_id[released] != -1 ||
             legacy.compute_state_hash() != clean_hash ||
             !legacy.read_view().matches_migrated_checkpoint(old.business_state_hash) ||
             legacy.read_view().matches_migrated_checkpoint(old.business_state_hash ^ 1u)) {

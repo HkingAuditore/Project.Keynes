@@ -219,12 +219,12 @@ bool test_exploration(const MilitaryTerrainInput &t, std::string &report) {
                      copy.exploration_task_for_army(active_army)->selected_count == 1,
                  "exploration: restored task rebuilds its army index");
 
-        auto refuse_archive = [&](const std::vector<uint8_t> &wire, const char *why) {
+        auto refuse_archive = [&](const std::vector<uint8_t> &wire, const std::string &why) {
             return !copy.restore(wire.data(), wire.size(), error) && error == why && copy.encode() == bytes;
         };
         auto legacy = bytes;
         legacy[4] = 13;
-        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_15"),
+        ST_CHECK(refuse_archive(legacy, "pkmi_version_mismatch_expected_" + std::to_string(PKMI_VERSION)),
                  "PKMI v13 rejected before installing any state");
         auto trailing = bytes;
         trailing.push_back(0);

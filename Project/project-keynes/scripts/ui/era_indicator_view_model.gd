@@ -239,15 +239,31 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 		var era_signature := bool(row.get("era_signature",
 			AdvancementCatalog.is_era_signature_slot(next_index, good_id)))
 		var cand_names := PackedStringArray()
+		var knowledge: Dictionary = row.get("production_knowledge", {})
+		var route_notes := PackedStringArray()
+		var learned := PackedStringArray()
 		var candidates: Array[Dictionary] = []
 		for cand_id in AdvancementCatalog.candidate_good_ids_for(next_index, good_id):
 			var cand_name := _good_name(cand_id, "")
 			cand_names.append(cand_name)
+			if ratio < 1.0 and knowledge.has(cand_id):
+				if knowledge[cand_id]:
+					learned.append(cand_name)
+				elif next_index == 2:
+					match cand_id:
+						"cloth": route_notes.append("布料 · 调查亚麻或棉花，发展纤维加工与纺纱")
+						"beverages": route_notes.append("酒饮 · 通过贸易接触粮食，结合炉火和陶器研究发酵")
+						"edible_oil": route_notes.append("食用油 · 实地观察牛、羊或马，积累畜牧实践")
 			candidates.append({
 				"good_id": cand_id,
 				"name": cand_name,
 				"icon": IconCatalog.good_semantic(cand_id),
 			})
+		if not learned.is_empty():
+			route_notes = PackedStringArray(["已掌握生产技术 · " + "、".join(learned),
+				"查看生产建筑和市场余货，并核对时代采购预算。"])
+		elif ratio < 1.0 and not knowledge.is_empty() and knowledge.size() == candidates.size():
+			route_notes.insert(0, "尚未掌握生产技术，可任选一条路线。" if not route_notes.is_empty() else "尚未掌握生产技术，请查看科研线索或寻找贸易来源。")
 		var candidates_tip := ""
 		if era_signature:
 			candidates_tip = "本时代新产 · 可计入：%s" % "、".join(cand_names) if cand_names.size() > 1 \
@@ -260,6 +276,7 @@ func present_advancement(snapshot: Dictionary) -> Dictionary:
 			"era_signature": era_signature,
 			"tier_label": "本时代新产" if era_signature else "",
 			"candidates": candidates,
+			"route_notes": route_notes,
 			"candidates_tip": candidates_tip,
 			"required_text": UITokens.format_compact_number_cn(need, 1),
 			"stock_text": UITokens.format_compact_number_cn(minf(have, need), 1),

@@ -33,6 +33,7 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
         target.count = 0;
         target.value = 50;
         ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target), "procurement: target 50");
+        sim.seed_local_personnel(near_cell, 50);
     }
     for (int32_t day = 0; day < 60; ++day) ST_STEP(sim, sim.day + 1);
     ST_CHECK(garrison_at(sim.core, near_cell) > 0, "procurement: garrison recruited on the market cell");
@@ -67,6 +68,7 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     raise_target.count = 0;
     raise_target.value = 150;
     ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, raise_target), "procurement: raise target to 150");
+        sim.seed_local_personnel(far_cell, 100);
     for (int32_t day = 0; day < 25; ++day) ST_STEP(sim, sim.day + 1);
     int64_t far_held = 0;
     for (const MilitaryStockRow &row : sim.core.stocks()) {
@@ -100,6 +102,7 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
     target.count = 0;
     target.value = 50;
     ST_CHECK(cold.submit(MCMD_FORCE_SET_TARGET, 0, target), "empty-market recruitment target");
+        cold.seed_local_personnel(near_cell, 50);
     bool forecast = false, bought = false;
     for (int32_t day = 0; day < 20; ++day) {
         ST_STEP(cold, cold.day + 1);
@@ -243,6 +246,22 @@ bool test_stock_procurement(const MilitaryTerrainInput &t, std::string &report) 
             ST_CHECK(!training.core.restore(bad.data(), bad.size(), training.error) &&
                 training.error == "pkmi_training_order_good_invalid" && training.core.encode() == before,
                 "training purchase cannot change the original good across a checkpoint");
+        }
+        {
+            auto equipment = training.core;
+            auto &order = equipment._purchase_orders.front();
+            order.dest_kind = MILITARY_LOT_ARMY;
+            order.dest = 0;
+            order.dest_handle = uint64_t{1} << 32;
+            const auto valid = equipment.encode();
+            auto restored = training.core;
+            ST_CHECK(restored.restore(valid.data(), valid.size(), training.error) && restored.encode() == valid,
+                "army equipment category and real SKU survive PKMI restore");
+            order.stock_good -= 1;
+            const auto forged = equipment.encode();
+            ST_CHECK(!restored.restore(forged.data(), forged.size(), training.error) &&
+                training.error == "pkmi_army_order_good_invalid" && restored.encode() == valid,
+                "army equipment cannot substitute another category across a checkpoint");
         }
         training.core.settle_purchase(r);
         training.core.reconcile_ledger();
@@ -388,6 +407,7 @@ bool test_training_with_empty_slot(const MilitaryTerrainInput &t, std::string &r
     MilitaryCommand target;
     target.value = 30;
     ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target), "empty slot: recruit");
+        sim.seed_local_personnel(cell, 30);
     ST_STEP(sim, 20);
     ST_CHECK(garrison_at(sim.core, cell) == 30, "empty slot: exactly 30 recruits");
     MilitaryCommand train;

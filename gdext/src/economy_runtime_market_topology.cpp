@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_market_singleton.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -217,12 +218,45 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
         static_cast<size_t>(new_market_count) * static_cast<size_t>(goods);
     std::vector<int64_t> new_stock(new_matrix, 0);
     std::vector<int64_t> new_demand_ema(new_matrix, 0);
-    std::vector<int64_t> price_weighted_sum(new_matrix, 0);
-    std::vector<int64_t> price_weight_total(new_matrix, 0);
-    std::vector<int64_t> fallback_price_sum(new_matrix, 0);
-    std::vector<int64_t> fallback_price_count(new_matrix, 0);
-    std::vector<int64_t> shortage_weighted_sum(new_matrix, 0);
-    std::vector<int64_t> shortage_weight_total(new_matrix, 0);
+    std::vector<int32_t> new_price(new_matrix, 0);
+    std::vector<uint16_t> new_shortage(new_matrix, 0);
+    const auto &old = market_store();
+    std::vector<int32_t> destination_cells(new_market_count, 0);
+    for (const int32_t market : new_cell_to_market) ++destination_cells[market];
+    std::vector<int32_t> fixed_prices(goods);
+    for (int32_t g = 0; g < goods; ++g) fixed_prices[g] = monetary_fixed_price(g);
+
+    // Market numbers can change even for untouched cells. Only allocate
+    // weighted accumulators for destinations which actually need them.
+    std::vector<int32_t> accumulator_row(new_market_count, 0);
+    for (int32_t source = 0; source < old_market_count; ++source) {
+        const int32_t begin = _market_cell_offsets[source];
+        const int32_t count = _market_cell_offsets[source + 1] - begin;
+        if (count != 1) continue;
+        const int32_t cell = _market_cells[begin];
+        const int32_t dest = new_cell_to_market[cell];
+        const size_t first = static_cast<size_t>(source) * goods;
+        if (!can_copy_market_row(count, destination_cells[dest], cell_pop[cell],
+                old.stock, first, goods, GOODS_SCALE)) continue;
+        accumulator_row[dest] = -1;
+        const size_t target = static_cast<size_t>(dest) * goods;
+        for (int32_t g = 0; g < goods; ++g) {
+            new_stock[target + g] = std::max<int64_t>(0, old.stock[first + g]);
+            new_demand_ema[target + g] = std::max<int64_t>(0, old.demand_ema[first + g]);
+            new_price[target + g] = fixed_prices[g] > 0 ? fixed_prices[g] :
+                std::clamp<int32_t>(old.price[first + g], PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX);
+            new_shortage[target + g] = old.last_shortage_q16[first + g];
+        }
+    }
+    int32_t rows = 0;
+    for (int32_t &row : accumulator_row) if (row >= 0) row = rows++;
+    const size_t scratch_size = static_cast<size_t>(rows) * goods;
+    std::vector<int64_t> price_weighted_sum(scratch_size, 0);
+    std::vector<int64_t> price_weight_total(scratch_size, 0);
+    std::vector<int64_t> fallback_price_sum(scratch_size, 0);
+    std::vector<int64_t> fallback_price_count(scratch_size, 0);
+    std::vector<int64_t> shortage_weighted_sum(scratch_size, 0);
+    std::vector<int64_t> shortage_weight_total(scratch_size, 0);
 
     // Step 1 & 2 combined: for every old market, split its goods across its
     // member cells with exact prefix-difference conservation (zero rounding loss),
@@ -248,6 +282,8 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
         const int32_t c_end = _market_cell_offsets[static_cast<size_t>(old_m) + 1U];
         const int32_t member_count = c_end - c_begin;
         if (member_count <= 0) continue;
+        if (member_count == 1 && accumulator_row[new_cell_to_market[_market_cells[c_begin]]] < 0)
+            continue;
 
         int64_t total_pop = 0;
         for (int32_t k = c_begin; k < c_end; ++k) {
@@ -379,54 +415,55 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
                 new_demand_ema[new_idx] =
                     saturating_add(new_demand_ema[new_idx], share_dem, _saturation_count);
 
+                const size_t weighted = static_cast<size_t>(accumulator_row[new_m]) * goods + g;
                 if (share_stk > 0) {
                     const int64_t w_qty = std::max<int64_t>(1, share_stk / GOODS_SCALE + 1);
-                    price_weighted_sum[new_idx] = saturating_add(
-                        price_weighted_sum[new_idx],
+                    price_weighted_sum[weighted] = saturating_add(
+                        price_weighted_sum[weighted],
                         saturating_mul(static_cast<int64_t>(old_prc), w_qty, _saturation_count),
                         _saturation_count);
-                    price_weight_total[new_idx] = saturating_add(
-                        price_weight_total[new_idx], w_qty, _saturation_count);
+                    price_weight_total[weighted] = saturating_add(
+                        price_weight_total[weighted], w_qty, _saturation_count);
                 }
-                fallback_price_sum[new_idx] = saturating_add(
-                    fallback_price_sum[new_idx], static_cast<int64_t>(old_prc),
+                fallback_price_sum[weighted] = saturating_add(
+                    fallback_price_sum[weighted], static_cast<int64_t>(old_prc),
                     _saturation_count);
-                fallback_price_count[new_idx] += 1;
+                fallback_price_count[weighted] += 1;
 
                 const int64_t sh_w = std::max<int64_t>(1, pop_w);
-                shortage_weighted_sum[new_idx] = saturating_add(
-                    shortage_weighted_sum[new_idx],
+                shortage_weighted_sum[weighted] = saturating_add(
+                    shortage_weighted_sum[weighted],
                     saturating_mul(static_cast<int64_t>(old_sh), sh_w, _saturation_count),
                     _saturation_count);
-                shortage_weight_total[new_idx] = saturating_add(
-                    shortage_weight_total[new_idx], sh_w, _saturation_count);
+                shortage_weight_total[weighted] = saturating_add(
+                    shortage_weight_total[weighted], sh_w, _saturation_count);
             }
         }
     }
 
-    std::vector<int32_t> new_price(new_matrix, 0);
-    std::vector<uint16_t> new_shortage(new_matrix, 0);
     for (int32_t m = 0; m < new_market_count; ++m) {
+        if (accumulator_row[m] < 0) continue;
         for (int32_t g = 0; g < goods; ++g) {
             const size_t idx =
                 static_cast<size_t>(m) * static_cast<size_t>(goods) +
                 static_cast<size_t>(g);
-            const int32_t fixed_price = monetary_fixed_price(g);
+            const size_t weighted = static_cast<size_t>(accumulator_row[m]) * goods + g;
+            const int32_t fixed_price = fixed_prices[g];
             int64_t resolved_price = fixed_price > 0
                 ? fixed_price
                 : _good_default_price[static_cast<size_t>(g)];
             if (fixed_price <= 0) {
-                if (price_weight_total[idx] > 0) {
-                    resolved_price = price_weighted_sum[idx] / price_weight_total[idx];
-                } else if (fallback_price_count[idx] > 0) {
-                    resolved_price = fallback_price_sum[idx] / fallback_price_count[idx];
+                if (price_weight_total[weighted] > 0) {
+                    resolved_price = price_weighted_sum[weighted] / price_weight_total[weighted];
+                } else if (fallback_price_count[weighted] > 0) {
+                    resolved_price = fallback_price_sum[weighted] / fallback_price_count[weighted];
                 }
             }
             new_price[idx] = static_cast<int32_t>(std::clamp<int64_t>(
                 resolved_price, PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX));
-            if (shortage_weight_total[idx] > 0) {
+            if (shortage_weight_total[weighted] > 0) {
                 const int64_t sh =
-                    shortage_weighted_sum[idx] / shortage_weight_total[idx];
+                    shortage_weighted_sum[weighted] / shortage_weight_total[weighted];
                 new_shortage[idx] = static_cast<uint16_t>(
                     std::clamp<int64_t>(sh, 0, Q16_ONE));
             }

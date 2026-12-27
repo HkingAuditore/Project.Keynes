@@ -78,6 +78,13 @@ static func model(session: Session, war := true) -> Dictionary:
 	out.military.country_handles = {3: ENEMY, 4: 0x100000004, 5: 0x100000005}
 	var snap: Dictionary = out.military.snapshot
 	snap.published_day = session.day
+	snap.rally_cells = PackedInt32Array([1460, 1466, 1452])
+	snap.fronts[0].last_battle = {"cell": 1460, "days_ago": 1, "won": true, "our_losses": 120,
+		"enemy_losses": 370, "delta_q16": 8192}
+	snap.war_summaries = [{"war_id": 3, "days": 89, "enemy_slot": 4, "end_day": 309, "losses": 740,
+		"joined": 180, "spending": 32800000, "consumed": 530000, "gained": 1, "lost": 0,
+		"cash_in": 3000000, "cash_out": 0, "due_in": 5000000, "due_out": 0, "goods_in": 0,
+		"goods_out": 0, "aim": 1, "aim_value": 1460, "pending": 0, "unconfirmed": false, "achieved": true}]
 	snap.fronts[0].merge({"objective_candidates": PackedInt32Array([1460, 1466]), "objective": -1, "order": 1,
 		"assessment": assessment(4200, 3600, "partial", "ahead", [18, 26], [
 			{"code": "fort", "effect_bp": 2500, "ours": false}, {"code": "condition", "effect_bp": -1200, "ours": true}])}, true)
@@ -93,6 +100,7 @@ static func model(session: Session, war := true) -> Dictionary:
 		corps(103, "青川河谷联合远征军预备第三军团", 0, 900, [0, 1500], {"deployments": {31: {"status": "route"}, 32: ready}})]
 	snap.corps[0].actual_pairs = PackedInt64Array([2, 3600, 4, 600])
 	snap.corps[0].merge({"fill_status": "marching", "fill_days": 6, "incoming_heads": 800, "unassigned_heads": 0}, true)
+	snap.target_value = 0  # This fixture exercises automatic corps staffing.
 	snap.mobilization_preview = []
 	for row in [[18000, 0], [22500, 3860], [27000, 8360], [36000, 17360]]:
 		snap.mobilization_preview.append({"target": row[0], "recruits": row[1], "employed": row[1] / 3, "release": 0, "field_limit": row[0],

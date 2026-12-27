@@ -195,6 +195,7 @@ void MilitaryCore::apply_field_order(const MilitaryCommand &cmd, int64_t day) {
     MilitaryCorps child;
     child.id = _next_corps_id++;
     child.country = cmd.country;
+    child.rally_cell = group->rally_cell;
     child.priority = group->priority;
     child.mix = group->mix;
     std::map<int32_t, int64_t> assigned;

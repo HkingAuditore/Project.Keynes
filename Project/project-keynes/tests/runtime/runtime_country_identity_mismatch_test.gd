@@ -84,11 +84,8 @@ func _run() -> void:
 	if not _require("A's ECP2 payload validates for identity rewriting",
 			not bound_ecp2.is_empty(), "ECP2 rewrite failed"):
 		return
-	var control_bundle := _splice_economy(a_bundle, bound_ecp2)
-	if not _require("A's economy identity binds to its country checkpoint",
-			not control_bundle.is_empty(), "ECP2 identity splice failed"):
-		return
-	var control := _restore_and_start(compiled, control_bundle, save_a)
+	# PKSV stores ECP2 separately from the PKSR bundle.
+	var control := _restore_and_start(compiled, a_bundle, save_a, bound_ecp2)
 	_expect("control: a matching archive starts the worker (code=%s)" % String(
 			control.get("code", "ok")), bool(control.get("ok", false)),
 		_brief(control))
@@ -105,14 +102,10 @@ func _run() -> void:
 	if not _require("the foreign ECP2 identity rewrites validly",
 			not foreign_ecp2.is_empty(), "ECP2 rewrite failed"):
 		return
-	var swapped := _splice_economy(a_bundle, foreign_ecp2)
-	if not _require("the foreign economy identity splices into A's bundle",
-			not swapped.is_empty(), "ECP2 identity splice failed"):
-		return
 	# The bundle still carries A's CPD2 and PKCN; only ECP2's expected Country identity
 	# is foreign. A's checkpoint must therefore install successfully and then fail the
 	# deferred identity comparison.
-	var mismatched := _restore_and_start(compiled, swapped, save_a)
+	var mismatched := _restore_and_start(compiled, a_bundle, save_a, foreign_ecp2)
 	_expect("mismatched archive is REJECTED (ok=%s code=%s)" % [
 			str(mismatched.get("ok", false)), String(mismatched.get("code", ""))],
 		not bool(mismatched.get("ok", false)) and String(
@@ -171,9 +164,9 @@ func _capture_save(compiled: Dictionary, seed: int, days: int,
 		return {}
 	var signatures: PackedStringArray = compiled.signature_keys
 	var selected := PackedInt32Array([
-		signatures.find("hunter|default"),
-		signatures.find("sharecropper|default"),
-		signatures.find("corvee_worker|default"),
+		signatures.find("forager|default"),
+		signatures.find("tenant_farmer|default"),
+		signatures.find("serf|default"),
 		signatures.find("scholar|default"),
 	])
 	if not _require("seed %d: political-class signatures exist" % seed,
@@ -325,7 +318,7 @@ func _request_save(ext: Object, request_id: int) -> Dictionary:
 
 ## Restores `bundle` into a fresh runtime and starts the worker.
 func _restore_and_start(compiled: Dictionary, bundle: PackedByteArray,
-		fixture: Dictionary) -> Dictionary:
+		fixture: Dictionary, external_ecp2: PackedByteArray) -> Dictionary:
 	if bundle.is_empty():
 		return {"ok": false, "code": "empty_bundle"}
 	var native_catalog := compiled.duplicate(true)
@@ -382,7 +375,7 @@ func _restore_and_start(compiled: Dictionary, bundle: PackedByteArray,
 	if bool(ideology_ir.get("ok", false)):
 		ideology_ir.erase("ok")
 		ext.configure_ideologies(ideology_ir)
-	var restored: Dictionary = ext.restore_runtime_bundle(bundle)
+	var restored: Dictionary = ext.restore_runtime_bundle(bundle, external_ecp2)
 	if not bool(restored.get("ok", false)):
 		return {"ok": false, "code": String(restored.get("code", "restore_failed"))}
 	var country_restored: Dictionary = ext.restore_country_runtime_checkpoint(
@@ -463,43 +456,6 @@ func _run_economy(ext: Object, day: int) -> bool:
 		if bool(result.get("fatal", false)):
 			return false
 	return false
-
-
-## Replace A's ECP2 payload with one that records a different Country identity and
-## repair both PKSR checksums.
-func _splice_economy(bundle: PackedByteArray,
-		new_economy: PackedByteArray) -> PackedByteArray:
-	if bundle.size() < 16 or new_economy.is_empty():
-		return PackedByteArray()
-	const marker := 0x32504345 # "ECP2" little-endian.
-	var offset := -1
-	var cursor := 89
-	while cursor + 16 <= bundle.size():
-		if int(bundle.decode_u32(cursor)) == marker:
-			var size := int(bundle.decode_u32(cursor + 4))
-			if size == new_economy.size() and cursor + 8 + size + 8 <= bundle.size():
-				offset = cursor
-				break
-		cursor += 1
-	if offset < 0:
-		return PackedByteArray()
-	var old_size := int(bundle.decode_u32(offset + 4))
-	var tail_offset := offset + 8 + old_size + 8
-	var out := PackedByteArray()
-	out.append_array(bundle.slice(0, offset))
-	var header := bundle.slice(offset, offset + 8)
-	header.encode_u32(4, new_economy.size())
-	out.append_array(header)
-	out.append_array(new_economy)
-	var section_checksum := PackedByteArray()
-	section_checksum.resize(8)
-	section_checksum.encode_u64(0, _fnv(new_economy))
-	out.append_array(section_checksum)
-	out.append_array(bundle.slice(tail_offset, bundle.size()))
-	if out.size() < 8:
-		return PackedByteArray()
-	out.encode_u64(out.size() - 8, _fnv(out.slice(0, out.size() - 8)))
-	return out
 
 
 ## Rewrites the Country generation/hash in ECP2's embedded PKEC HEADER chunk and

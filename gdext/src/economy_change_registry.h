@@ -100,7 +100,7 @@ struct EconomyAuditChanges {
 class ChangeRegistry {
     struct Entry {
         EconomyColumnChange current;
-        uint32_t width = 0;
+        uint32_t page_shift = 0;
         EconomyFieldLayout layout = EconomyFieldLayout::Dense;
         uint64_t mutation_revision = 0;
         EconomyAuditRole audit_role = EconomyAuditRole::None;
@@ -115,6 +115,16 @@ class ChangeRegistry {
         std::array<std::vector<uint64_t>, static_cast<size_t>(EconomyChangeConsumer::Count)> consumer_keys;
     };
     std::map<uint64_t, Entry> _entries;
+    // Entries are never erased or moved. Index common dense column ids only,
+    // and check the full field id because domains can share a column number.
+    std::vector<Entry *> _by_column;
+    Entry &lookup(EconomyFieldId id) {
+        if (id.column < _by_column.size()) {
+            Entry *entry = _by_column[id.column];
+            if (entry && entry->current.field == id) return *entry;
+        }
+        return _entries.at(id.key());
+    }
     EconomyFieldCatalog _catalog;
     std::deque<EconomyChangeBatch> _sealed;
     uint64_t _epoch = 1, _revision = 0;
@@ -137,7 +147,9 @@ public:
         if (!field.id.domain || !field.id.column || !field.width || 4096 % field.width)
             throw std::logic_error("economy_change_field_invalid");
         Entry entry;
-        entry.width = field.width;
+        // A nonzero divisor of 4096 is always a power of two.
+        for (uint32_t lanes_per_page = 4096 / field.width; lanes_per_page > 1; lanes_per_page >>= 1)
+            ++entry.page_shift;
         entry.layout = field.layout;
         entry.audit_role = field.audit_role;
         entry.current.field = field.id;
@@ -146,10 +158,14 @@ public:
         const auto inserted = _entries.emplace(field.id.key(), std::move(entry));
         if (!inserted.second)
             throw std::logic_error("economy_change_field_duplicate");
+        if (field.id.column <= 256) {
+            if (_by_column.size() <= field.id.column) _by_column.resize(field.id.column + 1);
+            if (!_by_column[field.id.column]) _by_column[field.id.column] = &inserted.first->second;
+        }
         return WriterHandle(this, &inserted.first->second);
     }
     void touch_pages(EconomyFieldId id, uint64_t first, uint64_t count) {
-        touch_pages(WriterHandle(this, &_entries.at(id.key())), first, count);
+        touch_pages(WriterHandle(this, &lookup(id)), first, count);
     }
     void capture_before(WriterHandle writer, uint64_t lane, uint64_t bits) {
         if (writer._owner != this || !writer._entry) throw std::logic_error("economy_change_writer_invalid");
@@ -162,7 +178,7 @@ public:
         entry.audit.preimages.push_back({lane, bits});
     }
     void capture_before(EconomyFieldId id, uint64_t lane, uint64_t bits) {
-        capture_before(WriterHandle(this, &_entries.at(id.key())), lane, bits);
+        capture_before(WriterHandle(this, &lookup(id)), lane, bits);
     }
     EconomyAuditChanges take_audit(EconomyFieldId id) {
         auto &entry = _entries.at(id.key());
@@ -186,7 +202,9 @@ public:
         const uint64_t end = first + count;
         if (end > entry.stamps.size()) entry.stamps.resize(static_cast<size_t>(end), 0);
         if (end > entry.consumer_pending.size()) entry.consumer_pending.resize(static_cast<size_t>(end), 0);
+        constexpr uint8_t all_pending = (1u << static_cast<size_t>(EconomyChangeConsumer::Count)) - 1u;
         for (uint64_t page = first; page < end; ++page) {
+            if (entry.stamps[page] == _epoch && entry.consumer_pending[page] == all_pending) continue;
             for (size_t consumer = 0; consumer < entry.consumer_pages.size(); ++consumer) {
                 const uint8_t bit = static_cast<uint8_t>(1u << consumer);
                 if (entry.consumer_pending[page] & bit) continue;
@@ -212,7 +230,7 @@ public:
         stamp.epoch = _epoch; entry.current.keys.push_back(key);
     }
     void touch(EconomyFieldId id, uint64_t first, uint64_t count) {
-        touch(WriterHandle(this, &_entries.at(id.key())), first, count);
+        touch(WriterHandle(this, &lookup(id)), first, count);
     }
     void touch(WriterHandle writer, uint64_t first, uint64_t count) {
         if (!count) return;
@@ -224,8 +242,9 @@ public:
             for (uint64_t key = first; key < first + count; ++key) touch_key(entry.current.field, key);
             return;
         }
-        const uint64_t per_page = 4096 / entry.width;
-        touch_pages(writer, first / per_page, (first + count - 1) / per_page - first / per_page + 1);
+        const uint64_t first_page = first >> entry.page_shift;
+        const uint64_t last_page = (first + count - 1) >> entry.page_shift;
+        touch_pages(writer, first_page, last_page - first_page + 1);
     }
     void reshape(EconomyFieldId id, uint64_t lanes) {
         auto &entry = _entries.at(id.key());
@@ -240,7 +259,7 @@ public:
             for (uint64_t key = lanes; key < old; ++key) touch_key(id, key);
             return;
         }
-        const uint64_t per_page = 4096 / entry.width;
+        const uint64_t per_page = uint64_t{1} << entry.page_shift;
         const uint64_t first = std::min(old, lanes) / per_page;
         const uint64_t end = std::max(old, lanes) / per_page +
             (std::max(old, lanes) % per_page != 0);
@@ -273,7 +292,7 @@ public:
     void merge(const EconomyWorkerChanges &sink, uint32_t domain = 0) {
         for (const auto &before : sink.preimages) {
             if (domain && before.field.domain != domain) continue;
-            capture_before(WriterHandle(this, &_entries.at(before.field.key())), before.lane, before.bits);
+            capture_before(before.field, before.lane, before.bits);
         }
         for (const auto &range : sink.ranges) {
             if (domain && range.field.domain != domain) continue;

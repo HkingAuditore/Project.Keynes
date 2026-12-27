@@ -233,7 +233,7 @@ func _check_military_preflight(service) -> void:
 	current.encode_u32(size, 0x314a444d)
 	_expect("fixture starts with a real current envelope", service.ArchiveContract.military_archive_error(current).is_empty())
 	var menu: Dictionary = service.list_slots()[0]
-	_expect("menu names obsolete military schema", not menu.loadable and "重新开局" in menu.reason)
+	_expect("menu marks incompatible save unavailable", not menu.loadable and menu.reason == "该存档无法使用。")
 	var providers: Array = service._providers
 	var probe := RefuseDecode.new()
 	service._providers = [probe]
@@ -241,11 +241,11 @@ func _check_military_preflight(service) -> void:
 	slot.payload.encode_u32(16, 7)
 	var old: Dictionary = service.prepare_load("manual_1")
 	_expect("old version refuses before decoding any provider", not old.ok and old.code == "pkmi_version_incompatible"
-		and "重新开局" in old.message and not probe.touched and service._pending_load.is_empty())
+		and old.message == "该存档无法使用。" and not probe.touched and service._pending_load.is_empty())
 	slot.manifest[1].schema_version = service.ArchiveContract.PKMI_SCHEMA
 	var forged: Dictionary = service.prepare_load("manual_1")
 	_expect("current header cannot hide old payload", not forged.ok and forged.code == "pkmi_version_incompatible"
-		and not probe.touched and service._pending_load.is_empty())
+		and forged.message == "该存档无法使用。" and not probe.touched and service._pending_load.is_empty())
 	slot.payload = current.slice(0, 12)
 	var truncated: Dictionary = service.prepare_load("manual_1")
 	_expect("truncation is not a migration prompt", not truncated.ok and truncated.code == "pkmi_bad_envelope"

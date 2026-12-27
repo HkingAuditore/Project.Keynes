@@ -6,6 +6,7 @@
 
 namespace pk {
 
+
 namespace {
 
 constexpr uint16_t kSection_HeaderEnd = 0;
@@ -45,7 +46,7 @@ constexpr uint16_t kSection_PurchaseOrders = 24;
 constexpr uint16_t kSection_Maintenance = 25;
 constexpr uint16_t kSection_BudgetEnvelope = 26;
 constexpr uint16_t kSection_Corps = 27;
-constexpr uint32_t kCorpsSchema = 0x34505243u; // CRP4: marches to a new front
+constexpr uint32_t kCorpsSchema = 0x35505243u; // CRP5: per-corps rally cell
 constexpr uint16_t kSection_Fronts = 28;
 constexpr uint16_t kSection_Diplomacy = 29;
 constexpr uint16_t kSection_End = 0xFFFF;

@@ -357,7 +357,35 @@ bool RuntimeEffectPodAuthority::restore(const uint8_t *data, size_t size,
             latest_acked[transaction.source_instance_id] = &transaction;
         }
     }
-    bool rehash_after_legacy_rebind = false;
+    // Earlier builds replaced EVENT instances without retiring the old command
+    // slice. Only discard a superseded one-shot whose original plan still
+    // verifies and which cannot be the successor's outstanding transaction.
+    bool rehash_after_legacy_rebind = compact_effect_rows(restored, [&](const auto &tx) {
+        if (tx.status != RuntimeEffectPodTransactionStatus::PLANNED ||
+                tx.source_generation == 0 || tx.command_count == 0 || tx.received_ack_mask != 0)
+            return false;
+        for (const auto &instance : restored.instances) {
+            if (instance.instance_id != tx.source_instance_id) continue;
+            const auto &def = _catalog.definitions[static_cast<size_t>(instance.program_id)];
+            if (instance.generation <= tx.source_generation ||
+                    instance.pending_transaction_id == tx.transaction_id ||
+                    instance.lifecycle != RuntimeEffectPodLifecycle::EVENT ||
+                    def.lifecycle != RuntimeEffectPodLifecycle::EVENT) return false;
+            const auto first = restored.command_arena.begin() + tx.command_begin;
+            const std::vector<RuntimeEffectPodCommand> commands(first, first + tx.command_count);
+            for (const auto &cmd : commands)
+                if (cmd.source_instance_id != uint64_t(tx.source_instance_id) ||
+                        cmd.source_generation != tx.source_generation ||
+                        cmd.effective_day != tx.effective_day || cmd.command_definition_id < def.command_begin ||
+                        cmd.command_definition_id - def.command_begin >= def.command_count ||
+                        cmd.command_key_hash != _catalog.commands[cmd.command_definition_id].command_key_hash ||
+                        cmd.definition_key_hash != _catalog.commands[cmd.command_definition_id].definition_key_hash)
+                    return false;
+            return calculate_plan_hash(tx.source_instance_id, tx.source_generation,
+                tx.effective_day, tx.fire_sequence, commands) == tx.plan_hash;
+        }
+        return false;
+    });
     for (auto &transaction : restored.transactions) {
         int32_t index = [&]() {
             for (size_t i = 0; i < restored.instances.size(); ++i)

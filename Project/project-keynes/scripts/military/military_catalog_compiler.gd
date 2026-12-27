@@ -205,6 +205,19 @@ static func compile_from_data(data: Dictionary, economy_catalog: Dictionary,
 	unlock_tech_ids = gear_result.get("unlock_tech_ids", unlock_tech_ids)
 	unlock_bits = gear_result.get("unlock_bits", unlock_bits)
 
+	# The editor can explain a separate military gate once the good is unlocked.
+	# Keep this presentation metadata out of the native gear eligibility bits.
+	var offsets: PackedInt32Array = economy_catalog.get("good_technology_tag_offsets", PackedInt32Array())
+	var tags: PackedStringArray = economy_catalog.get("good_technology_tags", PackedStringArray())
+	for piece in gear_result.gear:
+		var good: int = categories[piece.category].goods[0]
+		if good + 1 >= offsets.size(): continue
+		var techs := PackedStringArray()
+		for pos in range(offsets[good], offsets[good + 1]):
+			var tag := tags[pos].strip_edges()
+			if tag.begins_with("tech."): techs.append(tag)
+		piece["good_techs"] = techs
+
 	var economy_tag_offsets: PackedInt32Array = economy_catalog.get(
 		"building_technology_tag_offsets", PackedInt32Array())
 	var economy_tags: PackedStringArray = economy_catalog.get(

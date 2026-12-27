@@ -1,6 +1,6 @@
         for (size_t oi = 0; oi < hire_order.size(); ++oi) {
             const int32_t g = hire_order[oi];
-            auto group = building_at(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             const BuildingType &type = _building_types[group.type_id];
             // --- owner 鎷涘嫙锛堟寜鏉ユ簮 ethnicity 淇濈暀韬唤锛屼笉瑕佹眰鍖归厤 canonical owner ethnicity锛?--
             const int64_t owner_target = group_owner_target[g - first];
@@ -102,8 +102,8 @@
                                                 owner_family_first)) {
                         return false;
                     }
-                    group.filled_owner = saturating_add(group.filled_owner, capped_take,
-                                                        _saturation_count);
+                    buildings_store().filled_owner.write_scalar(g, saturating_add(
+                        group.filled_owner, capped_take, _saturation_count), market_mutation_sink());
                     schedule_suspended_survival_restart(group);
                     owner_need = std::max<int64_t>(0, owner_need - capped_take);
                     const int32_t dest = population_store().find_signature(
@@ -195,7 +195,7 @@
                     int64_t &budget = unemployed_budget_by_eth[
                         static_cast<size_t>(eth)];
                     const int64_t hiring_hurdle = vacancy_adjusted_hurdle_q16(
-                        transition_hurdle_q16(source_profession, p), g, fi);
+                        transition_hurdle_q16(source_profession, p), group, fi);
                     const bool eligible = expected_wage >= survival_floor &&
                         improvement >= hiring_hurdle;
                     const int64_t proportional = eligible
@@ -255,7 +255,7 @@
         employee_targets.clear();
         if (mobility_period_q16 > 0) {
             for (int32_t group_index = first; group_index < last; ++group_index) {
-                auto group = building_view(static_cast<size_t>(group_index));
+                const auto &group = cell_groups[static_cast<size_t>(group_index - first)];
                 if (group.cell != cell || group.count <= 0 ||
                     group.operating_state == 1 ||
                     !building_available(cell, group.type_id, true)) continue;
@@ -314,7 +314,7 @@
                 });
             size_t source_cursor = 0;
             for (const EmployeeRoleOpportunity &target : employee_targets) {
-                const auto target_group = building_view(static_cast<size_t>(target.group));
+                const auto &target_group = cell_groups[static_cast<size_t>(target.group - first)];
                 const BuildingType &target_type = _building_types[target_group.type_id];
                 const int32_t target_role_offset = target.fill_index -
                     target_group.employee_fill_begin;
@@ -344,7 +344,7 @@
                         source.disposable_income, target.disposable_income);
                     const int64_t effective_hurdle = vacancy_adjusted_hurdle_q16(
                         transition_hurdle_q16(source.profession,
-                            target.profession), target.group,
+                            target.profession), target_group,
                         target.fill_index);
                     if (improvement < effective_hurdle) {
                         ++_building_employee_job_hurdle_rejections;

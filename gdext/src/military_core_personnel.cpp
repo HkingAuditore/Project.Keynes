@@ -164,6 +164,7 @@ void MilitaryCore::emit_army_personnel_loss(int32_t army_slot, int32_t cell,
     if (lane_count > dead_count) {
         MilitaryIntent release;
         release.kind = MILITARY_INTENT_ARMY_DISEMBARK;
+        release.reserved = 1;
         release.cell = cell;
         release.country_a = owner_handle;
         release.count = lane_count - dead_count;
@@ -388,13 +389,27 @@ bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDiges
 } // namespace
 
 void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
+    // Only committed sovereignty cancels an order. A temporary controller
+    // must neither consume the order nor train the original owner's recruits.
+    _training.erase(std::remove_if(_training.begin(), _training.end(), [&](const auto &o) {
+        return size_t(o.cell) < digest.cell_owner_slot.size() && digest.cell_owner_slot[o.cell] != o.country_slot;
+    }), _training.end());
     const TrainingReservations reservations(*this, true);
     // 1. Advance after the slots the country can obtain have been delivered.
     for (size_t i = 0; i < _training.size(); ++i) {
         MilitaryTrainingOrder &o = _training[i];
+        const auto controller = controller_of(o.cell);
+        if (controller >= 0 && controller != o.country_slot) continue;
         if (o.count <= 0 || o.days_done >= o.days_total) continue;
         if (o.to_unit < 0 || static_cast<size_t>(o.to_unit) >= _catalog.units.size()) continue;
         const MilitaryUnitType &unit = _catalog.units[o.to_unit];
+        if (o.corps) {
+            const auto *state = cell_state(o.cell, false);
+            if (state && state->paused) continue;
+            o.equipment_ready = !unit.slot_count || training_equipment_ready(*this, digest, o, unit);
+            if (o.equipment_ready) ++o.days_done;
+            continue;
+        }
         resize_training_claim(o, unit, reservations.ranges[i].heads);
         if (!o.count) continue;
         o.equipment_ready = training_equipment_ready(*this, digest, o, unit);
@@ -432,6 +447,8 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         MilitaryCountryPolicy &p = _policies[slot];
         const int32_t s = (int32_t)slot;
         if (!p.auto_retrain) continue;
+        if (std::any_of(_corps.begin(), _corps.end(), [&](const auto &row) {
+                return !row.is_template && row.country == _policy_handle[slot]; })) continue;
         const int64_t target = p.effective_target;
         std::vector<int64_t> quotas;
         for (const auto &row : _corps) {

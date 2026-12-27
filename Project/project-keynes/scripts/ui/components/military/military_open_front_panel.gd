@@ -17,7 +17,7 @@ var _due := -1
 var _options := {}
 var _names := {}
 var _who := Kit.select(250)
-var _map := Kit.button("在地图上选")
+var _map := Kit.button("地图选点")
 var _rows := Kit.vbox(2)
 var _note := Kit.wrapped("", Kit.BODY, Kit.MUTED)
 var _confirm := Kit.button("确认出发", true)
@@ -25,6 +25,7 @@ var _confirm := Kit.button("确认出发", true)
 
 class Offer extends Button:
 	var cells: Array[Label] = []
+	var supply := Kit.Gauge.new(64)
 
 	func _init() -> void:
 		custom_minimum_size.y = maxf(42.0, Kit.TouchUI.units(40.0))
@@ -40,6 +41,7 @@ class Offer extends Button:
 			if index < 3: Kit.column(label, WIDTHS[index] - (12.0 if index == 0 else 0.0))
 			line.add_child(label)
 			cells.append(label)
+		line.add_child(supply)
 
 	func mark(on: bool) -> void:
 		var style := Kit.paper(Color(Kit.INK, 0.09) if on else Color(Kit.INK, 0.0), 3)
@@ -64,6 +66,8 @@ func _init() -> void:
 	_who.item_selected.connect(func(index):
 		_corps = int(_who.get_item_metadata(index))
 		_show())
+	Kit.illustrate(_map, &"military.plan.target")
+	Kit.illustrate(_confirm, &"military.war.front")
 	_map.pressed.connect(func(): map_requested.emit(_all_cells()))
 	main.add_child(who)
 	main.add_child(Kit.Rule.new())
@@ -141,6 +145,9 @@ func _show() -> void:
 			item.mark(id == _segment)
 			var days := "%d 天" % int(offer.get("days", 0)) if status == "ready" else ("无法到达" if status == "route" else "测算中")
 			var supply := "%d%%" % roundi(float(offer.supply_bp) / 100.0) if status == "ready" and int(offer.supply_bp) >= 0 else ""
+			item.supply.visible = not supply.is_empty()
+			if item.supply.visible:
+				item.supply.display(float(offer.supply_bp) / 10000.0, Kit.OURS if offer.supply_bp >= 9000 else Kit.WARN)
 			var texts := [_names.get(id, "边境"), days, supply, Read.enemy_text(_options[id])]
 			for index in 4:
 				Kit.say(item.cells[index], texts[index], Kit.MUTED if status == "route" else Kit.INK))
@@ -152,11 +159,11 @@ func _show() -> void:
 	if _corps == 0:
 		Kit.say(_note, "无空闲军团", Kit.MUTED)
 	elif picked.is_empty():
-		Kit.say(_note, "请选择一条边境段", Kit.MUTED)
+		Kit.say(_note, "", Kit.MUTED)
 	elif picked.status == "planning":
-		Kit.say(_note, "路线测算中，推进一天后可确认出发", Kit.MUTED)
+		Kit.say(_note, "路线测算中", Kit.MUTED)
 	elif picked.status == "route":
-		Kit.say(_note, "当前没有不穿过敌境的可达路线", Kit.MUTED)
+		Kit.say(_note, "无可达路线", Kit.MUTED)
 	elif picked.status == "ready":
 		var men := 0
 		for row in _vm.snapshot().get("corps", []):

@@ -361,6 +361,8 @@ bool RuntimeTriggerPodAuthority::commit_day(RuntimeTriggerPodPlan &plan,
     _diagnostics.generation = _state.generation;
     _diagnostics.committed_day = _state.committed_day;
     _diagnostics.acked_effect_id = _state.acked_effect_id;
+    // A second commit on this plan can resolve a previously incomplete barrier.
+    copy_reason(_diagnostics.blocker, "trigger_reference_pending");
     _diagnostics.pending_command_count = static_cast<uint32_t>(_pending_commands.size());
     compare_reference_frame();
     return true;

@@ -9,13 +9,20 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# OTA 启动时会延后挂载 GameFlow，等服务就绪后再提交开局请求。
+	while not root.has_node("GameFlow"):
+		await root.child_entered_tree
+	var flow := root.get_node("GameFlow")
+	if not flow.is_node_ready():
+		await flow.ready
+	await process_frame
 	root.size = Vector2i(1280, 720)
 	var config := NewGameConfig.create_default()
 	config.base.initial_seed = 123456
 	config.base.map_width = 40
 	config.base.map_height = 28
 	config.country.foreign_count = 0
-	root.get_node("GameFlow").set("_pending_request", {
+	flow.set("_pending_request", {
 		"kind": "new_game", "config": config.to_dictionary()})
 	var game := (load("res://scenes/player_game.tscn") as PackedScene).instantiate()
 	var runtime := game.get_node("RuntimeHost") as WorldRuntimeHost

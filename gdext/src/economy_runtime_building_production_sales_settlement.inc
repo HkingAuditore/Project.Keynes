@@ -173,7 +173,11 @@
                 procurement_bill = {};
                 procurement_bill_good = offer.good;
             }
-            auto group = building_at(static_cast<size_t>(offer.group));
+            auto &sales = buildings_store();
+            const auto add_receipt = [&](EconomyTrackedColumn<int64_t> &column, int64_t amount) {
+                column.write_scalar(offer.group, saturating_add(
+                    column[offer.group], amount, _saturation_count), market_mutation_sink());
+            };
             const int64_t issue_value = _good_monetary_issue_values[offer.good];
             const int64_t buy_price = std::max<int64_t>(1, mul_div_sat(
                 market_store().price[market_store().index(market, offer.good)],
@@ -261,13 +265,13 @@
             // producer support and bullion issuance. Negative business tax is
             // settled once against eligible costs after payroll and maintenance.
             if (business_tax_active) {
-                const auto tax_group = building_view(static_cast<size_t>(offer.group));
+                const int32_t type_id = sales.type_id[offer.group];
                 const int32_t business_rate = frozen_tax_rate(
                     cell, CountryApi::TAX_BUSINESS,
-                    tax_group.type_id);
+                    type_id);
                 const int32_t business_mode = frozen_tax_mode(
                     cell, CountryApi::TAX_BUSINESS,
-                    tax_group.type_id);
+                    type_id);
                 // Absolute business tax is a per-building daily levy settled in
                 // settle_absolute_daily_taxes_for_cell, not per receipt.
                 if (business_rate > 0 &&
@@ -283,22 +287,14 @@
                 producer_receipt, business_tax, _saturation_count);
             const int64_t total_paid = producer_after_business_tax;
             if (issue_value > 0)
-                group.last_bullion_mint_receipt = saturating_add(
-                    group.last_bullion_mint_receipt, support_paid, _saturation_count);
+                add_receipt(sales.last_bullion_mint_receipt, support_paid);
             else
-                group.last_market_receipt = saturating_add(
-                    group.last_market_receipt, paid, _saturation_count);
-            group.last_producer_support_receipt = saturating_add(
-                group.last_producer_support_receipt, support_paid,
-                _saturation_count);
+                add_receipt(sales.last_market_receipt, paid);
+            add_receipt(sales.last_producer_support_receipt, support_paid);
             if (business_tax > 0)
-                group.last_business_tax_paid = saturating_add(
-                    group.last_business_tax_paid, business_tax,
-                    _saturation_count);
+                add_receipt(sales.last_business_tax_paid, business_tax);
             else if (business_tax < 0)
-                group.last_business_subsidy_received = saturating_add(
-                    group.last_business_subsidy_received, -business_tax,
-                    _saturation_count);
+                add_receipt(sales.last_business_subsidy_received, -business_tax);
             if (owner_operation_tax_active)
                 operation_receipts_by_group[offer.group - begin] =
                     saturating_add(
@@ -356,8 +352,7 @@
                 _bullion_stock_consumed = saturating_add(
                     _bullion_stock_consumed, supported, _saturation_count);
             }
-            group.last_sold = saturating_add(
-                group.last_sold, accepted, _saturation_count);
+            add_receipt(sales.last_sold, accepted);
             const int64_t unsold = offer.sellable - accepted;
             const int32_t producer_signal = market_signal_index(cell, offer.good);
             if (producer_signal >= 0 && producer_signal < static_cast<int32_t>(
@@ -377,8 +372,7 @@
                 market_store().stock.write_scalar(offer_stock_index, saturating_add(
                     market_store().stock[offer_stock_index], unsold,
                     _saturation_count), market_mutation_sink());
-            group.last_revenue = saturating_add(
-                group.last_revenue, total_paid, _saturation_count);
+            add_receipt(sales.last_revenue, total_paid);
             _production_output_stock = saturating_add(
                 _production_output_stock, offer.sellable, _saturation_count);
             _producer_revenue = saturating_add(

@@ -371,32 +371,19 @@ Dictionary NativeEconomyRuntime::country_trade_snapshot(
         std::vector<int32_t> exp_ord(static_cast<size_t>(good_count), 0);
         std::vector<int32_t> imp_ord(static_cast<size_t>(good_count), 0);
         int64_t sat = 0;
-        const auto &orders = trade_orders_store();
-        for (int32_t order = 0; order < orders.size(); ++order) {
-            const int32_t src_c = orders.source_country_slots[order];
-            const int32_t dst_c = orders.destination_country_slots[order];
-            const bool is_export = (src_c == country && dst_c == partner_slot);
-            const bool is_import = (src_c == partner_slot && dst_c == country);
-            if (!is_export && !is_import) continue;
-            for (int32_t line = orders.line_offsets[order];
-                 line < orders.line_offsets[order + 1]; ++line) {
-                const int32_t g = orders.line_goods[line];
-                if (g < 0 || g >= good_count) continue;
-                const size_t gi = static_cast<size_t>(g);
-                const int64_t q = std::max<int64_t>(0, orders.line_quantities[line]);
-                const int64_t v = std::max<int64_t>(0, orders.line_base_values[line]);
-                if (is_export) {
-                    exp_qty[gi] = saturating_add(exp_qty[gi], q, sat);
-                    exp_val[gi] = saturating_add(exp_val[gi], v, sat);
-                    exp_tax[gi] = saturating_add(exp_tax[gi], orders.line_export_transfers[line], sat);
-                    ++exp_ord[gi];
-                } else {
-                    imp_qty[gi] = saturating_add(imp_qty[gi], q, sat);
-                    imp_val[gi] = saturating_add(imp_val[gi], v, sat);
-                    imp_tax[gi] = saturating_add(imp_tax[gi], orders.line_import_transfers[line], sat);
-                    ++imp_ord[gi];
-                }
-            }
+        // Dispatch already includes orders still in transit. Count each line once.
+        for (int32_t g = 0; g < good_count; ++g) {
+            const auto it = _partner_good_display_ledger.find({country, partner_slot, g});
+            if (it == _partner_good_display_ledger.end()) continue;
+            const size_t gi = static_cast<size_t>(g);
+            exp_qty[gi] = saturating_add(exp_qty[gi], it->second.export_quantity, sat);
+            imp_qty[gi] = saturating_add(imp_qty[gi], it->second.import_quantity, sat);
+            exp_val[gi] = saturating_add(exp_val[gi], it->second.export_base, sat);
+            imp_val[gi] = saturating_add(imp_val[gi], it->second.import_base, sat);
+            exp_tax[gi] = saturating_add(exp_tax[gi], it->second.export_tariff, sat);
+            imp_tax[gi] = saturating_add(imp_tax[gi], it->second.import_tariff, sat);
+            exp_ord[gi] += it->second.export_orders;
+            imp_ord[gi] += it->second.import_orders;
         }
         PackedInt32Array goods, export_orders, import_orders;
         PackedStringArray stable_ids;
@@ -429,6 +416,32 @@ Dictionary NativeEconomyRuntime::country_trade_snapshot(
         out["import_tariff"] = import_tariff;
         out["export_orders"] = export_orders;
         out["import_orders"] = import_orders;
+        PackedInt64Array recent_days, recent_qty, recent_val, recent_tax;
+        PackedInt32Array recent_dirs, recent_goods;
+        PackedStringArray recent_stable_ids;
+        const auto history = _partner_recent_trades.find(std::minmax(country, partner_slot));
+        if (history == _partner_recent_trades.end()) return out;
+        const auto &recent = history->second;
+        for (auto it = recent.rbegin(); it != recent.rend(); ++it) {
+            const bool is_exp = (it->source_country == country && it->destination_country == partner_slot);
+            const bool is_imp = (it->source_country == partner_slot && it->destination_country == country);
+            if (!is_exp && !is_imp) continue;
+            recent_days.push_back(it->day);
+            recent_dirs.push_back(is_exp ? 1 : -1);
+            recent_goods.push_back(it->good);
+            recent_stable_ids.push_back(it->good >= 0 && it->good < static_cast<int32_t>(_good_ids.size())
+                ? from_utf8(_good_ids[static_cast<size_t>(it->good)]) : String());
+            recent_qty.push_back(it->quantity);
+            recent_val.push_back(it->base_value);
+            recent_tax.push_back(is_exp ? it->export_transfer : it->import_transfer);
+        }
+        out["recent_days"] = recent_days;
+        out["recent_directions"] = recent_dirs;
+        out["recent_goods"] = recent_goods;
+        out["recent_good_stable_ids"] = recent_stable_ids;
+        out["recent_quantity"] = recent_qty;
+        out["recent_base"] = recent_val;
+        out["recent_tariff"] = recent_tax;
         return out;
     }
     out["ok"] = false;

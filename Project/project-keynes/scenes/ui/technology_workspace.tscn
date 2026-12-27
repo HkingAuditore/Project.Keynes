@@ -97,7 +97,7 @@ theme_type_variation = &"PKIconButton"
 custom_minimum_size = Vector2(200, 36)
 layout_mode = 2
 size_flags_vertical = 4
-placeholder_text = "搜索已知科技…"
+placeholder_text = "搜索科技、物资或建筑…"
 clear_button_enabled = true
 
 [node name="Relocate" type="Button" parent="Root/Toolbar/Row"]

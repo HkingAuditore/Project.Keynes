@@ -56,7 +56,7 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 			var raw_v := float(raw_parts.get(String(spec[0]), 0.0))
 			var value := raw_v / MilitaryViewModel.Q16
 			parts.append({"id": String(spec[0]), "label": String(spec[1]), "icon": spec[2],
-				"value": clampf(value / 40.0, -1.0, 1.0), "text": "%+.0f" % value})
+				"value": clampf(value / 40.0, -1.0, 1.0), "text": "0.0" if absf(value) < 0.05 else "%+.1f" % value})
 	var days := maxi(0, owner._day - int(war.get("start_day", owner._day)))
 	var our_losses := int(war.get("attacker_losses" if attacker else "defender_losses", 0))
 	var enemy_losses := int(war.get("defender_losses" if attacker else "attacker_losses", 0))
@@ -65,12 +65,16 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 	return {
 		"id": int(war.get("war_id", 0)),
 		"enemy_name": owner.country_name(enemy_slot),
+		"own_name": owner.country_name(our_slot) if our_slot >= 0 else "我方",
+		"aim": int(war.get("aim", -1)), "aim_value": int(war.get("aim_value", 0)),
+		"aim_progress_bp": int(war.get("aim_progress_bp", -1)),
+		"aim_obsolete": bool(war.get("aim_obsolete", false)),
 		"role": camp_role(war, attacker),
 		"lead": int(war.get("lead_war_id", war.get("war_id", 0))),
 		"separate_note": separate_peace_note(war),
 		"days": days,
 		"score": score,
-		"score_text": "%+.0f" % score,
+		"score_text": "0.0" if absf(score) < 0.05 else "%+.1f" % score,
 		"score_parts": parts,
 		"our_losses": our_losses,
 		"enemy_losses": enemy_losses,

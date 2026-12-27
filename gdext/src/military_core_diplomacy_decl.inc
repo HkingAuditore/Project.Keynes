@@ -29,11 +29,11 @@
     std::vector<DiplomacyGoodTariff> bilateral_good_tariffs(int32_t from_slot, int32_t to_slot) const;
     DiplomacyOpinionBreakdown compute_opinion(int32_t slot_a, int32_t slot_b,
                                               const MilitaryWorldDigest &digest,
-        const std::vector<uint8_t> *neighbours = nullptr) const;
+        const std::vector<uint8_t> *neighbours = nullptr, bool lifting_embargo = false) const;
     DiplomacyAcceptanceResult evaluate_treaty_acceptance(int32_t proposer_slot, int32_t target_slot,
                                                          uint8_t treaty_kind,
                                                          const MilitaryWorldDigest &digest,
-        const std::vector<uint8_t> *neighbours = nullptr) const;
+        const std::vector<uint8_t> *neighbours = nullptr, bool lifting_embargo = false) const;
     DiplomacyTradePolicySnapshot build_diplomacy_trade_policy() const;
     void run_diplomacy_daily(int64_t day, int64_t previous_day, const MilitaryWorldDigest &digest);
     void apply_diplomacy_command(const MilitaryCommand &cmd, int64_t day);
@@ -44,6 +44,8 @@
                                  int32_t penalty = 25);
     const char *execute_treaty_command(const MilitaryCommand &cmd, int32_t actor, int32_t target, int64_t day);
     // military_core_diplomacy_trade.cpp (bilateral trade table valuation & atomic settlement)
+    // Command-phase scratch only. Rebuilt from the saved tax window before observing today's receipts.
+    std::vector<int64_t> _trade_quote_income;
     static bool encode_trade_items(const std::vector<DiplomacyTradeItem> &items,
                                    std::vector<int32_t> &ints, std::vector<int64_t> &longs);
     static bool decode_trade_items(const std::vector<int32_t> &ints, const std::vector<int64_t> &longs,
@@ -79,9 +81,7 @@
     int64_t gift_cost(int32_t from_slot, int32_t tier) const;
     int32_t gift_gain(int32_t from_slot, int32_t to_slot, int64_t amount, int64_t day) const;
     const char *gift_block_reason(int32_t from_slot, int32_t to_slot, int64_t amount) const;
-    static int32_t deal_bonus(int64_t amount, int64_t receiver_revenue);
-    // Smallest payment that makes the other side sign, -1 when money cannot.
-    int64_t deal_price(int32_t to_slot, const DiplomacyAcceptanceResult &answer) const;
+    bool treaty_renewable(int32_t a, int32_t b, uint8_t kind, int64_t day) const;
     bool deal_pending(uint64_t a, uint64_t b) const;
     void start_payment(uint8_t treaty, uint64_t from, uint64_t to, int64_t amount, int32_t gain, int64_t caller);
     void settle_diplomacy_payment(const MilitaryIntentReceipt &receipt);

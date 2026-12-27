@@ -4,23 +4,20 @@
     ceiling_maintenance_wallets.clear();
     if (observe_price_ceiling) ceiling_maintenance_wallets.reserve(end - begin);
     for (int32_t g = begin; g < end; ++g) {
-        {
-            const auto view = building_view(static_cast<size_t>(g));
-            if (view.cell != cell || view.count <= 0 ||
-                view.operating_state == 1 ||
-                !building_available(cell, view.type_id, true) ||
-                _building_types[view.type_id].maintenance_count <= 0) continue;
-            // Military state lots (kind 3) are maintained by the MILITARY runtime
-            // as a physical repair purchase (design §1 / plan S4-5). Their upkeep
-            // is settled from the military budget against repair materials, so the
-            // generic private-building maintenance must never buy for them too:
-            // that would be two buyers and two consumers for one building. The
-            // catalog already forbids `maintenance_*` on state kinds
-            // (economy_catalog.gd), so this is the explicit second line of
-            // defence - a catalog edit must not silently create a double bill.
-            if (_building_types[view.type_id].kind == 3) continue;
-        }
-        auto group = building_at(static_cast<size_t>(g));
+        const auto group = building_view(static_cast<size_t>(g));
+        if (group.cell != cell || group.count <= 0 ||
+            group.operating_state == 1 ||
+            !building_available(cell, group.type_id, true) ||
+            _building_types[group.type_id].maintenance_count <= 0) continue;
+        // Military state lots (kind 3) are maintained by the MILITARY runtime
+        // as a physical repair purchase (design §1 / plan S4-5). Their upkeep
+        // is settled from the military budget against repair materials, so the
+        // generic private-building maintenance must never buy for them too:
+        // that would be two buyers and two consumers for one building. The
+        // catalog already forbids `maintenance_*` on state kinds
+        // (economy_catalog.gd), so this is the explicit second line of
+        // defence - a catalog edit must not silently create a double bill.
+        if (_building_types[group.type_id].kind == 3) continue;
         const BuildingType &type = _building_types[group.type_id];
         const int64_t owner_slots = type.owner_slots_per_building;
         const int64_t maintained_buildings = owner_slots > 0
@@ -29,17 +26,17 @@
                     owner_slots - 1, _saturation_count) / owner_slots)
             : group.count;
         if (maintained_buildings <= 0) {
-            group.last_maintenance_due = 0;
-            group.last_maintenance_cost = 0;
+            buildings_store().last_maintenance_due.write_scalar(g, 0, market_mutation_sink());
+            buildings_store().last_maintenance_cost.write_scalar(g, 0, market_mutation_sink());
             continue;
         }
         const int64_t maintenance_daily = daily_maintenance_cost_for_type(
             cell, type, _saturation_count);
         if (maintenance_daily != std::numeric_limits<int64_t>::max())
-            group.last_maintenance_due = saturating_mul(
+            buildings_store().last_maintenance_due.write_scalar(g, saturating_mul(
                 saturating_mul(std::max<int64_t>(0, maintenance_daily),
                     maintained_buildings, _saturation_count),
-                cell_days, _saturation_count);
+                cell_days, _saturation_count), market_mutation_sink());
         const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
         if (owner_slot < 0) continue;
         const int64_t building_days = saturating_mul(
@@ -161,9 +158,9 @@
                 return false;
             }
         }
-        group.last_maintenance_cost = paid;
-        group.last_operating_cost = saturating_add(
-            group.last_operating_cost, paid, _saturation_count);
+        buildings_store().last_maintenance_cost.write_scalar(g, paid, market_mutation_sink());
+        buildings_store().last_operating_cost.write_scalar(g, saturating_add(
+            group.last_operating_cost, paid, _saturation_count), market_mutation_sink());
     }
     // Negative business tax is a cost reimbursement. Inputs use untaxed base
     // value; only actually paid base wages and maintenance qualify. Bonuses,

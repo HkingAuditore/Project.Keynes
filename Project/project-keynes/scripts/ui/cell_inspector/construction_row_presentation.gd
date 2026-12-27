@@ -525,26 +525,9 @@ static func _has_cashflow_row(host, rows: Array, source_id: String) -> bool:
 
 ## 复用建筑档案的到岗和净额口径。按类型合计，多个业主组不能代选拆除目标。
 static func _card_metrics(host, snapshot: Dictionary) -> Dictionary:
-	var result := {}
 	if snapshot.get("group_type_ids", PackedInt32Array()).is_empty():
-		return result
-	var category := Recipes._building_category(host, snapshot)
-	for group in category.get("building_rows", []):
-		if int(group.get("count_raw", 0)) <= 0:
-			continue
-		var id: String = group.building_type_id
-		if not result.has(id):
-			result[id] = {"filled": 0, "required": 0, "output": 0, "profit": 0,
-				"demolition_owner": group.demolition_owner}
-		else:
-			result[id].demolition_owner = -1
-		var data: Dictionary = result[id]
-		data.filled += group.staffing_actual_raw
-		data.required += group.staffing_required_raw
-		data.output += group.output_raw
-		data.profit += group.profit_raw
-		if not group.state_summary.is_empty():
-			data["alert"] = group.status
+		return {}
+	var result: Dictionary = Recipes._building_category(host, snapshot, -1, true).get("cards", {})
 	var days := maxi(1, int(snapshot.get("period_days", 1)))
 	for data in result.values():
 		data["daily_output"] = UITokens.format_compact_number_cn(float(data.output) / 1000.0 / days, 3)

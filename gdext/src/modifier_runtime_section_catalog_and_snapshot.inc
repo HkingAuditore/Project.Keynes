@@ -275,6 +275,7 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
         return false;
     }
     std::array<uint64_t, DOMAIN_COUNT> incoming_active_by_domain{};
+    std::array<size_t, DOMAIN_COUNT> slot_counts{}, unique_counts{}, bucket_counts{};
     for (const RuntimeModifierPodEntry &entry : snapshot.entries) {
         if (entry.domain >= DOMAIN_COUNT) {
             error = "modifier_pod_snapshot_domain_invalid";
@@ -289,13 +290,23 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
             error = "modifier_pod_snapshot_definition_invalid";
             return false;
         }
-        if (entry.modifier_handle != 0) ++incoming_active_by_domain[entry.domain];
+        if (entry.modifier_handle == 0) continue;
+        ++incoming_active_by_domain[entry.domain];
+        // Handles sort by generation first and retired slots can leave holes.
+        // Ignore malformed generations here; rebuilt domains reject them below.
+        if ((entry.modifier_handle >> 32U) != 0) {
+            const size_t index = static_cast<uint32_t>(entry.modifier_handle);
+            slot_counts[entry.domain] = std::max(slot_counts[entry.domain], index + 1u);
+            if (_definitions[entry.definition_id].policy != INDEPENDENT)
+                ++unique_counts[entry.domain];
+        }
     }
     for (const RuntimeModifierPodBucket &bucket : snapshot.buckets) {
         if (bucket.domain >= DOMAIN_COUNT || bucket.scope > ENTITY) {
             error = "modifier_pod_snapshot_bucket_shape_invalid";
             return false;
         }
+        ++bucket_counts[bucket.domain];
     }
 
     std::array<bool, DOMAIN_COUNT> domain_unchanged{};
@@ -326,9 +337,11 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
     // existing Store in place so unrelated domain churn does not bump their
     // structure_epoch and invalidate downstream caches (e.g. building factors).
     std::array<Store, DOMAIN_COUNT> next_stores{};
+    std::array<bool, DOMAIN_COUNT> reuse_unique{};
     std::array<bool, DOMAIN_COUNT> domain_can_diff_stats{};
     for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
         if (domain_unchanged[domain]) continue;
+        reuse_unique[domain] = unique_counts[domain] == _stores[domain].unique_instances.size();
         next_stores[domain].snapshot_version =
             _stores[domain].snapshot_version + 1;
         const bool can_diff =
@@ -347,6 +360,11 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
         }
     }
 
+    const auto unique_key = [](const RuntimeModifierPodEntry &entry) {
+        return UniqueKey{entry.definition_id, entry.scope,
+            entry.scope == GROUP ? entry.group_handle : (entry.scope == ENTITY ? entry.entity_handle : 0),
+            entry.source_type, entry.source_id};
+    };
     for (const RuntimeModifierPodEntry &entry : snapshot.entries) {
         if (entry.modifier_handle == 0 || domain_unchanged[entry.domain]) continue;
         Store &store = next_stores[entry.domain];
@@ -358,8 +376,8 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
             error = "modifier_pod_snapshot_handle_invalid";
             return false;
         }
-        if (index >= store.active.size()) {
-            const size_t grow = static_cast<size_t>(index) + 1u;
+        if (store.active.empty()) {
+            const size_t grow = slot_counts[entry.domain];
             store.active.resize(grow, 0);
             store.generation.resize(grow, 0);
             store.definition_id.resize(grow, -1);
@@ -396,20 +414,72 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
                                    store.generation[index],
                                    store.expiry_revision[index]});
         }
-        const Definition &definition = _definitions[entry.definition_id];
-        if (definition.policy != INDEPENDENT) {
-            UniqueKey unique{entry.definition_id, entry.scope,
-                             entry.scope == GROUP ? entry.group_handle
-                                 : (entry.scope == ENTITY ? entry.entity_handle
-                                                         : 0),
-                             entry.source_type, entry.source_id};
-            store.unique_instances[unique] = index;
+        // Distinct validated slots plus equal cardinality prove a bijection
+        // only if each incoming key still maps to that exact slot.
+        if (reuse_unique[entry.domain] && _definitions[entry.definition_id].policy != INDEPENDENT) {
+            const auto &prior = _stores[entry.domain].unique_instances;
+            const auto it = prior.find(unique_key(entry));
+            reuse_unique[entry.domain] = it != prior.end() && it->second == index;
         }
         ++store.active_instances;
         store.peak_instances =
             std::max(store.peak_instances, store.active_instances);
     }
 
+    bool rebuild_unique = false;
+    for (int32_t d = 0; d < DOMAIN_COUNT; ++d) {
+        if (!domain_unchanged[d] && !reuse_unique[d] && unique_counts[d]) {
+            next_stores[d].unique_instances.reserve(unique_counts[d]);
+            rebuild_unique = true;
+        }
+    }
+    if (rebuild_unique) {
+        for (const auto &entry : snapshot.entries) {
+            if (!entry.modifier_handle || domain_unchanged[entry.domain] || reuse_unique[entry.domain] ||
+                _definitions[entry.definition_id].policy == INDEPENDENT) continue;
+            next_stores[entry.domain].unique_instances[unique_key(entry)] =
+                static_cast<uint32_t>(entry.modifier_handle);
+        }
+    }
+
+    // Keep old nodes only for an exact key set. Strict POD order excludes
+    // duplicate keys. Noncanonical inputs retain the normal last-write rule.
+    struct PendingBucket { Bucket *target; const RuntimeModifierPodBucket *source; };
+    std::array<std::vector<PendingBucket>, DOMAIN_COUNT> matched;
+    std::array<const RuntimeModifierPodBucket *, DOMAIN_COUNT> previous{};
+    std::array<bool, DOMAIN_COUNT> reuse_buckets{};
+    for (int32_t d = 0; d < DOMAIN_COUNT; ++d) {
+        if (domain_unchanged[d] || !bucket_counts[d]) continue;
+        reuse_buckets[d] = bucket_counts[d] == _stores[d].buckets.size();
+        if (reuse_buckets[d]) matched[d].reserve(bucket_counts[d]);
+    }
+    for (const auto &b : snapshot.buckets) {
+        const auto d = b.domain;
+        if (!reuse_buckets[d]) continue;
+        const auto *p = previous[d];
+        if (p && std::tie(p->scope, p->stat_id, p->scope_id) >=
+                 std::tie(b.scope, b.stat_id, b.scope_id)) {
+            reuse_buckets[d] = false;
+            continue;
+        }
+        previous[d] = &b;
+        auto &old = _stores[d].buckets;
+        auto it = old.find({static_cast<int32_t>(b.stat_id), b.scope, b.scope_id});
+        if (it == old.end()) reuse_buckets[d] = false;
+        else matched[d].push_back({&it->second, &b});
+    }
+    for (int32_t d = 0; d < DOMAIN_COUNT; ++d) {
+        if (domain_unchanged[d]) continue;
+        if (!reuse_buckets[d] && bucket_counts[d]) next_stores[d].buckets.reserve(bucket_counts[d]);
+    }
+
+    const auto make_bucket = [](const RuntimeModifierPodBucket &source) {
+        Bucket bucket;
+        bucket.sum_add = source.sum_add;
+        if (source.product_factor == 0.0) bucket.zero_factor_count = 1;
+        else bucket.product_nonzero = source.product_factor;
+        return bucket;
+    };
     // Install aggregated buckets from the snapshot so evaluate_* matches the
     // worker commit even when contribution rebuild would diverge on ordering.
     auto mix_u64 = [](uint64_t h, uint64_t v) -> uint64_t {
@@ -421,16 +491,8 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
         BucketKey key{static_cast<int32_t>(pod_bucket.stat_id),
                       static_cast<int32_t>(pod_bucket.scope),
                       pod_bucket.scope_id};
-        Bucket bucket;
-        bucket.sum_add = pod_bucket.sum_add;
-        if (pod_bucket.product_factor == 0.0) {
-            bucket.zero_factor_count = 1;
-            bucket.product_nonzero = 1.0;
-        } else {
-            bucket.zero_factor_count = 0;
-            bucket.product_nonzero = pod_bucket.product_factor;
-        }
-        store.buckets[key] = bucket;
+        if (!reuse_buckets[pod_bucket.domain])
+            store.buckets[key] = make_bucket(pod_bucket);
         const size_t sid = static_cast<size_t>(key.stat_id);
         if (sid >= store.stat_digests.size())
             store.stat_digests.resize(sid + 1, 0);
@@ -474,6 +536,13 @@ bool ModifierRuntime::apply_pod_snapshot(const RuntimeModifierPodSnapshot &snaps
     // Swap in only after the full rebuild succeeded.
     for (int32_t domain = 0; domain < DOMAIN_COUNT; ++domain) {
         if (!domain_unchanged[domain]) {
+            if (reuse_unique[domain])
+                next_stores[domain].unique_instances.swap(_stores[domain].unique_instances);
+            if (reuse_buckets[domain]) {
+                for (const auto &update : matched[domain])
+                    *update.target = make_bucket(*update.source);
+                next_stores[domain].buckets.swap(_stores[domain].buckets);
+            }
             _stores[domain] = std::move(next_stores[domain]);
         }
     }

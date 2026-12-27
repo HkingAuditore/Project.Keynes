@@ -55,13 +55,13 @@ func _init() -> void:
 		_state(revealed, "tech.writing") == 3)
 
 	var kingdom_milestone_locked := _fixture(PackedStringArray([
-		"tech.early_knowledge_institution", "tech.crop_rotation", "tech.road_engineering",
+		"tech.early_knowledge_institution", "tech.record_keeping", "tech.crop_rotation", "tech.road_engineering",
 		"tech.writing", "tech.state_bureaucracy",
 	]), PackedStringArray())
 	_expect("kingdom milestone stays era-locked without agrarian_society",
 		_state(kingdom_milestone_locked, "tech.kingdom_administration") == 1)
 	var kingdom_milestone_open := _fixture(PackedStringArray([
-		"tech.early_knowledge_institution", "tech.agrarian_society",
+		"tech.early_knowledge_institution", "tech.record_keeping", "tech.agrarian_society",
 		"tech.crop_rotation", "tech.road_engineering",
 		"tech.writing", "tech.state_bureaucracy",
 	]), PackedStringArray())

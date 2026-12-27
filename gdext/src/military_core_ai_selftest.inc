@@ -34,7 +34,7 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
                 }
             }
         }
-        for (const auto &front : sim.core._fronts) ordered |= front.orders[0] != 0 || front.orders[1] != 0;
+        for (const auto &front : sim.core._fronts) ordered |= front.orders[0] != 1 || front.orders[1] != 1;
         for (const auto &war : sim.core._wars) objective |= war.aims[0].kind == MPEACE_CEDE_CELL;
     }
     ST_CHECK(objective, "AI declares a concrete border claim");

@@ -29,7 +29,7 @@ var _sheet := Kit.sheet()
 var _split := Kit.hbox(30)
 var _name := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
 var _where := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
-var _map := Kit.button("在地图上查看")
+var _map := Kit.button("定位")
 var _front := Kit.button("派往战线")
 var _open := Kit.button("开辟新战线")
 var _edit := Kit.button("调整编制", true)
@@ -84,6 +84,8 @@ func _init() -> void:
 	_recent.add_child(Kit.new_label("近 30 天", Kit.BODY, Kit.INK, "strong"))
 	_recent.add_child(_recent_rows)
 	_split.add_child(_recent)
+	Kit.illustrate(_map, &"military.plan.target")
+	Kit.illustrate(_front, &"military.war.front")
 	_map.pressed.connect(func(): map_requested.emit(_selected))
 	_front.pressed.connect(func(): front_requested.emit(_selected))
 	_open.pressed.connect(func(): opening_requested.emit(_selected))
@@ -199,7 +201,9 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	_name.text = name
 	_name.tooltip_text = name
 	var where := Read.corps_status(row, fronts)
-	Kit.say(_where, where[0], where[1])
+	var rally := int(row.get("effective_rally_cell", -1))
+	var place := "集结地待定" if rally < 0 else "集结地 %s" % _vm.cell_name(rally)
+	Kit.say(_where, "%s · %s" % [where[0], place] if rally >= 0 else where[0], where[1])
 	_meter.display(row)
 	var stats := [["人数", "%s / %s" % [Kit.heads(row.actual_heads), Kit.heads(row.target_heads)], Kit.INK]]
 	for part in [["组织度", "organization_q16"], ["士气", "morale_q16"], ["口粮", "ration_q16"], ["军饷", "pay_ratio_q16"]]:
@@ -209,16 +213,20 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 			stats.append([part[0], Kit.percent(value), Kit.FOE if value < 32768 else Kit.WARN])
 	if int(row.get("quota_daily_cost", -1)) >= 0:
 		stats.append(["满编日军费", MilitaryViewModel._money_text(row.quota_daily_cost), Kit.INK])
-	Kit.rows(_stats, range(stats.size()), func(_key):
-			var block := Kit.vbox(0)
-			block.add_child(Kit.new_label("", Kit.NOTE, Kit.MUTED))
-			block.add_child(Kit.new_label("", Kit.VALUE, Kit.INK, "strong"))
-			return block,
+	var icons := {"人数":"military.unit.legionary", "组织度":"military.army.organization", "士气":"military.army.morale", "口粮":"military.supply.ration", "军饷":"military.army.pay", "满编日军费":"military.ledger.wage"}
+	Kit.rows(_stats, range(stats.size()), func(_key): return Kit.metric("military.unit.legionary", ""),
 		func(block, index: int):
-			block.get_child(0).text = stats[index][0]
+			var caption: String = stats[index][0]
+			block.tooltip_text = caption
+			block.get_child(0).set_icon(icons[caption])
 			Kit.say(block.get_child(1), stats[index][1], stats[index][2]))
-	Kit.say(_fill, "" if _due >= 0 else ("解散中，%s 人正在返回驻地" % Kit.heads(int(row.actual_heads) + int(row.incoming_heads))
-		if closing else Read.fill_text(row)), Kit.INK)
+	var progress := PackedStringArray()
+	for part in [["training_heads", "训练中"], ["ready_heads", "完训待入伍"], ["frozen_heads", "敌占暂停"], ["unscheduled_heads", "未安排"]]:
+		var seats := int(row.get(part[0], 0))
+		if seats > 0:
+			progress.append("%s %s" % [part[1], Kit.heads(seats)])
+	Kit.say(_fill, "" if _due >= 0 else ("解散中，%s 人正在返回集结地" % Kit.heads(int(row.actual_heads) + int(row.incoming_heads))
+		if closing else (Read.fill_text(row) if progress.is_empty() else " · ".join(progress))), Kit.INK)
 	_fill.visible = not _fill.text.is_empty()
 	var quota := {}
 	var held := {}
@@ -238,6 +246,7 @@ func _show_sheet(row: Dictionary, name: String, fronts: Dictionary, snap: Dictio
 	Kit.rows(_units, units, _make_unit, func(line: Control, unit: int):
 		var have := int(held.get(unit, 0))
 		var want := int(quota.get(unit, 0))
+		line.get_meta("fill").display(float(have) / maxi(1, want), Kit.OURS if have else Kit.FOE)
 		Kit.say(line.get_meta("count"), "%s / %s 人" % [Kit.heads(have), Kit.heads(want)],
 			Kit.MUTED if is_standby else (Kit.FOE if have == 0 and want > 0 else Kit.INK)))
 	_fit.text = _equipment_text(mix, row.get("gear_held", PackedInt32Array()))
@@ -292,6 +301,9 @@ func _make_unit(unit: int) -> Control:
 	var count := Kit.column(Kit.new_label("", Kit.BODY, Kit.INK), 150)
 	line.add_child(count)
 	line.set_meta("count", count)
+	var fill := Kit.Gauge.new()
+	line.add_child(fill)
+	line.set_meta("fill", fill)
 	line.add_child(Kit.new_label(Read.ROLES[_vm.class_of(unit)], Kit.BODY, Kit.MUTED))
 	return line
 

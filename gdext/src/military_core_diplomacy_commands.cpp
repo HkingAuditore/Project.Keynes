@@ -27,7 +27,7 @@ void MilitaryCore::apply_diplomacy_command(const MilitaryCommand &cmd, int64_t d
     static constexpr const char *names[] = {
         "diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
         "diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
-        "diplomacy.set_trade_stance", "", "diplomacy.send_gift", "diplomacy.propose_deal",
+        "diplomacy.set_trade_stance", "", "diplomacy.send_gift", "diplomacy.propose_trade",
         "diplomacy.defensive_pact", "diplomacy.trade_agreement", "diplomacy.propose_trade"};
     const char *refused = execute_diplomacy_command(cmd, day);
     const int64_t caller = cmd.op == MCMD_DIPLOMACY_TRADE_PROPOSE
@@ -128,14 +128,12 @@ void MilitaryCore::set_tariff(uint64_t from, uint64_t to, int32_t bp, int64_t da
 const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int32_t actor, int32_t target,
                                                  int64_t day) {
     uint8_t kind = 0;
-    if (cmd.op == MCMD_DIPLOMACY_DEAL) kind = uint8_t(cmd.count);
-    else if (cmd.op == MCMD_DIPLOMACY_DEFENSIVE_PACT) kind = DIPLO_TREATY_DEFENSIVE_PACT;
+    if (cmd.op == MCMD_DIPLOMACY_DEFENSIVE_PACT) kind = DIPLO_TREATY_DEFENSIVE_PACT;
     else if (cmd.op == MCMD_DIPLOMACY_TRADE_AGREEMENT) kind = DIPLO_TREATY_TRADE_AGREEMENT;
     else kind = uint8_t(cmd.op - MCMD_DIPLOMACY_OPEN_BORDERS + 1);
-    const bool deal = cmd.op == MCMD_DIPLOMACY_DEAL;
     const uint64_t ha = cmd.country, hb = cmd.other;
     const bool standing = treaty_in_force(actor, target, kind, day);
-    if (!deal && cmd.count == 0) {
+    if (cmd.count == 0) {
         if (!standing) return nullptr;
         DiplomacyTreatyRow &tr = ensure_diplo_treaty(ha, hb);
         if (kind == DIPLO_TREATY_OPEN_BORDERS) {
@@ -165,15 +163,9 @@ const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int
         note_diplomacy(DIPLO_NOTE_BROKEN, ha, hb, kind, 0, day);
         return nullptr;
     }
-    const bool renewing =
-        (kind == DIPLO_TREATY_NON_AGGRESSION && standing &&
-         non_aggression_until(actor, target) - day <= DIPLOMACY_RENEWAL_DAYS) ||
-        (kind == DIPLO_TREATY_TRADE_AGREEMENT && standing &&
-         trade_agreement_until(actor, target) - day <= DIPLOMACY_RENEWAL_DAYS);
-    if (standing && !renewing) return nullptr;
+    if (standing && !treaty_renewable(actor, target, kind, day)) return nullptr;
     if (const char *blocked = treaty_block_reason(actor, target, kind, day)) return blocked;
     if (human_country(target)) {
-        if (deal) return "deal_not_available";
         DiplomacyProposal envoy;
         envoy.kind = kind == DIPLO_TREATY_DEFENSIVE_PACT ? DIPLO_PROPOSE_DEFENSIVE_PACT
                    : kind == DIPLO_TREATY_TRADE_AGREEMENT ? DIPLO_PROPOSE_TRADE_AGREEMENT : kind;
@@ -182,23 +174,15 @@ const char *MilitaryCore::execute_treaty_command(const MilitaryCommand &cmd, int
         send_proposal(std::move(envoy), day);
         return nullptr;
     }
-    const DiplomacyAcceptanceResult answer = evaluate_treaty_acceptance(actor, target, kind, _last_digest);
-    const int32_t bonus = deal ? deal_bonus(cmd.value, annual_revenue_q16(target)) : 0;
-    if (!answer.accepted && answer.score + bonus < answer.threshold) {
+    // Direct proposals have no cash leg. Use exactly the same acceptance and signing as the table.
+    const std::vector<DiplomacyTradeItem> offer = {{DIPLO_ITEM_TREATY, 0, kind, 0}};
+    const auto answer = evaluate_trade_offer(actor, target, offer, _last_digest);
+    if (!answer.accepted) {
         note_diplomacy(DIPLO_NOTE_REFUSED, hb, ha, kind, 0, day);
-        return answer.primary_reason;
+        return answer.reason;
     }
-    if (!deal) {
-        sign_treaty(kind, ha, hb, day);
-        return nullptr;
-    }
-    // Unpaid reparations may reopen the war while the money is on its way.
-    for (const MilitaryReparation &row : _reparations)
-        if ((row.payer == ha && row.receiver == hb) || (row.payer == hb && row.receiver == ha))
-            return "deal_reparations_due";
-    if (last_country_cash(actor) < cmd.value) return "gift_treasury_short";
-    start_payment(kind, ha, hb, cmd.value, 0, cmd.longs.empty() ? -1 : cmd.longs.front());
-    return kAnswerLater;
+    commit_trade_bundle(ha, hb, offer, day);
+    return nullptr;
 }
 
 // Returns null once the requested state holds, or the reason it was refused.
@@ -218,8 +202,19 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
         case MCMD_DIPLOMACY_ALLIANCE:
         case MCMD_DIPLOMACY_DEFENSIVE_PACT:
         case MCMD_DIPLOMACY_TRADE_AGREEMENT:
-        case MCMD_DIPLOMACY_DEAL:
             return execute_treaty_command(cmd, actor, target, day);
+        case MCMD_DIPLOMACY_DEAL: {
+            // Only pre-migration saves can contain an already queued opcode 79.
+            if (cmd.count < DIPLO_TREATY_OPEN_BORDERS || cmd.count > DIPLO_TREATY_ALLIANCE || cmd.value <= 0)
+                return "command_bad_deal";
+            MilitaryCommand trade = cmd;
+            trade.op = MCMD_DIPLOMACY_TRADE_PROPOSE;
+            trade.value = cmd.longs.empty() ? 0 : cmd.longs.front();
+            if (!encode_trade_items({{DIPLO_ITEM_TREATY, 0, int32_t(cmd.count), 0},
+                                     {DIPLO_ITEM_CASH, 0, 0, cmd.value}}, trade.ints, trade.longs))
+                return "trade_bad_arguments";
+            return execute_trade_command(trade, actor, target, day);
+        }
         case MCMD_DIPLOMACY_TRADE_PROPOSE:
             return execute_trade_command(cmd, actor, target, day);
         case MCMD_DIPLOMACY_EMBARGO:

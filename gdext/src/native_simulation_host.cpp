@@ -383,22 +383,29 @@ RuntimeDayCommit NativeSimulationHost::execute_day_plan(
     // Both executors reach this table only after the daily domains settle.
     // Keep the table in gameplay order, before either caller publishes the day.
     using DayTailStage = const char *(NativeSimulationHost::*)(DayExecution &);
-    static constexpr DayTailStage day_tail_stages[]{
-        &NativeSimulationHost::stage_natural_resource_recovery,
-        &NativeSimulationHost::stage_bio_occupancy,
-        &NativeSimulationHost::stage_military,
-        &NativeSimulationHost::stage_vision,
-        &NativeSimulationHost::stage_effect_adapter,
-        &NativeSimulationHost::stage_trigger_delivery,
-        &NativeSimulationHost::stage_ideology_projection,
-        &NativeSimulationHost::stage_era_advancement,
-        &NativeSimulationHost::stage_prepare_environment,
-        &NativeSimulationHost::stage_narrative,
-        &NativeSimulationHost::stage_weather_research,
+    struct TailStep {
+        DayTailStage run;
+        RuntimeDayWaterfall::Segment segment;
+    };
+    static constexpr TailStep day_tail_stages[]{
+        {&NativeSimulationHost::stage_natural_resource_recovery, RuntimeDayWaterfall::TAIL_NATURAL_RESOURCE_RECOVERY},
+        {&NativeSimulationHost::stage_bio_occupancy, RuntimeDayWaterfall::TAIL_BIO_OCCUPANCY},
+        {&NativeSimulationHost::stage_military, RuntimeDayWaterfall::TAIL_MILITARY},
+        {&NativeSimulationHost::stage_vision, RuntimeDayWaterfall::TAIL_VISION},
+        {&NativeSimulationHost::stage_effect_adapter, RuntimeDayWaterfall::TAIL_EFFECT_ADAPTER},
+        {&NativeSimulationHost::stage_trigger_delivery, RuntimeDayWaterfall::TAIL_TRIGGER_DELIVERY},
+        {&NativeSimulationHost::stage_ideology_projection, RuntimeDayWaterfall::TAIL_IDEOLOGY_PROJECTION},
+        {&NativeSimulationHost::stage_era_advancement, RuntimeDayWaterfall::TAIL_ERA_ADVANCEMENT},
+        {&NativeSimulationHost::stage_prepare_environment, RuntimeDayWaterfall::TAIL_PREPARE_ENVIRONMENT},
+        {&NativeSimulationHost::stage_narrative, RuntimeDayWaterfall::TAIL_NARRATIVE},
+        {&NativeSimulationHost::stage_weather_research, RuntimeDayWaterfall::TAIL_WEATHER_RESEARCH},
     };
     if (commit.preflight_ok != 0) {
-        for (const auto stage : day_tail_stages) {
-            if (const char *error = (this->*stage)(day)) {
+        _day_waterfall.mark(RuntimeDayWaterfall::POST_LOOP);
+        for (const auto &stage : day_tail_stages) {
+            const char *error = (this->*stage.run)(day);
+            _day_waterfall.mark(stage.segment);
+            if (error) {
                 set_fault(error);
                 commit.preflight_ok = 0;
                 break;

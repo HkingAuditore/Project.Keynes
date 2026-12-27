@@ -207,6 +207,15 @@ struct Sim {
         enlist_by_cell.assign((size_t)t.cell_count, 0);
         return true;
     }
+    // Explicit input for low-level purchase, payroll, and legacy command tests.
+    // The day executor never recruits unattached personnel from a budget target.
+    void seed_local_personnel(int cell, int heads) {
+        const auto lot = core.lot_find_or_create(MILITARY_LOT_GARRISON, cell, 0, 0, 256);
+        core._lots.count[lot] += heads;
+        enlist_by_cell[cell] += heads;
+        dg.cell_soldiers[cell] += heads;
+        dg.cell_unemployed[cell] -= heads;
+    }
     bool submit(uint16_t op, int32_t slot, MilitaryCommand cmd) {
         cmd.op = op;
         cmd.country = handle_for(slot);
@@ -281,6 +290,14 @@ struct Sim {
             r.committed_amount = in.amount;
             switch (in.kind) {
                 case MILITARY_INTENT_ARMY_EMBARK:
+                    if (in.reserved) {
+                        r.committed_count = std::min(in.count, in.reserved == 1 ? dg.cell_unemployed[in.cell] : dg.cell_population[in.cell]);
+                        r.ok = r.committed_count > 0;
+                        if (in.reserved == 1) dg.cell_unemployed[in.cell] -= r.committed_count;
+                        dg.cell_population[in.cell] -= r.committed_count;
+                        receipts.push_back(r);
+                        break;
+                    }
                     r.committed_count = size_t(in.cell) < enlist_by_cell.size() ? std::min(enlist_by_cell[in.cell], in.count) : 0;
                     r.ok = r.committed_count > 0;
                     if (r.ok) enlist_by_cell[in.cell] -= r.committed_count;
@@ -288,7 +305,10 @@ struct Sim {
                     break;
                 case MILITARY_INTENT_ARMY_DISEMBARK:
                     r.ok = size_t(in.cell) < enlist_by_cell.size();
-                    if (r.ok) enlist_by_cell[in.cell] += in.count;
+                    if (r.ok && in.reserved) {
+                        dg.cell_unemployed[in.cell] += in.count;
+                        dg.cell_population[in.cell] += in.count;
+                    } else if (r.ok) enlist_by_cell[in.cell] += in.count;
                     else r.committed_count = 0;
                     receipts.push_back(r);
                     break;
@@ -601,6 +621,7 @@ MilitaryWorldDigest make_naval_digest(const MilitaryTerrainInput &t, uint64_t un
 #include "military_core_front_selftest.inc"
 #include "military_core_front_push_selftest.inc"
 #include "military_core_front_pace_selftest.inc"
+#include "military_core_front_density_selftest.inc"
 #include "military_core_gear_selftest.inc"
 #include "military_core_open_front_selftest.inc"
 #include "military_core_ai_reaction_selftest.inc"
@@ -688,7 +709,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_mobilization(t, report)) return false;
     if (!test_front_lifecycle(t, report)) return false;
     if (!test_persistent_front_push_and_war_rollup(t, report)) return false;
-    if (!test_front_pace(t, report)) return false;
+    if (!test_front_pace(t, report) || !test_front_density(t, report)) return false;
     if (!test_gear_changeover(t, report)) return false;
     if (!test_front_open_and_merge(t, report) || !test_open_front_routes(t, report)) return false;
     if (!test_deployment_density(t, report)) return false;

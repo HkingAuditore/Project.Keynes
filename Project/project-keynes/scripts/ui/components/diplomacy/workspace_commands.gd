@@ -13,12 +13,12 @@ const TREATY_COMMAND := {
 }
 const KEY := {&"diplomacy.open_borders": "open_borders", &"diplomacy.trade_agreement": "trade_agreement",
 	&"diplomacy.non_aggression": "non_aggression", &"diplomacy.defensive_pact": "defensive_pact",
-	&"diplomacy.alliance": "alliance", &"diplomacy.propose_deal": "deal",
+	&"diplomacy.alliance": "alliance",
 	&"diplomacy.propose_trade": "trade_deal", &"diplomacy.set_trade_stance": "trade",
 	&"diplomacy.tariff_default": "trade", &"diplomacy.embargo": "trade",
 	&"diplomacy.tariff_good": "tariff_good", &"diplomacy.send_gift": "gift"}
 const LABEL := {"open_borders": "开放边境", "trade_agreement": "互惠通商", "non_aggression": "互不侵犯",
-	"defensive_pact": "防御协定", "alliance": "结盟", "deal": "附款条约", "trade_deal": "双边交易",
+	"defensive_pact": "防御协定", "alliance": "结盟", "trade_deal": "双边交易",
 	"trade": "贸易政策", "tariff_good": "单品税率", "gift": "送礼"}
 const GIFT_LABEL := ["薄礼", "厚礼", "重礼"]
 
@@ -63,20 +63,22 @@ func ask_treaty(id: String) -> void:
 	var active := bool(sheet.diplomacy.get(id, false))
 	var spec: Dictionary = DiplomacyProjection.TREATIES.filter(func(row): return row.id == id)[0]
 	var source: Button = _view._treaty_rows.get_child(TREATY_COMMAND.keys().find(id)).action_button()
-	var row: Dictionary = DiplomacyProjection.treaties(sheet.diplomacy, _view.view_model().day())[
-		TREATY_COMMAND.keys().find(id)]
-	var renew := bool(row.get("renew", false))
-	var submit := func() -> void:
-		_submit(id, TREATY_COMMAND[id], {"target": int(sheet.handle), "enabled": not active or renew}, source)
-	if int(row.get("deal", 0)) > 0:
-		_view._confirm.ask("出资与%s订立%s？" % [sheet.name, spec.label], PackedStringArray([
-			"付给对方 %s 金币，补足其意愿。" % DiplomacyViewModel._money_text(row.deal),
-			"金币全数到账才签约；付不出则两样都不发生。", "付款途中，双方不能宣战或禁运。"]),
-			"付款提议", false, source, func() -> void:
-				_submit("deal", Validation.COMMAND_DIPLOMACY_DEAL, {"target": int(sheet.handle),
-					"treaty": int(spec.kind), "amount": int(row.deal)}, source))
+	var row: Dictionary = DiplomacyProjection.treaties(sheet.diplomacy, _view.view_model().day(),
+		pending_for(int(sheet.handle)))[TREATY_COMMAND.keys().find(id)]
+	if not row.enabled:
 		return
-	if active and not renew:
+	if row.get("negotiate", false):
+		var items := [{"kind": "treaty", "side": 0, "treaty": int(spec.kind)}]
+		if row.lift_embargo:
+			if sheet.diplomacy.get("embargo_by_us", false):
+				items.append({"kind": "lift_embargo", "side": 0})
+			if sheet.diplomacy.get("embargo_by_them", false):
+				items.append({"kind": "lift_embargo", "side": 1})
+		_view._open_trade_table(items, int(row.cash_to_balance))
+		return
+	var submit := func() -> void:
+		_submit(id, TREATY_COMMAND[id], {"target": int(sheet.handle), "enabled": not active}, source)
+	if active:
 		_view._confirm.ask("%s%s？" % [spec.end, spec.label] if id != "alliance" else "与%s解盟？" % sheet.name,
 			PackedStringArray([String(spec.cost)]), String(spec.end), true, source, submit)
 	elif id == "defensive_pact":

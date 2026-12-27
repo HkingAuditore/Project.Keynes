@@ -226,8 +226,11 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	var opposing: Dictionary = scenario._military.submit([{"op": "front.set_objective", "country": scenario._enemy,
 		"front_id": ids[0], "objective": scenario._capital}])
 	_expect("opposing objective admitted on the same line", opposing.get("effective_day") == 5)
+	_expect("both sides start in steady advance", country.fronts[0].order == 1 and enemy.fronts[0].order == 1)
 	card._order(1)
-	_expect("the order shows at once", not card._order_sent.is_empty() and card._order_sent[0] == 1)
+	_expect("reselecting the active stance sends no order", card._order_sent.is_empty())
+	card._order(2)
+	_expect("the assault order shows at once", card._order_sent == [2, 5])
 	_expect("landmark admitted", player.request_command(&"military.front.set_objective", {"front_id": ids[0], "objective": adjacent}).ok)
 	_expect("admission does not fabricate deployment", not scenario._military.country_snapshot(scenario._player).corps[0].front_id)
 	_publish_day(host, clock, 5)
@@ -250,7 +253,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and our_map.corps_map.offsets == PackedInt32Array([0, 0]) and our_map.corps_map.members.is_empty()
 		and our_map.corps_map.supply_q16 == PackedInt32Array([-1]) and our_map.corps_map.front == ids)
 	_expect("map shows only its observer's command and objective", our_map.front_map.id == ids
-		and our_map.front_map.order == PackedInt32Array([1]) and not our_map.front_map.has("priority")
+		and our_map.front_map.order == PackedInt32Array([2]) and not our_map.front_map.has("priority")
 		and our_map.front_map.objective == PackedInt32Array([-1]) and our_map.front_map.assigned == PackedInt32Array([1])
 		and other_map.front_map.objective == PackedInt32Array([scenario._capital])
 		and other_map.front_map.assigned == PackedInt32Array([0]) and other_map.corps_map.id.is_empty()
@@ -268,8 +271,8 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and deployed.front_alerts[0].level == 1 and deployed.front_alerts[0].code == "understrength"
 		and our_map.front_map.staff_alert == PackedInt32Array([1]) and other_map.front_map.staff_alert == PackedInt32Array([2]))
 	_expect("D5 holds one stable assignment and one independent order", deployed.fronts.size() == 1
-		and deployed.fronts[0].order == 1 and deployed.corps[0].front_id == ids[0]
-		and scenario._military.country_snapshot(scenario._enemy).fronts[0].order == 0)
+		and deployed.fronts[0].order == 2 and deployed.corps[0].front_id == ids[0]
+		and scenario._military.country_snapshot(scenario._enemy).fronts[0].order == 1)
 	workspace.set_model({"military": {"snapshot": deployed, "available": true, "map": map,
 		"country_handle": scenario._player, "player_controller": player, "generator": host.get_generator()}})
 	workspace.open_front_command(1, ids[0])
@@ -279,6 +282,9 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		and not periods[1].samples)
 	_expect("a settled draft and order leave nothing waiting", card._sent.is_empty() and card._order_sent.is_empty() and not card._note.visible)
 	clock.current_day = 6.0
+	# Request more than the available posts so this exercises an actual shortage.
+	var target := player.request_command(&"military.force.set_target", {"mode": 0, "value": 600})
+	_expect("explicit manpower target scheduled", target.get("ok", false) and target.get("effective_day") == 6)
 	card._rows.get_child(0).get_meta("box").button_pressed = false
 	card._confirm.pressed.emit()
 	_expect("corps recall admitted", card._sent.size() == 1)
@@ -286,7 +292,7 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_publish_day(host, clock, 6)
 	_expect("recall settles on D6", await _wait_golden_read_boundary(host, scenario.economy, 6))
 	var recalled: Dictionary = scenario._military.country_snapshot(scenario._player)
-	_expect("releasing the landmark keeps strategy", recalled.fronts[0].get("objective") == -1 and recalled.fronts[0].order == 1
+	_expect("releasing the landmark keeps strategy", recalled.fronts[0].get("objective") == -1 and recalled.fronts[0].order == 2
 		and recalled.fronts[0].objective_notice == 0 and scenario._military.country_snapshot(scenario._enemy).fronts[0].objective == scenario._capital)
 	print("COVERAGE_D6 ", recalled.fronts)
 	_expect("recall restores the uncovered alert", recalled.fronts[0].get("uncovered") == true)
@@ -319,16 +325,17 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 	_expect("reparations remain pending before D7", scenario._military.country_snapshot(scenario._player).wars[0].aim == 0)
 	workspace.select_chapter("readiness")
 	var mobilization = workspace._readiness
-	_expect("four executive estimates", recalled.mobilization_preview.size() == 4 and mobilization._tiers.visible
-		and recalled.mobilization_preview[0].target == recalled.effective_target)
-	_expect("no permanent preview", not mobilization._ask.visible)
-	mobilization._tier_buttons[1].pressed.emit()
+	_expect("four estimates use the explicit wartime target", recalled.mobilization_preview.size() == 4
+		and recalled.effective_target == 600 and recalled.mobilization_preview[0].target == 600
+		and recalled.mobilization_preview[3].target == 1200)
+	_expect("readiness shows the explicit target without a manual tier picker", mobilization._mob_note.visible
+		and "兵力定额 600" in mobilization._mob_note.text and not mobilization._tiers.visible
+		and not mobilization._ask.visible and mobilization._sent.is_empty())
 	var estimate: Dictionary = recalled.mobilization_preview[3]
-	_expect("preview alone never submits", mobilization._sent.is_empty() and mobilization._ask.visible
-		and estimate.posts_short and "兵营" in mobilization._ask_text.text
-		and ("在职" in mobilization._ask_text.text) == (estimate.employed > 0))
-	mobilization._confirm.pressed.emit()
-	_expect("mobilization waits for sealed day", mobilization._sent.mobilization == [3, 7]
+	_expect("preview identifies the recruiting bottleneck", estimate.posts_short and estimate.employed <= estimate.recruits)
+	# The policy command is still supported by the controller independently of the automatic staffing UI.
+	var ticket: Dictionary = player.request_command(&"military.set_mobilization", {"tier": 2})
+	_expect("mobilization waits for sealed day", ticket.get("ok", false) and ticket.get("effective_day") == 7
 		and scenario._military.country_snapshot(scenario._player).mobilization == 0)
 	var reserve_ticket: Dictionary = player.request_command(&"military.policy.set_reserve", {"tier": 3})
 	_expect("reserve admission does not alter the current snapshot", reserve_ticket.get("ok", false)

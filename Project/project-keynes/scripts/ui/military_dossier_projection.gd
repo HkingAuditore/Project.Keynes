@@ -155,7 +155,7 @@ static func corps_dossier(vm, id: int, cell: int) -> Dictionary:
 			{"title": "补给", "kind": "percent", "value": vm._ratio(row.supply_q16), "icon": &"military.army.supply",
 				"caption": "口粮 %s" % vm._percent(vm._ratio(row.ration_q16))},
 			{"title": "军饷", "kind": "percent", "value": vm._ratio(row.pay_ratio_q16), "icon": &"military.army.pay"}],
-		"army": {"own": true, "mission_text": status, "actions": actions, "note": "\n".join(notes),
+		"army": {"own": true, "strength": row, "mission_text": status, "actions": actions, "note": "\n".join(notes),
 			"composition": {"total": "", "segments": []},
 			"supply_rows": _corps_supply_rows(vm, row),
 			"same_cell_rows": neighbors}}

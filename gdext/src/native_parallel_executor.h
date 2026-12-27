@@ -35,6 +35,8 @@ public:
         uint32_t worker_threads = 0;
         uint32_t active_worker_limit = 0;
         uint64_t dispatch_count = 0;
+        uint64_t dispatch_wait_us = 0;
+        uint64_t join_wait_us = 0;
         uint64_t serial_dispatch_count = 0;
         uint64_t task_count = 0;
         uint64_t fault_count = 0;
@@ -70,6 +72,7 @@ private:
 
     // A group owns stack-backed userdata until run_group returns, therefore
     // only one producer may publish a group at a time.
+    std::atomic<uint64_t> _dispatch_wait_ns{0}, _join_wait_ns{0};
     mutable std::mutex _dispatch_mutex;
     mutable std::mutex _state_mutex;
     std::condition_variable _work_cv;

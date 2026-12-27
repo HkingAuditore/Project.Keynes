@@ -27,7 +27,7 @@ godot::Array NativeSimulationHost::take_boundary_command_results(bool &colonizat
         service_player_confirmations();
         player_confirmation_block();
     }
-    std::lock_guard<std::mutex> control(_control_mutex);
+    auto control = _poll_lock.acquire(_control_mutex);
     colonization_quotes_ready = std::exchange(_colonization_quotes_ready, false);
     return std::exchange(_boundary_command_results, {});
 }

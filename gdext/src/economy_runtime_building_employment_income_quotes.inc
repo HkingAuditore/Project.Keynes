@@ -8,7 +8,7 @@
         // empty wild_tuber_patch / wild_wheat_stand shells. Use the
         // counterfactual opportunity (already gated for knapping shadow)
         // as a per-owner discovery signal until the first settled period.
-        auto owner_mobility_income = [&](BuildingGroupConstRef group,
+        auto owner_mobility_income = [&](const BuildingGroupConstRef &group,
                                          int64_t &sat) -> int64_t {
             if (group.type_id < 0 || group.type_id >= static_cast<int32_t>(
                     _building_types.size()) || group.count <= 0) return 0;
@@ -53,7 +53,7 @@
             return projected_owner_income_per_day(group, sat);
         };
 
-        auto schedule_suspended_survival_restart = [&](BuildingGroupRef group) {
+        auto schedule_suspended_survival_restart = [&](const BuildingGroupConstRef &group) {
             if (group.operating_state != 1 || group.filled_owner <= 0) return;
             if (group.type_id < 0 || group.type_id >= static_cast<int32_t>(
                     _building_types.size())) return;
@@ -74,11 +74,12 @@
             // Employment refill is the unlock for labour-empty SUSPENDED_LOSS
             // food lots. Apply ACTIVE at the next due-cell boundary so this
             // period's production slice stays on the frozen operating state.
-            group.pending_operating_state = 0;
-            group.severe_loss_cycles = 0;
-            group.owner_vacancy_cycles = 0;
-            group.recovery_failed_reviews = 0;
-            group.recovery_cooldown_cycles = 0;
+            auto restart = building_at(group.index);
+            restart.pending_operating_state = 0;
+            restart.severe_loss_cycles = 0;
+            restart.owner_vacancy_cycles = 0;
+            restart.recovery_failed_reviews = 0;
+            restart.recovery_cooldown_cycles = 0;
         };
 
         const int64_t cooldown_today = _current_day.get();
@@ -176,7 +177,7 @@
             }
             return hurdle;
         };
-        auto vacancy_profit_signal_q16 = [&](BuildingGroupConstRef group)
+        auto vacancy_profit_signal_q16 = [&](const BuildingGroupConstRef &group)
                 -> int64_t {
             int64_t signal = std::clamp<int64_t>(
                 group.realized_profit_margin_q16, 0, Q16_ONE);
@@ -248,15 +249,11 @@
                 potential_margin, 0, Q16_ONE));
         };
         auto vacancy_adjusted_hurdle_q16 = [&](int64_t base_hurdle,
-                                               int32_t group_index,
+                                               const BuildingGroupConstRef &group,
                                                int32_t fill_index) -> int64_t {
             // Zero is the deliberate unemployed-entry hurdle. Vacancy relief
             // must not turn a break-even first job into an ineligible job.
             if (base_hurdle <= 0) return 0;
-            if (group_index < 0 || group_index >= static_cast<int32_t>(
-                    buildings_store().group_units.size()))
-                return base_hurdle;
-            const auto group = building_view(static_cast<size_t>(group_index));
             const BuildingType &type = _building_types[group.type_id];
             int64_t slots = 0;
             int64_t filled = 0;
@@ -319,7 +316,7 @@
                 saturating_add(Q16_ONE, softened, _saturation_count),
                 Q16_ONE, Q16_ONE * 5);
         };
-        auto owner_entry_capital = [&](BuildingGroupConstRef group) -> int64_t {
+        auto owner_entry_capital = [&](const BuildingGroupConstRef &group) -> int64_t {
             const int64_t owner_demand = std::max<int64_t>(1,
                 planned_owner_demand(group, _saturation_count));
             if (group.sample_unit_input_cost <= 0 || group.count <= 0)

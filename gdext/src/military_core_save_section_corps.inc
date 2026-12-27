@@ -10,7 +10,9 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
     for (uint32_t i = 0; i < count; ++i) {
         MilitaryCorps row;
         row.id = r.u64(); row.country = r.u64(); row.front = r.u64();
-        row.is_template = r.u8(); row.priority = r.u8();
+        row.is_template = r.u8(); row.priority = r.u8(); row.rally_cell = r.i32();
+        if (row.rally_cell < -1 || row.rally_cell >= tmp._terrain.cell_count ||
+            (row.is_template && row.rally_cell != -1)) return false;
         const int32_t owner = tmp.country_slot_for_handle(row.country);
         if (row.id <= last || row.id >= tmp._next_corps_id || owner < 0 ||
             row.is_template > 1 || row.priority > 2 || (row.is_template && row.front)) return false;
@@ -91,7 +93,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             MilitaryCorpsReturn move{r.u64(), r.i32(), r.i64()};
             int32_t slot = -1;
             if (!tmp.resolve_army(move.army, slot) || assigned[slot] != 1 || move.count <= 0 ||
-                move.cell != tmp._armies.cell[slot] || tmp.army_lane_pending(slot) ||
+                move.cell < 0 || move.cell >= tmp._terrain.cell_count || tmp.army_lane_pending(slot) ||
                 (std::find(row.armies.begin(), row.armies.end(), move.army) == row.armies.end() &&
                  std::find(row.incoming.begin(), row.incoming.end(), move.army) == row.incoming.end())) return false;
             assigned[slot] = 2;
@@ -104,7 +106,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
             if (row.armies.size() > 1 || (row.is_template && moves) || moves > kMaxRows || moves > r.section_remaining() / 49) return false;
             for (uint32_t k = 0; k < moves; ++k) {
                 MilitaryTransfer m;
-                m.lane = r.u64(); m.heads = r.i64(); m.origin = r.i32(); m.cell = r.i32(); m.unit = r.i32();
+                m.lane = r.u64(); m.course = r.u64(); m.heads = r.i64(); m.origin = r.i32(); m.cell = r.i32(); m.unit = r.i32();
                 m.kit = r.i32(); m.condition = r.i32(); m.quality = r.i16(); m.equipment = r.u16();
                 m.phase = r.u8(); m.credit = r.i32();
                 const auto length = r.u32();
@@ -113,6 +115,7 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
                     (m.lane >> 32) >= tmp._next_id || !lanes.insert(m.lane).second || m.heads <= 0 || m.heads > INT32_MAX ||
                     !valid(m.cell) || !valid(m.origin) || size_t(m.unit) >= tmp._catalog.units.size() ||
                     m.kit < 0 || m.kit > MILITARY_Q16 || m.condition < 0 || m.condition > MILITARY_Q16 ||
+                    (m.course && (m.phase != MilitaryTransfer::BOARDING || m.course >= tmp._next_id)) ||
                     m.phase > MilitaryTransfer::RETURNING || (m.phase == MilitaryTransfer::RETURNING && (!row.closing || length)) ||
                     (m.phase == MilitaryTransfer::BOARDING && (m.cell != m.origin || m.credit)) ||
                     m.credit < 0 || m.credit > 32 * MILITARY_Q16 || length > r.section_remaining() / 4 ||

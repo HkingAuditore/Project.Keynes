@@ -34,15 +34,13 @@ static func build(owner: CellInspectorViewModel, cell: HexCell) -> Dictionary:
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
 	var habitability := owner._Geography_delegate._habitability_score(owner, temp, moist, vitality, elev, passable_land, is_water)
 	var tabs := _visible_tabs(owner, idx, intel_visible, is_water, population_summary)
-	var geography_category := owner._geography_information_category(cell, idx, terrain_v,
+	var geography_category := _geography_information_category(owner, cell, idx, terrain_v,
 		landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
-		wf, snow, vitality, passable_land, is_water)
-	if intel_visible:
-		owner._Overview_delegate._append_resources_to_geography(owner, geography_category, idx, is_water)
-		if not is_water and bool(country_summary.get("owned", false)):
-			var district_card := _build_admin_district_card(owner, idx, country_summary)
-			if not district_card.is_empty():
-				geography_category["admin_district"] = district_card
+		wf, snow, vitality, passable_land, is_water, intel_visible)
+	if intel_visible and not is_water and bool(country_summary.get("owned", false)):
+		var district_card := _build_admin_district_card(owner, idx, country_summary)
+		if not district_card.is_empty():
+			geography_category["admin_district"] = district_card
 	var is_settled := intel_visible and int(population_summary.get("population", 0)) > 0
 	var default_tab := "overview" if is_settled and _has_tab(tabs, "overview") else "geography"
 	var categories := {
@@ -188,7 +186,8 @@ static func drawn_cell_summary(owner: CellInspectorViewModel, cell: HexCell) -> 
 
 
 
-static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, current_tab: String) -> Dictionary:
+static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, current_tab: String,
+		include_hashes: bool = true) -> Dictionary:
 	if cell == null or owner._map == null:
 		return {}
 	var idx := int(cell.index)
@@ -197,6 +196,22 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 	var intel_visible := fog == VisionSolver.FOG_VISIBLE
 	var population_summary := owner._Overview_delegate._population_summary(owner, idx) if intel_visible else {}
 	var country_summary := owner._Overview_delegate._country_summary(owner, idx) if intel_visible else {}
+	var revision := {
+		"tab_id": tab_id,
+		"selection_context": "%d/%d/%d/%d/%d/%d" % [
+			fog,
+			1 if bool(country_summary.get("owned", false)) else 0,
+			int(country_summary.get("country_handle", -1)),
+			1 if (intel_visible and owner._country_allows_treasury_construction(country_summary)) else 0,
+			1 if bool(_military_action(owner, idx, intel_visible, LandformType.is_water(owner._landform(cell, idx))).get("available", false)) else 0,
+			1 if owner.diplomacy_lock_reason.is_empty() else 0,
+		],
+		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
+		"population_summary": population_summary,
+	}
+	# Only population lists retain revision hashes across daily patches.
+	if not include_hashes:
+		return revision
 	var local_army := LocalArmyPopulation.for_cell(owner, idx, owner._player_country_handle()) \
 		if intel_visible else LocalArmyPopulation.empty_entry()
 	var economy_segment := OverviewProjection.normalize_segment(owner.economy_segment()) \
@@ -241,17 +256,7 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 		int(local_army.get("funds", 0)),
 		int(local_army.get("army_count", 0)),
 	]
-	return {
-		"tab_id": tab_id,
-		"selection_context": "%d/%d/%d/%d/%d/%d" % [
-			fog,
-			1 if bool(country_summary.get("owned", false)) else 0,
-			int(country_summary.get("country_handle", -1)),
-			1 if (intel_visible and owner._country_allows_treasury_construction(country_summary)) else 0,
-			1 if bool(_military_action(owner, idx, intel_visible, LandformType.is_water(owner._landform(cell, idx))).get("available", false)) else 0,
-			1 if owner.diplomacy_lock_reason.is_empty() else 0,
-		],
-		"tabs_signature": _tabs_signature(owner, cell, idx, intel_visible, population_summary),
+	revision.merge({
 		"common_hash": hash(common_state),
 		"category_generation": int(population_summary.get(
 			"settlement_generation", -1)) if tab_id == "population" \
@@ -260,8 +265,8 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 			if tab_id in ["market", "buildings", "tax"] \
 			or economy_segment in ["market", "buildings"] else -1,
 		"tax_policy_version": tax_policy_version,
-		"population_summary": population_summary,
-	}
+	})
+	return revision
 
 
 
@@ -303,9 +308,9 @@ static func build_live_patch(owner: CellInspectorViewModel,
 	var category: Dictionary
 	if not intel_visible:
 		if include_category:
-			category = owner._geography_information_category(cell, idx, terrain_v,
+			category = _geography_information_category(owner, cell, idx, terrain_v,
 				landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
-				wf, snow, vitality, passable_land, is_water)
+				wf, snow, vitality, passable_land, is_water, intel_visible)
 	elif tab_id == "population" or (tab_id == "economy" \
 			and OverviewProjection.normalize_segment(owner.economy_segment()) == "population"):
 		if include_category:
@@ -324,19 +329,15 @@ static func build_live_patch(owner: CellInspectorViewModel,
 	else:
 		population_summary = owner._Overview_delegate._population_summary(owner, idx)
 		if include_category:
-			category = owner._geography_information_category(cell, idx, terrain_v,
+			category = _geography_information_category(owner, cell, idx, terrain_v,
 				landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
-				wf, snow, vitality, passable_land, is_water) if tab_id == "geography" \
+				wf, snow, vitality, passable_land, is_water, intel_visible) if tab_id == "geography" \
 				else owner.build_tab_category(cell, tab_id)
-			if tab_id == "geography":
-				owner._Overview_delegate._append_resources_to_geography(owner, category, idx, is_water)
 	if include_category and category.is_empty():
 		tab_id = "geography"
-		category = owner._geography_information_category(cell, idx, terrain_v,
+		category = _geography_information_category(owner, cell, idx, terrain_v,
 			landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist,
-			wf, snow, vitality, passable_land, is_water)
-		if intel_visible:
-			owner._Overview_delegate._append_resources_to_geography(owner, category, idx, is_water)
+			wf, snow, vitality, passable_land, is_water, intel_visible)
 	var patch := {
 		"header": owner._build_header(off, terrain_v, landform_v, country_summary,
 			population_summary, intel_visible, owner._has_river(cell, idx)),
@@ -353,6 +354,141 @@ static func build_live_patch(owner: CellInspectorViewModel,
 	if include_category:
 		patch["category"] = category
 	return patch
+
+
+static func _geography_information_category(owner: CellInspectorViewModel,
+		cell: HexCell,
+		idx: int,
+		terrain_v: int,
+		landform_v: int,
+		vegetation_v: int,
+		cover_v: int,
+		elev: float,
+		temp: float,
+		moist: float,
+		base_moist: float,
+		wf: Dictionary,
+		snow: float,
+		vitality: float,
+		passable_land: bool,
+		is_water: bool,
+		intel_visible: bool
+) -> Dictionary:
+	var geography = owner._geography_category(
+		cell, idx, terrain_v, elev, passable_land, is_water, landform_v, vegetation_v, cover_v)
+	var climate = owner._Overview_delegate._climate_category(owner, cell, idx, temp, moist, base_moist, wf)
+	var hydrology = owner._Overview_delegate._hydrology_category(owner, cell, idx, wf, snow, is_water)
+	var ecology = owner._Overview_delegate._ecology_category(owner, cell, idx, vegetation_v, vitality)
+	if is_water:
+		ecology["gauges"] = []
+		ecology["metrics"] = (ecology.get("metrics", []) as Array).slice(0, 1)
+	var physical_metrics = [
+		{"id": "geography_landform", "title": "地貌", "value": LandformType.name_cn(landform_v), "subtitle": "", "accent": UITokens.GEO, "icon": "geo"},
+	]
+	physical_metrics.append_array(geography.get("metrics", []))
+	if cover_v != CoverType.CV.NONE:
+		physical_metrics.append({"id": "geography_cover", "title": "地表覆盖", "value": CoverType.name_cn(cover_v), "subtitle": "", "accent": UITokens.WATER, "icon": "surface"})
+	# Keep the legacy metric id for live-patch compatibility, but render the
+	# value in the climate section under its actual biome/climate-zone meaning.
+	var climate_metrics: Array = [
+		{"id": "geography_terrain", "title": "气候区", "value": TerrainType.terrain_name_cn(terrain_v), "subtitle": "", "accent": UITokens.CLIMATE, "icon": "climate"},
+		{"id": "climate_weather", "title": "当前天气", "value": owner._Geography_delegate._weather_name(owner, cell, idx), "subtitle": "", "accent": UITokens.WATER, "icon": "weather"},
+	]
+	climate_metrics.append_array(climate.get("metrics", []))
+	climate_metrics.append_array(hydrology.get("metrics", []))
+	var climate_gauges: Array = climate.get("gauges", []).duplicate()
+	climate_gauges.append_array(hydrology.get("gauges", []))
+	var category = {
+		"sections": [
+			{
+				"id": "physical_geography",
+				"title": "地貌与地表",
+				"icon": "geo",
+				"accent": UITokens.GEO,
+				"insights": geography.get("insights", []),
+				"metrics": physical_metrics,
+				"gauges": geography.get("gauges", []),
+			},
+			{
+				"id": "climate_hydrology",
+				"title": "气候与水文",
+				"icon": "water",
+				"accent": UITokens.WATER,
+				"metrics": climate_metrics,
+				"gauges": climate_gauges,
+				"charts": climate.get("charts", []),
+			},
+			{
+				"id": "vegetation_ecology",
+				"title": "植被与生态",
+				"icon": "eco",
+				"accent": UITokens.ECO,
+				"collapsed": true,
+				"insights": ecology.get("insights", []),
+				"metrics": ecology.get("metrics", []),
+				"gauges": ecology.get("gauges", []),
+				"charts": ecology.get("charts", []),
+			},
+		],
+	}
+	# Resolve observer technologies and building availability once per projection.
+	var visibility: Dictionary = owner._resource_visibility_context(idx)
+	_append_bio_facts_to_geography(owner, category, idx, visibility)
+	if intel_visible:
+		_append_resources_to_geography(owner, category, idx, is_water, visibility)
+	return category
+
+
+static func _append_resources_to_geography(owner: CellInspectorViewModel, category: Dictionary, idx: int,
+		is_water: bool, visibility: Dictionary) -> void:
+	var resource_section = owner._resources_category(
+		owner._resource_state(idx, is_water, visibility), visibility)
+	if resource_section.is_empty():
+		return
+	resource_section["id"] = "natural_resources"
+	resource_section["title"] = "自然资源"
+	resource_section["icon"] = "resource"
+	resource_section["accent"] = UITokens.RESOURCE
+	if resource_section.has("resource_rows"):
+		var any_change = false
+		for row in resource_section["resource_rows"]:
+			var delta_text := String((row as Dictionary).get("delta", "")).strip_edges()
+			if not delta_text.is_empty() and delta_text != "—":
+				any_change = true
+				break
+		var columns = [{"text": "丰度", "width": 40.0}, {"text": "储量", "width": 80.0}]
+		if any_change:
+			columns.append({"text": "日变化", "width": 64.0})
+		else:
+			for row in resource_section["resource_rows"]:
+				(row as Dictionary)["delta"] = ""
+				(row as Dictionary)["show_delta_col"] = false
+		resource_section["list_header"] = {"lead": "资源", "indent": 37.0, "columns": columns}
+	var sections: Array = category.get("sections", [])
+	sections.insert(mini(1, sections.size()), resource_section)
+	category["sections"] = sections
+
+
+## 本地物种是当前占领层目击，会随气候、植被、承载储量和人类活动变化。
+## 不是可采集储量；国家知识另计，局部灭绝不会撤销已发现证据。
+
+static func _append_bio_facts_to_geography(owner: CellInspectorViewModel, category: Dictionary, idx: int,
+		visibility: Dictionary) -> void:
+	var badges = owner._cell_bio_badges(idx, visibility)
+	if badges.is_empty():
+		return
+	var section = {
+		"id": "biogeography",
+		"title": "本地物种",
+		"icon": "crop",
+		"accent": UITokens.ECO,
+		"collapsed": true,
+		"summary": "%d 种" % badges.size(),
+		"badges": badges,
+	}
+	var sections: Array = category.get("sections", [])
+	sections.append(section)
+	category["sections"] = sections
 
 
 static func _construction_action(owner: CellInspectorViewModel, cell_idx: int,
@@ -454,13 +590,11 @@ static func _build_tab_category(owner: CellInspectorViewModel, cell: HexCell, ta
 			var base_moist := owner._Geography_delegate._base_moisture(owner, cell, idx)
 			var elev := owner._elevation(cell, idx)
 			var is_water := LandformType.is_water(landform_v)
-			var category := owner._geography_information_category(
-				cell, idx, terrain_v, landform_v, vegetation_v, cover_v, elev,
+			var category := _geography_information_category(
+				owner, cell, idx, terrain_v, landform_v, vegetation_v, cover_v, elev,
 				temp, moist, base_moist, owner._weather_field(cell, idx),
 				owner._Geography_delegate._snow_cover(owner, cell, idx), owner._Geography_delegate._vitality(owner, cell, landform_v),
-				TerrainType.is_passable_land(terrain_v), is_water)
-			if VisionSolver.displayed_fog_state(owner._map, idx) == VisionSolver.FOG_VISIBLE:
-				owner._Overview_delegate._append_resources_to_geography(owner, category, idx, is_water)
+				TerrainType.is_passable_land(terrain_v), is_water, fog == VisionSolver.FOG_VISIBLE)
 			return category
 	return {}
 

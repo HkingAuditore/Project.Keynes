@@ -9,7 +9,7 @@
         std::fill(demand.begin(), demand.end(), 0);   // demand[p] = 危 planned_role_demand
         std::fill(fill.begin(), fill.end(), 0);       // fill[p]   = 危 褰撳墠鍦ㄥ矖 employee
         for (int32_t g = first; g < last; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell) continue;
             const bool active = group.count > 0 && group.operating_state != 1 &&
                                  building_available(cell, group.type_id, true);
@@ -19,7 +19,11 @@
                                    building_available(cell, group.type_id, true);
             int64_t owner_target = (active || suspended)
                 ? planned_owner_demand(group, _saturation_count) : 0;
-            if (active && owner_target > 0) {
+            const bool narrow_knapping_cold_start =
+                active && owner_target > 0 && group.type_id >= 0 && group.type_id <
+                    static_cast<int32_t>(_building_type_ids.size()) &&
+                _building_type_ids[group.type_id] == "knapping_workshop";
+            if (narrow_knapping_cold_start) {
                 bool derived_only_output = false;
                 const BuildingType &owner_type = _building_types[group.type_id];
                 bool any_real_output_demand = false;
@@ -92,11 +96,7 @@
                 // output lane.  If some real output stock already exists, the
                 // price/opportunity signal is a legitimate bootstrap lane and
                 // may recruit the first owner.
-                const bool narrow_knapping_cold_start =
-                    group.type_id >= 0 && group.type_id <
-                        static_cast<int32_t>(_building_type_ids.size()) &&
-                    _building_type_ids[group.type_id] == "knapping_workshop";
-                if (narrow_knapping_cold_start && !survival_output && derived_only_output &&
+                if (!survival_output && derived_only_output &&
                     !any_real_output_demand && !output_stock_available) {
                     owner_target = std::min(owner_target, group.filled_owner);
                 }
@@ -110,7 +110,7 @@
                 // and no output stock is not an executable employment target.
                 // This closes the path where an unemployed cohort would be
                 // converted into an owner before any real demand exists.
-                if (narrow_knapping_cold_start && !survival_output &&
+                if (!survival_output &&
                     !existing_owner_cohort && !any_real_output_demand &&
                     !output_stock_available)
                     owner_target = 0;
@@ -165,7 +165,7 @@
         labor_expected_employee_income.assign(static_cast<size_t>(last - first), 0);
         labor_expected_owner_income.assign(static_cast<size_t>(last - first), 0);
         for (int32_t g = first; g < last; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0 ||
                 !building_available(cell, group.type_id, true) ||
                 group_owner_target[g - first] <= 0) continue;
@@ -200,12 +200,13 @@
                 _saturation_count, score_sat, _saturation_count);
             hire_order.push_back(g);
         }
-        std::stable_sort(hire_order.begin(), hire_order.end(),
-                         [&](int32_t a, int32_t b) {
-            const auto ga = building_view(static_cast<size_t>(a));
-            const auto gb = building_view(static_cast<size_t>(b));
-            if ((ga.operating_state == 0) != (gb.operating_state == 0))
-                return ga.operating_state == 0;
+        // Group id breaks every tie. Compare the state column directly instead
+        // of constructing two complete building views for each comparison.
+        const auto &operating_states = buildings_store().operating_state;
+        std::sort(hire_order.begin(), hire_order.end(), [&](int32_t a, int32_t b) {
+            const bool active_a = operating_states[a] == 0;
+            const bool active_b = operating_states[b] == 0;
+            if (active_a != active_b) return active_a;
             const size_t local_a = static_cast<size_t>(a - first);
             const size_t local_b = static_cast<size_t>(b - first);
             if (labor_expected_employee_income[local_a] !=
@@ -256,7 +257,7 @@
             return any;
         };
         for (int32_t g = first; g < last; ++g) {
-            auto group = building_view(static_cast<size_t>(g));
+            const auto &group = cell_groups[static_cast<size_t>(g - first)];
             if (group.cell != cell || group.count <= 0) continue;
             const BuildingType &type = _building_types[group.type_id];
             if (type.kind == 2) continue;

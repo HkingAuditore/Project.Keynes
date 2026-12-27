@@ -103,6 +103,8 @@ void MilitaryCore::settle_treaty_transfer(const MilitaryIntentReceipt &receipt) 
         it->pending_amount = 0;
         --it->remaining;
     }
+    if (war->territory_pending && (receipt.kind == MILITARY_INTENT_TRANSFER_TERRITORY ||
+        receipt.kind == MILITARY_INTENT_ANNEX_COUNTRY)) --war->territory_pending;
     --payer.pending;
     if (!receipt.ok) { ++payer.failed; return; }
     auto &receiver = war->account[1 - side];

@@ -70,6 +70,14 @@ NativeEconomyRuntime::advance_building_commit_chunk(
             commit_phase_active, 0,
             static_cast<int32_t>(BUILDING_COMMIT_PHASE_COUNT - 1)));
         const double phase_ms = elapsed_ms(commit_phase_started);
+        static constexpr const char *phase_names[] = {
+            "building_commit.review_prepare", "building_commit.special_reset",
+            "building_commit.recovery", "building_commit.construction",
+            "building_commit.investment_prepare", "building_commit.investment",
+            "building_commit.finalize"};
+        static_assert(sizeof(phase_names) / sizeof(*phase_names) == BUILDING_COMMIT_PHASE_COUNT);
+        EconomyCostProbe::record(phase_names[index], _current_day.get(), phase_ms,
+            static_cast<uint64_t>(std::max(minimum_work, work_done - commit_phase_work_start)));
         _building_commit_slice_phase_ms[index] += phase_ms;
         _building_commit_slice_phase_work[index] +=
             std::max(minimum_work, work_done - commit_phase_work_start);

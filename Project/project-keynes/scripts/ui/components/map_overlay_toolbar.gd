@@ -39,7 +39,7 @@ const CLIMATE_MODES := [
 	[OverlayMode.MODE.OCEAN_CURRENT_DIR, &"hydrology.current", "洋流"],
 ]
 
-enum Category { NONE, GEOGRAPHY, RESOURCES = 3, BIOLOGY, TAX }
+enum Category { NONE, GEOGRAPHY, RESOURCES = 3, BIOLOGY, TAX, MILITARY }
 
 var _primary_panel: PanelContainer
 var _secondary_panel: PanelContainer
@@ -66,7 +66,7 @@ var _close_button: Button
 var _warned_missing_icons: Dictionary = {}
 var _board_obscured := false
 var _mobile_drawer: Control
-var _military_toolbar: Control
+var _military_toolbar: MilitaryMapToolbar
 
 
 func _ready() -> void:
@@ -95,6 +95,8 @@ func _ready() -> void:
 	var tax_btn := _primary_box.get_node_or_null("Tax") as Button
 	if tax_btn != null:
 		_configure_category_button(Category.TAX, tax_btn, &"country.economy", "国家与经济", "")
+	_configure_category_button(Category.MILITARY,
+		_primary_box.get_node("MilitaryMode") as Button, &"hud.overlay.military", "军事视角", "")
 	if _primary_clear_button != null:
 		IconButton.apply(_primary_clear_button, &"hud.overlay.clear", 24,
 			"关闭当前图层（Esc）", false, false)
@@ -160,12 +162,33 @@ func _sync_board_presentation() -> void:
 	submenu_visibility_changed.emit(is_submenu_open())
 
 
-func set_military_toolbar(toolbar: Control) -> void:
+func set_military_toolbar(toolbar: MilitaryMapToolbar) -> void:
+	if toolbar == _military_toolbar:
+		return
+	if _category == Category.MILITARY:
+		_set_category(Category.NONE)
+	if is_instance_valid(_military_toolbar):
+		_military_toolbar.mode_changed.disconnect(_sync_military_mode)
 	_military_toolbar = toolbar
-	if toolbar != null and toolbar.has_method("attach_mode_menu"):
-		toolbar.call("attach_mode_menu", _primary_box)
-		if _primary_clear_button != null:
-			_primary_box.move_child(_primary_clear_button, -1)
+	if toolbar != null:
+		toolbar.mode_changed.connect(_sync_military_mode)
+	_sync_military_mode()
+
+
+func _sync_military_mode() -> void:
+	var primary: Button = _category_buttons[Category.MILITARY]
+	primary.visible = is_instance_valid(_military_toolbar) and _military_toolbar.visible
+	if not primary.visible:
+		if _category == Category.MILITARY:
+			_set_category(Category.NONE)
+		return
+	var current := _military_toolbar.current_mode()
+	primary.tooltip_text = "军事视角 · %s" % tr(MilitaryMapToolbar.MODES[current])
+	primary.modulate.a = 0.65 if current == 2 else 1.0
+	if _category == Category.MILITARY:
+		for i in _mode_buttons.size():
+			_mode_buttons[i].set_pressed_no_signal(i == current)
+
 
 func _uses_mobile_drawer() -> bool:
 	if not is_inside_tree():
@@ -279,8 +302,7 @@ func _on_mobile_drawer_selected(item_id: StringName, item: Dictionary) -> void:
 		call_deferred("_open_mobile_layer_drawer", Category.BIOLOGY)
 		return
 	if item.has("military_mode_index") and is_instance_valid(_military_toolbar):
-		if _military_toolbar.has_method("_choose_mode"):
-			_military_toolbar.call("_choose_mode", int(item["military_mode_index"]))
+		_military_toolbar.choose_mode(int(item["military_mode_index"]))
 		return
 	if item.has("military_layer_id") and is_instance_valid(_military_toolbar):
 		var lid: StringName = item["military_layer_id"]
@@ -336,6 +358,7 @@ func _rebuild_secondary() -> void:
 			Category.RESOURCES: "资源",
 			Category.BIOLOGY: "生物",
 			Category.TAX: "国家与经济",
+			Category.MILITARY: "军事视角",
 		}
 		_category_title.text = String(titles.get(_category, "图层"))
 	var is_wide_catalog := _category == Category.RESOURCES or _category == Category.BIOLOGY
@@ -355,6 +378,15 @@ func _rebuild_secondary() -> void:
 			_add_resource_buttons()
 		Category.BIOLOGY:
 			_add_biology_buttons()
+		Category.MILITARY:
+			for i in MilitaryMapToolbar.MODES.size():
+				var button := _make_item_button(MilitaryMapToolbar.MODE_ICONS[i],
+					MilitaryMapToolbar.MODES[i], "", SINGLE_COL_ITEM_WIDTH, null)
+				button.toggle_mode = true
+				button.pressed.connect(_military_toolbar.choose_mode.bind(i))
+				_secondary_box.add_child(button)
+				_mode_buttons.append(button)
+			_sync_military_mode()
 		Category.TAX:
 			_add_mode_button(OverlayMode.MODE.ADMIN_DISTRICTS, &"metric.territory", "行政区划", "")
 			_add_mode_button(OverlayMode.MODE.CELL_GDP, &"metric.treasury", "GDP", "")

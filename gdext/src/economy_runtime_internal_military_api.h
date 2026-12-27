@@ -13,12 +13,13 @@
     bool military_read_state_buildings(std::vector<int32_t> &out_cells,
         std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles,
         std::vector<int64_t> &out_units) const;
-    // Market sellable stock and retail price for one good across every live
-    // market, sparse. `sellable` (GOODS_SCALE) already excludes the merchant
-    // operating floor; `price` is MONEY_SCALE per 1.0 good.
-    void military_read_market(int32_t good, std::vector<int32_t> &out_cells,
-                              std::vector<int64_t> &out_sellable,
-                              std::vector<int64_t> &out_price, std::vector<uint8_t> &out_stocked) const;
+    // Sparse quotes in requested good order, then ascending market index.
+    // Sellable quantities exclude the operating floor. A stocked but locked
+    // item can be sold, while an unlocked empty lane can quote unmet demand.
+    void military_read_markets(
+        const std::vector<int32_t> &goods, std::vector<int32_t> &out_cells,
+        std::vector<int32_t> &out_goods, std::vector<int64_t> &out_sellable,
+        std::vector<int64_t> &out_price, std::vector<uint8_t> &out_stocked) const;
     void military_read_equipment_production(const std::vector<int32_t> &cells,
         const std::vector<uint8_t> &equipment, std::vector<uint8_t> &out) const;
     // Dense soldier / unemployed profession ids (resolved from the profession

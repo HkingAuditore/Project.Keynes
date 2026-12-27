@@ -58,18 +58,15 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 			"cost": spec.cost, "factors": factors(_dict(accept.get("factors")), DiplomacyText.ACCEPTANCE)}
 		var code := String(accept.get("reason", ""))
 		var gap := int(accept.get("threshold", 0)) - int(accept.get("score", 0))
-		var price := int(accept.get("deal_price", -1))
-		if pending.has(id):
+		var price := int(accept.get("cash_to_balance", -1))
+		var renew := active and bool(accept.get("renew", false))
+		var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" \
+			else int(dip.get("trade_agreement_until", -1)) if id == "trade_agreement" else -1
+		if pending.has(id) or pending.has("trade_deal"):
 			row.merge({"state": "pending", "note": "", "action": "等候", "enabled": false}, true)
-		elif active:
-			var until := int(dip.get("non_aggression_until", -1)) if id == "non_aggression" \
-				else (int(dip.get("trade_agreement_until", -1)) if id == "trade_agreement" else -1)
+		elif active and not renew:
 			row.merge({"state": "active", "danger": true, "action": spec.end,
 				"note": "有效至 %s" % DiplomacyText.date(until) if until >= 0 else "生效中"}, true)
-			# 期满前 90 日可以续签，到期不扣好感；与后台 DIPLOMACY_RENEWAL_DAYS 一致由它裁决。
-			if until >= 0 and until - day <= int(dip.get("renewal_days", 0)):
-				row.merge({"danger": false, "action": "续签", "renew": true,
-					"note": "%s 期满" % DiplomacyText.date(until)}, true)
 		elif code == "recent_breach":
 			var cd_key := "defensive_pact_cooldown_until" if id == "defensive_pact" \
 				else ("trade_agreement_cooldown_until" if id == "trade_agreement" else "nap_cooldown_until")
@@ -77,14 +74,25 @@ static func treaties(dip: Dictionary, day: int, pending: Dictionary = {}, refuse
 				"note": "%s 后可再提" % DiplomacyText.date(int(dip.get(cd_key, day)))}, true)
 		elif code in ["at_war", "embargo_active", "deal_pending"]:
 			row.merge({"state": "blocked", "enabled": false, "note": DiplomacyText.reason(code)}, true)
+		elif bool(accept.get("negotiable", false)) and (renew or not bool(accept.get("accepted", false))):
+			var notes := PackedStringArray()
+			if renew:
+				notes.append("%s 期满" % DiplomacyText.date(until))
+			if bool(accept.get("lift_embargo", false)):
+				notes.append("含解除禁运")
+			if price > 0:
+				notes.append("建议补足 %s 金币" % DiplomacyViewModel._money_text(price))
+				if price > int(dip.get("treasury", 0)):
+					notes.append("可换用其他筹码")
+			row.merge({"state": "negotiable", "action": "续签" if renew else "谈判", "renew": renew,
+				"negotiate": true, "cash_to_balance": price, "lift_embargo": bool(accept.get("lift_embargo", false)),
+				"note": " · ".join(notes)}, true)
 		elif not bool(accept.get("accepted", false)):
-			row.merge({"state": "unwilling", "enabled": false, "note": "还差 %d 点" % maxi(1, gap)}, true)
+			row.merge({"state": "unwilling", "enabled": false, "action": "不可签署",
+				"note": "意愿不足 · 还差 %d 点" % maxi(1, gap)}, true)
 			if refused.has(id):
 				row.state = "refused"
 				row.note = "对方已拒绝 · 还差 %d 点" % maxi(1, gap)
-			if price > 0:
-				row.merge({"action": "附款", "deal": price, "enabled": price <= int(dip.get("treasury", 0)),
-					"note": "还差 %d 点 · 需 %s 金币" % [maxi(1, gap), DiplomacyViewModel._money_text(price)]}, true)
 		out.append(row)
 	return out
 

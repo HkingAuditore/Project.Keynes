@@ -60,6 +60,20 @@
         int32_t satisfaction_tier = SAT_DIM_BASIC;
         int32_t satisfaction_weight_q16 = Q16_ONE;
         std::array<int32_t, HOUSEHOLD_WEALTH_ANCHOR_COUNT> wealth_lut_q16{};
+        // Derived from every variant component. Collisions only cost a full scan.
+        // Hand-built needs without compiled metadata stay on the reference path.
+        uint64_t retention_goods = UINT64_MAX;
+        static constexpr uint64_t retention_bit(int32_t good) {
+            return uint64_t{1} << (static_cast<uint32_t>(good) & 63u);
+        }
+        bool may_retain_output(int32_t good, int64_t slots) const {
+            // An absent good contributes zero. Preserve saturation diagnostics:
+            // slots <= Q16_ONE and positive i32 base keep desired in i64 for
+            // any signed i32 environment. Each score is at most 2^46.
+            static_assert(MAX_VARIANTS_PER_NEED < (1 << 17));
+            return (retention_goods & retention_bit(good)) != 0 ||
+                slots > Q16_ONE || base_qty_per_person > INT32_MAX;
+        }
     };
 
     struct VariantChoice {

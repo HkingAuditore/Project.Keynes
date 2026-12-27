@@ -1,5 +1,6 @@
 // Standalone planner regression. The fixture never supplies training data.
-#include "country_ai_core.h"
+#include "country_ai_fixture.h"
+#include "country_api.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -75,7 +76,39 @@ int target(const Trial &t) {
 }
 }
 
+// The neighboring cell costs 30 to reach. Stone covers 25, agrarian 35.
+static bool assigns_neighbor(uint64_t milestones, int radius) {
+    pk::test::World world;
+    auto &s = world.s;
+    auto &pod = world.pod;
+    s.cell_count = 2; s.is_water = {0, 0};
+    s.territory_count = {2}; s.territory_offsets = {0, 2}; s.territory_cells = {0, 1};
+    s.cell_country_slot = {0, 0}; s.cell_district_id = {1, -1};
+    s.country_technologies = {milestones}; s.country_district_radii = {radius};
+    auto &seat = s.admin_districts.emplace_back();
+    seat.country_slot = 0; seat.district_id = 1; seat.center_cell = 0;
+    pod.technology_era_milestone_indices = {0, 1};
+    pod.district_topology_cell_count = 2;
+    pod.district_topology_neighbors.assign(12, -1);
+    pod.district_topology_neighbors[0] = 1; pod.district_topology_neighbors[9] = 0;
+    pod.district_topology_is_land = {1, 1}; pod.district_topology_land_cost = {30, 30};
+    pod.district_topology_has_river = {0, 0}; pod.district_topology_water_class = {0, 0};
+    pod.district_topology_canal_mask = {0, 0};
+    for (const auto &cmd : world.run(-1).commands)
+        if (cmd.opcode == CountryApi::COMMAND_ASSIGN_CELL_TO_DISTRICT && cmd.cell == 1 && cmd.aux == 1)
+            return true;
+    return false;
+}
+
 int main() {
+    if (assigns_neighbor(1, 25)) {
+        std::cerr << "stone AI issued out-of-range assignment" << std::endl;
+        return 20;
+    }
+    if (!assigns_neighbor(3, 25) || !assigns_neighbor(1, 30)) {
+        std::cerr << "era or modifier radius was ignored" << std::endl;
+        return 21;
+    }
     for (int invalid : {-1,0,17}) {
         CountryAiCatalog c;
         c.personalities.emplace_back();

@@ -294,10 +294,12 @@ size_t NativeEconomyRuntime::erase_ready_pending_construction(int64_t day) {
 int32_t NativeEconomyRuntime::find_building_group(int32_t cell, int32_t type_id,
                                                    int32_t owner_signature_id) const {
     ++_scan_calls_find_building_group;
-    for (int32_t i = 0; i < static_cast<int32_t>(building_count()); ++i) {
-        const auto group = building_view(static_cast<size_t>(i));
-        if (group.cell == cell && group.type_id == type_id &&
-            group.owner_signature_id == owner_signature_id) {
+    // Construction can append rows before the cell offsets are rebuilt.
+    // Scan the live keys in row order, without loading the rest of each group.
+    const auto &store = buildings_store();
+    for (int32_t i = 0; i < static_cast<int32_t>(store.cell.size()); ++i) {
+        if (store.cell[i] == cell && store.type_id[i] == type_id &&
+            store.owner_signature_id[i] == owner_signature_id) {
             _scan_steps_find_building_group += i + 1;
             note_scan_steps(i + 1);
             return i;

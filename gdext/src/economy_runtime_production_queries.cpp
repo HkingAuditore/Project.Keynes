@@ -1,3 +1,4 @@
+#include "economy_merchant_retail.h"
 #include "economy_cost_probe.h"
 #include "economy_runtime.h"
 #include "economy_hash.h"
@@ -307,7 +308,8 @@ int64_t NativeEconomyRuntime::effective_household_good_quantity(
         int32_t cell, int32_t good_id, int64_t base_quantity,
         int64_t &sat) const {
     // Physical units per need, distinct from the desired number of needs.
-    const int32_t local = _local_factors.selected(cell, _local_factors.household_use, good_id);
+    const int32_t local = _local_factors.has_household_factor(cell)
+        ? _local_factors.selected(cell, _local_factors.household_use, good_id) : Q16_ONE;
     if (base_quantity > 0 && local != Q16_ONE)
         base_quantity = std::max<int64_t>(1, mul_div_sat(base_quantity, local, Q16_ONE, sat));
     const int32_t country = cell >= 0 && cell < static_cast<int32_t>(
@@ -389,15 +391,20 @@ NativeEconomyRuntime::owner_opportunity_quote(
         key.push_back(index >= 0 && index < static_cast<int32_t>(_building_role_contract_wage.size())
             ? _building_role_contract_wage[index] : 0);
     }
-    const int32_t market = market_store().cell_to_market[group.cell];
-    if (market >= 0 && market + 1 < static_cast<int32_t>(_market_merchant_offsets.size())) {
-        for (int32_t i = _market_merchant_offsets[market];
-             i < _market_merchant_offsets[market + 1]; ++i) {
-            const int32_t slot = _market_merchant_slots[i];
-            if (slot < 0 || slot >= static_cast<int32_t>(population_store().active.size())) continue;
-            key.push_back(slot); key.push_back(population_store().active[slot]);
-            key.push_back(population_store().funds[slot]); key.push_back(population_store().population[slot]);
-        }
+    // Market prices, stock and demand are fixed in the quote scope. Only
+    // retail posts also depend on the retail pool and merchant headcount.
+    if (is_merchant_service_post(type)) {
+        int64_t roster_sat = 0;
+        const auto basis = merchant_retail_basis(market_store().cell_to_market[group.cell],
+            group.cell, _merchant_household_retail_by_market, _market_merchant_population,
+            _market_merchant_offsets, _market_merchant_slots, _merchant_offsets, _merchant_slots,
+            population_store().population,
+            [&](int64_t a, int64_t b) { return saturating_add(a, b, roster_sat); });
+        key.push_back(basis.settled_pool);
+        key.push_back(basis.population);
+        // Equal saturated headcounts can have different overflow counts.
+        // The quote, including a memo hit, accounts for this delta once.
+        key.push_back(roster_sat);
     }
     const auto found = memo.quotes.find(key);
     if (found != memo.quotes.end()) {
@@ -442,6 +449,8 @@ int64_t NativeEconomyRuntime::building_debt_due(
 int64_t NativeEconomyRuntime::repay_building_debt(
         int32_t cell, int32_t owner_slot, BuildingGroupRef group,
         int64_t payment_cap, int64_t &premium_paid) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     premium_paid = 0;
     if (owner_slot < 0 || payment_cap <= 0 ||
         (group.merchant_debt_principal <= 0 && group.merchant_debt_premium <= 0))

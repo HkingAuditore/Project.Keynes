@@ -60,9 +60,12 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
     const auto neighbours = core.neighbour_slots(slot, view_digest);
     const int32_t n_slots = static_cast<int32_t>(core._policy_handle.size());
     auto pack_accept = [&](int32_t other_slot, uint8_t kind) {
-        const DiplomacyAcceptanceResult ev =
-            core.evaluate_treaty_acceptance(slot, other_slot, kind, view_digest, &neighbours);
+        const bool standing = core.treaty_in_force(slot, other_slot, kind, view_day);
+        const bool renew = standing && core.treaty_renewable(slot, other_slot, kind, view_day);
+        const bool lift = kind != DIPLO_TREATY_NON_AGGRESSION && core.any_embargo_between(slot, other_slot);
+        const auto ev = core.evaluate_treaty_acceptance(slot, other_slot, kind, view_digest, &neighbours, lift);
         Dictionary d;
+        d["renew"] = renew;
         d["accepted"] = ev.accepted;
         d["score"] = static_cast<int64_t>(ev.score);
         d["threshold"] = static_cast<int64_t>(ev.threshold);
@@ -70,9 +73,18 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         Dictionary factors;
         for (const DiplomacyFactor &factor : ev.factors) factors[String(factor.code)] = factor.delta;
         d["factors"] = factors;
-        // Money that would close the gap, -1 when none would.
-        d["deal_price"] = core.human_country(other_slot) || core.treaty_in_force(slot, other_slot, kind, view_day)
-            ? int64_t(-1) : core.deal_price(other_slot, ev);
+        if (!standing || renew) {
+            std::vector<DiplomacyTradeItem> items = {{DIPLO_ITEM_TREATY, 0, kind, 0}};
+            if (lift && core.has_embargo(slot, other_slot)) items.push_back({DIPLO_ITEM_LIFT_EMBARGO, 0, 0, 0});
+            if (lift && core.has_embargo(other_slot, slot)) items.push_back({DIPLO_ITEM_LIFT_EMBARGO, 1, 0, 0});
+            const auto quote = core.evaluate_trade_offer(slot, other_slot, items, view_digest, &neighbours);
+            const bool human = core.human_country(other_slot);
+            d["accepted"] = quote.valid && !lift && (human || quote.accepted);
+            d["negotiable"] = quote.valid && (human || quote.accepted || quote.cash_to_balance > 0);
+            d["lift_embargo"] = lift;
+            d["cash_to_balance"] = human ? int64_t(0) : quote.cash_to_balance;
+            d["reason"] = String(quote.reason);
+        }
         return d;
     };
     std::map<uint64_t, Array> history;

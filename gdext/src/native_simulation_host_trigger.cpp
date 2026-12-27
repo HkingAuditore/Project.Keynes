@@ -148,12 +148,16 @@ bool NativeSimulationHost::submit_trigger_pod_ack(const RuntimeDomainAck &ack,
         error = "trigger_ack_transaction_missing";
         return false;
     }
-    std::lock_guard<std::mutex> lock(_trigger_transport_mutex);
-    if (_trigger_acks.size() >= RUNTIME_DOMAIN_INTENT_CAPACITY) {
-        error = "trigger_ack_capacity_exceeded";
-        return false;
+    // The authority may enter transport during the joint ACK drain. Release
+    // transport before waking the controller to avoid a reverse lock chain.
+    {
+        std::lock_guard<std::mutex> lock(_trigger_transport_mutex);
+        if (_trigger_acks.size() >= RUNTIME_DOMAIN_INTENT_CAPACITY) {
+            error = "trigger_ack_capacity_exceeded";
+            return false;
+        }
+        _trigger_acks.push_back(ack);
     }
-    _trigger_acks.push_back(ack);
     {
         std::lock_guard<std::mutex> control_lock(_control_mutex);
         _country_peer_signal.fetch_add(1, std::memory_order_release);
@@ -283,7 +287,20 @@ bool NativeSimulationHost::execute_trigger_worker_stage(
     double replay_ms = 0.0;
     const bool ok = _domain_authority_runner.run_trigger_active_day(
         day, input_generation, acks, intents, snapshot, required_ack_count,
-        state_hash, replay_ms, error);
+        state_hash, replay_ms, error,
+        [this, day](const auto &pending, auto &receipts) {
+            if (!_effect_pod_configured ||
+                (_requested_authority_mask.load(std::memory_order_acquire) &
+                 runtime_domain_mask(RuntimeDomainId::EFFECT)) == 0u) return false;
+            {
+                std::lock_guard<std::mutex> lock(_trigger_transport_mutex);
+                publish_trigger_intents_locked(pending);
+            }
+            if (ack_trigger_intents_in_worker(day) == 0u) return false;
+            std::lock_guard<std::mutex> lock(_trigger_transport_mutex);
+            receipts.assign(_trigger_acks.begin(), _trigger_acks.end());
+            return true;
+        });
     {
         std::lock_guard<std::mutex> lock(_trigger_transport_mutex);
         // Publish before deciding on success: a plan whose ACK barrier is

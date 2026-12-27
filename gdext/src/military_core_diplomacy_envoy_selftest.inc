@@ -132,13 +132,42 @@ bool test_diplomacy_envoys(const MilitaryTerrainInput &t, std::string &report) {
         const auto answer = w.evaluate_treaty_acceptance(0, 1, DIPLO_TREATY_NON_AGGRESSION, w._last_digest);
         w.adjust_dynamic_opinion(c.h1, c.h0, -answer.score - 12);
         const auto cold = w.evaluate_treaty_acceptance(0, 1, DIPLO_TREATY_NON_AGGRESSION, w._last_digest);
-        const int64_t price = w.deal_price(1, cold);
-        ST_CHECK(cold.score == -12 && price > 0 && w.deal_bonus(price, w.annual_revenue_q16(1)) >= 12 &&
-            w.deal_bonus(price - MILITARY_MONEY_SCALE, w.annual_revenue_q16(1)) < 12, "deals: the quoted price is the least that works");
+        const DiplomacyTradeItem pact{DIPLO_ITEM_TREATY, 0, DIPLO_TREATY_NON_AGGRESSION, 0};
+        const int64_t price = w.evaluate_trade_offer(0, 1, {pact}, w._last_digest).cash_to_balance;
+        ST_CHECK(cold.score == -12 && price > MILITARY_MONEY_SCALE, "deals: a reluctant partner quotes cash");
+        const auto propose = [&](MilitaryCore &world, int64_t amount) {
+            MilitaryCommand cmd;
+            cmd.op = MCMD_DIPLOMACY_TRADE_PROPOSE; cmd.country = c.h0; cmd.other = c.h1;
+            cmd.value = ++c.sequence; cmd.effective_day = world.last_day();
+            if (!MilitaryCore::encode_trade_items({pact, {DIPLO_ITEM_CASH, 0, 0, amount}}, cmd.ints, cmd.longs) ||
+                !world.submit(cmd, c.sim.error)) return false;
+            world.apply_due_commands(world.last_day());
+            return true;
+        };
+        auto blocked = w;
+        blocked.ensure_diplo_directed(c.h0, c.h1).embargo = 1;
+        blocked.ensure_diplo_directed(c.h1, c.h0).embargo = 1;
+        const DiplomacyTradeItem borders{DIPLO_ITEM_TREATY, 0, DIPLO_TREATY_OPEN_BORDERS, 0};
+        const DiplomacyTradeItem ours{DIPLO_ITEM_LIFT_EMBARGO, 0, 0, 0};
+        const DiplomacyTradeItem theirs{DIPLO_ITEM_LIFT_EMBARGO, 1, 0, 0};
+        ST_CHECK(!blocked.evaluate_trade_offer(0, 1, {borders, ours}, blocked._last_digest).valid,
+                 "trade: every embargo must be lifted");
+        const auto lifted = blocked.evaluate_trade_offer(0, 1, {borders, ours, theirs}, blocked._last_digest);
+        ST_CHECK(lifted.valid && (lifted.accepted || lifted.cash_to_balance > 0) && blocked.any_embargo_between(0, 1),
+                 "trade: complete lift is negotiable without changing the previewed world");
+        auto renewing = w;
+        renewing.sign_treaty(DIPLO_TREATY_NON_AGGRESSION, c.h0, c.h1, renewing.last_day());
+        ST_CHECK(!renewing.evaluate_trade_offer(0, 1, {pact}, renewing._last_digest).valid,
+                 "trade: early renewal refused");
+        renewing.ensure_diplo_treaty(c.h0, c.h1).non_aggression_until = renewing.last_day() + DIPLOMACY_RENEWAL_DAYS;
+        ST_CHECK(renewing.evaluate_trade_offer(0, 1, {pact}, renewing._last_digest).valid,
+                 "trade: renewal at window boundary admitted");
         auto cheap = w;
-        c.run(cheap, MCMD_DIPLOMACY_DEAL, c.h0, c.h1, DIPLO_TREATY_NON_AGGRESSION, price - MILITARY_MONEY_SCALE, true);
-        ST_CHECK(cheap._diplo_payments.empty() && !cheap.take_player_command_rejections()[0].ok, "deals: too little is refused, nothing paid");
-        c.run(w, MCMD_DIPLOMACY_DEAL, c.h0, c.h1, DIPLO_TREATY_NON_AGGRESSION, price, true);
+        ST_CHECK(propose(cheap, price - MILITARY_MONEY_SCALE), "deals: submit below quote");
+        const auto refused = cheap.take_player_command_rejections();
+        ST_CHECK(cheap._diplo_payments.empty() && refused.size() == 1 && !refused.front().ok,
+                 "deals: one coin short is refused, nothing paid");
+        ST_CHECK(propose(w, price), "deals: submit exact table quote");
         ST_CHECK(w._diplo_payments.size() == 1 && !w.nap_treaty_active(0, 1, w.last_day()) &&
             w.war_eligibility(1, 0, w.last_day()).barrier == DIPLO_WAR_DEAL_PENDING, "deals: unsigned until paid, and no war meanwhile");
         c.run(w, MCMD_DIPLOMACY_TRADE_STANCE, c.h0, c.h1, DIPLO_TRADE_EMBARGO);
@@ -170,8 +199,8 @@ bool test_diplomacy_envoys(const MilitaryTerrainInput &t, std::string &report) {
         ST_CHECK(!w.validate_command(bad, c.sim.error), "trade: unknown stance refused at admission");
         bad.op = MCMD_DIPLOMACY_GIFT; bad.count = 3;
         ST_CHECK(!w.validate_command(bad, c.sim.error), "gifts: unknown size refused at admission");
-        bad.op = MCMD_DIPLOMACY_DEAL; bad.count = 1; bad.value = 0;
-        ST_CHECK(!w.validate_command(bad, c.sim.error), "deals: a free deal is refused at admission");
+        bad.op = MCMD_DIPLOMACY_DEAL; bad.count = 1; bad.value = MILITARY_MONEY_SCALE;
+        ST_CHECK(!w.validate_command(bad, c.sim.error), "deals: retired opcode cannot bypass trade admission");
     }
     { // Pact expiry reminds once, whether or not idle days were skipped.
         auto w = base;

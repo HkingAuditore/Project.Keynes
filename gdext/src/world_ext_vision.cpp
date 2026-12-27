@@ -95,6 +95,23 @@ void append_observation(uint64_t key, std::vector<uint64_t> &keys) {
     keys.push_back(key);
 }
 
+// A physical visit samples the species present today. It grants neither
+// persistent remote observation nor landform/resource survey rights.
+bool observe_trail(const VisionResearchState &state, const std::vector<int32_t> &trail,
+        const std::vector<int32_t> &occupancy, std::vector<uint64_t> &observations) {
+    for (const int32_t cell : trail) {
+        if (cell < 0 || size_t(cell) >= occupancy.size()) return false;
+        uint32_t bits = uint32_t(occupancy[size_t(cell)]);
+        while (bits != 0u) {
+            const int32_t signal = state.bit_to_signal[size_t(lowest_bit_index(bits))];
+            bits &= bits - 1u;
+            if (signal >= 0)
+                append_observation((uint64_t(uint32_t(signal)) << 32u) | uint32_t(cell), observations);
+        }
+    }
+    return true;
+}
+
 void order_observations(std::vector<uint64_t> &keys) {
     std::sort(keys.begin(), keys.end());
     keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
@@ -409,6 +426,13 @@ Dictionary DCWorldExt::run_vision_research_pass(const Dictionary &knobs) {
         out["reason"] = "vision_research_compute_failed";
         return out;
     }
+    if (work.player_slot >= 0 && !observe_trail(*work.state,
+            copy_column<int32_t>(PackedInt32Array(knobs.get("trail_cells", PackedInt32Array()))),
+            work.occupancy, work.observations)) {
+        out["ok"] = false;
+        out["reason"] = "vision_trail_cell_invalid";
+        return out;
+    }
     _vision_research_state->eligibility = std::move(work.eligibility);
     out = vision_frame_to_dictionary(work);
     out["path"] = "gdext";
@@ -588,10 +612,14 @@ const char *NativeSimulationHost::stage_vision(DayExecution &day) {
         remote != vision.remote || sources != vision.military_sources;
     const auto &previous = *vision.frame;
     std::vector<uint8_t> explored;
+    std::vector<uint64_t> visited_species;
     if (_executor_military && slot >= 0) {
         const auto trail = _executor_military->take_vision_trail(slot);
         tail.military_trail_cells = static_cast<int32_t>(trail.size());
         if (!trail.empty()) {
+            if (tail.occupancy.size() != size_t(vision.cell_count) ||
+                    !observe_trail(vision, trail, tail.occupancy, visited_species))
+                return "vision_trail_input_invalid";
             explored = previous.explored;
             for (const int32_t cell : trail)
                 if (cell >= 0 && cell < vision.cell_count && explored[cell] == 0) {
@@ -602,6 +630,11 @@ const char *NativeSimulationHost::stage_vision(DayExecution &day) {
     }
 
     const auto index = day.plan.context.day;
+    if (!dirty && !visited_species.empty()) {
+        if (!submit_vision_observations(vision.player_handle, index + 1, visited_species))
+            return "vision_observations_rejected";
+        tail.vision_observations = static_cast<int32_t>(visited_species.size());
+    }
     if (dirty) {
         if (tail.occupancy.size() != static_cast<size_t>(vision.cell_count))
             return "vision_species_state_unavailable";
@@ -617,6 +650,7 @@ const char *NativeSimulationHost::stage_vision(DayExecution &day) {
         work.remote = remote;
         work.compute();
         if (!work.ok) return "vision_research_compute_failed";
+        work.observations.insert(work.observations.end(), visited_species.begin(), visited_species.end());
         if (!submit_vision_observations(vision.player_handle, index + 1, work.observations))
             return "vision_observations_rejected";
         tail.vision_observations = static_cast<int32_t>(work.observations.size());

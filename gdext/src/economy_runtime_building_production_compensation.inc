@@ -23,12 +23,9 @@
         int64_t owner_paid = 0;
         for (int32_t gi = owner_groups_begin; gi < owner_groups_end; ++gi) {
             const int32_t g = owner_groups[static_cast<size_t>(gi)];
-            {
-                const auto group_view = building_view(static_cast<size_t>(g));
-                if (group_view.owner_signature_id != owner_signature ||
-                    !building_available(cell, group_view.type_id, true)) continue;
-            }
-            auto group = building_at(static_cast<size_t>(g));
+            const auto group = building_view(static_cast<size_t>(g));
+            if (group.owner_signature_id != owner_signature ||
+                !building_available(cell, group.type_id, true)) continue;
             const BuildingType &type = _building_types[group.type_id];
             for (int32_t r = 0; r < type.employee_count; ++r) {
                 const int32_t role_index = group.employee_fill_begin + r;
@@ -48,14 +45,15 @@
                     &_saturation_count);
                 _building_role_base_wage_paid.write_scalar(role_index, saturating_add(
                     _building_role_base_wage_paid[role_index], paid, _saturation_count), market_mutation_sink());
-                group.last_base_wages_paid = saturating_add(
-                    group.last_base_wages_paid, paid, _saturation_count);
+                buildings_store().last_base_wages_paid.write_scalar(g, saturating_add(
+                    group.last_base_wages_paid, paid, _saturation_count), market_mutation_sink());
                 owner_paid = saturating_add(owner_paid, paid, _saturation_count);
             }
-            group.last_wages_paid = group.last_base_wages_paid;
-            group.last_operating_cost = saturating_add(
-                group.last_input_cost, group.last_base_wages_due, _saturation_count);
-            group.wage_suspended = group.last_base_wages_paid < group.last_base_wages_due ? 1 : 0;
+            buildings_store().last_wages_paid.write_scalar(g, group.last_base_wages_paid, market_mutation_sink());
+            buildings_store().last_operating_cost.write_scalar(g, saturating_add(
+                group.last_input_cost, group.last_base_wages_due, _saturation_count), market_mutation_sink());
+            buildings_store().wage_suspended.write_scalar(g,
+                group.last_base_wages_paid < group.last_base_wages_due ? 1 : 0, market_mutation_sink());
             if (group.wage_suspended != 0) ++_wage_suspended_building_groups;
         }
         _building_base_wages_paid = saturating_add(
@@ -109,12 +107,9 @@
     // Profit bonuses are settled after sales. They cannot retroactively stop
     // production and are excluded from the local regular-wage anchor.
     for (int32_t g = begin; g < end; ++g) {
-        {
-            const auto group_view = building_view(static_cast<size_t>(g));
-            if (group_view.wage_suspended != 0 ||
-                group_view.last_base_wages_due <= 0) continue;
-        }
-        auto group = building_at(static_cast<size_t>(g));
+        const auto group = building_view(static_cast<size_t>(g));
+        if (group.wage_suspended != 0 ||
+            group.last_base_wages_due <= 0) continue;
         const BuildingType &type = _building_types[group.type_id];
         const int64_t base_cost = saturating_add(
             group.last_input_cost, group.last_base_wages_due, _saturation_count);
@@ -123,8 +118,8 @@
         const int64_t excess = std::max<int64_t>(0, saturating_sub(
             saturating_sub(group.last_revenue, base_cost, _saturation_count),
             target_profit, _saturation_count));
-        group.last_bonus_due = mul_div_sat(
-            excess, _employee_profit_share_q16, Q16_ONE, _saturation_count);
+        buildings_store().last_bonus_due.write_scalar(g, mul_div_sat(
+            excess, _employee_profit_share_q16, Q16_ONE, _saturation_count), market_mutation_sink());
         int64_t prefix = 0;
         int64_t allocated = 0;
         for (int32_t r = 0; r < type.employee_count; ++r) {
@@ -157,7 +152,7 @@
         int64_t owner_paid = 0;
         for (int32_t gi = owner_groups_begin; gi < owner_groups_end; ++gi) {
             const int32_t g = owner_groups[static_cast<size_t>(gi)];
-            auto group = building_at(static_cast<size_t>(g));
+            const auto group = building_view(static_cast<size_t>(g));
             const BuildingType &type = _building_types[group.type_id];
             for (int32_t r = 0; r < type.employee_count; ++r) {
                 const int32_t role_index = group.employee_fill_begin + r;
@@ -174,17 +169,17 @@
                     &_saturation_count);
                 _building_role_bonus_paid.write_scalar(role_index, paid, market_mutation_sink());
                 owner_paid = saturating_add(owner_paid, paid, _saturation_count);
-                group.last_bonus_paid = saturating_add(
-                    group.last_bonus_paid, paid, _saturation_count);
+                buildings_store().last_bonus_paid.write_scalar(g, saturating_add(
+                    group.last_bonus_paid, paid, _saturation_count), market_mutation_sink());
             }
-            group.last_wages_due = saturating_add(
-                group.last_base_wages_due, group.last_bonus_due, _saturation_count);
-            group.last_wages_paid = saturating_add(
-                group.last_base_wages_paid, group.last_bonus_paid, _saturation_count);
-            group.last_operating_cost = saturating_add(
+            buildings_store().last_wages_due.write_scalar(g, saturating_add(
+                group.last_base_wages_due, group.last_bonus_due, _saturation_count), market_mutation_sink());
+            buildings_store().last_wages_paid.write_scalar(g, saturating_add(
+                group.last_base_wages_paid, group.last_bonus_paid, _saturation_count), market_mutation_sink());
+            buildings_store().last_operating_cost.write_scalar(g, saturating_add(
                 saturating_add(group.last_input_cost, group.last_base_wages_due,
                                _saturation_count),
-                group.last_bonus_due, _saturation_count);
+                group.last_bonus_due, _saturation_count), market_mutation_sink());
         }
         _building_bonus_due = saturating_add(
             _building_bonus_due, total_due, _saturation_count);

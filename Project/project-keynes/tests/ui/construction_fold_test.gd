@@ -157,7 +157,7 @@ func _init() -> void:
 	print("  expanded: crop options=%d" % crop_total)
 	_expect("crop options follow CROP_ORDER", order_ok)
 
-	# 5) rank 3 只有麦/稻/玉米/薯，没有混合谷物。
+	# 5) 现目录第 3 档含谷物庄园和两种薯田，薯田应合为一个选项。
 	var rank3_crops := PackedStringArray()
 	for raw in folded:
 		var row: Dictionary = raw
@@ -165,7 +165,8 @@ func _init() -> void:
 			continue
 		for crop_entry in _crops_of(row):
 			rank3_crops.append(String((crop_entry as Dictionary)["crop"]))
-	_expect("rank 3 has no generic grain option", not rank3_crops.has("grain"))
+	_expect("rank 3 groups the grain estate and both potato farms into two options",
+		rank3_crops == PackedStringArray(["grain", "potatoes"]))
 	print("  rank3 crops=%s" % str(rank3_crops))
 
 	# 6) 每张卡都指向一个真实变体，点一下能直接建。

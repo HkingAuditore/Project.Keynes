@@ -14,10 +14,10 @@ static func _write_instances(layer: MilitaryArmyTokenLayer) -> void:
 	if layer._formation_material != null:
 		layer._set_formation_parameter("visual_seconds", layer._wall_time)
 		layer._set_formation_parameter("layer_alpha", 1.0)
-	for row in layer._row.size():
-		layer._row[row] = -1
-		layer._state.formed_start[row] = -1
-		layer._formed_count[row] = 0
+	# Clear the entire allocation, including rows retired by compaction.
+	layer._row.fill(-1)
+	layer._state.formed_start.fill(-1)
+	layer._formed_count.fill(0)
 	layer._state.formation_write_count = 0
 	var paper_emitted := 0
 	var formation_emitted := 0
@@ -32,10 +32,12 @@ static func _write_instances(layer: MilitaryArmyTokenLayer) -> void:
 			if layer._vis[row] == 0 or is_nan(layer._ax[row]):
 				continue
 			var pos := Vector2(layer._ax[row], layer._ay[row])
+			if layer._lod_mode == MilitaryArmyTokenLayer.LOD_REPRESENTATIVE:
+				layer._write_paper_individual(mm, row, size, paper_emitted)
+				paper_emitted += 1
+				continue
 			var prototypes := layer._composition_prototypes(layer._army_feed, row)
-			var wants_formation := layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION \
-				and layer._has_formation_backend and not prototypes.is_empty()
-			if wants_formation:
+			if layer._lod_mode == MilitaryArmyTokenLayer.LOD_FORMATION and not prototypes.is_empty():
 				var member_protos := layer._member_prototypes_for_row(layer._army_feed, row, prototypes)
 				if not member_protos.is_empty() \
 						and paper_emitted + formation_emitted + member_protos.size() <= MilitaryArmyTokenLayer.INSTANCE_CAP:
@@ -52,12 +54,6 @@ static func _write_instances(layer: MilitaryArmyTokenLayer) -> void:
 					formation_armies += 1
 					paper_fallback += 1
 					continue
-			elif layer._lod_mode == MilitaryArmyTokenLayer.LOD_REPRESENTATIVE:
-				if paper_emitted >= MilitaryArmyTokenLayer.INSTANCE_CAP - formation_emitted:
-					break
-				layer._write_paper_individual(mm, row, size, paper_emitted)
-				paper_emitted += 1
-				continue
 			if paper_emitted >= MilitaryArmyTokenLayer.INSTANCE_CAP - formation_emitted:
 				break
 			layer._write_paper_individual(mm, row, size, paper_emitted)

@@ -1,6 +1,6 @@
 #include "country_core_apply.h"
 
-#include "country_admin_district_solver.h"
+#include "country_district_policy.h"
 #include "country_api.h"
 #include "country_core.h"
 #include "fnv1a_bytes.h"
@@ -15,49 +15,6 @@
 
 namespace {
 constexpr uint32_t COUNTRY_QUEUE_SLOTS = 8u;
-
-uint8_t pod_country_water_capability(const pk::RuntimeCountryPodSnapshot &state,
-                                     const pk::RuntimeCountryPodCatalog &catalog,
-                                     int32_t slot) {
-    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count) ||
-        state.technology_words == 0) {
-        return pk::ADMIN_WATER_NONE;
-    }
-    const size_t base = static_cast<size_t>(slot) * state.technology_words;
-    const auto has_tech = [&](int32_t tid) -> bool {
-        if (tid < 0 || tid >= static_cast<int32_t>(state.technology_count)) return false;
-        const size_t word = base + static_cast<size_t>(tid / 64);
-        if (word >= state.country_technologies.size()) return false;
-        return (state.country_technologies[word] & (uint64_t{1} << (tid % 64))) != 0ULL;
-    };
-    uint8_t cap = pk::ADMIN_WATER_NONE;
-    if (has_tech(catalog.water_tech_river)) cap |= pk::ADMIN_WATER_RIVER_INLAND;
-    if (has_tech(catalog.water_tech_shallow)) cap |= pk::ADMIN_WATER_COASTAL;
-    if (has_tech(catalog.water_tech_far)) cap |= pk::ADMIN_WATER_FAR_SEA;
-    if (has_tech(catalog.water_tech_deep)) cap |= pk::ADMIN_WATER_DEEP_SEA;
-    return cap;
-}
-
-int32_t pod_country_era_index(const pk::RuntimeCountryPodSnapshot &state,
-                              const pk::RuntimeCountryPodCatalog &catalog,
-                              int32_t slot) {
-    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count) ||
-        state.technology_words == 0) {
-        return 0;
-    }
-    int32_t era = 0;
-    const size_t base = static_cast<size_t>(slot) * state.technology_words;
-    for (int32_t i = 0; i < static_cast<int32_t>(catalog.technology_era_milestone_indices.size()); ++i) {
-        const int32_t tid = catalog.technology_era_milestone_indices[static_cast<size_t>(i)];
-        if (tid < 0 || tid >= static_cast<int32_t>(state.technology_count)) continue;
-        const size_t word = base + static_cast<size_t>(tid / 64);
-        if (word < state.country_technologies.size() &&
-            (state.country_technologies[word] & (uint64_t{1} << (tid % 64))) != 0ULL) {
-            era = i;
-        }
-    }
-    return era;
-}
 
 #include "country_core_apply_districts_helpers.inc"
 }
@@ -179,6 +136,11 @@ bool country_core_apply_command(
             RUNTIME_COUNTRY_RESEARCH_DOMAIN_COUNT, 0);
         state.research_weights_bp.insert(state.research_weights_bp.end(),
             RUNTIME_COUNTRY_RESEARCH_DOMAIN_COUNT, 2500);
+        // Match the neutral defaults in country snapshot publication. Research
+        // reads these columns by slot before the next modifier refresh.
+        state.research_cost_factor.push_back(1.0);
+        state.research_efficiency.insert(state.research_efficiency.end(),
+            RUNTIME_COUNTRY_RESEARCH_DOMAIN_COUNT, 1.0);
         state.research_deferred_points.push_back(0);
         state.research_progress_total.push_back(0);
         state.research_completed_total.push_back(0);

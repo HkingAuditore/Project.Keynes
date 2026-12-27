@@ -33,7 +33,7 @@ static func _card(host, make: bool) -> FrontPopup:
 
 
 ## True when the sector under the click is a live line of the player's country.
-static func open(host, sector: Dictionary, screen: Vector2, prefer_corps: int = 0) -> bool:
+static func open(host, sector: Dictionary, world: Vector2, project: Callable, prefer_corps: int = 0) -> bool:
 	if sector.is_empty() or not host.has_method("_military_view_model") or host.is_peace_window_open():
 		return false
 	var vm: MilitaryViewModel = host._military_view_model()
@@ -46,8 +46,7 @@ static func open(host, sector: Dictionary, screen: Vector2, prefer_corps: int = 
 	if card == null:
 		return false
 	card.set_meta("edge", int(sector.get("focus_edge", -1)))
-	return card.open(vm, front, card.get_parent_control().get_global_transform_with_canvas().affine_inverse() * screen,
-		prefer_corps)
+	return card.open(vm, front, world, prefer_corps, project)
 
 
 static func close(host) -> void:
@@ -58,13 +57,13 @@ static func close(host) -> void:
 
 static func refresh(host) -> void:
 	var card := _card(host, false)
-	if card != null and card.visible:
+	if card != null and card.front != 0:
 		card.refresh(host._military_view_model())
 
 
 static func command_settled(host, id: StringName, result: Dictionary) -> void:
 	var card := _card(host, false)
-	if card != null and card.visible and not bool(result.get("ok", false)) \
+	if card != null and card.front != 0 and not bool(result.get("ok", false)) \
 			and id in [&"military.front.set_order", &"military.corps.deploy_batch"]:
 		card.rejected(String(result.get("message", "")))
 
@@ -118,21 +117,36 @@ static func drop_offer(vm: MilitaryViewModel, row: Dictionary, sector: Dictionar
 
 static func drag_drop(host, corps: int, sector: Dictionary) -> void:
 	drag_cancel(host)
+	deploy_selected(host, PackedInt64Array([corps]), sector)
+
+
+## Validate the entire selection against one publication before sending one command.
+static func deploy_selected(host, ids: PackedInt64Array, sector: Dictionary) -> bool:
+	if host == null or host._player_controller == null or ids.is_empty():
+		return false
 	var vm: MilitaryViewModel = host._military_view_model()
-	if vm == null or host._player_controller == null:
-		return
-	var row := _corps_row(vm, corps)
-	if row.is_empty():
-		return
-	var offer := drop_offer(vm, row, sector)
-	if not offer.ready:
-		if offer.front > 0 or not sector.is_empty():
-			host.show_transient_message(offer.text)
-		return
+	if vm == null:
+		return false
+	var rows := {}
+	for row in vm.snapshot().get("corps", []):
+		if not row.get("closing", false):
+			rows[int(row.id)] = row
+	var offer := {}
+	ids.sort()
+	for id in ids:
+		if not rows.has(id):
+			host.show_transient_message("军团已变化，未调动")
+			return true
+		offer = drop_offer(vm, rows[id], sector)
+		if not offer.ready:
+			if not sector.is_empty():
+				host.show_transient_message("%s · %s" % [Read.corps_names(vm.snapshot()).get(id, "军团"), offer.text])
+			return true
 	var result: Dictionary = host._player_controller.request_command(&"military.corps.deploy_batch",
-		{"corps_ids": PackedInt64Array([corps]), "front_id": offer.front})
-	host.show_transient_message("已下令增援 · %s" % offer.text if result.get("ok", false) \
-		else String(result.get("message", "没能下达，请重试")))
+		{"corps_ids": ids, "front_id": offer.front})
+	var text := "已下令增援 · %s" % offer.text if ids.size() == 1 else "已下令增援 %d 支军团" % ids.size()
+	host.show_transient_message(text if result.get("ok", false) else String(result.get("message", "未能下达命令")))
+	return true
 
 
 static func drag_cancel(host) -> void:

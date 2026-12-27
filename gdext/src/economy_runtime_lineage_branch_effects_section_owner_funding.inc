@@ -11,7 +11,7 @@
         }();
         const bool reuse_retention = !retention_disabled && memo.owner == this && memo.depth > 0;
         const std::array<int64_t, 4> key{group.cell, owner_plan_id, owner_slots, output_good};
-        const auto compute = [&](int64_t &sat) {
+        const auto compute = [&](int64_t &sat, bool filter) {
         const Plan &plan = _plans[owner_plan_id];
         int64_t target = 0;
         for (int32_t n = 0; n < plan.need_count; ++n) {
@@ -19,6 +19,7 @@
             if (need_index < 0 || need_index >= static_cast<int32_t>(_needs.size())) continue;
             const Need &need = _needs[need_index];
             if (need.base_qty_per_person <= 0) continue;
+            if (filter && !need.may_retain_output(output_good, owner_slots)) continue;
             const int64_t env_q16 = sample_environment_curve(
                 need.quantity_env_curve, owner_environment);
             int64_t desired = 0;
@@ -53,29 +54,32 @@
         }
         return std::max<int64_t>(0, target);
         };
+        const auto verify_target = [&](int64_t target, int64_t saturations) {
+            static const bool verify = [] {
+                const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
+                return value && std::strcmp(value, "1") == 0;
+            }();
+            if (!verify) return;
+            int64_t reference_sat = 0;
+            const int64_t reference = compute(reference_sat, false);
+            if (reference != target || reference_sat != saturations) {
+                std::fprintf(stderr, "[owner-retention-memo-mismatch] cell=%d plan=%d good=%d\n",
+                    group.cell, owner_plan_id, output_good);
+                std::abort();
+            }
+        };
         if (reuse_retention) {
             const auto found = memo.retention_targets.find(key);
             if (found != memo.retention_targets.end()) {
-                static const bool verify = [] {
-                    const char *value = pk::runtime_switch_value(pk::RuntimeSwitch::PK_ECONOMY_MEMO_VERIFY);
-                    return value && std::strcmp(value, "1") == 0;
-                }();
-                if (verify) {
-                    int64_t reference_sat = 0;
-                    const int64_t reference = compute(reference_sat);
-                    if (reference != found->second.first || reference_sat != found->second.second) {
-                        std::fprintf(stderr, "[owner-retention-memo-mismatch] cell=%d plan=%d good=%d\n",
-                            group.cell, owner_plan_id, output_good);
-                        std::abort();
-                    }
-                }
+                verify_target(found->second.first, found->second.second);
                 sat += found->second.second;
                 EconomyCostProbe::record("owner_retention.reused", _current_day.get(), 0.0, 1);
                 return found->second.first;
             }
         }
         const int64_t saturation_before = sat;
-        const int64_t target = compute(sat);
+        const int64_t target = compute(sat, true);
+        verify_target(target, sat - saturation_before);
         if (reuse_retention)
             memo.retention_targets.emplace(key, std::make_pair(target, sat - saturation_before));
         EconomyCostProbe::record("owner_retention.computed", _current_day.get(), 0.0, 1);

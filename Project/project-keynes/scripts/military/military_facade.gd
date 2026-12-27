@@ -39,7 +39,7 @@ const SPEC_COMMON := {
 		"diplomacy.open_borders", "diplomacy.non_aggression", "diplomacy.alliance",
 		"diplomacy.defensive_pact", "diplomacy.trade_agreement", "diplomacy.propose_trade",
 		"diplomacy.embargo", "diplomacy.tariff_default", "diplomacy.tariff_good",
-		"diplomacy.set_trade_stance", "diplomacy.send_gift", "diplomacy.propose_deal",
+		"diplomacy.set_trade_stance", "diplomacy.send_gift",
 	],
 }
 

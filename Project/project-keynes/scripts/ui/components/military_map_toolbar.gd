@@ -17,13 +17,15 @@ const ITEMS := [
 	{"id": &"route", "icon": &"map.expedition", "title": "行军路线", "default": true},
 ]
 
+const MODE_ICONS := [&"hud.overlay.geography", &"hud.overlay.military", &"hud.overlay.clear", &"military.ledger.secure_convoy"]
+const MODES := ["标准地图", "作战地图", "隐藏军事标记", "后勤地图"]
+
+signal mode_changed
 signal layer_toggled(layer_id: StringName, enabled: bool)
 
 var _buttons: Dictionary = {}
 var _enabled := {&"hidden": false, &"detailed": false}
 var _mode := 0
-var _mode_button: MenuButton
-const MODES := ["标准地图", "作战地图", "隐藏军事标记", "后勤地图"]
 
 
 func _ready() -> void:
@@ -44,29 +46,7 @@ func _ready() -> void:
 		_enabled[item.id] = default_on
 
 
-func attach_mode_menu(column: VBoxContainer) -> void:
-	if is_instance_valid(_mode_button):
-		return
-	_mode_button = MenuButton.new()
-	_mode_button.name = "MilitaryMode"
-	_mode_button.flat = false
-	_mode_button.theme_type_variation = &"PKHUDButton"
-	_mode_button.custom_minimum_size = Vector2(60, 60)
-	_mode_button.focus_mode = Control.FOCUS_NONE
-	_mode_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	column.add_child(_mode_button)
-	var peer := column.get_node_or_null("Geography") as Button
-	if peer != null:
-		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-			_mode_button.add_theme_stylebox_override(state, peer.get_theme_stylebox(state))
-	var popup := _mode_button.get_popup()
-	for i in MODES.size():
-		popup.add_radio_check_item(MODES[i], i)
-	popup.id_pressed.connect(_choose_mode)
-	_sync_mode()
-
-
-func _choose_mode(index: int) -> void:
+func choose_mode(index: int) -> void:
 	if index < 0 or index >= MODES.size():
 		return
 	_mode = index
@@ -82,36 +62,33 @@ func _choose_mode(index: int) -> void:
 		if _enabled[key] != changes[key]:
 			set_layer_visibility(key, changes[key])
 			layer_toggled.emit(key, changes[key])
-	_sync_mode()
+	mode_changed.emit()
 
 
-func _sync_mode() -> void:
-	var index := 2 if _enabled.hidden else (1 if _enabled.detailed else (3 if _mode == 3 and _enabled.get(&"logistics", false) else 0))
-	# 预设菜单已覆盖作战/后勤/标准/隐藏，不再弹出 8 按钮侧栏。
-	$Panel.visible = false
-	if not is_instance_valid(_mode_button):
-		return
-	_mode_button.visible = visible
-	IconButton.apply(_mode_button, &"hud.overlay.military", MapOverlayToolbar.PRIMARY_ICON_SIZE, "军事视角 · %s" % MODES[index], true)
-	_mode_button.modulate.a = 0.65 if index == 2 else 1.0
-	for i in MODES.size():
-		_mode_button.get_popup().set_item_checked(i, i == index)
+func current_mode() -> int:
+	if _enabled.hidden:
+		return 2
+	if _enabled.detailed:
+		return 1
+	return 3 if _mode == 3 and _enabled.get(&"logistics", false) else 0
 
 
 func set_available(available: bool) -> void:
 	visible = available
-	_sync_mode()
+	mode_changed.emit()
 
 
 func set_layer_visibility(layer_id: StringName, enabled: bool) -> void:
 	if layer_id in [&"hidden", &"detailed"]:
 		_enabled[layer_id] = enabled
-		_sync_mode()
+		mode_changed.emit()
 		return
 	if not _buttons.has(layer_id):
 		return
 	_enabled[layer_id] = enabled
 	(_buttons[layer_id] as Button).set_pressed_no_signal(enabled)
+	if layer_id == &"logistics":
+		mode_changed.emit()
 
 
 func layer_visibility() -> Dictionary:

@@ -54,7 +54,8 @@ func _open_front_card(host, layers, edge: int, world: Vector2) -> bool:
 	var sector: Dictionary = layers.front_sector(edge)
 	sector["focus_edge"] = edge
 	var selected: int = layers.strategy_layer.selected if "strategy_layer" in layers else 0
-	if not MilitaryFrontRoutes.open(host._ui_manager, sector, host._camera.safe_world_to_screen(world), selected):
+	if not MilitaryFrontRoutes.open(host._ui_manager, sector, world,
+			Callable(host._camera, &"safe_world_to_screen"), selected):
 		return false
 	host._military_component._apply_military_render_selection(host, 0)
 	if layers.has_method("set_selected_front_edge"):
@@ -171,6 +172,7 @@ static func command_rejection_message(code: String) -> String:
 		"corps_bad_batch": "军团列表有误，整批未执行。",
 		"corps_template_changed": "模板已改变，整批未执行。请重新确认定额。",
 		"corps_unknown": "军团或模板已不存在，请刷新名册。",
+		"corps_bad_rally": "请选择本国控制的有效聚落。",
 		"corps_bad_name": "名称最多 48 字，不能包含控制字符。",
 		"corps_bad_quotas": "请核对各兵种的编制人数。",
 	"corps_mixed_service": "一个军团只能是一种兵役：民兵、征召兵或常备军。",
@@ -193,8 +195,7 @@ static func command_rejection_message(code: String) -> String:
 		"military_state_building_unmapped": "该建筑暂未接入建造系统。",
 		"military_executor_unavailable": "军事机构尚未接通。",
 		"opinion_too_low": "对方不愿签约，好感不足。",
-		"deal_pending": "一份附款条约正在等候付款。",
-		"deal_not_available": "不能向该国提出附款条约。",
+		"deal_pending": "双方有一笔交易正在等候付款。",
 		"deal_reparations_due": "两国间还有战争赔款未清。",
 		"gift_no_income": "本国没有足够的年收入。",
 		"gift_treasury_short": "国库现金不足。",
@@ -607,6 +608,7 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.corps.create", "military.corps.template", "military.corps.edit", "military.corps.remove":
 			entry["name"] = args.get("name", "")
 			entry["other"] = args.get("other", 0)
+			entry["cell"] = args.get("rally_cell", -1)
 			entry["priority"] = args.get("priority", 1)
 			entry["int_pairs"] = args.get("int_pairs", PackedInt32Array())
 		"military.army.station", "military.army.stop":
@@ -637,10 +639,6 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"diplomacy.send_gift":
 			entry["other"] = int(args.get("target", 0))
 			entry["count"] = int(args.get("tier", -1))
-		"diplomacy.propose_deal":
-			entry["other"] = int(args.get("target", 0))
-			entry["count"] = int(args.get("treaty", 0))
-			entry["value"] = int(args.get("amount", 0))
 		"diplomacy.tariff_default":
 			entry["other"] = int(args.get("target", 0))
 			entry["mult_bp"] = int(args.get("mult_bp", 10000))

@@ -2,9 +2,8 @@ extends SceneTree
 
 # 水域通行是纯运行时能力（content_effects.kind = "runtime"），没有建筑或物资载体。
 # 科技详情卡曾经只认 building / good / resource / class / terrain / landform /
-# climate / tile 八类，把四条航道效果整条丢掉；而「天文导航」的 modifier_terms 与
-# effect_summary 又都是空的——它因此渲染成一张没有任何效果的空卡，玩家无从得知
-# 这个科技开放的是浅海航道，只会以为开拓队/商队「就是不能过水」。
+# climate / tile 八类，漏掉了四条航道。现有天文导航同时授予远海通行和两项贸易加成。
+# 另用无加成、无摘要的副本复现只有通行权时卡片空白的问题。
 # 可研究清单的悬停提示当时只读 effect_summary，同一个科技在那里同样是一片空白；
 # 两处现在共用 scripts/ui/components/technology_effect_text.gd。
 
@@ -84,11 +83,11 @@ func _run() -> void:
 	_expect("tech.celestial_navigation exists", not celestial.is_empty())
 	if not celestial.is_empty():
 		_expect("tech.celestial_navigation keeps its authored corridor summary",
-			(celestial.get("modifier_terms", []) as Array).is_empty()
+			(celestial.get("modifier_terms", []) as Array).size() == 2
 			and String(celestial.get("effect_summary", "")).contains("远海运输走廊"))
 		var items: Array = card._effect_items(celestial)
-		_expect("tech.celestial_navigation shows the shallow-sea corridor",
-			items.size() == 1 and String((items[0] as Dictionary).get("text", "")) \
+		_expect("tech.celestial_navigation shows the far-sea corridor and both trade bonuses",
+			items.size() == 3 and String((items[0] as Dictionary).get("text", "")) \
 				== "开启航道 · 远海运输走廊")
 	_expect("detail card defers to the shared effect module",
 		TechnologyEffectTextScript.effect_items(celestial) == card._effect_items(celestial))
@@ -98,6 +97,9 @@ func _run() -> void:
 	# live catalog now supplies a summary, so clear it on a copy for this check.
 	var blank_summary := celestial.duplicate(true)
 	blank_summary["effect_summary"] = ""
+	blank_summary["modifier_terms"] = []
+	_expect("corridor-only cards still render exactly one line",
+		TechnologyEffectTextScript.effect_items(blank_summary).size() == 1)
 	_run_shared_summary(definitions, blank_summary)
 
 

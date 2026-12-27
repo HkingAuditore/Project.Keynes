@@ -4,6 +4,8 @@ namespace pk {
 
 void NativeEconomyRuntime::record_cohort_fiscal(int32_t slot,
                                                 int64_t signed_amount) {
+    int64_t &_saturation_count = _production_result_sink
+        ? _production_result_sink->saturation_count : this->_saturation_count;
     // Attribution only: apply_fiscal_tax already moved the money, so this never
     // mints, burns, or rebalances anything. It shares the lazy epoch reset with
     // epoch_income/epoch_expense so callers may record before or after the

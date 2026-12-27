@@ -300,12 +300,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             const int32_t new_owner = country_slot_for_handle(cmd.other);
             if (cmd.cell < 0 || cmd.cell >= _terrain.cell_count || new_owner < 0)
                 return;
-            // Occupation is void once the cell changes sovereign, and every
-            // garrison lot at the cell follows it (from < 0 = all lots).
-            clear_controller(cmd.cell);
-            transfer_garrison_owner(cmd.cell, -1, new_owner);
-            if ((size_t)cmd.cell < _cell_owner_dirty.size())
-                _cell_owner_dirty[(size_t)cmd.cell] = 1;
+            on_cells_ceded_or_annexed({cmd.cell}, new_owner);
             return;
         }
         case MCMD_FORCE_SET_TARGET:

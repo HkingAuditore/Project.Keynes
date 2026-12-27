@@ -159,7 +159,10 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 	var can_build = host._Military_delegate._military_can_build(host, snapshot, country)
 	var posts = maxi(0, int(snapshot.get("post_count", 0)))
 	var present = maxi(0, int(snapshot.get("present", 0)))
-	var pending = maxi(0, int(snapshot.get("pending_enlist", 0)))
+	var pending := 0
+	for order in snapshot.get("training", []):
+		if int(order.get("days_total", 0)) > 0 and order.get("days_done") == order.get("days_total"):
+			pending += int(order.get("count", 0))
 	var owner_slot = int(snapshot.get("owner_slot", -1))
 	var controller_slot = int(snapshot.get("controller_slot", -1))
 	var building_rows: Array = catalog.get("buildings", [])
@@ -177,14 +180,13 @@ func _military_cell_model(host, facade, snapshot: Dictionary, country: Dictionar
 		buildings.append(host._Military_delegate._state_building_entry(host, role_def, snapshot,
 			building_rows, researched, gate_known, can_build, facade, cell_idx,
 			maintenance_by_index, market_stock))
-	# 驻军条上的读数一律照实给（包括 0）：玩家要靠这些数字判断"这一格能养多少兵、
-	# 还差多少、征召排了多少、训练快不快"，所以没有部队时也要显示 0 而不是整条消失。
+	# 满进度名额已经计入兵营占用，不能再从空位中扣一次。
 	return {
 		"cell": cell_idx,
 		"garrison": {
 			"present": present,
 			"posts": posts,
-			"open": maxi(0, posts - present - pending),
+			"open": maxi(0, posts - present),
 			"quota": maxi(0, int(snapshot.get("quota", 0))),
 			"pending": pending,
 			"barracks_count": h._military_barracks_count(snapshot),
@@ -292,7 +294,7 @@ func _military_troop_rows(_host, snapshot: Dictionary) -> Array:
 			continue
 		rows.append({
 			"handle": handle,
-			"name": army.corps_name if army.has("role") else "第 %d 军" % ((handle & 0xFFFFFFFF) + 1),
+			"name": army.corps_name if army.has("role") else String(army.get("corps_name", "未识别部队")),
 			"command": army.has("role"),
 			"heads": maxi(0, int(army.get("headcount", 0))),
 			"foreign": bool(army.get("foreign", false)),
@@ -328,6 +330,8 @@ func _military_training_rows(host, snapshot: Dictionary, units: Dictionary) -> A
 			"count": maxi(0, int(order.get("count", 0))),
 			"progress": float(days_done) / float(days_total),
 			"remaining_days": days_total - days_done,
+			"frozen": int(snapshot.get("controller_slot", owner_slot)) != owner_slot,
+			"corps_id": int(order.get("corps_id", 0)),
 			"foreign": int(order.get("country_slot", -1)) != owner_slot,
 		})
 	return rows

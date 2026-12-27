@@ -269,8 +269,8 @@ func drawn_cell_summary(cell: HexCell) -> Dictionary:
 	return LiveProjection.drawn_cell_summary(self, cell)
 
 
-func live_patch_revision(cell: HexCell, current_tab: String) -> Dictionary:
-	return LiveProjection.live_patch_revision(self, cell, current_tab)
+func live_patch_revision(cell: HexCell, current_tab: String, include_hashes: bool = true) -> Dictionary:
+	return LiveProjection.live_patch_revision(self, cell, current_tab, include_hashes)
 
 
 func build_live_patch(
@@ -396,25 +396,6 @@ func _gdp_kpi(cell_idx: int) -> Dictionary:
 
 func _overview_category(cell: HexCell, idx: int, cover_v: int) -> Dictionary:
 	return _Overview_delegate._overview_category(self, cell, idx, cover_v)
-
-func _geography_information_category(
-		cell: HexCell,
-		idx: int,
-		terrain_v: int,
-		landform_v: int,
-		vegetation_v: int,
-		cover_v: int,
-		elev: float,
-		temp: float,
-		moist: float,
-		base_moist: float,
-		wf: Dictionary,
-		snow: float,
-		vitality: float,
-		passable_land: bool,
-		is_water: bool
-) -> Dictionary:
-	return _Overview_delegate._geography_information_category(self, cell, idx, terrain_v, landform_v, vegetation_v, cover_v, elev, temp, moist, base_moist, wf, snow, vitality, passable_land, is_water)
 
 ## 悬停与地理档案共用占据位、名称和科技识别规则。
 func local_species_badges(idx: int, technology_ids: PackedStringArray) -> Array:

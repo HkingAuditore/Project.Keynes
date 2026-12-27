@@ -610,6 +610,14 @@ func _test_national_dossier_history_gdp_and_movement() -> void:
 	inspector.set_context(map, gen, null, clock, 0.4, 22.0)
 
 	# 初始状态：3 人部队在首都 0 格
+	for tab in ["geography", "market", "economy"]:
+		var full := inspector.live_patch_revision(map.cell_at(0), tab)
+		var lean: Dictionary = inspector.live_patch_revision(map.cell_at(0), tab, false)
+		_expect("selection-only revision keeps context and tabs for " + tab,
+			not lean.has("common_hash") and full.has("common_hash")
+			and lean.get("selection_context") == full.selection_context
+			and lean.get("tabs_signature") == full.tabs_signature
+			and lean.get("population_summary") == full.population_summary)
 	var rev_before := inspector.live_patch_revision(map.cell_at(0), "population")
 
 	var dossier := EconomyDossierViewModel.new()

@@ -692,21 +692,21 @@ expand_margin_top = 8.0
 expand_margin_right = 8.0
 expand_margin_bottom = 10.0
 
-[sub_resource type="StyleBoxFlat" id="DossierRailDrawer"]
-content_margin_left = 14.0
-content_margin_top = 12.0
-content_margin_right = 12.0
-content_margin_bottom = 12.0
-bg_color = Color(0.945, 0.89, 0.82, 0.98)
-border_width_right = 1
-border_color = Color(0.42, 0.29, 0.16, 0.38)
-
 [sub_resource type="StyleBoxFlat" id="DossierRail"]
 content_margin_left = 14.0
 content_margin_top = 12.0
 content_margin_right = 12.0
 content_margin_bottom = 12.0
 bg_color = Color(0.36, 0.25, 0.13, 0.05)
+border_width_right = 1
+border_color = Color(0.42, 0.29, 0.16, 0.38)
+
+[sub_resource type="StyleBoxFlat" id="DossierRailDrawer"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.945, 0.89, 0.82, 0.98)
 border_width_right = 1
 border_color = Color(0.42, 0.29, 0.16, 0.38)
 
@@ -1091,6 +1091,82 @@ corner_radius_top_right = 3
 corner_radius_bottom_right = 3
 corner_radius_bottom_left = 3
 
+[sub_resource type="StyleBoxTexture" id="SlipDisabled"]
+content_margin_left = 14.0
+content_margin_top = 5.0
+content_margin_right = 18.0
+content_margin_bottom = 5.0
+texture = ExtResource("16_tag")
+texture_margin_left = 18.0
+texture_margin_top = 24.0
+texture_margin_right = 26.0
+texture_margin_bottom = 16.0
+expand_margin_left = 5.0
+expand_margin_top = 5.0
+expand_margin_right = 4.0
+expand_margin_bottom = 5.0
+modulate_color = Color(0.86, 0.82, 0.75, 0.45)
+
+[sub_resource type="StyleBoxFlat" id="SlipFocus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.69, 0.49, 0.24, 0.9)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxTexture" id="SlipHover"]
+content_margin_left = 14.0
+content_margin_top = 5.0
+content_margin_right = 18.0
+content_margin_bottom = 5.0
+texture = ExtResource("16_tag")
+texture_margin_left = 18.0
+texture_margin_top = 24.0
+texture_margin_right = 26.0
+texture_margin_bottom = 16.0
+expand_margin_left = 5.0
+expand_margin_top = 5.0
+expand_margin_right = 4.0
+expand_margin_bottom = 5.0
+modulate_color = Color(1, 0.9, 0.7, 1)
+
+[sub_resource type="StyleBoxTexture" id="SlipPressed"]
+content_margin_left = 14.0
+content_margin_top = 6.0
+content_margin_right = 18.0
+content_margin_bottom = 4.0
+texture = ExtResource("16_tag")
+texture_margin_left = 18.0
+texture_margin_top = 24.0
+texture_margin_right = 26.0
+texture_margin_bottom = 16.0
+expand_margin_left = 5.0
+expand_margin_top = 5.0
+expand_margin_right = 4.0
+expand_margin_bottom = 5.0
+modulate_color = Color(0.9, 0.76, 0.56, 1)
+
+[sub_resource type="StyleBoxTexture" id="SlipNormal"]
+content_margin_left = 14.0
+content_margin_top = 5.0
+content_margin_right = 18.0
+content_margin_bottom = 5.0
+texture = ExtResource("16_tag")
+texture_margin_left = 18.0
+texture_margin_top = 24.0
+texture_margin_right = 26.0
+texture_margin_bottom = 16.0
+expand_margin_left = 5.0
+expand_margin_top = 5.0
+expand_margin_right = 4.0
+expand_margin_bottom = 5.0
+modulate_color = Color(1, 0.98, 0.93, 1)
+
 [sub_resource type="StyleBoxFlat" id="TabNormal"]
 content_margin_left = 6.0
 content_margin_top = 3.0
@@ -1179,82 +1255,6 @@ border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
 border_color = Color(0.72, 0.46, 0.25, 0.95)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxTexture" id="SlipNormal"]
-content_margin_left = 14.0
-content_margin_top = 5.0
-content_margin_right = 18.0
-content_margin_bottom = 5.0
-texture = ExtResource("16_tag")
-texture_margin_left = 18.0
-texture_margin_top = 24.0
-texture_margin_right = 26.0
-texture_margin_bottom = 16.0
-expand_margin_left = 5.0
-expand_margin_top = 5.0
-expand_margin_right = 4.0
-expand_margin_bottom = 5.0
-modulate_color = Color(1, 0.98, 0.93, 1)
-
-[sub_resource type="StyleBoxTexture" id="SlipHover"]
-content_margin_left = 14.0
-content_margin_top = 5.0
-content_margin_right = 18.0
-content_margin_bottom = 5.0
-texture = ExtResource("16_tag")
-texture_margin_left = 18.0
-texture_margin_top = 24.0
-texture_margin_right = 26.0
-texture_margin_bottom = 16.0
-expand_margin_left = 5.0
-expand_margin_top = 5.0
-expand_margin_right = 4.0
-expand_margin_bottom = 5.0
-modulate_color = Color(1, 0.9, 0.7, 1)
-
-[sub_resource type="StyleBoxTexture" id="SlipPressed"]
-content_margin_left = 14.0
-content_margin_top = 6.0
-content_margin_right = 18.0
-content_margin_bottom = 4.0
-texture = ExtResource("16_tag")
-texture_margin_left = 18.0
-texture_margin_top = 24.0
-texture_margin_right = 26.0
-texture_margin_bottom = 16.0
-expand_margin_left = 5.0
-expand_margin_top = 5.0
-expand_margin_right = 4.0
-expand_margin_bottom = 5.0
-modulate_color = Color(0.9, 0.76, 0.56, 1)
-
-[sub_resource type="StyleBoxTexture" id="SlipDisabled"]
-content_margin_left = 14.0
-content_margin_top = 5.0
-content_margin_right = 18.0
-content_margin_bottom = 5.0
-texture = ExtResource("16_tag")
-texture_margin_left = 18.0
-texture_margin_top = 24.0
-texture_margin_right = 26.0
-texture_margin_bottom = 16.0
-expand_margin_left = 5.0
-expand_margin_top = 5.0
-expand_margin_right = 4.0
-expand_margin_bottom = 5.0
-modulate_color = Color(0.86, 0.82, 0.75, 0.45)
-
-[sub_resource type="StyleBoxFlat" id="SlipFocus"]
-draw_center = false
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.69, 0.49, 0.24, 0.9)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3

@@ -211,7 +211,7 @@ private:
             std::vector<int64_t> scores, sums, composites, environment;
             int64_t saturations = 0;
         };
-        std::map<std::array<int64_t, 10>, PreviewBasis> previews;
+        std::map<std::array<int64_t, 11>, PreviewBasis> previews;
         // 仅覆盖同一冻结 scope；人口资金/岗位变化不影响 plan 自给目标。
         std::map<std::array<int64_t, 4>, std::pair<int64_t, int64_t>> retention_targets;
         bool quote_enabled = false;

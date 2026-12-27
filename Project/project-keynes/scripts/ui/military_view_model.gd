@@ -708,7 +708,7 @@ func cell_name(cell: int) -> String:
 func army_name(army: Dictionary) -> String:
 	var handle := int(army.get("handle", 0))
 	var name := String(_as_dict(_model.get("army_names", null)).get(handle, ""))
-	return name if not name.is_empty() else "第 %d 军" % ((handle & 0xFFFFFFFF) + 1)
+	return name if not name.is_empty() else String(army.get("corps_name", "未识别部队"))
 
 
 ## Country display name by slot. The shell's model normally carries

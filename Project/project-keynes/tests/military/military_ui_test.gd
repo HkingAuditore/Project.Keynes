@@ -36,13 +36,14 @@ func _run() -> void:
 	# driven by touch events.
 	_touch = "touch" in OS.get_cmdline_user_args()
 	var sizes: Array = [Vector2i(1942, 873)] if _touch else [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]
-	if _touch: _expect("touch profile is on", preload("res://scripts/ui/touch_ui.gd").is_touch())
 	for size in sizes:
 		_tag = str(size.x)
 		await _open(size)
+		if _touch: _expect("touch profile is on", preload("res://scripts/ui/touch_ui.gd").is_touch())
 		await _war_page()
 		await _open_front()
 		await _corps_page()
+		_field_strength_and_gear()
 		_retired_units()
 		await _readiness_page()
 		await _sixty_days()
@@ -174,16 +175,59 @@ func _last() -> Array:
 
 func _war_page() -> void:
 	var card = _ws._situation._card
+	_expect("war list heading names the opponent", _says("战局总览", _ws._situation._list) and _says("对赤原之战", _ws._situation._overview_bar))
 	if not _touch: _expect("tabs sit in the shell header", _ws.header_bar().get_parent().name == "HeaderRow"
 		and not _panel.get_node("%SectionTitle").is_visible_in_tree())
-	_expect("an empty line opens first", _ws._situation.selected() == [7, 32] and _says("无人驻守", card))
-	_expect("an unseen enemy has no numbers", _says("敌方 战力未知", card))
+	_expect("war opens on the overview", _ws._situation.selected() == [7, -2] and _ws._situation._overview_card.visible)
+	_expect("one score on the overview", _says("战争分 +27.0", _ws._situation._overview_card) and not _says("+27.0", _ws._situation._list))
+	var overview = _ws._situation._overview_card
+	_expect("goal and progress use the published war", _says("索赔 2000", overview) and _says("63.0%", overview))
+	_expect("partial and unseen troops remain distinct", _says("≥3600", overview) and _says("未知", overview))
+	await _shot("overview")
+	await _click(_find("会战", overview), "battle ledger")
+	_expect("the last clash uses its own losses and push", overview._clashes.get_child(0).get_child(2).text == "120 人"
+		and overview._clashes.get_child(0).get_child(4).text == "370 人"
+		and overview._clashes.get_child(0).get_child(3).ours == 120 and overview._clashes.get_child(0).get_child(3).theirs == 370 and _says("+12.5 个百分点", overview))
+	await _shot("battles")
+	await _click(_find("战后档案", overview), "settlements while at war")
+	_expect("past war has its own opponent and objective", _says("对白河之战", overview)
+		and _says("取得青阳", overview) and _says("已达成", overview) and _says("约定 500", overview)
+		and not _says("战争分 +27.0", overview))
+	await _shot("archive")
+	await _click(_find("战线", overview), "return to fronts")
+	await _click(_find("河口线", overview), "open uncovered line from overview")
+	_expect("the uncovered line opens", _ws._situation.selected() == [7, 32] and _says("无人驻守", card))
+	_expect("an unseen enemy has no numbers", _says("敌方 未知", card) and card._bar.known == "none")
 	await _shot("war_empty_front")
 	await _click(_find("青阳线"), "front")
 	_expect("click selects a front", _ws._situation.selected() == [7, 31])
-	_expect("strength and outlook", _says("我方 战力 5250（4200 人）", card) and _says("敌方 战力至少 3900（3600 人）", card) and _says("我军正逼近青阳，进度 50%，约 18–26 天", card))
-	_expect("reasons", _says("－ 口粮 82%", card) and _says("－ 敌方城防", card))
-	_expect("main actions need no scrolling", _on_screen(card._confirm) and _on_screen(card._orders[2]) and card._orders.size() == 3)
+	_expect("strength and outlook", _says("我方 5250", card) and _says("敌方 ≥3900", card) and _says("青阳 · 约 18–26 天", card)
+		and card._bar.ours == 5250 and card._bar.theirs == 3900 and card._bar.known == "partial"
+		and "4200 人" in card._own.tooltip_text and "3600 人" in card._enemy.tooltip_text)
+	_expect("signed factors keep the affected side", _says("口粮 82%", card) and _says("敌城防 +25.0%", card) and _says("我状态 -12.0%", card))
+	_expect("main actions need no scrolling", not card._confirm.visible and _on_screen(card._orders[2]) and card._orders.size() == 3)
+	var real_view: Dictionary = card._line.assessment.duplicate(true)
+	var fixture := real_view.duplicate(true)
+	fixture.merge({"enemy_known":"full", "effective_power":282, "opposing_power":96,
+		"deployed":64, "reserves":4136, "front_width":64, "contacts":1, "win_bp":9810, "daily_bp":250}, true)
+	var original: Dictionary = card._line
+	card._line = original.duplicate(true)
+	card._line.assessment = fixture
+	card._line.battle_meter_q16 = 55000
+	card._line.daily_push_delta_q16 = 1638
+	card._show_outlook({31:"青阳线"})
+	card._details.refresh(_ws.view_model(), card._line)
+	_expect("published contacts and latest battle remain separate", card._details._power.get_child_count() == 3
+		and card._details._losses.ours == 120 and card._details._losses.theirs == 370)
+	await process_frame
+	_expect("effective strength, reserve and probability stay on the full view", _says("有效战力", card) and _says("我方 282", card) and card._bar.ours == 282
+		and _says("敌方 96", card) and card._bar.theirs == 96 and card._deployment.text.contains("预备 4136")
+		and is_equal_approx(card._odds.fraction, 0.981) and card._deployment.text.contains("98.1%") and _on_screen(card._orders[2]))
+	await _shot("combat_estimate")
+	card._line = original
+	card._details.refresh(_ws.view_model(), original)
+	card._show_outlook({31:"青阳线"})
+	_expect("partial intelligence drops prior predictions", not card._deployment.visible and card._deployment.text.is_empty() and card._odds.fraction < 0)
 	await _shot("war")
 	await _click(card._orders[2], "order")
 	_expect("order is sent once", _last() == [&"military.front.set_order", {"front_id": 31, "order": 2}])
@@ -195,6 +239,7 @@ func _war_page() -> void:
 	await _click(_box(card, 101), "untick corps")
 	_expect("both ways in one summary", _says("调回 1 支", card))
 	await _shot("war_draft")
+	_expect("draft exposes confirm", _on_screen(card._confirm))
 	await _click(card._confirm, "confirm")
 	_expect("reinforce and recall go together", _session.orders.slice(-2) == [
 		[&"military.corps.deploy_batch", {"corps_ids": PackedInt64Array([102]), "front_id": 31}],
@@ -212,13 +257,16 @@ func _war_page() -> void:
 	await _key(KEY_ENTER)
 	_expect("enter gives the order", _last()[0] == &"military.front.set_order" and _last()[1].order == 1)
 	await _click(_find("青阳线"), "back to the first front")
+	await _click(_find("河口线"), "resume draft")
+	_expect("draft survives front changes", card._draft == {103: true})
+	await _click(_find("青阳线"), "return to first front")
 	if not card._wide:
 		await _click(card._toggle, "details")
 		_expect("the report replaces the list, not the orders", _says("近 14 天", card) and _on_screen(card._orders[0]))
 		await _shot("war_details")
 		await _click(card._toggle, "back to corps")
 	else:
-		_expect("wide windows show the report beside it", _says("近 14 天", card) and _says("本线战果贡献", card) and _says("战争分 +27", _ws._situation))
+		_expect("wide windows show the report beside it", _says("近 14 天", card) and _says("当前战力", card) and not card._details._score.visible and _says("战争分 +27", _ws._situation))
 	await _click(_find("议和"), "peace")
 	_expect("peace opens the peace window", _peace == 7)
 
@@ -269,9 +317,11 @@ func _corps_page() -> void:
 	var line: Control
 	for row in editor._rows.get_children():
 		if row.get_meta(editor.Kit.KEY) == 4: line = row
-	editor._rows.get_parent().ensure_control_visible(line)
-	await _settle(2)
-	await _click(line.get_meta("plus"), "plus")
+	var choice: CheckBox = line.get_meta("choice")
+	await _click(choice, "change service")
+	_expect("switching service keeps every soldier", choice.button_pressed and editor._total.value == 1500
+		and editor._pairs() == PackedInt32Array([4, 1500]) and not editor._save.disabled)
+	editor._total.value = 1600
 	for row in editor._rows.get_children():
 		if row.get_meta(editor.Kit.KEY) == editor.GEAR_KEY: line = row
 	editor._rows.get_parent().ensure_control_visible(line)
@@ -279,19 +329,63 @@ func _corps_page() -> void:
 	await _click(line.get_meta("plus"), "issue weapons")
 	_expect("steps are local and priced", _session.orders.size() == count and _says("满编 1600 人 (+100)", editor) and _says("需配：铁兵器", editor))
 	await _shot("corps_edit")
+	await _click(editor._rally, "choose rally on the map")
+	_expect("map gets the complete rally set", _ws.rally_picking and _panel.is_docked() and not _panel._center.visible
+		and _cells == PackedInt32Array([1460, 1466, 1452]) and _panel._mobile_shell._dock_pill.is_visible_in_tree())
+	_expect("an invalid pick leaves the draft and picker intact", _ws.pick_map_cell(1) and _ws.rally_picking
+		and editor._rally_cell == -1 and _session.orders.size() == count)
+	_expect("map pick returns to the unsent establishment", _ws.pick_map_cell(1466) and not _panel.is_docked()
+		and not _ws.rally_picking and editor._rally_cell == 1466 and editor._quota == {4: 1600} and _session.orders.size() == count)
+	await create_timer(0.25).timeout
+	await _shot("rally_selected")
+	await _click(editor._rally, "reopen rally picker")
+	_expect("current rally is the first focus", _cells[0] == 1466)
+	var changed := Fixture.advance(_session)
+	changed.military.snapshot.rally_cells = PackedInt32Array([1460, 1452])
+	_ws.refresh_model(changed)
+	_expect("no stale selection or fallback after losing a settlement", _ws.pick_map_cell(1466)
+		and _ws.rally_picking and editor._save.disabled and editor._rally_cell == 1466)
+	await _click(_panel._mobile_shell._dock_pill._return_button, "cancel map selection")
+	await create_timer(0.25).timeout
+	_expect("cancel keeps the draft", not _ws.rally_picking and editor._rally_cell == 1466 and page.is_editing())
+	editor._write(&"military.corps.edit", 103)
+	_expect("lost target cannot be submitted", _session.orders.size() == count)
 	_ws.refresh_model(Fixture.advance(_session))
 	await create_timer(0.25).timeout
-	_expect("a new day keeps the draft", editor._quota == {0: 1500, 4: 100} and page.is_editing())
+	_expect("a new day keeps the draft", editor._quota == {4: 1600} and page.is_editing())
+	var lost := Fixture.advance(_session)
+	lost.military.snapshot.rally_cells = PackedInt32Array([1460])
+	_ws._take(lost)
+	editor._write(&"military.corps.edit", 103)
+	_expect("publication pending at save rejects lost target", _session.orders.size() == count and editor._save.disabled)
+	_ws.set_model(Fixture.advance(_session))
+	_expect("recovered rally clears rejection", not editor._note.visible and editor._rally_cell == 1466)
 	await _click(editor._save, "save")
-	_expect("save sends the whole establishment", _last()[0] == &"military.corps.edit" and _last()[1].other == 103
-		and _last()[1].int_pairs == PackedInt32Array([0, 1500, 4, 100, 8, 1000]) and not page.is_editing())
+	_expect("save sends the whole establishment", _last()[0] == &"military.corps.edit" and _last()[1].other == 103 and _last()[1].rally_cell == 1466
+		and _last()[1].int_pairs == PackedInt32Array([4, 1600, 8, 1000]) and not page.is_editing(), str(_last()))
 	await _click(_find("＋ 新建军团"), "new corps")
 	_expect("a new corps starts empty", editor.corps == 0 and editor._save.disabled)
 	editor._name.text = "河谷"
+	var large := Fixture.advance(_session)
+	large.military.snapshot.rally_cells = PackedInt32Array(range(940, 1453))
+	_ws.set_model(large)
+	await _click(editor._rally, "choose new corps rally")
+	_expect("late-game picker includes all 513 settlements", _cells.size() == 513 and _cells[-1] == 1452)
+	_expect("new corps target uses the new frame", _ws.pick_map_cell(1452) and editor._rally_cell == 1452)
+	await create_timer(0.25).timeout
+	await _click(editor._rally, "reopen new corps rally")
+	var empty := Fixture.advance(_session)
+	empty.military.snapshot.rally_cells = PackedInt32Array()
+	_ws.set_model(empty)
+	_expect("no eligible places exits map mode", not _ws.rally_picking and not _panel.is_docked() and editor._rally.disabled)
+	await create_timer(0.25).timeout
+	await _click(editor._capital, "use capital again")
+	_expect("automatic rally reset", editor._rally_cell == -1 and editor._name.text == "河谷")
+	await _click(choice, "choose service before entering a number")
 	editor._total.value = 200
 	await _settle(2)
 	await _click(editor._save, "create")
-	_expect("create sends a quota", _last()[0] == &"military.corps.create" and _last()[1].name == "河谷" and _last()[1].int_pairs.size() == 2)
+	_expect("create sends a quota", _last()[0] == &"military.corps.create" and _last()[1].name == "河谷" and _last()[1].rally_cell == -1 and _last()[1].int_pairs == PackedInt32Array([4, 200]))
 	await _click(_find("第二军团", page._list), "second corps")
 	await _click(page._edit, "edit second")
 	await _click(editor._more, "more")
@@ -302,30 +396,98 @@ func _corps_page() -> void:
 	_expect("then sends", _last()[0] == &"military.corps.remove" and _last()[1].other == 102)
 
 
+func _field_strength_and_gear() -> void:
+	var vm := MilitaryViewModel.new()
+	var model := Fixture.model(_session)
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/military/military_catalog.json"))
+	var gear: Array = model.military.catalog.gear
+	var index := gear.size()
+	for id in ["bronze_weapons", "horses"]:
+		var piece: Dictionary = data.gear.filter(func(item): return item.id == id)[0]
+		var entry := Fixture.Base._gear(id, piece.name, piece.slot, piece.attack, piece.defense, piece.speed)
+		entry.tech = piece.tech
+		for step in piece.upgrades:
+			entry.upgrades.append({"tech": step.tech, "attack_q16": roundi(step.attack * 65536),
+				"defense_q16": roundi(step.defense * 65536)})
+		if id == "horses": gear[1] = entry
+		else: gear.append(entry)
+	model.military.researched_tech_ids = PackedStringArray(["tech.military.war_bands"])
+	vm.configure(model)
+	var panel = preload("res://scenes/ui/military_dossier.tscn").instantiate()
+	root.add_child(panel)
+	panel.set_model(vm.MilitaryDossiers.corps_dossier(vm, 101, -1))
+	_expect("field command shows published strength and gaps", panel._strength.visible
+		and panel._strength._value.text == "4200" and _says("满编 7500（56%）", panel) and _says("缺员 －1200", panel))
+	panel.set_model(vm.MilitaryDossiers.corps_dossier(vm, 103, -1))
+	_expect("field strength follows selection", panel._strength._value.text == "900")
+	root.remove_child(panel)
+	panel.queue_free()
+	var editor = _ws._corps_page._editor
+	editor.begin(vm, 103)
+	_expect("horses hidden before domestication", not editor._keys().has(editor.GEAR_KEY + 1))
+	_expect("copper is gated before annealing", not editor._keys().has(editor.GEAR_KEY + index))
+	model.military.researched_tech_ids = PackedStringArray(["tech.military.war_bands", "tech.copper_annealing"])
+	vm.configure(model)
+	editor.refresh(vm)
+	_expect("annealing alone opens copper", editor._keys().has(editor.GEAR_KEY + index))
+	editor._share(0, 10000)
+	editor._share(index, 1000)
+	_expect("full weapon shares block additions", not editor._mix.has(index))
+	editor._share(0, -1000)
+	editor._share(index, 1000)
+	_expect("released shares can be assigned to copper", editor._mix.get(index) == 1000)
+	var base: Vector2 = editor.Gear.stats(vm, index)
+	model.military.researched_tech_ids.append("tech.bronze_casting")
+	vm.configure(model)
+	var improved: Vector2 = editor.Gear.stats(vm, index)
+	_expect("casting upgrades the same weapon", improved.x > base.x and improved.y > base.y
+		and improved.is_equal_approx(Vector2(1.6, 1.8)))
+
+
+	# A good unlocked before its military use is visible, but cannot be issued.
+	gear[1].good_techs = PackedStringArray(["tech.military.war_bands"])
+	editor.refresh(vm)
+	var horse_row: Control = editor._rows.get_child(editor._keys().find(editor.GEAR_KEY + 1))
+	editor._share(1, 10000)
+	_expect("locked mounts show the missing technology and reject increases", horse_row.get_meta("plus").disabled
+		and "马匹驯化" in horse_row.get_meta("kind").text and not editor._mix.has(1))
+	model.military.researched_tech_ids = PackedStringArray(["tech.horse_domestication"])
+	vm.configure(model)
+	editor.refresh(vm)
+	editor._share(1, 10000)
+	_expect("domestication opens transport without combat modifiers", editor._mix.get(1) == 10000
+		and editor.Gear.stats(vm, 1) == Vector2.ZERO and editor.Gear.preview(vm, {0: 10}, {1: 10000}).speed == 2.0
+		and editor.Gear.preview(vm, {0: 10}, {1: 8000}).speed == 1.0)
+	for step in [["chariot_warfare", 0.25], ["mounted_warfare", 0.4], ["heavy_cavalry", 0.5]]:
+		model.military.researched_tech_ids.append("tech.military." + step[0])
+		vm.configure(model)
+		var stats: Vector2 = editor.Gear.stats(vm, 1)
+		_expect("horse combat upgrade " + step[0], stats.distance_to(Vector2(step[1], -0.3)) < 0.00002)
+
+
 ## Unit types the country can no longer train: keep or shrink, never grow,
-## never copy. The slider keeps the mix and hands out odd men in a fixed order.
+## never copy. Changing the total must preserve the selected service.
 func _retired_units() -> void:
 	var page = _ws._corps_page
 	var next := Fixture.model(_session)
-	next.military.snapshot.corps[1].int_pairs = PackedInt32Array([1, 10, 3, 8])
-	next.military.snapshot.corps[1].target_heads = 18
+	next.military.snapshot.corps[1].int_pairs = PackedInt32Array([3, 8])
+	next.military.snapshot.corps[1].target_heads = 8
 	_ws.set_model(next)
 	page.select(102)
 	page.edit(102)
 	var editor = page._editor
-	editor._set_unit(3, 9)
+	editor._total.value = 9
 	_expect("a retired line cannot grow", editor._quota[3] == 8)
-	editor._set_unit(3, 4)
-	_expect("it may shrink alone", editor._pairs() == PackedInt32Array([1, 10, 3, 4]) and _says("已淘汰", editor))
+	editor._total.value = 4
+	_expect("it may shrink alone", editor._pairs() == PackedInt32Array([3, 4]) and _says("已淘汰", editor))
 	_expect("a template cannot hold it", editor._keep.disabled)
 	editor._copy.pressed.emit()
-	_expect("a copy leaves it out", editor.corps == 0 and editor._pairs() == PackedInt32Array([1, 10]))
-	editor._quota = {0: 6, 1: 3, 2: 1}
-	editor._show()
-	editor._total.value = 101
-	_expect("largest remainders keep every man", editor._pairs() == PackedInt32Array([0, 61, 1, 30, 2, 10]))
+	_expect("a copy leaves it out", editor.corps == 0 and editor._pairs().is_empty())
+	editor._set_unit(1, 101)
 	editor._total.value = 0
 	_expect("an empty corps cannot be founded", editor._save.disabled)
+	editor._total.value = 103
+	_expect("zero keeps the chosen service", editor._pairs() == PackedInt32Array([1, 103]))
 	page.close_editor()
 
 
@@ -333,20 +495,17 @@ func _readiness_page() -> void:
 	await _click(_ws._tabs.readiness, "readiness tab")
 	var page = _ws._readiness
 	_expect("supplies show daily need and fulfillment, lowest first, with a reason",
-		_says("每日 0.9", page) and _says("满足 82%", page) and _says("市场缺货", page)
-		and _says("每日 0.08", page) and _says("满足 100%", page)
+		_says("每日 0.9", page) and _says("82%", page) and is_equal_approx(page._goods.get_child(1).get_child(3).fraction, 740.0 / 900.0) and _says("市场缺货", page)
+		and _says("每日 0.08", page) and _says("100%", page) and page._goods.get_child(2).get_child(3).fraction == 1.0
 		and not _says("最少的是", page)
 		and page._goods.get_child_count() == 3
 		and page._goods.get_child(0).get_meta(page.Kit.KEY) == 2
 		and page._goods.get_child(1).get_meta(page.Kit.KEY) == 0
 		and page._goods.get_child(2).get_meta(page.Kit.KEY) == 1)
 	await _shot("readiness")
-	var count := _session.orders.size()
-	await _click(page._tier_buttons[1], "tier")
-	_expect("a tier is a question first", _session.orders.size() == count and _says("征召", page) and _says("兵营、口粮不够", page))
-	await _shot("readiness_pick")
-	await _click(page._confirm, "mobilise")
-	_expect("then an order", _last() == [&"military.set_mobilization", {"tier": 3}] and _says("战时动员 · 当前", page))
+	_expect("wartime manpower follows corps establishments automatically",
+		_says("战时体制", page) and _says("按编制", page) and page._manning.fraction > 0
+		and not page._tiers.is_visible_in_tree() and not page._confirm.is_visible_in_tree())
 	await _click(page._show_rules, "rules")
 	await _shot("readiness_rules")
 	await _click(page._rules.auto_discharge, "discharge")

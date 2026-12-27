@@ -320,7 +320,7 @@ static func _append_resource_generation_rows(host, rows: Array, snapshot: Dictio
 			"accent": UITokens.GOOD})
 
 
-static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -> Dictionary:
+static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1, cards_only: bool = false) -> Dictionary:
 	var h = host
 	if host._snapshot_pending(snapshot):
 		return host._pending_category()
@@ -401,13 +401,14 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		"building_technology_available", PackedByteArray())
 	var owner_slots: PackedInt64Array = snapshot.get("building_owner_slots", PackedInt64Array())
 	var period_days = maxi(1, int(snapshot.get("period_days", 1)))
-	var bld_sample_day = int(snapshot.get("sample_day", h._Geography_delegate._current_sample_day(h)))
+	var bld_sample_day = -1 if cards_only else int(snapshot.get("sample_day", h._Geography_delegate._current_sample_day(h)))
 	if cell_idx >= 0:
 		host._PopulationMarket_delegate._ensure_detail_history_cell(host, cell_idx)
 	var should_sample_bld = cell_idx >= 0 and bld_sample_day >= 0 \
 		and bld_sample_day != host._detail_history_building_day
 	if should_sample_bld:
 		host._detail_history_building_day = bld_sample_day
+	var cards := {}
 	var total_profit = 0
 	var halted_groups = 0
 	for i in range(group_types.size()):
@@ -415,6 +416,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		var building_id = String(type_ids[type_idx]) \
 			if type_idx >= 0 and type_idx < type_ids.size() else ""
 		var count = int(group_counts[i]) if i < group_counts.size() else 0
+		if cards_only and count <= 0:
+			continue
 		var revenue = int(last_revenue[i]) if i < last_revenue.size() else 0
 		var input_cost = int(last_input_cost[i]) if i < last_input_cost.size() else 0
 		var wages = int(last_wages[i]) if i < last_wages.size() else 0
@@ -464,10 +467,69 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		var is_available = type_idx < 0 or type_idx >= technology_available.size() \
 			or int(technology_available[type_idx]) != 0
 		var is_loss_suspended = operating_state == 1
+		var signature := owner_signatures[i] if i < owner_signatures.size() else -1
+		var demolition_owner: int = signature if count > 0 and type_idx >= 0 and type_idx < kinds.size() \
+				and kinds[type_idx] != host.STATE_BUILDING_KIND else -1
+		var staffing_required = owner_required
+		var staffing_actual = owner_actual
+		if role_offsets.size() == group_types.size() + 1:
+			for role in range(role_offsets[i], role_offsets[i + 1]):
+				staffing_required += int(role_required[role]) if role < role_required.size() else 0
+				staffing_actual += int(role_filled[role]) if role < role_filled.size() else 0
+		var planned_percent = float(planned_utilization[i]) * 100.0 / 65536.0 \
+			if i < planned_utilization.size() else 100.0
+		var actual_percent = float(capacity_q16[i]) * 100.0 / 65536.0 \
+			if i < capacity_q16.size() else 0.0
+		var state_label = "正常经营"
+		var state_detail = ""
+		var state_meta = ""
+		var state_accent = UITokens.GOOD
+		var show_state_summary = false
+		if not is_available:
+			state_label = "技术停用"
+			state_detail = "技术条件不足，本期停产。"
+			state_accent = UITokens.WARN
+			show_state_summary = true
+		elif is_loss_suspended:
+			state_label = "亏损停产"
+			state_detail = "连续亏损停产，岗位已释放。"
+			var loss_count = int(severe_loss_cycles[i]) if i < severe_loss_cycles.size() else 0
+			var realized_margin = float(realized_profit_margins[i]) * 100.0 / 65536.0 \
+				if i < realized_profit_margins.size() else 0.0
+			state_meta = "上一经营期利润率 %.1f%%" % realized_margin
+			if loss_count > 0:
+				state_meta += " · 连续亏损 %d 期" % loss_count
+			state_accent = UITokens.RISK
+			show_state_summary = true
+		elif i < wage_suspended.size() and int(wage_suspended[i]) != 0:
+			state_label = "资金停产"
+			state_detail = "工资未付清，本期停产。"
+			state_accent = UITokens.RISK
+			show_state_summary = true
+		elif i < capacity_q16.size() and int(capacity_q16[i]) == 0 \
+				and host._Construction_delegate._building_resource_depleted(host, snapshot, type_idx):
+			state_label = "资源短缺"
+			state_detail = "本地资源不足，无法生产。"
+			state_accent = UITokens.WARN
+			show_state_summary = true
+		# 总览与详情共用利润、用工、停产和拆除判定。总览只保留每类建筑的合计。
+		if cards_only:
+			if not cards.has(building_id):
+				cards[building_id] = {"filled": 0, "required": 0, "output": 0, "profit": 0,
+					"demolition_owner": demolition_owner}
+			else:
+				cards[building_id].demolition_owner = -1
+			var card: Dictionary = cards[building_id]
+			card.filled += staffing_actual
+			card.required += staffing_required
+			card.output += int(last_output[i]) if i < last_output.size() else 0
+			card.profit += profit
+			if show_state_summary:
+				card["alert"] = state_label
+			continue
 		var owner_job_value = "%d / %d" % [owner_actual, owner_required]
 		if owner_required == 0 and owner_physical_capacity > 0:
 			owner_job_value += "（物理容量 %d）" % owner_physical_capacity
-		var signature := owner_signatures[i] if i < owner_signatures.size() else -1
 		var owner_profession := signature_professions[signature] \
 			if signature >= 0 and signature < signature_professions.size() else -1
 		var owner_icon := IconCatalog.profession_semantic(profession_ids[owner_profession]) \
@@ -593,49 +655,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"revenue_label": "税后总收入（含自用）",
 			"warning": "工资未足额支付，生产受限" if wages < wages_due else "",
 		}
-		var staffing_required = owner_required
-		var staffing_actual = owner_actual
-		if role_offsets.size() == group_types.size() + 1:
-			for role in range(role_offsets[i], role_offsets[i + 1]):
-				staffing_required += int(role_required[role]) if role < role_required.size() else 0
-				staffing_actual += int(role_filled[role]) if role < role_filled.size() else 0
-		var planned_percent = float(planned_utilization[i]) * 100.0 / 65536.0 \
-			if i < planned_utilization.size() else 100.0
-		var actual_percent = float(capacity_q16[i]) * 100.0 / 65536.0 \
-			if i < capacity_q16.size() else 0.0
-		var state_label = "正常经营"
-		var state_detail = ""
-		var state_meta = ""
-		var state_accent = UITokens.GOOD
-		var show_state_summary = false
-		if not is_available:
-			state_label = "技术停用"
-			state_detail = "技术条件不足，本期停产。"
-			state_accent = UITokens.WARN
-			show_state_summary = true
-		elif is_loss_suspended:
-			state_label = "亏损停产"
-			state_detail = "连续亏损停产，岗位已释放。"
-			var loss_count = int(severe_loss_cycles[i]) if i < severe_loss_cycles.size() else 0
-			var realized_margin = float(realized_profit_margins[i]) * 100.0 / 65536.0 \
-				if i < realized_profit_margins.size() else 0.0
-			state_meta = "上一经营期利润率 %.1f%%" % realized_margin
-			if loss_count > 0:
-				state_meta += " · 连续亏损 %d 期" % loss_count
-			state_accent = UITokens.RISK
-			show_state_summary = true
-		elif i < wage_suspended.size() and int(wage_suspended[i]) != 0:
-			state_label = "资金停产"
-			state_detail = "工资未付清，本期停产。"
-			state_accent = UITokens.RISK
-			show_state_summary = true
-		elif i < capacity_q16.size() and int(capacity_q16[i]) == 0 \
-				and host._Construction_delegate._building_resource_depleted(host, snapshot, type_idx):
-			state_label = "资源短缺"
-			state_detail = "本地资源不足，无法生产。"
-			state_accent = UITokens.WARN
-			show_state_summary = true
-		else:
+		if not show_state_summary:
 			var status_parts: Array[String] = ["到岗 %d/%d" % [staffing_actual, staffing_required]]
 			if owner_open > 0:
 				status_parts.append("缺业主 %d" % owner_open)
@@ -680,8 +700,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 			"id": "building_%d_%d" % [type_idx, i],
 			"name": String(type_names[type_idx]) if type_idx >= 0 and type_idx < type_names.size() else (String(type_ids[type_idx]) if type_idx >= 0 and type_idx < type_ids.size() else "建筑"),
 			"building_type_id": building_id,
-			"demolition_owner": signature if count > 0 and type_idx >= 0 and type_idx < kinds.size() \
-				and kinds[type_idx] != host.STATE_BUILDING_KIND else -1,
+			"demolition_owner": demolition_owner,
 			"count": "%d" % count,
 			"count_raw": count,
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owner_signatures[i]) if i < owner_signatures.size() else -1),
@@ -725,6 +744,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1) -
 		total_profit += profit
 		if show_state_summary:
 			halted_groups += 1
+	if cards_only:
+		return {"cards": cards}
 	host._Construction_delegate._append_construction_rows(host, rows, snapshot, type_ids, type_names)
 	var total_count = h._sum_i64(snapshot.get("building_counts_by_type", PackedInt64Array()))
 	var metrics = [{"id": "building_total", "title": "建筑总数", "value": "%s 栋" % UITokens.format_compact_number_cn(float(total_count), 1), "subtitle": "%d 处停产" % halted_groups if halted_groups > 0 else "", "accent": UITokens.RISK if halted_groups > 0 else UITokens.ACCENT, "icon": "building"}]

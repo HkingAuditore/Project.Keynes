@@ -9,6 +9,7 @@ const MilitaryFrontRoutes := preload("res://scripts/ui/game_ui/military_front_ro
 
 
 static func _invalidate_live_revision(host) -> void:
+	host._cell_panel.geography_refresh_id += 1
 	host._live_revision_cell = -1
 	host._live_revision_tab = ""
 	host._live_common_hash = 0
@@ -251,6 +252,7 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 		host._set_inspector_trace_cell(int(host._selected_cell.index) \
 			if fog == VisionSolver.FOG_VISIBLE else -1)
 		host.refresh_selected_panel()
+		timing["rebuilt"] = true
 		timing["ran"] = true
 		host._report_inspector_daily_timing(timing, _t_all)
 		return timing
@@ -276,15 +278,17 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 	if not population_list:
 		host._last_cached_panel_ms = now_ms
 	var revision: Dictionary = host._inspector_view_model.live_patch_revision(
-		host._selected_cell, tab_id)
+		host._selected_cell, tab_id, population_list)
 	var next_selection_context = host._revision_selection_context(revision)
 	if not host._selection_context.is_empty() and next_selection_context != host._selection_context:
 		host._selection_context = next_selection_context
 		host.refresh_selected_panel()
+		timing["rebuilt"] = true
 		timing["ran"] = true
 		host._report_inspector_daily_timing(timing, _t_all)
 		return timing
 	host._selection_context = next_selection_context
+	host._cell_panel.geography_refresh_id += 1
 	var build_started_usec := Time.get_ticks_usec()
 	var patch = host._inspector_view_model.build_live_patch(
 		host._selected_cell,
@@ -313,6 +317,16 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 		host._live_tax_policy_version = int(revision.get("tax_policy_version", -1))
 		host._live_revision_valid = true
 	var apply_started_usec := Time.get_ticks_usec()
+	# Sample once on the drawn map. Update the header and GDP immediately so
+	# the queued category can never overwrite newer published KPIs.
+	if tab_id == "geography" and patch.has("category") and not force \
+			and not host._right_panel.detail_open() and not host._right_panel.military_workspace_open() \
+			and host.is_inside_tree():
+		var content := {"tab_id": tab_id, "category": patch["category"]}
+		patch.erase("category")
+		host.get_tree().process_frame.connect(_flush_geography.bind(host,
+			host._cell_panel.geography_refresh_id, host._selected_cell, host._map,
+			host._right_panel, fog, content), CONNECT_ONE_SHOT)
 	host._right_panel.apply_live_patch(patch)
 	if host._right_panel.military_workspace_open():
 		var mil_category: Dictionary = host._inspector_view_model.build_tab_category(
@@ -325,6 +339,16 @@ static func refresh_selected_daily_lines(host, force: bool = false, day_idx: int
 	timing["ran"] = true
 	host._report_inspector_daily_timing(timing, _t_all)
 	return timing
+
+static func _flush_geography(host, request: int, cell, map, panel, fog: int, content: Dictionary) -> void:
+	if not is_instance_valid(host) or not host.is_inside_tree() or host.is_queued_for_deletion() \
+			or request != host._cell_panel.geography_refresh_id or host._selected_cell != cell \
+			or host._map != map or not is_instance_valid(panel) or host._right_panel != panel \
+			or panel.current_tab() != "geography" or host._inspector_view_model == null \
+			or host._selected_fog_state != fog or VisionSolver.displayed_fog_state(map, cell.index) != fog:
+		return
+	panel.apply_live_patch(content)
+
 
 static func refresh_selected_panel(host) -> void:
 	if host._selected_cell == null or host._inspector_view_model == null or host._right_panel == null:
@@ -537,6 +561,18 @@ static func _refresh_military_dossier(host, force: bool = false) -> void:
 	host._right_panel.refresh_military_dossier(payload)
 
 
+# A territory transfer can change district coverage elsewhere in either
+# country. Keep a full refresh when the ownership delta is unavailable.
+static func _selection_territory_affected(host, report: Dictionary) -> bool:
+	if not report.has("territory_affected_slots") or host._map == null:
+		return true
+	var cell := int(host._selected_cell.index)
+	var owners: PackedInt32Array = host._map.country_slot_arr
+	if cell < 0 or cell >= owners.size():
+		return true
+	return report.territory_affected_slots.has(owners[cell])
+
+
 static func apply_country_commit(host, report: Dictionary) -> void:
 	host._queue_era_indicator_refresh()
 	if host._top_bar != null and host._country_view_model != null:
@@ -548,9 +584,10 @@ static func apply_country_commit(host, report: Dictionary) -> void:
 	var state_dirty = (dirty_families & host.NATIVE_DIRTY_COUNTRY_STATE) != 0 \
 		or int(report.get("research_watermark", 0)) > 0 \
 		or int(report.get("tax_watermark", 0)) > 0
-	# 领土变更会改 fog_state，必须强制重建 Inspector；软提交走既有墙钟节流。
-	host.refresh_selected_daily_lines(territory_changed)
-	if territory_changed and host._selected_cell != null:
+	# Always check fog, owner and visible tabs immediately, including remote transfers.
+	var refresh: Dictionary = host.refresh_selected_daily_lines(territory_changed)
+	if territory_changed and host._selected_cell != null \
+			and not refresh.get("rebuilt", false) and _selection_territory_affected(host, report):
 		host.refresh_selected_panel()
 	var domains = 0
 	if territory_changed or state_dirty \

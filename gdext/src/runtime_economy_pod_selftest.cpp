@@ -40,6 +40,7 @@ bool RuntimeEconomyPodAuthority::self_test(std::string &error) {
         error = "economy_population_page_reuse_contract_failed";
         return false;
     }
+#include "runtime_economy_population_lookup_test.inc"
     if (!economy_graph_kernels_self_test(error)) return false;
     if (!RuntimeEconomySnapshotRing::self_test()) {
         error = "economy_snapshot_ring_self_test_failed";

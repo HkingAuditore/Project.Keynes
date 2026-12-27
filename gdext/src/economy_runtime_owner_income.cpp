@@ -1,3 +1,4 @@
+#include "economy_merchant_retail.h"
 #include "economy_runtime_includes.inc"
 
 namespace pk {
@@ -19,16 +20,14 @@ int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
     if (cell < 0 || cell >= _cell_count.get() || owner_slots <= 0) return 0;
     const int32_t market = market_store().cell_to_market[cell];
     if (market < 0 || market >= market_store().market_count.get()) return 0;
-    int64_t pool_per_day = 0;
-    int64_t merchant_population = 0;
-    const size_t market_index = static_cast<size_t>(market);
-    if (market_index < _merchant_household_retail_by_market.size() &&
-        market_index < _market_merchant_population.size() &&
-        _merchant_household_retail_by_market[market_index] > 0) {
-        pool_per_day = _merchant_household_retail_by_market[market_index];
-        merchant_population = std::max<int64_t>(0,
-            _market_merchant_population[market_index]);
-    } else {
+    const auto basis = merchant_retail_basis(market, cell,
+        _merchant_household_retail_by_market, _market_merchant_population,
+        _market_merchant_offsets, _market_merchant_slots, _merchant_offsets, _merchant_slots,
+        population_store().population,
+        [&](int64_t a, int64_t b) { return saturating_add(a, b, sat); });
+    const int64_t merchant_population = basis.population;
+    int64_t pool_per_day = basis.settled_pool;
+    if (pool_per_day <= 0) {
         // Before STAGE_HOUSEHOLD_MARKET populates the per-day retail cache
         // (including during STAGE_BUILDING_EMPLOYMENT and cold-load day 1),
         // derive the deterministic retail pool from persisted market state
@@ -50,30 +49,6 @@ int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
                 pool_per_day,
                 mul_div_sat(traded, price, GOODS_SCALE, sat),
                 sat);
-        }
-        if (market + 1 < static_cast<int32_t>(_market_merchant_offsets.size()) &&
-            _market_merchant_offsets[market + 1] > _market_merchant_offsets[market]) {
-            for (int32_t k = _market_merchant_offsets[market];
-                 k < _market_merchant_offsets[market + 1]; ++k) {
-                const int32_t slot = _market_merchant_slots[k];
-                if (slot >= 0 && slot < static_cast<int32_t>(
-                        population_store().population.size())) {
-                    merchant_population = saturating_add(merchant_population,
-                        std::max<int64_t>(0, population_store().population[slot]),
-                        sat);
-                }
-            }
-        } else if (cell + 1 < static_cast<int32_t>(_merchant_offsets.size())) {
-            for (int32_t k = _merchant_offsets[cell];
-                 k < _merchant_offsets[cell + 1]; ++k) {
-                const int32_t slot = _merchant_slots[k];
-                if (slot >= 0 && slot < static_cast<int32_t>(
-                        population_store().population.size())) {
-                    merchant_population = saturating_add(merchant_population,
-                        std::max<int64_t>(0, population_store().population[slot]),
-                        sat);
-                }
-            }
         }
     }
     if (pool_per_day <= 0) return 0;

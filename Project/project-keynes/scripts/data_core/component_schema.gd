@@ -247,13 +247,23 @@ static func entries_demo() -> Array:
 	return out
 
 
+# CELL_SCHEMA is constant. Build once, preserving the first match of the linear lookup.
+static var _entries_by_name: Dictionary = _index_names()
+
+
+static func _index_names() -> Dictionary:
+	var by_name := {}
+	for entry: Dictionary in CELL_SCHEMA:
+		if not by_name.has(entry.name):
+			by_name[entry.name] = entry
+	by_name.make_read_only()
+	return by_name
+
+
 ## 按 GDScript-side StringName 查表（如 &"cell.temp"）。
 ## 不存在返回空 Dictionary（注意：GDScript 里 {} 才是空 dict，null 表示函数返回值缺失）。
 static func find_by_name(comp_name: StringName) -> Dictionary:
-	for e in CELL_SCHEMA:
-		if e.name == comp_name:
-			return e
-	return {}
+	return _entries_by_name.get(comp_name, {})
 
 
 ## 按 C++-side underscore 名查表（如 "cell_temp"）。

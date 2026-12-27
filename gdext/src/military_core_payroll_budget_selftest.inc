@@ -26,6 +26,7 @@ bool test_army_pay(const MilitaryTerrainInput &t, std::string &report) {
         target.count = 0;
         target.value = 50;
         ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target), "army pay: target 50");
+        sim.seed_local_personnel(A, 50);
         MilitaryCommand wage;
         wage.count = 1;          // wage_mode = ABSOLUTE
         wage.value = kWage;
@@ -328,6 +329,7 @@ bool test_budget_envelope(const MilitaryTerrainInput &t, std::string &report) {
             MilitaryCommand target;
             target.count = 0;
             target.value = 40;
+        pay.seed_local_personnel(A, 40);
             ST_CHECK(pay.submit(MCMD_FORCE_SET_TARGET, 0, target),
                      "budget settlement: target 40");
             MilitaryCommand wage;
@@ -410,6 +412,7 @@ bool test_procurement_quota(const MilitaryTerrainInput &t, std::string &report) 
         target.count = 0;
         target.value = 50;
         ST_CHECK(buy.submit(MCMD_FORCE_SET_TARGET, 0, target), "procurement quota: target 50");
+        buy.seed_local_personnel(near_cell, 50);
     }
     ST_STEP(buy, 60);
     ST_CHECK(garrison_at(buy.core, near_cell) > 0, "procurement quota: garrison recruited");
@@ -552,6 +555,7 @@ bool test_cross_channel_conservation(const MilitaryTerrainInput &t,
         MilitaryCommand target;
         target.count = 0;
         target.value = 50;
+        sim.seed_local_personnel(near_cell, 50);
         ST_CHECK(sim.submit(MCMD_FORCE_SET_TARGET, 0, target),
                  "cross channel: target 50");
         MilitaryCommand wage;

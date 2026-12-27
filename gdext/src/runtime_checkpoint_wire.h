@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -16,6 +17,27 @@ struct CheckpointWriter {
         for (size_t i = 0; i < sizeof(T); ++i)
             bytes.push_back(static_cast<uint8_t>(bits >> (8u * i)));
         return true;
+    }
+
+    // Append one fixed-width record with a single growth check. Preserve
+    // field()'s little-endian low bytes, including negative and enum values.
+    template<class... T>
+    bool fields(T... values) {
+#if defined(_WIN32) || (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+        static_assert(((sizeof(T) <= sizeof(uint64_t)) && ...));
+        const size_t first = bytes.size();
+        bytes.resize(first + (sizeof(T) + ...));
+        uint8_t *cursor = bytes.data() + first;
+        auto put = [&](auto value) {
+            const uint64_t bits = static_cast<uint64_t>(value);
+            std::memcpy(cursor, &bits, sizeof(value));
+            cursor += sizeof(value);
+        };
+        (put(values), ...);
+        return true;
+#else
+        return (field(values) && ...);
+#endif
     }
 
     template<class Container, class Visit>

@@ -293,6 +293,12 @@ var _dcp_finish_ms: float = 0.0
 var _dcp_resource_ms: float = 0.0
 var _dcp_military_ms: float = 0.0
 var _dcp_visual_ms: float = 0.0
+var _last_poll_us: int = 0
+var _last_signal_us: int = 0
+var _sched_poll_us: int = 0
+var _sched_poll_max_us: int = 0
+var _sched_signal_us: int = 0
+var _frame_max_us: int = 0
 var _sched_proc_frames: int = 0
 var _sched_proc_economy_input_ms: float = 0.0
 ## day_changed 里容量检查/输入抓取被拒绝的次数（只在前 8 次打日志，避免刷屏）。

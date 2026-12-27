@@ -441,7 +441,7 @@ RuntimeThreadReport NativeSimulationHost::report() const {
         std::memory_order_acquire);
     out.visual_apply_ms = _visual_apply_ms.load(std::memory_order_acquire);
     out.gpu_upload_ms = _gpu_upload_ms.load(std::memory_order_acquire);
-    out.main_wait_on_sim_us = 0;
+    out.poll_lock_wait_us = _poll_lock.wait_us();
     out.executor_workers = NativeParallelExecutor::instance().report().active_worker_limit;
     const RuntimeCountryPodDiagnostics country_diag = country_pod_diagnostics();
     out.country_pod_snapshot_generation = country_diag.snapshot_generation;

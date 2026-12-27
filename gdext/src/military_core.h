@@ -29,6 +29,7 @@
 //   military_core_selftest.cpp  self tests + synthetic bench           (A3)
 
 #include "military_core_stores.h"
+#include "military_core_front_combat.h"
 #include "diplomacy_types.h"
 #include <map>
 #include <tuple>
@@ -143,7 +144,6 @@ struct MilitaryPeaceEvaluation {
     uint8_t acceptance_band = 0;   // 0 low, 1 mid, 2 high
 };
 
-struct MilitaryFrontClash;
 
 class MilitaryCore {
 public:
@@ -232,6 +232,8 @@ public:
     int64_t country_soldiers(int32_t slot) const;
     int64_t mobilizable_militia_quota(int32_t slot) const;
     bool can_declare_with_force(int32_t slot) const;
+    bool rally_eligible(int owner, int cell, const MilitaryWorldDigest &d) const;
+    int corps_rally(const MilitaryCorps &row, const MilitaryWorldDigest &d) const;
     int32_t posts_for_cell(int32_t cell, int32_t country_slot) const;
     int64_t present_for_cell(int32_t cell) const;
     bool country_at_war(int32_t slot) const;
@@ -282,7 +284,7 @@ public:
     // tuple differs from what it held is repaired in place - the economy wins -
     // and counted in `report().state_cache_repairs` (requirement 6.4).
     void refresh_state_building_cache(const MilitaryWorldDigest &digest);
-    // ---- army personnel lane (army-personnel contract §2.1, military_core.cpp)
+    // ---- army personnel lane (army-personnel contract 搂2.1, military_core.cpp)
     // Queues one EMBARK/DISEMBARK/MERGE_LANES intent and books the heads as in
     // flight. `peer_handle` carries the absorbed formation for MERGE_LANES
     // (source lane); 0 for the single-army kinds. The bridge translates the row
@@ -364,7 +366,7 @@ public:
                                    int64_t total_heads_before);
     int64_t ledger_stock_total() const;      // sum of held stock
     int64_t ledger_transit_total() const;    // sum of in-transit shipments
-    void reconcile_ledger();                 // fills report.reconcile_delta (§9.7)
+    void reconcile_ledger();                 // fills report.reconcile_delta (搂9.7)
     // military_core_path.cpp
     int32_t step_cost_q16(int32_t from, int32_t to, int32_t country_slot,
                           const MilitaryWorldDigest &digest) const;   // <0 impassable
@@ -381,11 +383,11 @@ public:
     bool find_transfer_path(int32_t owner, int32_t source, int32_t target, const MilitaryWorldDigest &digest,
                             std::vector<int32_t> &out, int32_t army_slot = -1, bool transit_only = true,
                             const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr,
-                            bool allow_hostile_target = false);
+                            bool allow_hostile_target = false, bool front_deployment = false);
     bool find_path(int32_t army_slot, int32_t target, const MilitaryWorldDigest &digest,
                    std::vector<int32_t> &out, bool transit_only = false,
                    const std::vector<int32_t> *sorted_goals = nullptr, int32_t *quote_budget = nullptr,
-                   bool allow_hostile_target = false);
+                   bool allow_hostile_target = false, bool front_deployment = false);
     void bounded_dijkstra(int32_t source, int32_t country_slot, int32_t max_expansions,
                           const MilitaryWorldDigest &digest);           // fills _dij_* scratch
     void run_movement(const MilitaryWorldDigest &digest);
@@ -424,7 +426,7 @@ public:
         MilitaryCore &core;
     };
     void run_procurement(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    // Physical maintenance (design §2/§3): demand -> consumption -> satisfaction
+    // Physical maintenance (design 搂2/搂3): demand -> consumption -> satisfaction
     // -> disrepair/condition, then the maintenance purchase pass. Runs before
     // general procurement so the maintenance channel gets its share of cash
     // first and both passes see the same day quota.
@@ -442,7 +444,7 @@ public:
     // step_day has already captured the identical frozen digest and revenue.
     void run_wars_prepared(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     void run_front_skirmishes(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    MilitaryFrontClash measure_front(const MilitaryFront &front, const MilitaryWar &war,
+    void measure_front(MilitaryFrontClash &plan, const MilitaryFront &front, const MilitaryWar &war,
                                      const MilitaryWorldDigest &digest, const uint8_t *orders,
                                      const std::vector<uint8_t> *sight, int observer_side) const;
     void run_engagements(const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
@@ -456,6 +458,8 @@ public:
     void apply_war_command(const MilitaryCommand &cmd, int64_t day);
     void open_engagement(int32_t from_cell, int32_t to_cell, int32_t attacker_slot,
                          int32_t defender_slot);
+    void demobilize_annexed(int defeated, int receiver, const MilitaryWorldDigest &digest);
+    void repatriate_corps(const MilitaryWorldDigest &digest);
     void on_cells_ceded_or_annexed(const std::vector<int32_t> &cells, int32_t new_owner);
     // Supporting war helpers (military_core_war.cpp).
     bool truce_active(int32_t slot_a, int32_t slot_b, int64_t day) const;
@@ -477,9 +481,7 @@ public:
                               int32_t &momentum_out_q16);
     void retreat_or_annihilate(int32_t army, int32_t from_cell, int32_t victor,
                                const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
-    CombatForce garrison_force(int32_t cell, int32_t country) const;
     int64_t defending_heads(int32_t army, int32_t cell) const;
-    int64_t apply_garrison_casualties(int64_t losses, int32_t cell, int32_t country, std::vector<MilitaryIntent> &out);
     void apply_casualties(int64_t losses, int32_t army_hint, int32_t fallback_cell,
                           std::vector<MilitaryIntent> &out);
     void record_battle(int64_t day, int32_t cell, int32_t war_id, int32_t winner, int32_t loser,
@@ -497,7 +499,6 @@ public:
     int32_t nearest_friendly_cell(int32_t from, int32_t owner,
                                   const MilitaryWorldDigest &digest) const;
     int64_t garrison_heads_at(int32_t cell, int32_t country_slot) const;
-    void transfer_garrison_owner(int32_t cell, int32_t from, int32_t to);
     int64_t war_score(int32_t war_id, int32_t slot) const;
     int64_t cell_value_q16(int32_t cell) const;
     int64_t annual_revenue_q16(int32_t slot) const;
@@ -536,7 +537,7 @@ public:
     // Soldier losses from harsh-environment attrition, queued by run_movement
     // and drained into the step_day intent vector by the orchestrator.
     std::vector<MilitaryIntent> _attrition_intents;
-    // Army personnel lane (army-personnel contract §2.1): personnel intents
+    // Army personnel lane (army-personnel contract 搂2.1): personnel intents
     // emitted while a command is applied (army.create/station/disband/merge)
     // are queued here and spliced into the day's batch by step_day.
     std::vector<MilitaryIntent> _lane_intents;
@@ -627,6 +628,12 @@ public:
     std::vector<uint8_t> _cell_engagement_mask;
     uint64_t _next_front_id = 1;
     std::vector<MilitaryFront> _fronts;
+    // A snapshot must never copy the execution scratch of all active fronts.
+    struct FrontPlans : std::vector<MilitaryFrontClash> {
+        FrontPlans() = default;
+        FrontPlans(const FrontPlans &) : std::vector<MilitaryFrontClash>() {}
+        FrontPlans &operator=(const FrontPlans &) { clear(); return *this; }
+    } _front_plans;
     std::vector<uint32_t> _front_edges;
     std::vector<uint8_t> _front_edge_set;     // cell*6+dir membership
     uint64_t _front_revision = 0;

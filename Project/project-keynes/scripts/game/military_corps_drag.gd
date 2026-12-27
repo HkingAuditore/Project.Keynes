@@ -25,6 +25,16 @@ func handle(owner, event: InputEvent) -> bool:
 			var was_dragging := _dragging
 			_end(owner)
 			return was_dragging
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		var layers = owner._military_layers()
+		if layers == null or not "strategy_layer" in layers or not layers.strategy_layer.selected:
+			return false
+		var sector := _sector(owner, event.position)
+		if int(sector.get("front_id", 0)) <= 0:
+			return false
+		var ids: PackedInt64Array = layers.strategy_layer.additional.duplicate()
+		ids.append(layers.strategy_layer.selected)
+		return Routes.deploy_selected(owner._ui_manager, ids, sector)
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			return _begin(owner, event)
@@ -69,10 +79,28 @@ func _release(owner, event: InputEventMouseButton) -> bool:
 		return false
 	if _dragging:
 		Routes.drag_drop(owner._ui_manager, _corps, _sector(owner, event.position))
-	else:
+	elif not (_press.shift_pressed and _toggle_extra(owner)):
 		owner._on_tile_tapped(owner._camera.safe_screen_to_world(event.position))
 	_press = null
 	_dragging = false
+	return true
+
+
+func _toggle_extra(owner) -> bool:
+	var layers = owner._military_layers()
+	if layers == null or not "strategy_layer" in layers:
+		return false
+	var layer = layers.strategy_layer
+	if not layer.selected or layer.selected == _corps:
+		return false
+	var extra: PackedInt64Array = layer.additional.duplicate()
+	var index := extra.find(_corps)
+	if index < 0:
+		extra.append(_corps)
+	else:
+		extra.remove_at(index)
+	layer.additional = extra
+	owner._ui_manager.show_transient_message("已选 %d 支军团 · 右键战线部署" % (1 + layer.additional.size()))
 	return true
 
 

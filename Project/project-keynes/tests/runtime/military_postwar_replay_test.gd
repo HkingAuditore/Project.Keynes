@@ -17,10 +17,12 @@ func _check_checkpoint(_host: WorldRuntimeHost, scenario: RefCounted, day: int) 
 		and frame.spend_procurement_30 > 0 and scenario._military.report().ledger_stock > 0)
 	match day:
 		23: _expect("second offer sealed before final peace", frame.wars.size() == 1 and frame.mobilization == 3)
-		24: _expect("pending return retained", frame.corps[0].returning_heads == 1 and frame.demobilizing)
-		25: _expect("two occupational releases outstanding", frame.outgoing_heads == 2)
-		27: _expect("two releases confirmed", frame.soldiers_total == 2 and not frame.outgoing_heads
-			and scenario._military.last_daily_report().settled_discharges == 2)
+		24: _expect("pending return retained", frame.corps[0].returning_heads == 1
+			and frame.corps[1].returning_heads == 2 and frame.demobilizing)
+		25: _expect("all three militia returned to civilian employment", not frame.outgoing_heads and not frame.soldiers_total
+			and scenario._military.last_daily_report().settled_discharges == 3)
+		27: _expect("no second personnel release", not frame.soldiers_total and not frame.outgoing_heads
+			and not scenario._military.last_daily_report().settled_discharges)
 
 
 func _summary(host: WorldRuntimeHost, ext: Object, day: int) -> Dictionary:

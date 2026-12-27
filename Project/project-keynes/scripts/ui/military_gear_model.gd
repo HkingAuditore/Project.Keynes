@@ -22,6 +22,15 @@ static func unlocked(vm: MilitaryViewModel, index: int) -> bool:
 	return vm.technology_unlocked(String(row(vm, index).get("tech", "")))
 
 
+static func good_unlocked(vm: MilitaryViewModel, index: int) -> bool:
+	var gear := row(vm, index)
+	if not gear.has("good_techs"): return false
+	if gear.good_techs.is_empty(): return true
+	for tech in gear.good_techs:
+		if vm.technology_unlocked(tech): return true
+	return false
+
+
 static func icon(vm: MilitaryViewModel, index: int) -> StringName:
 	var id := StringName(String(row(vm, index).get("id", "")))
 	return id if IconCatalog.has_icon(id) else &"military.good.melee_arms"

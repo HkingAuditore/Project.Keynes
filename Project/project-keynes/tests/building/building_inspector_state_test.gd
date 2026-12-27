@@ -1,6 +1,14 @@
 extends SceneTree
 
 
+class CardProbe extends CellInspectorViewModel:
+	var money_calls := 0
+
+	func _money_text(subunits: int) -> String:
+		money_calls += 1
+		return super._money_text(subunits)
+
+
 func _initialize() -> void:
 	var view_model := CellInspectorViewModel.new()
 	var snapshot := _suspended_silver_mine_snapshot()
@@ -150,6 +158,29 @@ func _test_detail_quotes() -> bool:
 	metrics = vm._Construction_delegate._card_metrics(vm, mine)
 	if metrics.placer_gold_working.demolition_owner != -1 or float(metrics.placer_gold_working.daily_output) != 4.0:
 		_fail("multiple owner groups must aggregate without selecting a demolition target")
+		return false
+	# 24 个经营组共享一个建筑类型，卡片只格式化汇总后的利润。
+	var probe := CardProbe.new()
+	mine.group_type_ids.resize(24)
+	mine.group_type_ids.fill(0)
+	mine.group_counts.resize(24)
+	mine.group_counts.fill(1)
+	mine.employee_fill_offsets.resize(25)
+	mine.employee_fill_offsets.fill(1)
+	mine.employee_fill_offsets[0] = 0
+	mine.employee_required = PackedInt64Array([5])
+	mine.employee_filled = PackedInt64Array([3])
+	mine.last_revenue = PackedInt64Array([700, 500])
+	mine.last_operating_cost = PackedInt64Array([200, 100])
+	mine.owner_required = PackedInt64Array([4, 2])
+	mine.filled_owner = PackedInt64Array([3, 1])
+	var start := Time.get_ticks_usec()
+	for iteration in 100:
+		metrics = probe._Construction_delegate._card_metrics(probe, mine)
+	print("24 groups, 100 card refreshes: %d us, money calls: %d" % [Time.get_ticks_usec() - start, probe.money_calls])
+	card = metrics.placer_gold_working
+	if probe.money_calls != 100 or card.profit != 900 or card.filled != 7 or card.required != 33:
+		_fail("card refresh must aggregate staffing and profit without formatting group dossiers")
 		return false
 	return true
 

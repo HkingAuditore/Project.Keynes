@@ -18,7 +18,8 @@ func _init() -> void:
 	_expect("modifier catalog configures", bool(modifiers.configure(ext, 4).get("ok", false)))
 	var country = CountryFacadeScript.new()
 	_expect("country configures", bool(country.configure(ext, 1, 9043,
-		load("res://data/country/default_country.tres"), compiled).get("ok", false)))
+		load("res://data/country/default_country.tres"), compiled, null,
+		modifiers.compiled_catalog()).get("ok", false)))
 	var points_good := (compiled.good_ids as PackedStringArray).find("technology_points")
 	var gathering := (compiled.technology_ids as PackedStringArray).find(
 		"tech.gathering")

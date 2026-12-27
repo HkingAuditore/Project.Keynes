@@ -196,7 +196,6 @@ const MilitaryOpName kMilitaryOps[] = {
     {"diplomacy.tariff_good", MCMD_DIPLOMACY_TARIFF_GOOD},
     {"diplomacy.set_trade_stance", MCMD_DIPLOMACY_TRADE_STANCE},
     {"diplomacy.send_gift", MCMD_DIPLOMACY_GIFT},
-    {"diplomacy.propose_deal", MCMD_DIPLOMACY_DEAL},
     {"diplomacy.defensive_pact", MCMD_DIPLOMACY_DEFENSIVE_PACT},
     {"diplomacy.trade_agreement", MCMD_DIPLOMACY_TRADE_AGREEMENT},
     {"diplomacy.propose_trade", MCMD_DIPLOMACY_TRADE_PROPOSE},
@@ -755,6 +754,9 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
         return true;
     }
     if (op >= MCMD_CORPS_CREATE && op <= MCMD_CORPS_REMOVE) {
+        if (row.has("cell") && (row["cell"].get_type() != Variant::INT || dict_i64(row, "cell", -1) != command.cell)) {
+            error = "corps_bad_rally"; return false;
+        }
         command.count = dict_i64(row, "priority", 1);
         const String name = row.get("name", String());
         if (name.length() > 48) { error = "corps_bad_name"; return false; }
@@ -799,9 +801,8 @@ bool parse_military_command(const Dictionary &row, MilitaryCommand &command,
             }
             return true;
         }
-        if (op == MCMD_DIPLOMACY_TRADE_STANCE || op == MCMD_DIPLOMACY_GIFT || op == MCMD_DIPLOMACY_DEAL) {
-            if (!row.has("count") || row["count"].get_type() != Variant::INT ||
-                (op == MCMD_DIPLOMACY_DEAL && (!row.has("value") || row["value"].get_type() != Variant::INT))) {
+        if (op == MCMD_DIPLOMACY_TRADE_STANCE || op == MCMD_DIPLOMACY_GIFT) {
+            if (!row.has("count") || row["count"].get_type() != Variant::INT) {
                 error = "diplomacy_bad_arguments"; return false;
             }
         } else if (op == MCMD_DIPLOMACY_TARIFF_GOOD) {

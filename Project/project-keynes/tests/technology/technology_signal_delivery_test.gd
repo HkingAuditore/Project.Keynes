@@ -37,12 +37,14 @@ func _sample_world(host: WorldRuntimeHost, clock: WorldClock, _stall: bool) -> D
 	_expect("both achievement metric IDs resolve", agriculture >= 0 and manufacturing >= 0)
 	if agriculture < 0 or manufacturing < 0:
 		return {}
+	const EVENT_DAY := 2
+	const DELIVERY_DAY := EVENT_DAY + 1
 	var source: Dictionary = ext.get_trigger_report()
 	var ingress := int(source.source_cursors[1]) + 10000
 	# The event order is the reverse of the canonical delivery order.
 	var submitted: Dictionary = ext.submit_trigger_events({
 		"event_ids": PackedInt64Array([ingress, ingress + 1]), "source_ids": PackedInt32Array([1, 1]),
-		"days": PackedInt64Array([2, 2]), "event_types": PackedInt32Array([17, 17]),
+		"days": PackedInt64Array([EVENT_DAY, EVENT_DAY]), "event_types": PackedInt32Array([17, 17]),
 		"payload_schemas": PackedInt32Array([10, 10]),
 		"entity_handles": PackedInt64Array([handle, handle]), "group_handles": PackedInt64Array([cell, cell]),
 		"values": PackedInt64Array([1000, 1000]), "payload_i0": PackedInt64Array([manufacturing, agriculture]),
@@ -51,20 +53,27 @@ func _sample_world(host: WorldRuntimeHost, clock: WorldClock, _stall: bool) -> D
 	_expect("both observations enter the executor", int(submitted.get("accepted", 0)) == 2)
 	var signals := PackedInt32Array([
 		metrics.development_metric_signal_indices[agriculture], metrics.development_metric_signal_indices[manufacturing]])
-	# After day 1's tail, the shared seal admits the samples on day 3. Trigger
-	# first emits its requests on day 3, commits with the Effect ACK on day 4,
-	# and delivers the resulting Country commands for day 5.
-	for day in range(2, 6):
+	# Trigger dates the effect for the next day. Its ACK runs separately
+	# and must neither postpone nor duplicate the Country command.
+	for day in range(EVENT_DAY, DELIVERY_DAY + 3):
 		_publish_day(host, clock, day)
 		if not await _wait_golden_read_boundary(host, economy, day):
 			_expect("signal test day %d commits" % day, false)
 			return {}
 		var evidence: Dictionary = country.research_signal_snapshot(handle)
 		var received: PackedInt32Array = evidence.get("signal_ids", PackedInt32Array())
-		print("SIGNAL_DELIVERY_DAY ", day, " signals=", received, " expected=", signals)
+		_expect("country snapshot valid on day %d" % day, evidence.get("ok", false))
 		for signal_id in signals:
-			_expect("signal %d is committed on day 5, observed on day %d" % [signal_id, day],
-				received.count(signal_id) == (1 if day == 5 else 0))
+			var label := "signal %d on day %d" % [signal_id, day]
+			_expect(label + " has the expected number of entries",
+				received.count(signal_id) == (0 if day < DELIVERY_DAY else 1))
+			var index := received.find(signal_id)
+			if index < 0:
+				continue
+			_expect(label + " counted once", evidence.counts[index] == 1)
+			_expect(label + " first recorded on the due day", evidence.first_days[index] == DELIVERY_DAY)
+			_expect(label + " unchanged after delivery", evidence.last_days[index] == DELIVERY_DAY)
+			_expect(label + " retains the source cell", evidence.first_cells[index] == cell)
 		var steps: Dictionary = generator.get_runtime_thread_report().get("main_simulation_steps_by_day", {}).get(day, {})
 		for step in ["trigger_country_delivery", "trigger_effect_handoff", "research_signal_reconcile"]:
 			_expect("%s stays in the executor on day %d" % [step, day], int(steps.get(step, 0)) == 0)

@@ -30,6 +30,7 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var head := Kit.hbox(14)
+	head.add_child(MilitaryPaperStyle.sticker("military.war.peace", 32))
 	head.add_child(_title)
 	head.add_child(Kit.gap())
 	head.add_child(_force)
@@ -94,6 +95,8 @@ func _show() -> void:
 	Kit.rows(_rows, by_id.keys(), _make_row, func(line: Control, id: int):
 		var row: Dictionary = by_id[id]
 		var labels: Array = line.get_meta("labels")
+		line.get_meta("balance").visible = row.can_declare
+		line.get_meta("balance").display(int(free[1]), int(row.heads), row.sight)
 		Kit.say(labels[0], row.name)
 		Kit.say(labels[1], row.seen)
 		Kit.say(labels[2], row.judgement, Read.verdict_color(row.verdict))
@@ -116,7 +119,14 @@ func _make_row(id: int) -> Control:
 			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.add_child(label)
 		labels.append(label)
+	var balance := preload("res://scripts/ui/components/military/military_force_versus.gd").new()
+	balance.custom_minimum_size.x = 96
+	balance.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(balance)
+	balance.visible = false
+	box.set_meta("balance", balance)
 	var open := Kit.button("查看宣战")
+	Kit.illustrate(open, &"military.war.battle")
 	open.pressed.connect(func():
 		_picked = id
 		_note.text = ""

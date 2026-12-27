@@ -29,7 +29,7 @@ bool NativeEconomyRuntime::run_building_employment_cell(
     // employee 涔嬪拰銆備簩鑰呭湪 A1 涓ゆ閫昏緫涓 std::fill 閲嶇疆澶嶇敤锛堣涓嬶級銆?
     thread_local std::vector<int64_t> demand;
     thread_local std::vector<int64_t> fill;
-    auto employment_utilization_q16 = [&](BuildingGroupConstRef group) {
+    auto employment_utilization_q16 = [&](const BuildingGroupConstRef &group) {
         const int32_t index = static_cast<int32_t>(group.index);
         int64_t utilization = index >= 0 && index < static_cast<int32_t>(
                 _building_planned_capacity_before_climate_q16.size())
@@ -177,7 +177,7 @@ bool NativeEconomyRuntime::run_building_employment_cell(
     }
     const int64_t mobility_period_q16 = std::clamp<int64_t>(
         Q16_ONE - stay_q16, 0, Q16_ONE);
-    auto planned_role_demand = [&](BuildingGroupConstRef group,
+    auto planned_role_demand = [&](const BuildingGroupConstRef &group,
                                    const JobRole &role, int32_t role_index) {
         // Soldiers enter only through Military ENLIST/LEVY, which Military
         // books on its roster. A state-service seat filled here would create
@@ -260,6 +260,17 @@ bool NativeEconomyRuntime::run_building_employment_cell(
     // building was removed. Empty ranges must release every non-merchant
     // profession cohort into unemployed instead of leaving an idle profession.
     {
+        // The cell's group range is fixed throughout employment. These views
+        // reference live scalar lanes (including owner fills), never snapshots.
+        // Cohort moves can relocate population rows, not building columns.
+        thread_local std::vector<BuildingGroupConstRef> cell_groups;
+        struct ClearGroupViews {
+            std::vector<BuildingGroupConstRef> &views;
+            ~ClearGroupViews() { views.clear(); }
+        } clear_group_views{cell_groups};
+        cell_groups.reserve(static_cast<size_t>(last - first));
+        for (int32_t g = first; g < last; ++g)
+            cell_groups.emplace_back(buildings_store(), static_cast<size_t>(g));
 #include "economy_runtime_building_employment_income_quotes.inc"
 #include "economy_runtime_building_employment_staffing_targets.inc"
 #include "economy_runtime_building_employment_release_surplus.inc"

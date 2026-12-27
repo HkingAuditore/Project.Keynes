@@ -30,6 +30,11 @@ func _run() -> void:
 	_expect("legacy catalog also configures numeric Modifier POD",
 		bool(configured.get("ok", false)) and bool(configured.get("modifier_pod_ready", false)) \
 		and int(configured.get("modifier_pod_catalog_hash", 0)) != 0)
+	var install_test: Dictionary = ext.runtime_modifier_pod_self_test()
+	if not bool(install_test.get("ok", false)):
+		print("[runtime-modifier-pod] install: %s" % install_test)
+	_expect("sparse modifier installs round-trip and reject invalid replacements atomically",
+		bool(install_test.get("ok", false)) and bool(install_test.get("install_checked", false)))
 	var started: Dictionary = ext.start_runtime_worker({
 		"simulation_thread_mode": "SHADOW",
 		"graph_coverage_complete": false,

@@ -670,13 +670,18 @@ Dictionary DCWorldExt::apply_runtime_modifier_snapshot(int64_t after_generation)
     return out;
 }
 
+#include "modifier_snapshot_install_self_test.inc"
+
 Dictionary DCWorldExt::runtime_modifier_pod_self_test() const {
     std::string error;
     const bool authority_ok = RuntimeModifierPodAuthority::self_test(error);
     NativeSimulationHost protocol_host;
     const bool protocol_ok = authority_ok && protocol_host.modifier_pod_self_test(&error);
-    const bool ok = authority_ok && protocol_ok;
+    const auto *configured = runtime_from(_modifier_runtime);
+    const bool install_checked = configured && configured->configured();
+    const bool ok = protocol_ok && (!install_checked || modifier_snapshot_install_test(*configured, error));
     Dictionary out;
+    out["install_checked"] = install_checked;
     out["ok"] = ok;
     out["reason"] = ok ? "" : String(error.c_str());
     out["implemented_domain_mask"] = static_cast<int64_t>(

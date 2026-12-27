@@ -8,8 +8,13 @@
 namespace pk {
 namespace {
 
-template<class IO, class... Value>
-bool fields(IO &io, Value &...value) {
+template<class... Value>
+bool fields(CheckpointWriter &out, const Value &...value) {
+    return out.fields(value...);
+}
+
+template<class... Value>
+bool fields(CheckpointReader &io, Value &...value) {
     return (io.field(value) && ...);
 }
 
@@ -174,8 +179,7 @@ std::vector<uint8_t> EconomyAuthorityTransfer::capture_trade_continuation(
     out.field(static_cast<uint32_t>(runtime._trade_active_keys.size()));
     for (const uint64_t key : runtime._trade_active_keys) {
         const auto idle = runtime._trade_active_key_idle_cycles.find(key);
-        out.field(key);
-        out.field(idle == runtime._trade_active_key_idle_cycles.end() ? uint8_t{0} : idle->second);
+        out.fields(key, idle == runtime._trade_active_key_idle_cycles.end() ? uint8_t{0} : idle->second);
     }
     const auto &keys = runtime._trade_signal_clock_keys;
     out.field(static_cast<uint32_t>(keys.size()));

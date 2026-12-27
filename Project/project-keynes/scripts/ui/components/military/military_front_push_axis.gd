@@ -39,18 +39,17 @@ class _PushBar extends Control:
 
 	func _draw() -> void:
 		var cut := floorf(size.x * share)
-		var bar_rect := Rect2(0, 3, size.x, 10)
-		draw_rect(bar_rect, Color(Kit.INK, 0.10), true)
-		if cut > 1.0:
-			draw_rect(Rect2(0, 3, maxf(0.0, cut - 0.75), 10), Color(left_color.r, left_color.g, left_color.b, 0.90), true)
-		if size.x - cut > 1.0:
-			draw_rect(Rect2(cut + 0.75, 3, maxf(0.0, size.x - cut - 0.75), 10),
-				Color(right_color.r, right_color.g, right_color.b, 0.90), true)
-		draw_rect(bar_rect, Color(Kit.INK, 0.25), false, 1.0)
-		# 中线 50/50 刻度
-		draw_line(Vector2(size.x * 0.5, 0), Vector2(size.x * 0.5, 16), Color(Kit.INK, 0.45), 1.2)
-		# 当前推进点标记
-		draw_line(Vector2(cut, 1), Vector2(cut, 15), Kit.INK, 2.2)
+		var ink := left_color if share >= 0.5 else right_color
+		var middle := floorf(size.x * 0.5)
+		draw_line(Vector2(0, 8), Vector2(size.x, 8), Color(Kit.INK, 0.23), 3)
+		for i in 21:
+			var x := floorf(size.x * i / 20.0)
+			var tick := 6 if i % 5 == 0 else 3
+			draw_line(Vector2(x, 8 - tick), Vector2(x, 8 + tick), Color(Kit.INK, 0.55))
+		draw_line(Vector2(middle, 8), Vector2(cut, 8), ink, 4)
+		var marker := Vector2(clampf(cut, 5, maxf(5, size.x - 5)), 8)
+		draw_circle(marker, 6, Kit.INK, true, -1, true)
+		draw_circle(marker, 4, ink, true, -1, true)
 
 
 class _MeterBar extends Control:
@@ -80,13 +79,14 @@ class _MeterBar extends Control:
 func _init() -> void:
 	add_theme_constant_override("separation", 2)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top.add_child(MilitaryPaperStyle.sticker("military.war.front", 24))
+	_top.add_child(Kit.new_label("推进", Kit.NOTE, Kit.MUTED, "strong"))
 	_top.add_child(_left_lbl)
-	_top.add_child(Kit.gap())
-	_top.add_child(_mid_lbl)
-	_top.add_child(Kit.gap())
+	_top.add_child(_axis_bar)
 	_top.add_child(_right_lbl)
 	add_child(_top)
-	add_child(_axis_bar)
+	_axis_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	add_child(_mid_lbl)
 	_battle_row.add_child(_battle_lbl)
 	_battle_row.add_child(_battle_bar)
 	add_child(_battle_row)
@@ -107,13 +107,14 @@ func refresh(vm: MilitaryViewModel, line: Dictionary, own_name: String = "我方
 		var swing := float(lb.get("delta_q16", 0)) * 100.0 / 65536.0
 		var days_ago := int(lb.get("days_ago", 0))
 		var when := "今日" if days_ago == 0 else "%d 天前" % days_ago
-		replay = "%s 会战%s（%s）：推进 %+.1f%% · 伤亡 %s %s / %s %s" % [
+		replay = "%s　%s · %s　%+.1f%%　伤亡 %s %s / %s %s" % [
 			when, "获胜" if replay_won else "失利", place, swing,
 			own_name, Kit.heads(lb.get("our_losses", 0)),
 			enemy_name, Kit.heads(lb.get("enemy_losses", 0)),
 		]
 	display_data({
 		"push_q16": int(line.get("push_q16", 32768)),
+		"has_daily_delta": line.has("daily_push_delta_q16"),
 		"daily_push_delta_q16": int(line.get("daily_push_delta_q16", 0)),
 		"battle_meter_q16": int(line.get("battle_meter_q16", 0)),
 		"own_name": own_name,
@@ -135,17 +136,20 @@ func display_data(data: Dictionary) -> void:
 	var push := clampf(float(data.get("push_q16", 32768)) / 65536.0, 0.0, 1.0)
 	var delta_pct := float(data.get("daily_push_delta_q16", 0)) * 100.0 / 65536.0
 	var our_pct := roundi(push * 100.0)
-	Kit.say(_left_lbl, "%s %d%%" % [own_name, our_pct], own_color)
-	Kit.say(_right_lbl, "%s %d%%" % [enemy_name, 100 - our_pct], enemy_color)
+	Kit.say(_left_lbl, "%d%%" % our_pct if own_name == "我方" else "%s %d%%" % [own_name, our_pct], own_color)
+	Kit.say(_right_lbl, "%d%%" % (100 - our_pct) if enemy_name == "敌方" else "%s %d%%" % [enemy_name, 100 - our_pct], enemy_color)
 	var goal_name := String(data.get("target_name", ""))
 	if delta_pct >= 0.1:
-		var trend := "▶ %s 推进 +%.1f%%/天" % [own_name, delta_pct]
+		var trend := "%s 推进 +%.1f%%" % [own_name, delta_pct]
 		Kit.say(_mid_lbl, trend + (" · 逼近 %s" % goal_name if not goal_name.is_empty() else ""), own_color)
 	elif delta_pct <= -0.1:
-		var trend := "◀ %s 压近 %.1f%%/天" % [enemy_name, -delta_pct]
+		var trend := "%s 推进 +%.1f%%" % [enemy_name, -delta_pct]
 		Kit.say(_mid_lbl, trend + (" · 争夺 %s" % goal_name if not goal_name.is_empty() else ""), enemy_color)
+	elif not data.get("has_daily_delta", data.has("daily_push_delta_q16")):
+		Kit.say(_mid_lbl, "战线推进", Kit.MUTED)
 	else:
 		Kit.say(_mid_lbl, "对峙僵持" + (" · 争夺 %s" % goal_name if not goal_name.is_empty() else ""), Kit.MUTED)
+	_mid_lbl.visible = absf(delta_pct) >= 0.1 or not goal_name.is_empty()
 	_axis_bar.display(push, delta_pct, own_color, enemy_color)
 
 	var has_meter := bool(data.get("has_battle_meter", false))
@@ -153,7 +157,7 @@ func display_data(data: Dictionary) -> void:
 	if has_meter:
 		var meter := clampf(float(data.get("battle_meter_q16", 0)) / 65536.0, 0.0, 1.0)
 		var meter_pct := roundi(meter * 100.0)
-		_battle_lbl.text = "会战蓄能 %d%%" % meter_pct + ("（即将爆发会战）" if meter_pct >= 80 else "")
+		_battle_lbl.text = "会战准备 %d%%" % meter_pct
 		_battle_bar.display(meter, meter_pct >= 80)
 
 	var replay := String(data.get("last_battle_text", ""))

@@ -223,44 +223,11 @@ void NativeEconomyRuntime::finalize_household_building_cell(
         int64_t &failed) {
     if (cell < 0 || cell >= _cell_count.get() ||
         _building_cell_offsets.size() != static_cast<size_t>(_cell_count.get() + 1)) return;
-    for (int32_t g = _building_cell_offsets[cell];
-         g < _building_cell_offsets[cell + 1]; ++g) {
-        auto group = building_at(static_cast<size_t>(g));
-        const int64_t livelihood = saturating_mul(saturating_mul(
-            living_cost_for_signature(cell, group.owner_signature_id, -1,
-                                      saturation),
-            std::max<int64_t>(0, group.filled_owner), saturation),
-            std::max(1, _epoch_days.get()), saturation);
-        const int64_t raw_in_kind_value = g < static_cast<int32_t>(
-                _building_owner_livelihood_credit.size())
-            ? std::max<int64_t>(0, _building_owner_livelihood_credit[g]) : 0;
-        const int64_t credit = std::min<int64_t>(livelihood, raw_in_kind_value);
-        // `credit` offsets only this building's own owner livelihood cost in
-        // `realized_cost` so it never goes negative.  `last_in_kind_livelihood_value`
-        // records the full market-price value already computed by
-        // `record_in_kind_value` (quantity * market_price / GOODS_SCALE), so
-        // non-food retained output consumed by the owner cohort is not capped
-        // down to the building's own living cost.
-        group.last_in_kind_livelihood_value = raw_in_kind_value;
-        const int64_t realized_cost = saturating_add(saturating_add(
-            saturating_add(group.last_input_cost, group.last_base_wages_due,
-                saturation), group.last_maintenance_cost, saturation),
-            livelihood - credit, saturation);
-        const int64_t margin = realized_cost <= 0
-            ? (group.last_revenue > 0 ? Q16_ONE : 0)
-            : mul_div_sat(saturating_sub(
-                group.last_revenue, realized_cost, saturation),
-                Q16_ONE, std::max<int64_t>(MONEY_SCALE, realized_cost),
-                saturation);
-        group.realized_profit_margin_q16 = static_cast<int32_t>(
-            std::clamp<int64_t>(margin, -Q16_ONE, Q16_ONE));
-        // Suspended buildings are evaluated by the unified economic plan
-        // above. There is no reduced-capacity trial settlement here: a viable
-        // building is scheduled ACTIVE for the next frozen boundary, while a
-        // non-viable building remains fully suspended.
-        (void)restarted;
-        (void)failed;
-    }
+#include "economy_runtime_household_margin.inc"
+    (void)restarted;
+    (void)failed;
+    for (int32_t g = _building_cell_offsets[cell]; g < _building_cell_offsets[cell + 1]; ++g)
+        apply_household_margin(g, household_margin(cell, g, saturation));
 }
 
 int64_t NativeEconomyRuntime::production_reserve_shortfall_cell(

@@ -3,7 +3,7 @@ class_name TechnologyAvailableList
 
 ## 可研究清单的自绘画布：研究中 / 可立即研究（按领域）/ 待生效 三段卡片。
 ## 只有可见集合变化时重排卡片几何；每日进度只重绘可视区域，不创建节点。
-## 只呈现状态 ≥ 2 的科技，不泄露未知科技。
+## 清单空时仅展示已出现的研究线索，不泄露未知科技名称、效果或成本。
 
 signal technology_selected(index: int)
 signal technology_activated(index: int)
@@ -57,6 +57,18 @@ var _effects: Control
 var _compass = null
 var _endowment_only := false
 var _compass_rev := 0
+var _clues := {}
+var _filtered_count := 0
+var _clue_reader := Callable()
+var _clue_evidence_key := 0
+
+
+func set_clue_reader(reader: Callable, evidence_key: int) -> void:
+	_clue_reader = reader
+	if _clue_evidence_key != evidence_key:
+		_clue_evidence_key = evidence_key
+		if not _clues.is_empty():
+			_signature = ""
 
 
 func _ready() -> void:
@@ -83,6 +95,7 @@ func set_catalog(definitions: Array, domains: Array, research_definition_count: 
 	_domains = domains
 	_era_names = era_names
 	_research_definition_count = research_definition_count
+	_signature = ""
 
 
 func patch_states(states: PackedInt32Array, progress: PackedInt64Array) -> void:
@@ -132,6 +145,8 @@ func report() -> Dictionary:
 		"signature": _signature,
 		"selected": _selected,
 		"card_count": _items.size(),
+		"clue_count": _clues.size(),
+		"filtered_count": _filtered_count,
 		"content_height": _content_height,
 	}
 
@@ -160,6 +175,8 @@ func _rebuild_if_needed() -> void:
 	var researchable: Array = []
 	var queued: Array = []
 	var pending: Array = []
+	var clues: Array = []
+	var filtered := 0
 	for domain in range(_domains.size()):
 		researchable.append([])
 	var limit := mini(_research_definition_count, mini(_states.size(), _definitions.size()))
@@ -168,14 +185,18 @@ func _rebuild_if_needed() -> void:
 		parts.append(str(_compass_rev))
 	for index in range(limit):
 		var state := int(_states[index])
-		if state < 2 or state > 4:
+		if state < 1 or state > 4:
 			continue
 		var definition: Dictionary = _definitions[index]
 		if _is_application(definition) or bool(definition.get("is_milestone", false)):
 			continue
 		match state:
+			1:
+				if not TechnologyTreeView.is_retired_definition(definition):
+					clues.append(index)
 			2:
 				if _endowment_only and _compass != null and not _compass.matches_endowment_or_build(index):
+					filtered += 1
 					continue
 				var domain := _domain_index(definition)
 				if domain >= 0 and domain < researchable.size():
@@ -191,6 +212,7 @@ func _rebuild_if_needed() -> void:
 		if da != db:
 			return da < db
 		return int(_queue_order.get(a, 99)) < int(_queue_order.get(b, 99)))
+	parts.append("filtered=%d" % filtered)
 	var signature := ",".join(parts)
 	if signature == _signature and is_equal_approx(_layout_width, _span_width()):
 		return
@@ -201,6 +223,8 @@ func _rebuild_if_needed() -> void:
 	_queued_count = queued.size()
 	_pending_count = pending.size()
 	_sections = []
+	_clues.clear()
+	_filtered_count = filtered
 	if not queued.is_empty():
 		_sections.append({"title": "研究中", "caption": "",
 			"groups": [{"domain": -1, "members": queued}]})
@@ -215,6 +239,28 @@ func _rebuild_if_needed() -> void:
 	if not pending.is_empty():
 		_sections.append({"title": "即将完成", "caption": "",
 			"groups": [{"domain": -1, "members": pending}]})
+	if _sections.is_empty() and filtered == 0 and not clues.is_empty():
+		# Only group the published discovery states. The existing detail panel
+		# owns the masked conditions and links to prerequisite nodes.
+		var groups: Array = []
+		for domain in range(_domains.size()):
+			var members: Array = []
+			for index in clues:
+				var definition: Dictionary = _definitions[index]
+				if _domain_index(definition) != domain:
+					continue
+				var hint := _clue_text(index)
+				if hint.is_empty():
+					continue
+				members.append(index)
+				var era := String(_era_names.get(definition.get("era_id", ""), ""))
+				_clues[index] = {"title": "%s · %s线索 %d" % [era, _domain_name(domain), members.size()], "hint": hint}
+				if members.size() == 3:
+					break
+			if not members.is_empty():
+				groups.append({"domain": domain, "members": members})
+		if not groups.is_empty():
+			_sections.append({"title": "研究线索", "caption": "暂无可研究项目，选择线索查看条件，点击箭头定位前置", "groups": groups})
 	_relayout()
 
 
@@ -340,7 +386,9 @@ func _gui_input(event: InputEvent) -> void:
 		"tree":
 			show_in_tree_requested.emit(technology)
 		_:
-			if button.double_click:
+			if button.double_click and state == 1:
+				show_in_tree_requested.emit(technology)
+			elif button.double_click:
 				technology_activated.emit(technology)
 			else:
 				select_technology(technology)
@@ -360,6 +408,8 @@ func _tooltip_for(item_index: int, part: String) -> String:
 		"tree":
 			return "在科技树中定位"
 	var definition: Dictionary = _definitions[technology]
+	if state == 1:
+		return String(_clues[technology].hint)
 	# 悬停提示也只讲效果：一条一行，不再追加"单击/双击"的操作说明。
 	var summary := TechnologyEffectTextScript.summary_text(definition)
 	var lines := PackedStringArray()
@@ -482,11 +532,11 @@ func _draw_card(item_index: int, technology: int, rect: Rect2) -> void:
 	var text_left := rect.position.x + 14.0
 	var right_limit := action_rect(rect).position.x - 10.0 if state in [2, 3] \
 		else tree_rect(rect).position.x - 10.0
-	var name := String(definition.get("display_name", ""))
+	var name := String(_clues[technology].title) if state == 1 else String(definition.get("display_name", ""))
 	_text(Vector2(text_left, rect.position.y + 30.0),
 		_fit_text(name, 21, right_limit - text_left, "sans_strong"), 21, UITokens.DOSSIER_INK, "sans_strong")
 	var fraction := _fraction(technology, definition)
-	var meta := _meta_text(technology, definition, state, fraction)
+	var meta := String(_clues[technology].hint) if state == 1 else _meta_text(technology, definition, state, fraction)
 	_text(Vector2(text_left, rect.position.y + 62.0),
 		_fit_text(meta, 16, rect.end.x - 12.0 - text_left), 16,
 		UITokens.DOSSIER_OXBLOOD if state == 3 and int(_queue_order.get(technology, -1)) == 0 \
@@ -526,11 +576,28 @@ func _draw_action(card: Rect2, state: int, hovered: bool) -> void:
 		rect.grow(-4.0), ink)
 
 
+func _clue_text(index: int) -> String:
+	# Reuse the detail panel's masked text. Never reveal an undiscovered
+	# node's production effects or turn an optional route into a requirement.
+	if not _clue_reader.is_valid():
+		return "查看前置知识与实践条件"
+	var fallback := ""
+	for item in _clue_reader.call(index, _states):
+		if item.get("met", true) or item.get("skip_clue", false):
+			continue
+		if item.has("target_index"):
+			fallback = "点击查看前置知识，沿箭头追踪研究条件"
+		elif item.get("source_kind") == "signal":
+			return "可调查 · " + String(item.text).get_slice("阻塞：", 1) if "阻塞：" in item.text else String(item.text)
+	return fallback
+
+
 func _draw_empty() -> void:
 	var center := Vector2(size.x * 0.5, minf(size.y * 0.42, 180.0))
 	_icon(&"technology.state.locked", Rect2(center - Vector2(14.0, 46.0), Vector2(28.0, 28.0)),
 		UITokens.DOSSIER_INK_MUTED)
-	_text(Vector2(PAD, center.y), "研究条件见科技树", 12,
+	var note := "关闭「契合本国禀赋」可查看其余 %d 项" % _filtered_count if _filtered_count > 0 else "暂无研究线索，派队实地调查或通过贸易接触新物资"
+	_text(Vector2(PAD, center.y), _fit_text(note, 15, size.x - PAD * 2.0), 15,
 		UITokens.DOSSIER_INK_MUTED, "sans", HORIZONTAL_ALIGNMENT_CENTER, size.x - PAD * 2.0)
 
 
