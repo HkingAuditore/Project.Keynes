@@ -46,11 +46,11 @@
       "id": "state_tension",
       "state": 2,
       "name": "Tension",
-      "label": "大国棋局 · 低音巴松与克制弦乐外交暗战",
+      "label": "大国棋局 · 大提琴双簧管与古鲁特琴暗流",
       "file": "state_tension.wav",
       "duration_seconds": 120.033,
-      "lufs": -14.5,
-      "peak_db": -2.15
+      "lufs": -15.99,
+      "peak_db": -1.0
     },
     {
       "id": "state_war",

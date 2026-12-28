@@ -434,15 +434,17 @@ ERA_PLAYLISTS: dict[str, dict] = {
                 "id": "state_tension",
                 "state": 2,
                 "name": "Tension",
-                "label": "大国棋局 · 低音巴松与克制弦乐外交暗战",
+                "label": "大国棋局 · 大提琴双簧管与古鲁特琴暗流",
                 "duration_ms": 120000,
                 "instrumental": True,
                 "prompt": (
-                    "Understated serious diplomatic suspense music for a strategy game, imperial great-power standoff, "
-                    "82 BPM, 4/4, dark D minor. Chamber orchestral ensemble: dry pizzicato double-bass and cello pulse, "
-                    "brooding bassoon and muted low French horns, taut hushed violin harmonic lines, occasional soft "
-                    "muffled timpani. Chess-like, calculating, austere, restrained dynamics. Strictly no loud brass blasts, "
-                    "no choir, no synths, purely instrumental."
+                    "Tense but listenable ancient-empire chamber music for a historical strategy game, uneasy imperial "
+                    "frontier and court rivalry, 76 BPM, 4/4, somber D minor. Intimate warm acoustic ensemble with a "
+                    "clear slow memorable minor melody in solo cello and warm oboe, supported by gently plucked classical "
+                    "lute and harp, quiet bassoon, and a soft steady frame-drum pulse. Natural hall resonance, musical "
+                    "phrasing, restrained dynamics suitable for long strategy play. Serious and uneasy, never harsh or "
+                    "shrill. Strictly no violin harmonics, no screeching effects, no late-romantic symphony orchestra, "
+                    "no loud brass, no choir, purely instrumental."
                 ),
             },
             {
