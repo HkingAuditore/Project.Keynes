@@ -145,6 +145,10 @@
         row.trade_scan_total = runtime._trade_plan.scan_total;
         row.trade_route_cursor = runtime._trade_plan.route_cursor;
         row.trade_route_total = runtime._trade_plan.sources.size();
+        row.trade_known_routes = runtime._trade_plan.lanes.size();
+        row.trade_routes_checked = runtime._trade_plan.checked_today;
+        row.trade_lane_quotes = runtime._trade_plan.quoted_today;
+        row.trade_multi_good_orders = runtime._trade_plan.merged_today;
         row.trade_completed_scans = runtime._trade_plan.completed_scans;
         row.trade_plan_reset_count = runtime._trade_plan_reset_count;
         row.trade_topology_content_change_count =

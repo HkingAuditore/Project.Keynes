@@ -47,6 +47,7 @@ var _archive := preload("res://scripts/ui/components/military/military_campaign_
 var _chapter := 0
 var _events := Kit.vbox(4)
 var _war_id := 0
+var command := preload("res://scripts/ui/components/military/military_war_command.gd").new()
 
 
 func _init() -> void:
@@ -77,6 +78,8 @@ func _init() -> void:
 	goal.add_child(_progress)
 	goal.add_child(_aim_pct)
 	_current.add_child(goal)
+	_current.add_child(Kit.Rule.new())
+	_current.add_child(command)
 	_current.add_child(Kit.Rule.new())
 	_battles.add_child(_battle_header)
 	_battle_columns(_battle_header)
@@ -216,6 +219,7 @@ func refresh(vm: MilitaryViewModel, war: Dictionary, lines: Dictionary, names: D
 		_war_id = war.id
 		_scroll.scroll_vertical = 0
 		_select(0)
+	command.refresh(vm.snapshot(), war, lines, names, vm.published_day())
 	_ours.text = war.own_name
 	_enemy.text = war.enemy_name
 	Kit.say(_score, "战争分 " + war.score_text, Kit.OURS if war.score > 0 else (Kit.FOE if war.score < 0 else Kit.INK))

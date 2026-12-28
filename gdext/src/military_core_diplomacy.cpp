@@ -635,6 +635,24 @@ void MilitaryCore::run_diplomacy_daily(int64_t day, int64_t previous_day,
     if (changed) ++_diplomacy_revision;
 }
 
+std::vector<std::pair<int32_t, bool>> MilitaryCore::war_call_candidates(
+        int32_t attacker, int32_t defender, int64_t day) const {
+    // Allies of allies are not asked, and a partner of both sides stays out without blame.
+    const int32_t n_slots = static_cast<int32_t>(_policy_handle.size());
+    std::vector<std::pair<int32_t, bool>> asked; // ally, defensive
+    for (const bool defensive : {false, true}) {
+        const int32_t caller = defensive ? defender : attacker, other = defensive ? attacker : defender;
+        for (int32_t c = 0; c < n_slots; ++c) {
+            if (c == attacker || c == defender || !_policy_handle[(size_t)c]) continue;
+            const bool bound_caller = are_allies(c, caller) || (defensive && has_defensive_pact(c, caller));
+            const bool bound_other = are_allies(c, other) || (defensive && has_defensive_pact(c, other));
+            if (bound_caller && !bound_other && war_eligibility(c, other, day).barrier == DIPLO_WAR_ALLOWED)
+                asked.emplace_back(c, defensive);
+        }
+    }
+    return asked;
+}
+
 void MilitaryCore::on_war_declared_diplomacy(int32_t attacker, int32_t defender,
                                              int32_t lead_war_id, uint64_t coalition_id,
                                              int64_t day) {
@@ -661,23 +679,9 @@ void MilitaryCore::on_war_declared_diplomacy(int32_t attacker, int32_t defender,
     ++_diplomacy_revision;
 
     // 2. Ask each ally (and defensive-pact partner on defense) once.
-    //    Allies of allies are not asked, and a partner of both sides stays out without blame.
-    const int32_t n_slots = static_cast<int32_t>(_policy_handle.size());
-    std::vector<std::pair<int32_t, bool>> asked; // ally, defensive
-    for (const bool defensive : {false, true}) {
-        const int32_t caller = defensive ? defender : attacker, other = defensive ? attacker : defender;
-        for (int32_t c = 0; c < n_slots; ++c) {
-            if (c == attacker || c == defender || !_policy_handle[(size_t)c]) continue;
-            const bool bound_caller = are_allies(c, caller) || (defensive && has_defensive_pact(c, caller));
-            const bool bound_other = are_allies(c, other) || (defensive && has_defensive_pact(c, other));
-            if (bound_caller && !bound_other) asked.emplace_back(c, defensive);
-        }
-    }
-    for (const auto &[ally, defensive] : asked) {
+    for (const auto &[ally, defensive] : war_call_candidates(attacker, defender, day)) {
         const int32_t caller = defensive ? defender : attacker, enemy = defensive ? attacker : defender;
         const uint8_t reason = defensive ? WAR_JOIN_ALLY_DEFENSIVE : WAR_JOIN_ALLY_OFFENSIVE;
-        // An ally bound by its own treaty, truce or cooldown cannot come.
-        if (war_eligibility(ally, enemy, day).barrier != DIPLO_WAR_ALLOWED) continue;
         if (human_country(ally)) {
             DiplomacyProposal call;
             call.kind = DIPLO_PROPOSE_CALL_TO_ARMS;

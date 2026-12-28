@@ -102,6 +102,8 @@ func _run() -> void:
 	)
 	banner.open_attacker({
 		"target_handle": 202,
+		"support_lines": DiplomacyProjection.war_support_lines({
+			"ally_names": ["燕国", "魏国"], "attacking_ally_names": ["楚国"]}),
 		"target_slot": 1,
 		"day": 118,
 		"attacker_name": "新国家",
@@ -115,6 +117,9 @@ func _run() -> void:
 	banner._skip_to_settled(true)
 	await process_frame
 	_expect("attacker banner starts with 落印宣战 CTA", banner._primary_btn.text == "落印宣战")
+	_expect("both coalitions visible before declaring", banner._support_scroll.is_visible_in_tree()
+		and banner._support_label.text == "可能为对方参战（2 国）：燕国、魏国\n可能为我方参战（1 国）：楚国"
+		and banner._intel_label.text == "接壤 · 边域 4 面")
 	banner._primary_btn.pressed.emit()
 	_expect("pressing 落印宣战 submits target handle", confirm_hits == [202])
 	banner.apply_attacker_command_result({"ok": true})
@@ -126,6 +131,18 @@ func _run() -> void:
 		var img2 := root.get_texture().get_image()
 		if img2 != null:
 			img2.save_png(capture_dir.path_join("war_banner_attacker.png"))
+	banner.close_banner(true)
+
+	banner.open_attacker({"target_handle": 203, "support_lines": PackedStringArray([
+		"可能为对方参战（80 国）：" + "北方王国、".repeat(79) + "南国"])})
+	banner._skip_to_settled(true)
+	await process_frame
+	await process_frame
+	_expect("long coalition scrolls within the banner", banner._support_scroll.get_v_scroll_bar().visible
+		and banner._support_label.text.ends_with("南国") and banner._primary_btn.is_visible_in_tree())
+	banner.close_banner(true)
+	banner.open_attacker({"target_handle": 204})
+	_expect("no stale warning on next target", not banner._support_scroll.visible and banner._support_label.text.is_empty())
 	banner.close_banner(true)
 
 	# 3. HudAlertStrip 交战持久告警旗帜

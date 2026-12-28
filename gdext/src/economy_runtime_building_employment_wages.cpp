@@ -298,10 +298,7 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                 if (group.last_observed_capacity_days_q16 > 0) {
                     const int64_t epoch_days = std::max(1, _epoch_days.get());
                     const int64_t realized_period = saturating_add(
-                        saturating_add(
-                            std::max<int64_t>(0, group.last_bullion_mint_receipt),
-                            std::max<int64_t>(0, group.last_market_receipt),
-                            _saturation_count),
+                        std::max<int64_t>(0, group.last_market_receipt),
                         std::max<int64_t>(0, group.last_producer_support_receipt),
                         _saturation_count);
                     if (realized_period > 0) {

@@ -286,9 +286,7 @@
             // retained food fully pays for the owner's livelihood; treating
             // that period as zero revenue creates a self reinforcing shutdown.
             const int64_t observed_sales = saturating_add(
-                saturating_add(std::max<int64_t>(0, group.last_market_receipt),
-                               std::max<int64_t>(0, group.last_bullion_mint_receipt),
-                               _saturation_count),
+                std::max<int64_t>(0, group.last_market_receipt),
                 std::max<int64_t>(0, group.last_producer_support_receipt),
                 _saturation_count);
             const int64_t observed_in_kind = std::max<int64_t>(

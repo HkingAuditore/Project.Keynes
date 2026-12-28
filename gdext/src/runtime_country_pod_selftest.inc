@@ -68,6 +68,54 @@ bool RuntimeCountryPodAuthority::self_test(std::string &error) {
     state.research_completed_total = {0, 0};
     state.is_water = {0, 0, 0, 0};
 
+    // A kingdom save still carries the pre-research cap. Two committed +2
+    // modifiers must admit seats 4..7 on the first day, but refuse seat 8.
+    {
+        auto kingdom = state;
+        auto rules = catalog;
+        rules.technology_era_milestone_indices = {-1, -1, 2};
+        kingdom.country_technologies[0] = 1u << 2;
+        kingdom.country_district_limits = {3, 1};
+        kingdom.cell_count = 9;
+        kingdom.is_water.assign(9, 0);
+        kingdom.cell_country_slot = {0,0,0,0,0,0,0,0,1};
+        kingdom.territory_count = {8, 1};
+        kingdom.territory_offsets = {0, 8, 9};
+        kingdom.territory_cells = {0,1,2,3,4,5,6,7,8};
+        kingdom.capital_cell = {0, 8};
+        kingdom.next_admin_district_id = 4;
+        for (int cell = 0; cell < 3; ++cell) {
+            auto &seat = kingdom.admin_districts.emplace_back();
+            seat.country_slot = 0;
+            seat.district_id = cell + 1;
+            seat.center_cell = cell;
+        }
+        RuntimeCountryPodAuthority districts;
+        RuntimeCountryPodPlan day;
+        if (!districts.bootstrap(kingdom, rules, error)) return false;
+        for (int cell = 3; cell < 8; ++cell) {
+            RuntimeCountryCommand add;
+            add.request_id = 7000 + cell;
+            add.sequence = cell;
+            add.effective_day = add.requested_day = 0;
+            add.target_handle = uint64_t{1} << 32u;
+            add.opcode = CountryApi::COMMAND_ADD_ADMIN_DISTRICT;
+            add.cell = cell;
+            if (!districts.queue_command(add, error)) return false;
+        }
+        if (districts.plan_day(0, 1, day, error, nullptr, {4.0}) ||
+            error != "country_district_bonus_shape_mismatch") return false;
+        if (!districts.plan_day(0, 1, day, error, nullptr, {4.0, 0.0}) ||
+            day.next_state.country_district_limits != std::vector<int32_t>{7, 1} ||
+            day.next_state.admin_districts.size() != 7 ||
+            day.rejected_admin_districts.size() != 1 ||
+            day.rejected_admin_districts.front().command.cell != 7 ||
+            day.rejected_admin_districts.front().reason != "country_admin_district_limit_reached") {
+            error = "country_district_bonus_seats_" + std::to_string(day.next_state.admin_districts.size());
+            return false;
+        }
+    }
+
     // A newly founded country can start research before any modifier refresh.
     // Existing countries keep their bonuses, while the new lanes are neutral.
     {

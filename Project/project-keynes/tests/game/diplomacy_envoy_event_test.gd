@@ -43,9 +43,12 @@ func _treaty_accepted() -> void:
 	_expect("the text names the country and fills every blank", _complete(offer))
 	_expect("the default choice is refusal", int(offer.get("default_option_index", -1)) == 1)
 	_expect("roster counts the envoy", int(_relation().envoys) == 1 and not bool(_relation().open_borders))
+	_expect("pending offer is not an active treaty", not _relation().get("treaty_partners", {}).has(story_player & 0xffffffff))
 	_choose_story(0)
 	await _advance_story(6)
 	_expect("accepting signs the treaty", bool(_relation().open_borders) and int(_relation().envoys) == 0)
+	_expect("partner list includes open borders without alliance",
+		_relation().get("treaty_partners", {}).get(story_player & 0xffffffff, []) == [1])
 	var record: Dictionary = _story_records()[0]
 	_expect("the answer enters the chronicle", record.event_id == "evt.diplomacy.open_borders"
 		and int(record.chosen_option_index) == 0 and not record.has("effect_failures"))
@@ -63,6 +66,7 @@ func _treaty_refused_and_deduplicated() -> void:
 	_choose_story(1)
 	await _advance_story(13)
 	_expect("refusing signs nothing", not bool(_relation().non_aggression) and int(_relation().envoys) == 0 and _envoy().is_empty())
+	_expect("refusal leaves only open borders", _relation().get("treaty_partners", {}).get(story_player & 0xffffffff, []) == [1])
 
 
 func _gift_received() -> void:
@@ -99,6 +103,7 @@ func _peace_offer() -> void:
 		_choose_story(0)
 		await _advance_story(story_day + 2)
 	var wars: Array = _military.country_snapshot(story_player).wars
+	_expect("war clears former treaty partner", not _relation().get("treaty_partners", {}).has(story_player & 0xffffffff))
 	_expect("war is on", wars.size() == 1)
 	if wars.size() != 1:
 		return

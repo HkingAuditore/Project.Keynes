@@ -166,6 +166,21 @@ bool ModifierRuntime::compile_catalog(const Dictionary &catalog,
     const uint64_t hash = compute_catalog_hash(false);
     const uint64_t legacy_hash = compute_catalog_hash(true);
 
+    // Recognize only the previous pair of factors, preserving all other
+    // definition identities, term order and catalog constraints.
+    _legacy_investment_catalog_hash = 0;
+    for (const auto &def : definitions) {
+        if (def.key != "regime.non_intervention.charter" || def.term_count != 2) continue;
+        auto &cost = terms[def.term_begin];
+        auto &trade = terms[def.term_begin + 1];
+        if (stats[cost.stat_id].key != "country.construction.cost_factor" ||
+            stats[trade.stat_id].key != "country.trade.capacity_factor" ||
+            cost.factor != 0.90 || trade.factor != 1.15) continue;
+        cost.factor = trade.factor = 1.04;
+        _legacy_investment_catalog_hash = compute_catalog_hash(false);
+        cost.factor = 0.90;
+        trade.factor = 1.15;
+    }
     _stats = std::move(stats);
     _definitions = std::move(definitions);
     _terms = std::move(terms);

@@ -470,7 +470,6 @@ bool NativeEconomyRuntime::run_building_production_cell(
         int64_t merchant_sold = 0;
         int64_t supported = 0;
         int64_t support_paid = 0;
-        int64_t bullion_sold = 0;
         int64_t unit_cost = 0;
     };
     thread_local std::vector<Offer> offers;

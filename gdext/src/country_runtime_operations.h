@@ -141,6 +141,7 @@
     void record_direct_reference_frame(const char *stage);
     bool encode_save(std::vector<uint8_t> &out, std::string &error) const;
     bool decode_save(const std::vector<uint8_t> &bytes, std::string &error);
+    void migrate_investment_laws(uint32_t version);
     bool decode_save_in_place(const std::vector<uint8_t> &bytes,
                               std::string &error);
     bool restore_core_checkpoint_in_place(

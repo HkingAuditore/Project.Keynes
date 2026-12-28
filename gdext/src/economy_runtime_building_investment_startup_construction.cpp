@@ -24,7 +24,7 @@ bool NativeEconomyRuntime::resolve_startup_construction_material(
     int64_t sat = 0;
     int64_t selected = 0;
     good = select_startup_construction_candidate(cell, bom, selected);
-    if (!is_storable_nonmonetary_good(good) || selected <= 0) {
+    if (!is_storable_good(good) || selected <= 0) {
         good = -1;
         return false;
     }

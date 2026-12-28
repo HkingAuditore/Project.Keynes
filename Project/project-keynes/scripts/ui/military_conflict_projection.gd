@@ -64,6 +64,7 @@ static func war_card(owner: MilitaryViewModel, war: Dictionary) -> Dictionary:
 	var engagement := owner.engagement_between(our_slot, int(enemy_slot), int(war.get("war_id", -1)))
 	return {
 		"id": int(war.get("war_id", 0)),
+		"strategy": int(war.get("strategy", 1)),
 		"enemy_name": owner.country_name(enemy_slot),
 		"own_name": owner.country_name(our_slot) if our_slot >= 0 else "我方",
 		"aim": int(war.get("aim", -1)), "aim_value": int(war.get("aim_value", 0)),

@@ -265,6 +265,10 @@ Dictionary NativeEconomyRuntime::report() const {
     out["trade_scan_progress_q16"] = _trade_plan.scan_total <= 0 ? 0
         : static_cast<int64_t>(std::min<int64_t>(Q16_ONE,
             (_trade_plan.scan_cursor * Q16_ONE) / _trade_plan.scan_total));
+    out["trade_known_routes"] = static_cast<int64_t>(_trade_plan.lanes.size());
+    out["trade_routes_checked"] = _trade_plan.checked_today;
+    out["trade_lane_quotes"] = _trade_plan.quoted_today;
+    out["trade_multi_good_orders"] = _trade_plan.merged_today;
     out["trade_completed_scans"] = _trade_plan.completed_scans;
     out["trade_route_cursor"] = _trade_plan.route_cursor;
     out["trade_route_total"] = static_cast<int64_t>(_trade_plan.sources.size());

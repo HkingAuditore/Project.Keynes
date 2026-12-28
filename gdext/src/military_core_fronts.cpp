@@ -327,6 +327,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
         for (int side : {0, 1}) {
             inherit_focus(f, _fronts[i], side, true);
             f.orders[side] = _fronts[i].orders[side];
+            f.manual_order[side] = _fronts[i].manual_order[side];
             f.merged_from[side] = _fronts[i].merged_from[side];
         }
     }
@@ -374,6 +375,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
             if (group != assigned.end()) {
                 for (auto *member : group->second) {
                     member->front = 0;
+                    member->manual_front = false;
                     if (!war || !war->active) member->recalling = true;
                     else member->activity = CORPS_IDLE;
                 }
@@ -436,6 +438,7 @@ void MilitaryCore::sync_fronts(const MilitaryWorldDigest &digest, bool has_war) 
                 if (!successor || rank < best) { best = rank; successor = f.id; }
             }
             row.front = successor;
+            if (!successor) row.manual_front = false;
             if (!successor) row.activity = CORPS_CONTACT_LOST;
         }
     }
@@ -465,7 +468,7 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
                 if (!war || !war->active) continue;
                 if (war->attacker_slot != owner && war->defender_slot != owner) continue;
                 for (auto &f : _fronts) {
-                    if (f.war != e.war_id) continue;
+                    if (f.war != e.war_id || (row.assigned_war && row.assigned_war != f.war)) continue;
                     for (uint32_t key : f.edges) {
                         const int32_t x = int32_t(key / 6), y = _terrain.neighbors[key];
                         if ((x == e.cell_a && y == e.cell_b) || (x == e.cell_b && y == e.cell_a)) {
@@ -483,6 +486,7 @@ void MilitaryCore::attach_engaging_corps_to_fronts(const std::vector<uint64_t> &
             if (contacted_today || row.opening != 0) {
                 const int32_t cell = _armies.cell[s];
                 for (auto &f : _fronts) {
+                    if (row.assigned_war && row.assigned_war != f.war) continue;
                     if (!contacted_today && !is_new(f.id)) continue;
                     const auto *war = find_war_const(f.war);
                     if (!war || !war->active) continue;

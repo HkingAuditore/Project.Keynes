@@ -63,6 +63,8 @@ var _right_role: Label
 
 var _intel_row: HBoxContainer
 var _intel_label: Label
+var _support_scroll: ScrollContainer
+var _support_label: Label
 var _compare_row: HBoxContainer
 var _territory_bar: Visuals.StrengthCompareBar
 var _soldier_bar: Visuals.StrengthCompareBar
@@ -332,6 +334,18 @@ func _build_tree() -> void:
 	_intel_label.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	_intel_row.add_child(_intel_label)
 
+	_support_scroll = ScrollContainer.new()
+	_support_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_content_box.add_child(_support_scroll)
+	_support_label = Label.new()
+	_support_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_support_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_support_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_support_label.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	_support_label.add_theme_font_size_override("font_size", 17)
+	_support_label.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	_support_scroll.add_child(_support_label)
+
 	# 5. 双方领土与兵力对比条（同标尺双段条，尊重迷雾）
 	_compare_row = HBoxContainer.new()
 	_compare_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -475,15 +489,12 @@ func _populate_content() -> void:
 		_seal_rect.texture = WaxSealTexture
 		_clash_stroke.configure(false)
 
-	var intel_parts: PackedStringArray = PackedStringArray()
-	var border_note := String(_payload.get("border_note", "")).strip_edges()
-	if not border_note.is_empty():
-		intel_parts.append(border_note)
-	var allies := PackedStringArray(_payload.get("allies", PackedStringArray()))
-	if not allies.is_empty():
-		intel_parts.append("对方盟友可能参战：%s" % "、".join(allies))
-	_intel_label.text = "   ".join(intel_parts)
-	_intel_row.visible = not intel_parts.is_empty()
+	_intel_label.text = String(_payload.get("border_note", "")).strip_edges()
+	_intel_row.visible = not _intel_label.text.is_empty()
+	var support := PackedStringArray(_payload.get("support_lines", []))
+	_support_label.text = "\n".join(support)
+	_support_scroll.visible = _mode == MODE_ATTACKER and not support.is_empty()
+	_support_scroll.scroll_vertical = 0
 
 	# 领土与兵力对比条（仅在有已发布数据时渲染）
 	var compare: Array = _payload.get("compare", [])
@@ -528,6 +539,10 @@ func _relayout() -> void:
 		return
 	var narrow := vp.x < 860.0
 	var banner_h := 430.0 if not narrow else minf(vp.y - 48.0, 450.0)
+	if _support_scroll.visible:
+		var support_height := 2 * _support_label.get_line_height() + 8
+		_support_scroll.custom_minimum_size.y = support_height
+		banner_h = minf(vp.y - 24.0, banner_h + support_height + 10.0)
 	_scroll_stage.offset_top = -banner_h * 0.5
 	_scroll_stage.offset_bottom = banner_h * 0.5
 	_scroll_stage.pivot_offset = Vector2(vp.x * 0.5, banner_h * 0.5)

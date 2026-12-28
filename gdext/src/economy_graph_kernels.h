@@ -242,6 +242,7 @@ struct EconomyBuildingPlanResult {
     int64_t merchant_credit_committed = 0;
     int64_t recovery_candidates = 0;
     int64_t recovery_approved = 0;
+    int64_t recovery_restarted = 0;
     int64_t loss_suspended_building_groups = 0;
     int64_t unprofitable_building_groups = 0;
     int64_t utilization_sum_q16 = 0;

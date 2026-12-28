@@ -24,7 +24,7 @@ class EconomyRecordSource;
 // into one of two POD buffers; the worker owns CSV encoding and file I/O.
 class EconomyCsvRecorder {
 public:
-    static constexpr int32_t SCHEMA_VERSION = 25;
+    static constexpr int32_t SCHEMA_VERSION = 26;
     static constexpr int32_t DIM_COUNT = 5;
     enum Dimension : int32_t { SUMMARY = 0, COHORTS = 1, BUILDINGS = 2, RESOURCES = 3, MARKET = 4 };
 
@@ -146,6 +146,10 @@ public:
         int64_t trade_scan_total = 0;
         int64_t trade_route_cursor = 0;
         int64_t trade_route_total = 0;
+        int64_t trade_known_routes = 0;
+        int64_t trade_routes_checked = 0;
+        int64_t trade_lane_quotes = 0;
+        int64_t trade_multi_good_orders = 0;
         int64_t trade_completed_scans = 0;
         int64_t trade_plan_reset_count = 0;
         int64_t trade_topology_content_change_count = 0;

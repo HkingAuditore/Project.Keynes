@@ -234,7 +234,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
         apply_scout_order(cmd, day);
         return;
     }
-    if (military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
+    if (cmd.op == MCMD_WAR_STRATEGY || military_corps_batch(cmd.op) || (cmd.op >= MCMD_CORPS_CREATE && cmd.op <= MCMD_FRONT_SET_ORDER) || cmd.op == MCMD_FRONT_SET_OBJECTIVE) {
         apply_corps(cmd);
         return;
     }

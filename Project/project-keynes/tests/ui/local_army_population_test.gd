@@ -68,6 +68,7 @@ class FakeMilitaryFacade extends RefCounted:
 					"headcount": int(rec.get("headcount", 0)),
 					"lane_supported": bool(rec.get("lane_supported", true)),
 					"lane_population": int(rec.get("lane_population", 0)),
+					"lane_consumption": rec.get("lane_consumption", {}),
 					"lane_funds": int(rec.get("lane_funds", 0)),
 					"ration_ratio_q16": int(rec.get("ration_ratio_q16", 65536)),
 				}
@@ -507,6 +508,14 @@ func _test_zero_resident_soldier_and_multi_ethnicity() -> void:
 
 	# 1 格只有 50 采猎渔民（汉族）、0 常驻士兵；把 3 人部队移到 1 格
 	gen.military.army_records[0]["cell"] = 1
+	gen.military.army_records[0]["lane_consumption"] = {
+		"people": 3, "days": 2, "income": 90000, "satisfaction_q16": 32768,
+		"needs": [
+			{"id": "staple_food", "target": 3000, "filled": 3000, "state": true, "cost": 0},
+			{"id": "clothing", "target": 1000, "filled": 0, "state": false, "cost": 0},
+			{"id": "produce", "target": 4000, "filled": 1000, "state": false, "cost": 30000},
+		],
+	}
 	var pop_cat := vm.build_tab_category(map.cell_at(1), "population")
 	var rows: Array = pop_cat.get("cohort_rows", [])
 	_expect("synthesizes soldier row when 0 resident soldiers on settled cell",
@@ -517,7 +526,17 @@ func _test_zero_resident_soldier_and_multi_ethnicity() -> void:
 		and String(syn.get("living_standard", "")) == "随军补给")
 	_expect("synthesized row does not falsely trigger mixed_identity column",
 		not String(pop_cat.get("list_header", {}).get("lead", "")).contains("族群"))
+	_expect("army shows unmet and supplied needs", syn.get("demand_rows", []).size() == 3)
+	_expect("army satisfaction independent of ration", syn.get("satisfaction", "") == "50.0%")
+	_expect("army daily net per person", is_equal_approx(float(syn.get("net_pc_float", 0)), 1.0))
 	var syn_dossier := EconomyDossierModels.cohort_dossier_model(syn)
+	_expect("army dossier separates state and self-paid needs", syn_dossier.demand_tier_bars.size() == 2)
+	_expect("empty stock still has a demand bar", syn_dossier.active_demand_bars.size() == 3)
+	_expect("no invented satisfaction dimensions", syn_dossier.radar_axes.is_empty())
+	var pending_rows := []
+	LocalArmyPopulation.apply_to_cohort_rows(pending_rows, {"population": 1},
+		{"population": 3, "funds": 0, "armies": [{"population": 3}]}, func(v: int) -> String: return str(v))
+	_expect("missing settlement is not full satisfaction", pending_rows[0].satisfaction == "待结算" and pending_rows[0].net == "—")
 	var syn_pop_kpi := _find_by_id(syn_dossier.get("kpis", []), "cohort_population")
 	_expect("synthesized soldier dossier renders 驻防 0 · 在编部队 3",
 		String(syn_pop_kpi.get("caption", "")) == "驻防 0 · 在编部队 3")
@@ -540,6 +559,7 @@ func _test_zero_resident_soldier_and_multi_ethnicity() -> void:
 	multi_snap["settlement_expense_by_cohort"] = PackedInt64Array([2000000, 20000, 10000, 11000])
 	gen.economy.snapshots_by_cell[0] = multi_snap
 	var multi_cat := vm.build_tab_category(map.cell_at(0), "population")
+	var army_needs := 0
 	var soldier_sum := 0
 	var soldier_rows := 0
 	for raw in multi_cat.get("cohort_rows", []):
@@ -547,6 +567,10 @@ func _test_zero_resident_soldier_and_multi_ethnicity() -> void:
 		if String(r.get("profession_id", "")) == "soldier":
 			soldier_sum += int(r.get("population_raw", 0))
 			soldier_rows += 1
+			for need in r.demand_rows:
+				if need.has("army_source"):
+					army_needs += 1
+	_expect("mixed garrison includes each field need once", army_needs == 3)
 	_expect("multi-ethnicity soldiers fold army once (2+3 + 1 = 6, never 9)",
 		soldier_rows == 2 and soldier_sum == 6)
 

@@ -171,7 +171,7 @@ bool decide_war_corps(MilitaryCore &core, const MilitaryWorldDigest &digest, int
     }
     std::vector<const MilitaryCorps *> idle;
     for (const auto &group : core._corps) {
-        if (group.country != handle || group.closing || group.is_template) continue;
+        if (group.country != handle || group.closing || group.is_template || group.assigned_war) continue;
         if (group.front) for (auto &line : lines) line.covered |= line.front->id == group.front;
         else if (!group.opening && !group.recalling) idle.push_back(&group);
     }

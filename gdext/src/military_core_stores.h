@@ -8,8 +8,6 @@
 
 namespace pk {
 
-// ---------------------------------------------------------------- stores
-
 // Templates and field corps share a monotonically allocated namespace. A
 // field corps copies its quotas: editing a template never changes live units.
 struct MilitaryCorpsReturn {
@@ -76,6 +74,8 @@ struct MilitaryCorps {
     std::vector<MilitaryCorpsReturn> returns;
     uint64_t id = 0;
     uint64_t country = 0;
+    int32_t assigned_war = 0;
+    bool manual_front = false;
     uint64_t front = 0;
     uint8_t is_template = 0;
     uint8_t priority = 1;
@@ -321,6 +321,7 @@ struct MilitaryFront {
     uint64_t id = 0;
     int32_t war = -1;
     int64_t last_contact = -1;
+    bool manual_order[2] = {};
     uint8_t orders[2] = {1, 1}; // Steady advance for both sides on a new front.
     // One geographical focus per participant, never a formation waypoint.
     int32_t objective[2] = {-1, -1};
@@ -431,6 +432,7 @@ struct MilitaryWar {
     MilitaryCampaignAccount account[2];
     int64_t ended = -1, campaign_days = 0;
     int32_t territory_pending = 0;
+    uint8_t strategy[2] = {1, 1}; // defend, steady, aggressive, all out
     bool repatriate = false;
     void finish(int64_t day) {
         if (!active) return;

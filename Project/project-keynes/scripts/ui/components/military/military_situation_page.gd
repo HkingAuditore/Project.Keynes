@@ -1,7 +1,6 @@
 extends Control
 
-## Which line needs me, and do I attack, hold or talk? At war: fronts on the
-## left, one decision card on the right. At peace: the neighbours.
+## The war overview delegates corps. Select a line for manual intervention.
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const FrontCard := preload("res://scripts/ui/components/military/military_front_card.gd")
@@ -18,7 +17,7 @@ signal corps_requested(id: int)
 var submit: Callable:
 	set(value):
 		submit = value
-		for part in [_card, _opening, _neighbors]:
+		for part in [_card, _opening, _neighbors, _overview_card.command]:
 			part.submit = value
 var _vm: MilitaryViewModel
 var _war := 0
@@ -106,9 +105,9 @@ func _fit() -> void:
 
 
 func show_war(war: int) -> void:
-	if war != _war:
-		_war = war
-		_front = 0
+	_war = war
+	_front = OVERVIEW
+	_overview_card._select(0)
 	if _vm != null: refresh(_vm)
 
 
@@ -272,6 +271,10 @@ func rejected(id: StringName, text: String) -> void:
 	match id:
 		&"military.war.declare": _neighbors.rejected(text)
 		&"military.corps.open_front": _opening.rejected(text)
+		&"military.corps.assign_war", &"military.war.set_strategy": _overview_card.command.rejected(text)
+		&"military.corps.assign_front", &"military.corps.recall":
+			if _overview_card.visible: _overview_card.command.rejected(text)
+			else: _card.rejected(text)
 		_: _card.rejected(text)
 
 

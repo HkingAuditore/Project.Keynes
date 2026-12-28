@@ -84,8 +84,8 @@ const REGIME_CHARTER := {
 		"country.construction.cost_factor": 0.94,
 	},
 	"regime.non_intervention.charter": {
-		"country.construction.cost_factor": 1.04,
-		"country.trade.capacity_factor": 1.04,
+		"country.construction.cost_factor": 0.90,
+		"country.trade.capacity_factor": 1.15,
 	},
 	"regime.mandatory_registration.charter": {
 		"country.output.agriculture_factor": 1.04,
@@ -199,8 +199,14 @@ func _test_regime_declarations(modifiers: Dictionary) -> void:
 	for raw in regime_catalog.get("definitions"):
 		var definition: Resource = raw
 		var keys := PackedStringArray(definition.get("modifier_definition_keys"))
-		_expect("regime %s declares at least one modifier definition" % String(
-			definition.get("id")), not keys.is_empty())
+		var law := String(definition.get("id"))
+		if law in ["central_direct", "district_decrees"]:
+			_expect("local governance %s uses capabilities only" % law,
+				String(definition.get("slot_id")) == "local_governance" and keys.is_empty())
+		else:
+			_expect("regime %s declares both modifier definitions" % law,
+				keys.size() == 2 and keys.has("regime.%s.cohesion" % law)
+				and keys.has("regime.%s.charter" % law))
 		declared += keys.size()
 	_expect("the shipped laws declare cohesion + charter definitions (%d)" % declared,
 		declared == 12)
@@ -449,7 +455,7 @@ func _test_frozen_channel(economy: Dictionary, modifiers: Dictionary) -> void:
 	var signatures: PackedStringArray = native_economy.get(
 		"signature_keys", PackedStringArray())
 	var farmer := signatures.find("tenant_farmer|default")
-	var worker := signatures.find("worker|default")
+	var worker := signatures.find("industrial_worker|default")
 	if not _expect("fixture signatures exist", farmer >= 0 and worker >= 0):
 		return
 	var good_count := (native_economy.get("good_ids", PackedStringArray()) as PackedStringArray).size()
@@ -479,7 +485,7 @@ func _test_frozen_channel(economy: Dictionary, modifiers: Dictionary) -> void:
 			baseline.size() == profession_ids.size()):
 		return
 	var farmer_slot := profession_ids.find("tenant_farmer")
-	var worker_slot := profession_ids.find("worker")
+	var worker_slot := profession_ids.find("industrial_worker")
 	if not _expect("report indexes the fixture professions",
 			farmer_slot >= 0 and worker_slot >= 0):
 		return

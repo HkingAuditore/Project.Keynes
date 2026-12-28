@@ -158,7 +158,7 @@ GDScript 不模拟价格，界面将 0.01 以下金额显示为四位小数。
 - 国内贸易先取源地真实盈余与目的地缺口，再用确定性整数二分裁剪到交易后仍满足利润率的最大数量；relief 路线只要求交易后价差非负。发运前按最新库存、现金和运力再次裁剪，避免整批候选因一次过量报价被全部拒绝。
 - 商人不能拥有普通生产建筑。例外仅限黄金 collector：必须只有一种黄金产出、只消耗严格对应的
   金矿藏、使用 extract 模式且不生成资源。石器期砂金由商人业主经营、可雇矿工、无商品投入；
-  市场按 `monetary_issue_value` 向业主全额发行货币，计入
+  商人折后收购价达到 `monetary_issue_value` 时优先按需采购实物黄金，只有余量按面值铸币，计入
   `explicit_money_mint/bullion_money_issued`，不允许无资源铸币。后期工业金矿仍由 industrialist 持有。
 - 国内贸易默认 ACTIVE，只沿同一冻结国家的可贸易地形运输；发运即托管源货物和目的商人现金，到达边界结算。
 - 生产周期固定为五日滚动相位；世界规模只改变每日到期桶的工作量，不再自动扩大周期。
@@ -293,7 +293,7 @@ PKEC save，restore 后在下一次成功生产前显示为未知。
   或 knowledge；运行时继续编译为现有 dense sector 整数，不再按 collector 推断农场/矿场。建筑
   可以是 collector、industrial 或既有 service 类型，owner slots 固定为 1；31 个注册资源全部有
   collector。merchant 业主例外覆盖所有严格匹配真实矿藏的纯黄金 collector。`gold_ore`
-  只作为自然资源存在，不再进入 goods 目录；早期 collector 直接产出铸币 `gold`。
+  只作为自然资源存在，不再进入 goods 目录；早期 collector 直接产出可交易、可铸币的 `gold`。
 - 31 种资源受 `land/marine_water/freshwater/coastal_land/coastal_or_marine` habitat 门控；
   海鱼储量可存在于沿海陆格和海洋水格，二者各自属于所在 cell；河口及近岸营养只影响初始化
   适生度，不改变资源所有权。淡水鱼仍是可采集自然资源；河湖水系只发布

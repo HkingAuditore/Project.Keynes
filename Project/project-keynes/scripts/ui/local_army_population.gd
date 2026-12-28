@@ -84,6 +84,7 @@ static func _lane_metrics(military_facade, row: Dictionary) -> Dictionary:
 		"supported": true,
 		"population": lane_pop,
 		"funds": lane_funds,
+		"consumption": detail.get("lane_consumption", {}),
 		"ration_q16": ration_q16,
 		"handle": handle,
 		"cell": int(detail.get("cell", row.get("cell", -1))),
@@ -446,6 +447,86 @@ static func apply_to_overview_page_cached(memo: Dictionary, source, country_hand
 	return apply_to_overview_page(view, page, memo["__local_army__"], scope_cell, economy_facade)
 
 
+static func _apply_army_consumption(row: Dictionary, army: Dictionary, money: Callable, mixed: bool) -> void:
+	var people := int(army.population)
+	var observed := 0
+	var satisfied := 0.0
+	var income := 0.0
+	var expense := 0.0
+	var totals := {}
+	for lane in army.get("armies", []):
+		var report: Dictionary = lane.get("consumption", {})
+		var days := int(report.get("days", 0))
+		var count := int(report.get("people", 0))
+		if days <= 0 or count != int(lane.population) or report.get("needs", []).is_empty():
+			continue
+		observed += count
+		satisfied += float(report.satisfaction_q16) * count / Q16
+		income += float(report.income) / days
+		for item in report.needs:
+			var id := String(item.id)
+			if not totals.has(id):
+				totals[id] = {"target": 0.0, "filled": 0.0, "cost": 0.0, "state": item.state}
+			var total: Dictionary = totals[id]
+			total.target += float(item.target) / days
+			total.filled += float(item.filled) / days
+			total.cost += float(item.cost) / days
+			expense += float(item.cost) / days
+	if observed == 0:
+		return
+	var names := EconomyCatalog.need_display_names()
+	var prefix := "随军·" if mixed else ""
+	var groups := {}
+	for id in totals:
+		var item: Dictionary = totals[id]
+		var source := "国家配给" if item.state else "个人自费"
+		if not groups.has(source):
+			groups[source] = {"target": 0.0, "filled": 0.0, "cost": 0.0}
+		var group: Dictionary = groups[source]
+		group.target += item.target
+		group.filled += item.filled
+		group.cost += item.cost
+		var qty := float(item.target) / observed
+		var cost := roundi(float(item.cost) / observed)
+		var ratio := float(item.filled) / maxf(item.target, 0.001)
+		row.demand_rows.append({
+			"id": "army_need_" + id, "name": prefix + String(names.get(id, id)),
+			"quantity_raw": qty, "quantity": "%.3f" % (qty / 1000.0),
+			"daily_cost_raw": cost, "daily_cost": "—" if item.state else money.call(cost),
+			"army_source": source, "army_ratio": ratio,
+			"army_filled": float(item.filled) / observed / 1000.0,
+		})
+	for source in groups:
+		var group: Dictionary = groups[source]
+		var ratio := float(group.filled) / maxf(group.target, 0.001)
+		row.demand_groups.append({"id": "army_" + source, "name": prefix + source,
+			"satisfaction_ratio": ratio, "daily_cost_raw": roundi(float(group.cost) / observed)})
+		if not mixed:
+			row.satisfaction_rows.append({"name": source, "value": "%.1f%%" % (ratio * 100.0)})
+	if mixed:
+		return # 驻防的职业收入和满意度仍只代表常住队列。
+	if observed != people:
+		row.demand_summary.value = "已结算 %d/%d 人" % [observed, people]
+		return
+	var inc := roundi(income / people)
+	var exp_pc := roundi(expense / people)
+	var net := inc - exp_pc
+	row.satisfaction_float = satisfied / people
+	row.satisfaction = "%.1f%%" % (row.satisfaction_float * 100.0)
+	row.income = "+%s" % money.call(inc)
+	row.expense = "−%s" % money.call(exp_pc)
+	row.net = ("−" if net < 0 else ("+" if net > 0 else "")) + String(money.call(absi(net)))
+	row.net_positive = net >= 0
+	row.income_pc_float = inc / MONEY_SCALE
+	row.expense_pc_float = exp_pc / MONEY_SCALE
+	row.net_pc_float = net / MONEY_SCALE
+	row.demand_summary.total_daily_cost = money.call(exp_pc)
+	if inc > 0:
+		row.income_rows.append({"name": "军饷", "value": row.income, "raw_per_capita": row.income_pc_float})
+	if exp_pc > 0:
+		row.expense_rows.append({"name": "自费消费", "value": row.expense, "raw_per_capita": row.expense_pc_float})
+
+
 ## 归并到地块检查器「人口」页的阶层列表（不重复叠加多族群，不扭曲常住人均收支）。
 static func apply_to_cohort_rows(rows: Array, snapshot: Dictionary, local_army: Dictionary,
 		money_formatter: Callable) -> Dictionary:
@@ -487,9 +568,10 @@ static func apply_to_cohort_rows(rows: Array, snapshot: Dictionary, local_army: 
 			UITokens.format_compact_number_cn(float(res_pop), 1), army_text]
 		target["status"] = "%s · %s" % [base_status, breakdown] \
 			if not base_status.is_empty() else breakdown
+		_apply_army_consumption(target, local_army, money_formatter, true)
 		return {"applied": true, "army_pop": army_pop, "army_funds": army_funds}
 	var wealth_pc := army_funds / maxi(army_pop, 1)
-	var ration := clampf(float(local_army.get("ration_q16", Q16)) / float(Q16), 0.0, 1.0)
+	var ration := float(local_army.get("ration_q16", Q16)) / Q16
 	rows.append({
 		"id": "cohort_local_army_soldier",
 		"name": resolve_soldier_display_name(snapshot),
@@ -522,8 +604,9 @@ static func apply_to_cohort_rows(rows: Array, snapshot: Dictionary, local_army: 
 		"living_icon": &"action.history",
 		"living_accent": UITokens.TEXT_MUTED,
 		"living_standard": "随军补给",
-		"satisfaction": "%.1f%%" % (ration * 100.0),
-		"satisfaction_float": ration,
+		"satisfaction": "待结算",
+		"satisfaction_float": 0.0,
+		"army_ration_caption": "口粮供应 %.1f%%" % (ration * 100.0),
 		"satisfaction_rows": [],
 		"satisfaction_dims_float": PackedFloat32Array(),
 		"cell_reference_dims_float": PackedFloat32Array(),
@@ -538,13 +621,12 @@ static func apply_to_cohort_rows(rows: Array, snapshot: Dictionary, local_army: 
 		"income_rows": [],
 		"expense_rows": [],
 		"demand_summary": {
-			"value": "随军补给",
-			"subtitle": "口粮与军饷由部队后勤供给",
-			"total_quantity": "0.000",
+			"value": "等待随军消费结算",
 			"total_daily_cost": "—",
 		},
 		"visible": true,
 	})
+	_apply_army_consumption(rows.back(), local_army, money_formatter, false)
 	return {"applied": true, "army_pop": army_pop, "army_funds": army_funds}
 
 

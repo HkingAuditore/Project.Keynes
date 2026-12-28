@@ -541,7 +541,21 @@ struct EconomyApi {
 
 // Free-function entry points for peers. Grouped by consumer; add new ones next
 // to their consumer and keep each a one-line forward in economy_api.cpp.
+// Presentation only. One completed market settlement, never read by simulation.
+struct ArmyConsumptionView {
+    struct Item {
+        std::string id;
+        int64_t target, filled, cost;
+        bool state;
+    };
+    int64_t people = 0, days = 0, income = 0;
+    int32_t satisfaction_q16 = 0;
+    std::vector<Item> needs;
+};
+
 namespace economy_api {
+std::shared_ptr<const ArmyConsumptionView> military_army_consumption(
+    const NativeEconomyRuntime &economy, uint64_t army_handle);
 
 // Modifier: family/ideology entity-handle validation.
 bool valid_family_effect_entity_handle(const NativeEconomyRuntime &economy,

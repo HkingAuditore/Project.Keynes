@@ -199,6 +199,8 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
         _army_personnel.population[d] = merged_pop;
         _army_personnel.funds[d] = saturating_add(
             _army_personnel.funds[d], src_funds, _saturation_count);
+        _army_personnel.pay_since_settlement[d] += _army_personnel.pay_since_settlement[s];
+        _army_personnel.pay_since_settlement[s] = 0;
         _army_personnel.epoch_income[d] = saturating_add(
             _army_personnel.epoch_income[d], _army_personnel.epoch_income[s],
             _saturation_count);
@@ -312,6 +314,11 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
         const int64_t moved_funds = whole_lane
             ? src_funds
             : mul_div_sat(src_funds, moved, src_pop, _saturation_count);
+        const int64_t pending = _army_personnel.pay_since_settlement[s];
+        int64_t observation_sat = 0;
+        const int64_t pay = whole_lane ? pending : mul_div_sat(pending, moved, src_pop, observation_sat);
+        _army_personnel.pay_since_settlement[d] += pay;
+        _army_personnel.pay_since_settlement[s] -= pay;
         const int64_t src_income = _army_personnel.epoch_income[s];
         const int64_t moved_income = whole_lane
             ? src_income
@@ -520,6 +527,7 @@ bool NativeEconomyRuntime::apply_army_lane_command(const Command &cmd,
             const size_t r = static_cast<size_t>(row);
             _army_personnel.funds[r] = saturating_add(
                 _army_personnel.funds[r], moved, _saturation_count);
+            _army_personnel.pay_since_settlement[r] += moved;
             _army_personnel.epoch_income[r] = saturating_add(
                 _army_personnel.epoch_income[r], moved, _saturation_count);
             trace_record_cashflow(_army_personnel.cell[r], army, CASHFLOW_TRANSFER,

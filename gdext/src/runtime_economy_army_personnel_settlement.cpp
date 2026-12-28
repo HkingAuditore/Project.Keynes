@@ -379,6 +379,9 @@ bool NativeEconomyRuntime::commit_structural_army_lane(const StructuralCommand &
             market_mutation_sink());
 
         _army_personnel.population[r] = lane_pop - moved;
+        int64_t observation_sat = 0;
+        auto &pending = _army_personnel.pay_since_settlement[r];
+        pending -= mul_div_sat(pending, moved, lane_pop, observation_sat);
         _army_personnel.funds[r] = lane_funds - moved_funds;
         _army_personnel.epoch_income[r] =
             _army_personnel.epoch_income[r] - moved_income;

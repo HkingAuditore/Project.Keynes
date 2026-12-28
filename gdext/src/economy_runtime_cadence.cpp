@@ -138,8 +138,15 @@ bool NativeEconomyRuntime::cell_due_investment_review(int32_t cell,
                                                       int64_t day) const {
     const int32_t i = locked_investment_cycle_days();
     const int32_t bucket = ((cell % i) + i) % i;
-    if (bucket != cycle_phase(day, _investment_cycle_start_day.get(), i))
-        return false;
+    if (bucket != cycle_phase(day, _investment_cycle_start_day.get(), i)) {
+        // Keep the ordinary slot and add one market-aligned review every
+        // two cycles. Stagger parity across cells, independent of frame time.
+        if (!laissez_faire(cell)) return false;
+        const int32_t market = cell_settlement_period_days(cell);
+        const int32_t offset = (i / market / 2) * market;
+        if (offset == 0 || cycle_phase(day, 0, 2 * i) !=
+                (cell % (2 * i) + offset) % (2 * i)) return false;
+    }
     return cell_in_market_workset(cell, day);
 }
 

@@ -1,4 +1,5 @@
 #include "country_runtime.h"
+#include "country_district_policy.h"
 #include "country_runtime_internal.h"
 #include "country_host_port.h"
 #include "modifier_api.h"
@@ -71,18 +72,9 @@ int32_t NativeCountryRuntime::country_district_limit(int32_t slot) const {
         return 1;
     }
     const int32_t era = std::max<int32_t>(0, visual_era_index_for_slot(slot));
-    int32_t base_limit = 1;
-    int32_t base_radius = kAdminDistrictDefaultRadiusCost;
-    admin_district_era_baseline(era, base_limit, base_radius);
-    int32_t bonus = 0;
-    if (_modifier_runtime != nullptr) {
-        const double raw = modifier_api::country_admin_district_limit_bonus(
-            *_modifier_runtime, make_handle(slot));
-        if (std::isfinite(raw)) {
-            bonus = static_cast<int32_t>(std::floor(raw + 1e-6));
-        }
-    }
-    return std::clamp<int32_t>(base_limit + bonus, 1, 32);
+    const double bonus = _modifier_runtime ? modifier_api::country_admin_district_limit_bonus(
+        *_modifier_runtime, make_handle(slot)) : 0.0;
+    return effective_district_limit(era, bonus);
 }
 
 int32_t NativeCountryRuntime::country_district_radius_cost(int32_t slot) const {
@@ -526,10 +518,9 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
 
     const int32_t capital = (slot < static_cast<int32_t>(capitals.size()))
         ? capitals[static_cast<size_t>(slot)] : -1;
-    const int32_t computed_limit = country_district_limit(slot);
     const int32_t limit = (worker && slot < static_cast<int32_t>(worker->country_district_limits.size()))
-        ? std::max(computed_limit, worker->country_district_limits[static_cast<size_t>(slot)])
-        : computed_limit;
+        ? worker->country_district_limits[static_cast<size_t>(slot)]
+        : country_district_limit(slot);
     const int32_t computed_radius = country_district_radius_cost(slot);
     const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
         ? std::max(computed_radius, worker->country_district_radii[static_cast<size_t>(slot)])

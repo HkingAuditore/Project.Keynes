@@ -243,7 +243,15 @@
         bool relief = false;
     };
 
+    struct TradeLane {
+        int32_t from = -1, to = -1, encoded_cost = 0;
+    };
     struct TradePlanStore {
+        std::map<uint64_t, TradeLane> lanes;
+        bool lanes_initialized = false;
+        bool market_search = false;
+        int64_t checked_today = 0, quoted_today = 0, merged_today = 0;
+
         enum Phase : int32_t { IDLE = 0, SCAN = 1, ROUTE = 2 };
         int32_t phase = IDLE;
         int64_t scan_cursor = 0;
@@ -305,6 +313,8 @@
             target_stamp.clear();
             dest_hit_stamp.clear();
             heap.clear();
+            lanes.clear();
+            lanes_initialized = market_search = false;
             route_cache_keys.clear();
             route_cache_costs.clear();
             route_cache_src_cells.clear();

@@ -59,6 +59,22 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
     const int64_t view_day = std::max<int64_t>({0, core.last_day(), published_day});
     const auto neighbours = core.neighbour_slots(slot, view_digest);
     const int32_t n_slots = static_cast<int32_t>(core._policy_handle.size());
+    // Each dossier includes the target's own partners, including the observer.
+    std::vector<Dictionary> partners(n_slots);
+    for (const auto &treaty : core.diplomacy_treaties()) {
+        const int32_t a = core.country_slot_for_handle(treaty.handle_a);
+        const int32_t b = core.country_slot_for_handle(treaty.handle_b);
+        if (a < 0 || b < 0 || a >= n_slots || b >= n_slots || a == b) continue;
+        Array kinds;
+        for (const auto kind : {DIPLO_TREATY_OPEN_BORDERS, DIPLO_TREATY_NON_AGGRESSION,
+                                DIPLO_TREATY_ALLIANCE, DIPLO_TREATY_DEFENSIVE_PACT,
+                                DIPLO_TREATY_TRADE_AGREEMENT}) {
+            if (core.treaty_in_force(a, b, kind, view_day)) kinds.push_back(int64_t(kind));
+        }
+        if (kinds.is_empty()) continue;
+        partners[a][b] = kinds;
+        partners[b][a] = kinds;
+    }
     auto pack_accept = [&](int32_t other_slot, uint8_t kind) {
         const bool standing = core.treaty_in_force(slot, other_slot, kind, view_day);
         const bool renew = standing && core.treaty_renewable(slot, other_slot, kind, view_day);
@@ -168,9 +184,10 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         entry["their_export_tariff_default_bp"] = static_cast<int64_t>(core.bilateral_export_tariff_default_bp(other, slot));
         entry["tariff_goods"] = goods_map;
         entry["export_tariff_goods"] = export_goods_map;
-        Array allies, gift_costs, gift_gains;
-        for (int32_t ally = 0; ally < n_slots; ++ally)
-            if (ally != slot && core.are_allies(other, ally) && !core.are_allies(slot, ally)) allies.push_back(ally);
+        Array allies, attacking_allies, gift_costs, gift_gains;
+        for (const auto &[ally, defensive] : core.war_call_candidates(slot, other, view_day + 1))
+            (defensive ? allies : attacking_allies).push_back(ally);
+        entry["attacking_ally_slots"] = attacking_allies;
         for (int32_t tier = 0; tier < 3; ++tier) {
             const int64_t cost = core.gift_cost(slot, tier);
             gift_costs.push_back(cost);
@@ -178,6 +195,7 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
         }
         const char *gift_reason = core.gift_block_reason(slot, other, core.gift_cost(slot, 0));
         entry["ally_slots"] = allies;
+        entry["treaty_partners"] = partners[other];
         entry["gift_costs"] = gift_costs;
         entry["gift_opinion"] = gift_gains;
         entry["gift_reason"] = String(gift_reason ? gift_reason : "");

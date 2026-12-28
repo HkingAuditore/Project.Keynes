@@ -198,6 +198,7 @@ bool MilitaryCore::step_day(int64_t day, const MilitaryWorldDigest &digest,
         const bool fighting = std::any_of(_wars.begin(), _wars.end(), [](const auto &war) { return war.active; });
         sync_fronts(view, fighting);
     }
+    dispatch_war_corps(view);
     run_corps_reinforcement(view);
     intents.insert(intents.end(), _lane_intents.begin(), _lane_intents.end());
     _lane_intents.clear();

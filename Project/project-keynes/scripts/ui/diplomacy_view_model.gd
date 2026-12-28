@@ -569,7 +569,25 @@ func _diplomacy_for_slot(slot: int) -> Dictionary:
 	out["available"] = not raw.is_empty()
 	out["truce_until"] = int(_as_dict(snapshot.get("truces", null)).get(slot, -1))
 	out["ally_names"] = PackedStringArray(Array(raw.get("ally_slots", [])).map(func(ally): return country_name(int(ally))))
+	out["attacking_ally_names"] = PackedStringArray(Array(raw.get("attacking_ally_slots", [])).map(func(ally): return country_name(int(ally))))
+	if raw.has("treaty_partners"):
+		out["partner_lines"] = _partner_lines(raw.treaty_partners)
 	return out
+
+
+func _partner_lines(partners: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var slots := partners.keys()
+	slots.sort()
+	for spec in DiplomacyProjection.TREATIES:
+		var names := PackedStringArray()
+		for partner in slots:
+			if spec.kind in partners[partner]:
+				var suffix := "（我国）" if int(partner) == _player_slot else ""
+				names.append(country_name(int(partner)) + suffix)
+		if not names.is_empty():
+			lines.append("%s：%s" % [spec.label, "、".join(names)])
+	return lines
 
 
 func evaluate_trade(target_handle: int, items: Array) -> Dictionary:

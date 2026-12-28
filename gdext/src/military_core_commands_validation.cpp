@@ -118,7 +118,7 @@ bool MilitaryCore::validate_command(MilitaryCommand &command, std::string &error
         if (!task.value) task.cells.push_back(task.cell); // validate anchor only; the executor builds the ring
         return validate_command(task, error);
     }
-    if (military_corps_batch(command.op) || (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_OBJECTIVE)
+    if (command.op == MCMD_WAR_STRATEGY || military_corps_batch(command.op) || (command.op >= MCMD_CORPS_CREATE && command.op <= MCMD_FRONT_SET_ORDER) || command.op == MCMD_FRONT_SET_OBJECTIVE)
         return validate_corps(command, error);
     if (individual_order_targets_corps(*this, command)) { error = "corps_managed_army"; return false; }
     switch (command.op) {

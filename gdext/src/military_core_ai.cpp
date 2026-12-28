@@ -722,4 +722,6 @@ void MilitaryCore::raise_ai_alarms(int64_t day, uint64_t first_new_front) {
     _ai_lost_ground.clear();
 }
 
+#include "military_core_war_dispatch.inc"
+
 } // namespace pk

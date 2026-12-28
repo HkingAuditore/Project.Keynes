@@ -6,6 +6,8 @@
     int32_t invasion_odds_bp(int32_t us, int32_t enemy) const;
     CombatForce position_force(int32_t cell, int32_t country, const MilitaryWorldDigest &digest) const;
     MilitaryFrontAssessment assess_front(const MilitaryFront &line, int side, const std::vector<uint8_t> &sight, int order = -1, bool include_days = true) const;
+    void dispatch_war_corps(const MilitaryWorldDigest &digest);
+    void release_war_corps();
     void prepare_front_assessments(int32_t observer);
     int64_t visible_heads(int32_t cell, int32_t country) const;
     void prepare_neighbor_outlooks(int32_t observer);

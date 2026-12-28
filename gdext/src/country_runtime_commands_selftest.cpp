@@ -32,6 +32,41 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
         error = "country_protocol_test_country_missing";
         return false;
     }
+    // A v20 save could have no construction channel. Reject the same
+    // combination in v21 rather than silently repairing new corruption.
+    if (_political_regime_index.count("investment_ban") &&
+        _political_regime_index.count("non_intervention") &&
+        _political_regime_index.count("subsidized_construction") &&
+        _political_regime_slot_ids.size() >= 3) {
+        NativeCountryRuntime fixture(*this);
+        fixture._modifier_runtime = nullptr;
+        auto &rows = fixture._countries;
+        const auto n = _political_regime_slot_ids.size();
+        const size_t base = slot * n;
+        rows.political_regime_id[slot] = rows.political_regime_slot_laws[base] =
+            _political_regime_index.at("non_intervention");
+        rows.political_regime_slot_laws[base + 2] = _political_regime_index.at("investment_ban");
+        uint32_t caps = 0;
+        for (size_t i = 0; i < n; ++i)
+            caps |= _political_regime_capability_bits[rows.political_regime_slot_laws[base + i]];
+        rows.political_regime_capability_bits[slot] = caps;
+        std::vector<uint8_t> bytes;
+        if (!fixture.encode_save(bytes, error)) return false;
+        std::string refused;
+        if (fixture.decode_save(bytes, refused) || refused != "country_save_political_regime_incompatible") {
+            error = "country_investment_conflict_accepted";
+            return false;
+        }
+        bytes[4] = 20;
+        if (!fixture.decode_save(bytes, error)) return false;
+        if (fixture._countries.political_regime_id[slot] != _political_regime_index.at("subsidized_construction") ||
+            fixture._countries.political_regime_slot_laws[base + 2] != _political_regime_index.at("investment_ban") ||
+            fixture._countries.political_regime_capability_bits[slot] != (caps | CountryApi::CAP_TREASURY_CONSTRUCTION) ||
+            fixture._country_technologies != _country_technologies) {
+            error = "country_investment_legacy_repair_failed";
+            return false;
+        }
+    }
     // Two-cell protocol fixture: reproduce a v18 worker release next to the
     // capital, including the old CPD2 identity used by the economy section.
     if (_cell_count == 2 && _countries.territory_count[slot] == 2) {
@@ -77,10 +112,10 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
             error = "country_protocol_modern_release_invalid_hash_accepted";
             return false;
         }
-        static_assert(CountryApi::SCHEMA_VERSION == 20, "Review legacy PKCN fixture layout");
+        static_assert(CountryApi::SCHEMA_VERSION == 21, "Review legacy PKCN fixture layout");
         auto &payload = old.canonical_pkcn;
         const size_t decree_bytes = legacy._admin_districts.size() * 2;
-        if (payload.size() < 12 + decree_bytes || old.country_schema_version != 20) return false;
+        if (payload.size() < 12 + decree_bytes || old.country_schema_version != 21) return false;
         payload.erase(payload.end() - 4 - decree_bytes, payload.end() - 4);
         // v19 added a slot count and law indices after each country row.
         size_t cursor = 2 * 4 + 4 * 8 + 9 * 4; // PKCN fixed header

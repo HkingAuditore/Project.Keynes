@@ -7,6 +7,8 @@
 
 namespace pk {
 namespace {
+constexpr uint32_t TRADE_LANES_V1 = 0x314e4c54; // TLN1
+
 
 template<class... Value>
 bool fields(CheckpointWriter &out, const Value &...value) {
@@ -200,6 +202,14 @@ std::vector<uint8_t> EconomyAuthorityTransfer::capture_trade_continuation(
     // rebuild it after two countries have drifted apart.
     out.field(runtime._country_trade_contact_stride);
     out.rows(runtime._country_trade_contact, checkpoint_scalar);
+    const auto &p = runtime._trade_plan;
+    // An untouched legacy save must still hash byte-for-byte before its first tick.
+    if (p.lanes_initialized || p.market_search || !p.lanes.empty()) {
+        fields(out, TRADE_LANES_V1, p.lanes_initialized, p.market_search,
+               static_cast<uint32_t>(p.lanes.size()));
+        for (const auto &[key, lane] : p.lanes)
+            fields(out, key, lane.from, lane.to, lane.encoded_cost);
+    }
     return std::move(out.bytes);
 }
 
@@ -242,20 +252,41 @@ bool EconomyAuthorityTransfer::restore_trade_continuation(
         shared.assign(totals.begin(), totals.end());
         return true;
     };
-    auto &research = runtime._epoch_research_demand_by_cell;
-    auto &by_market = runtime._epoch_research_demand_by_market;
-    auto &good = runtime._epoch_research_good_id;
-    research.clear();
-    if (!read_demand(runtime._epoch_colonization_demand_by_cell, runtime._epoch_colonization_demand_by_market) ||
-        !read_demand(runtime._epoch_era_demand_by_cell, runtime._epoch_era_demand_by_market) ||
-        !read_demand(runtime._epoch_military_demand_by_cell, runtime._epoch_military_demand_by_market) ||
+    // Stage all columns. Even a malformed last lane must leave the live
+    // demand, clock and route state untouched.
+    std::vector<int64_t> research, by_market;
+    std::vector<std::pair<uint64_t, int64_t>> colonization, shared_colonization,
+        era, shared_era, military, shared_military;
+    int32_t good = -1;
+    if (!read_demand(colonization, shared_colonization) ||
+        !read_demand(era, shared_era) || !read_demand(military, shared_military) ||
         !in.field(good) || good < -1 || good >= market.good_count.get() ||
         !in.rows(research, checkpoint_scalar) || (!research.empty() && research.size() != cells)) return false;
     int32_t countries = 0;
     std::vector<uint8_t> contact;
-    if (!in.field(countries) || !in.rows(contact, checkpoint_scalar) || in.cursor != in.size ||
+    if (!in.field(countries) || !in.rows(contact, checkpoint_scalar) ||
         countries < 0 || static_cast<size_t>(countries) > cells ||
         contact.size() != static_cast<size_t>(countries) * static_cast<size_t>(countries)) return false;
+    if (in.cursor < in.size) {
+        uint32_t version = 0, count = 0;
+        if (!fields(in, version, plan.lanes_initialized, plan.market_search, count) ||
+            version != TRADE_LANES_V1 || count > (in.size - in.cursor) / 20) return false;
+        for (uint32_t i = 0; i < count; ++i) {
+            uint64_t key = 0;
+            NativeEconomyRuntime::TradeLane lane;
+            if (!fields(in, key, lane.from, lane.to, lane.encoded_cost) ||
+                lane.from < 0 || lane.to < 0 || static_cast<size_t>(lane.from) >= cells ||
+                static_cast<size_t>(lane.to) >= cells || key >> 63 ||
+                NativeEconomyRuntime::decode_route_cache_cost(lane.encoded_cost) <= 0 ||
+                (!plan.lanes.empty() && key <= plan.lanes.rbegin()->first)) return false;
+            const int32_t a = market.cell_to_market[lane.from], b = market.cell_to_market[lane.to];
+            if (a < 0 || b < 0 || a == b || a >= market.market_count.get() || b >= market.market_count.get() ||
+                NativeEconomyRuntime::trade_route_cache_key(a, b, static_cast<int32_t>(key >> 60)) != key)
+                return false;
+            plan.lanes.emplace_hint(plan.lanes.end(), key, lane);
+        }
+        if (in.cursor != in.size) return false;
+    }
     for (size_t a = 0; a < static_cast<size_t>(countries); ++a) {
         if (contact[a * countries + a] != 1) return false;
         for (size_t b = 0; b < a; ++b)
@@ -330,6 +361,26 @@ bool EconomyAuthorityTransfer::restore_trade_continuation(
         plan.target_signal.assign(cells, -1);
         plan.target_stamp.assign(cells, 0);
     }
+    std::vector<uint8_t> present(market.stock.size(), 0);
+    for (const auto &entry : keys) {
+        const int32_t m = static_cast<int32_t>(entry.first >> 32);
+        const int32_t g = static_cast<int32_t>(entry.first);
+        if (!valid_pair(m, g) || present[market.index(m, g)]) return false;
+        present[market.index(m, g)] = 1;
+    }
+    for (size_t i = 0; i < history.size(); ++i) {
+        if (!valid_cell_good(history[i].key) || (i && history[i].key <= history[i - 1].key) ||
+            history[i].deadline_reported > 1) return false;
+    }
+    runtime._epoch_colonization_demand_by_cell.swap(colonization);
+    runtime._epoch_colonization_demand_by_market.swap(shared_colonization);
+    runtime._epoch_era_demand_by_cell.swap(era);
+    runtime._epoch_era_demand_by_market.swap(shared_era);
+    runtime._epoch_military_demand_by_cell.swap(military);
+    runtime._epoch_military_demand_by_market.swap(shared_military);
+    runtime._epoch_research_good_id = good;
+    runtime._epoch_research_demand_by_cell.swap(research);
+    runtime._epoch_research_demand_by_market.swap(by_market);
     runtime._country_trade_contact_stride = countries;
     runtime._country_trade_contact = std::move(contact);
     runtime._trade_plan = std::move(plan);
@@ -339,18 +390,19 @@ bool EconomyAuthorityTransfer::restore_trade_continuation(
     runtime._trade_topology.topology_hash = topology_hash;
     runtime._trade_topology.topology_generation = topology_generation;
     runtime._trade_active_keys.clear();
-    runtime._trade_active_key_present.assign(market.stock.size(), 0);
+    runtime._trade_active_key_present.swap(present);
+    runtime._trade_active_key_idle_cycles.clear();
     for (const auto &[key, idle] : keys) {
-        const int32_t cell = static_cast<int32_t>(key >> 32);
-        const int32_t good = static_cast<int32_t>(key);
-        if (!valid_pair(cell, good) || runtime._trade_active_key_present[market.index(cell, good)]) return false;
         runtime._trade_active_keys.push_back(key);
-        runtime._trade_active_key_present[market.index(cell, good)] = 1;
         if (idle != 0) runtime._trade_active_key_idle_cycles.emplace(key, idle);
     }
+    runtime._trade_signal_clock_keys.clear();
+    runtime._trade_signal_first_seen_day.clear();
+    runtime._trade_signal_first_dispatch_day.clear();
+    runtime._trade_signal_last_attempt_day.clear();
+    runtime._trade_signal_last_rejection_reason.clear();
+    runtime._trade_signal_deadline_reported.clear();
     for (const auto &row : history) {
-        if (!valid_cell_good(row.key) || (!runtime._trade_signal_clock_keys.empty() && row.key <= runtime._trade_signal_clock_keys.back()) ||
-            row.deadline_reported > 1) return false;
         runtime._trade_signal_clock_keys.push_back(row.key);
         runtime._trade_signal_first_seen_day.push_back(row.seen);
         runtime._trade_signal_first_dispatch_day.push_back(row.dispatched);

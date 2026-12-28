@@ -472,6 +472,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     _epoch_ceiling_research_requested.resize(market_store().market_count.get(), 0);
     _epoch_ceiling_research_delivered.resize(market_store().market_count.get(), 0);
     _epoch_offered_supply_ema = _market_signals.offered_supply_ema;
+    freeze_bullion_export_targets();
     _epoch_producer_sellable_current.assign(_market_signals.good_ids.size(), 0);
     _epoch_producer_merchant_sold_current.assign(
         _market_signals.good_ids.size(), 0);

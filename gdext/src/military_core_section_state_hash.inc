@@ -36,6 +36,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<uint8_t>(h, row.closing);
         h = mix_scalar<uint8_t>(h, row.recalling);
         h = mix_scalar<int64_t>(h, row.opening);
+        if (row.assigned_war) { h = mix_scalar<int32_t>(h, row.assigned_war); h = mix_scalar<uint8_t>(h, row.manual_front); }
         h = mix_scalar<uint8_t>(h, row.activity);
         h = mix_scalar<int32_t>(h, row.resume_q16);
         for (auto value : row.blocked_q16) h = mix_scalar<int32_t>(h, value);
@@ -65,6 +66,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, f.war);
         h = mix_scalar<int64_t>(h, f.last_contact);
         for (auto order : f.orders) h = mix_scalar<uint8_t>(h, order);
+        if (f.manual_order[0] || f.manual_order[1]) h = mix_scalar<uint8_t>(h, f.manual_order[0] + 2 * f.manual_order[1]);
         for (auto cell : f.objective) h = mix_scalar<int32_t>(h, cell);
         for (auto notice : f.objective_notice) h = mix_scalar<uint8_t>(h, notice);
         for (auto id : f.merged_from) h = mix_scalar<uint64_t>(h, id);
@@ -354,6 +356,7 @@ uint64_t MilitaryCore::state_hash() const {
         h = mix_scalar<int32_t>(h, w.score_battle_q16);
         h = mix_scalar<int32_t>(h, w.score_occupation_q16);
         h = mix_scalar<int32_t>(h, w.archived_battle_q16);
+        if (w.strategy[0] != 1 || w.strategy[1] != 1) h = mix_scalar<uint8_t>(h, w.strategy[0] + 4 * w.strategy[1]);
         h = mix_scalar<int32_t>(h, w.archived_occupation_q16);
         h = mix_scalar<int32_t>(h, w.global_occupation_q16);
         h = mix_scalar<int64_t>(h, w.casualty_baseline);

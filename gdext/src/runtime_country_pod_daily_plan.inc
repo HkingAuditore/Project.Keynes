@@ -1,6 +1,7 @@
 bool RuntimeCountryPodAuthority::plan_day(
         int64_t day, uint64_t input_generation, RuntimeCountryPodPlan &plan,
-        std::string &error, const std::vector<RuntimeCountryCommand> *observations) {
+        std::string &error, const std::vector<RuntimeCountryCommand> *observations,
+        const std::vector<double> &district_bonuses) {
     error.clear();
     plan = RuntimeCountryPodPlan{};
     if (!_bootstrapped) {
@@ -35,6 +36,15 @@ bool RuntimeCountryPodAuthority::plan_day(
             return ResolveOrder{lhs.effective_day, lhs.sequence, lhs.submit_order, lhs.request_id} <
                 ResolveOrder{rhs.effective_day, rhs.sequence, rhs.submit_order, rhs.request_id};
         });
+    // Country-only hosts retain their captured limits without a Modifier view.
+    if (!district_bonuses.empty()) {
+        if (district_bonuses.size() != _state.country_count) {
+            error = "country_district_bonus_shape_mismatch";
+            return false;
+        }
+        if (refresh_district_limits(plan.next_state, _catalog, district_bonuses))
+            plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+    }
     plan.header.work_units = plan.commands.size();
     for (auto it = plan.commands.begin(); it != plan.commands.end();) {
         const RuntimeCountryCommand &command = *it;

@@ -27,6 +27,7 @@
 //   (contract §3: family effects and commander candidates are a later step),
 //   but the storage and the merge/disembark paths already handle them.
 
+#include "economy_api.h"
 #include <cstdint>
 #include <vector>
 
@@ -82,6 +83,9 @@ public:
     std::vector<int64_t> funds;
     std::vector<int64_t> epoch_income;
     std::vector<int64_t> epoch_expense;
+    // Transient observations, rebuilt on settlement after a load.
+    std::vector<ArmyConsumptionView> consumption;
+    std::vector<int64_t> pay_since_settlement;
     // Q16 [0, 1]. `satisfaction_q16` is the population-weighted fill ratio of
     // the lane's non-state-supplied needs; `survival_q16` only the survival
     // basket (food + clothing); `ration_q16` is the Military-published

@@ -73,7 +73,7 @@ static func build_attacker_payload(vm, sheet: Dictionary, handle: int) -> Dictio
 		"defender_name": String(sheet.get("name", "敌国")),
 		"defender_color": UITokens.DOSSIER_OXBLOOD,
 		"border_note": String(sheet.get("note", "")),
-		"allies": PackedStringArray((sheet.get("diplomacy", {}) as Dictionary).get("ally_names", PackedStringArray())),
+		"support_lines": DiplomacyProjection.war_support_lines(sheet.get("diplomacy", {})),
 		"compare": sheet.get("compare", []),
 		"locate_cell": int(sheet.get("locate_cell", -1)),
 	}

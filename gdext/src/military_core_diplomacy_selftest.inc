@@ -195,6 +195,24 @@ bool test_diplomacy_and_opinion(const MilitaryTerrainInput &t, std::string &repo
     ST_CHECK(sim.core.are_allies(0, 3) && sim.core.are_allies(0, 2) && sim.core.are_allies(1, 2),
              "diplomacy: all three alliances established");
 
+    {
+        MilitaryCore preview = sim.core;
+        auto calls = preview.war_call_candidates(0, 1, sim.day + 1);
+        ST_CHECK(calls.size() == 1 && calls.front() == std::make_pair(3, false),
+                 "war preview: only exclusive attacking ally is called");
+        auto &partner = preview.ensure_diplo_treaty(h0, h3);
+        partner.alliance = 0;
+        partner.defensive_pact = 1;
+        ST_CHECK(preview.war_call_candidates(0, 1, sim.day + 1).empty(),
+                 "war preview: defensive pact does not support aggression");
+        calls = preview.war_call_candidates(1, 0, sim.day + 1);
+        ST_CHECK(calls.size() == 1 && calls.front() == std::make_pair(3, true),
+                 "war preview: defender can call a defensive pact partner");
+        preview.ensure_diplo_treaty(h1, h3).nap_cooldown_until = sim.day + 5;
+        ST_CHECK(preview.war_call_candidates(1, 0, sim.day + 1).empty(),
+                 "war preview: cooldown prevents joining");
+    }
+
     // Advance past NAP breach cooldown (use forced declaration to test alliance call-to-arms cleanly).
     {
         MilitaryCommand w;

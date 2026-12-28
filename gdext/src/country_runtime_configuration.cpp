@@ -132,7 +132,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
             "tech.free_migration_charter",
             "",
             "",
-            "tech.fiscal_non_intervention",
+            "tech.private_investment_charter",
             "",
         };
         authored_slot_ids = {
@@ -142,8 +142,8 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
         };
         authored_slot_defaults = {5, 3, 2};
         authored_law_slots = {2, 1, 2, 1, 0, 0};
-        authored_incompat_offsets.assign(_political_regime_ids.size() + 1u, 0);
-        authored_incompat_ids.clear();
+        authored_incompat_offsets = {0, 0, 0, 1, 1, 2, 2};
+        authored_incompat_ids = {4, 2};
     }
     if (authored_regime_caps.size() != _political_regime_ids.size())
         return fail("political_regime_catalog_shape_invalid");

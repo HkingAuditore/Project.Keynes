@@ -75,6 +75,11 @@
                     const int32_t right = countries.political_regime_slot_laws[base + t];
                     for (int32_t e = begin; e < end; ++e) {
                         if (_political_regime_incompatible_ids[static_cast<size_t>(e)] == right) {
+                            // Validate the original v19/v20 capability bits and business
+                            // hash before normalizing this formerly legal combination.
+                            if (version <= 20 && s == 0 &&
+                                _political_regime_ids[left] == "non_intervention" &&
+                                _political_regime_ids[right] == "investment_ban") continue;
                             error = "country_save_political_regime_incompatible";
                             return false;
                         }

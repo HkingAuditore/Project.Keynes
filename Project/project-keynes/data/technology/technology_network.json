@@ -81098,7 +81098,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁国家投资法律「不干预」；国内贸易容量 +4%",
+      "effect_summary": "国内贸易容量 +4%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -81203,13 +81203,13 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [],
-      "terminal_reason": "本节点作为法律制度末端节点，专门解锁国家投资法律「不干预」。",
+      "terminal_reason": "财政管理简化后，国内贸易容量提高。",
       "topology_review": {
         "expected_hard_family_ids": [
           "branch.commerce_finance",
           "backbone.institutions_exchange"
         ],
-        "rationale": "该节点承接官僚与市场制度，解锁国家财政不干预法律。",
+        "rationale": "该节点承接官僚与市场制度，降低国内贸易的行政阻力。",
         "role": "terminal_institution"
       }
     },
@@ -81234,7 +81234,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁民间投资法律「自由市场」；国内贸易容量 +5%",
+      "effect_summary": "同时解锁「自由市场」和「不干预」，先实行自由市场才能退出国家建设。国内贸易容量 +5%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -81339,12 +81339,12 @@
       ],
       "starter_capability_tags": [],
       "support_buildings": [],
-      "terminal_reason": "本节点作为法律制度末端节点，专门解锁民间投资法律「自由市场」。",
+      "terminal_reason": "本节点同时解锁「自由市场」和「不干预」。",
       "topology_review": {
         "expected_hard_family_ids": [
           "branch.commerce_finance"
         ],
-        "rationale": "该节点承接市场与货币制度，解锁民间投资法律。",
+        "rationale": "该节点承接市场与货币制度，同时解锁民间投资和国家退出民用建设的法律。",
         "role": "terminal_institution"
       }
     },

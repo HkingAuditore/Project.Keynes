@@ -555,8 +555,8 @@ static func _gm_try_apply_prosper_regime(host, country, entry: Dictionary,
 	var active_keys: PackedStringArray = politics.get("active_regime_keys", PackedStringArray())
 	var completed: PackedStringArray = snap.get("technology_ids", PackedStringArray())
 	var targets := [
-		{"law": &"non_intervention", "tech": "tech.fiscal_non_intervention"},
 		{"law": &"free_market", "tech": "tech.private_investment_charter"},
+		{"law": &"non_intervention", "tech": "tech.private_investment_charter"},
 		{"law": &"free_movement", "tech": "tech.free_migration_charter"},
 	]
 	var pending_any := false

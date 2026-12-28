@@ -133,7 +133,7 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
                         group.cell, bom_group, item.quantity, frozen,
                         resolved_good, resolved_daily)) continue;
             } else {
-                if (!is_storable_nonmonetary_good(resolved_good) ||
+                if (!is_storable_good(resolved_good) ||
                     !good_input_candidate_available(group.cell, resolved_good, frozen))
                     continue;
             }
@@ -363,7 +363,7 @@ bool NativeEconomyRuntime::resolve_construction_group_material(
         for (int32_t cursor = begin; cursor < end; ++cursor) {
             const ConstructionCandidate &candidate =
                 _building_construction_candidates[cursor];
-            if (!is_storable_nonmonetary_good(candidate.good_id) ||
+            if (!is_storable_good(candidate.good_id) ||
                 !good_input_candidate_available(cell, candidate.good_id, frozen)) {
                 continue;
             }
@@ -402,7 +402,7 @@ bool NativeEconomyRuntime::resolve_construction_group_material(
         out_physical = best_physical;
         return out_physical > 0;
     }
-    if (!is_storable_nonmonetary_good(preferred.good_id) ||
+    if (!is_storable_good(preferred.good_id) ||
         !good_input_candidate_available(cell, preferred.good_id, frozen)) {
         return false;
     }
@@ -411,12 +411,10 @@ bool NativeEconomyRuntime::resolve_construction_group_material(
     return out_physical > 0;
 }
 
-bool NativeEconomyRuntime::is_storable_nonmonetary_good(int32_t good) const {
+bool NativeEconomyRuntime::is_storable_good(int32_t good) const {
     return good >= 0 &&
         good < static_cast<int32_t>(_good_storage_modes.size()) &&
-        good < static_cast<int32_t>(_good_monetary_issue_values.size()) &&
-        _good_storage_modes[good] == 0 &&
-        _good_monetary_issue_values[good] <= 0;
+        _good_storage_modes[good] == 0;
 }
 
 int32_t NativeEconomyRuntime::resolved_maintenance_horizon_days(
@@ -441,7 +439,7 @@ int64_t NativeEconomyRuntime::merchant_protected_reserve(int32_t signal) const {
 
 int64_t NativeEconomyRuntime::maintenance_settlement_price(
         int32_t cell, int32_t good, int64_t &sat) const {
-    if (!is_storable_nonmonetary_good(good)) return 0;
+    if (!is_storable_good(good)) return 0;
     int64_t retail = 0;
     if (cell >= 0 && cell < _cell_count.get() &&
         good_market_available(cell, good, true)) {
@@ -510,7 +508,7 @@ void NativeEconomyRuntime::resolve_building_maintenance_csr() {
             if (item < 0 || item >= static_cast<int32_t>(
                     _building_maintenance_author_goods.size())) continue;
             const GoodAmount &row = _building_maintenance_author_goods[item];
-            if (!is_storable_nonmonetary_good(row.good_id) || row.quantity <= 0)
+            if (!is_storable_good(row.good_id) || row.quantity <= 0)
                 continue;
             _building_maintenance_goods.push_back(row);
             _building_maintenance_construction_groups.push_back(-1);
@@ -525,7 +523,7 @@ void NativeEconomyRuntime::resolve_building_maintenance_csr() {
             for (int32_t item = type.construction_begin;
                  item < type.construction_begin + type.construction_count; ++item) {
                 const GoodAmount &bom = _building_construction_goods[item];
-                if (!is_storable_nonmonetary_good(bom.good_id) || bom.quantity <= 0)
+                if (!is_storable_good(bom.good_id) || bom.quantity <= 0)
                     continue;
                 int64_t daily = bom.quantity / std::max(1, horizon);
                 if (daily <= 0) daily = 1;

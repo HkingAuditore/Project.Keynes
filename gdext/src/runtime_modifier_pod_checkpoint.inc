@@ -87,8 +87,12 @@ bool RuntimeModifierPodAuthority::restore(const uint8_t *data, size_t size,
             return false;
         }
     }
+    // Only the two non-intervention multipliers changed. The serialized
+    // entries refer to the same definition indices; re-evaluate on restore.
+    const bool investment_update = catalog_hash == 11388681576816046187ULL &&
+        _catalog.catalog_hash == 2808384789531221356ULL;
     if (!_configured || abi != RUNTIME_MODIFIER_POD_ABI_VERSION ||
-        catalog_hash != _catalog.catalog_hash) {
+        (catalog_hash != _catalog.catalog_hash && !investment_update)) {
         error = "modifier_pod_save_catalog_mismatch";
         return false;
     }

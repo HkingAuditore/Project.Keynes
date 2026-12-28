@@ -223,8 +223,8 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
     const auto &old = market_store();
     std::vector<int32_t> destination_cells(new_market_count, 0);
     for (const int32_t market : new_cell_to_market) ++destination_cells[market];
-    std::vector<int32_t> fixed_prices(goods);
-    for (int32_t g = 0; g < goods; ++g) fixed_prices[g] = monetary_fixed_price(g);
+    std::vector<int32_t> face_values(goods);
+    for (int32_t g = 0; g < goods; ++g) face_values[g] = monetary_face_value(g);
 
     // Market numbers can change even for untouched cells. Only allocate
     // weighted accumulators for destinations which actually need them.
@@ -243,8 +243,8 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
         for (int32_t g = 0; g < goods; ++g) {
             new_stock[target + g] = std::max<int64_t>(0, old.stock[first + g]);
             new_demand_ema[target + g] = std::max<int64_t>(0, old.demand_ema[first + g]);
-            new_price[target + g] = fixed_prices[g] > 0 ? fixed_prices[g] :
-                std::clamp<int32_t>(old.price[first + g], PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX);
+            new_price[target + g] = std::clamp<int32_t>(old.price[first + g],
+                std::max<int32_t>(PRICE_NUMERIC_GUARD_MIN, face_values[g]), PRICE_NUMERIC_GUARD_MAX);
             new_shortage[target + g] = old.last_shortage_q16[first + g];
         }
     }
@@ -448,17 +448,13 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
                 static_cast<size_t>(m) * static_cast<size_t>(goods) +
                 static_cast<size_t>(g);
             const size_t weighted = static_cast<size_t>(accumulator_row[m]) * goods + g;
-            const int32_t fixed_price = fixed_prices[g];
-            int64_t resolved_price = fixed_price > 0
-                ? fixed_price
-                : _good_default_price[static_cast<size_t>(g)];
-            if (fixed_price <= 0) {
-                if (price_weight_total[weighted] > 0) {
-                    resolved_price = price_weighted_sum[weighted] / price_weight_total[weighted];
-                } else if (fallback_price_count[weighted] > 0) {
-                    resolved_price = fallback_price_sum[weighted] / fallback_price_count[weighted];
-                }
+            int64_t resolved_price = _good_default_price[static_cast<size_t>(g)];
+            if (price_weight_total[weighted] > 0) {
+                resolved_price = price_weighted_sum[weighted] / price_weight_total[weighted];
+            } else if (fallback_price_count[weighted] > 0) {
+                resolved_price = fallback_price_sum[weighted] / fallback_price_count[weighted];
             }
+            resolved_price = std::max<int64_t>(resolved_price, face_values[g]);
             new_price[idx] = static_cast<int32_t>(std::clamp<int64_t>(
                 resolved_price, PRICE_NUMERIC_GUARD_MIN, PRICE_NUMERIC_GUARD_MAX));
             if (shortage_weight_total[weighted] > 0) {
@@ -470,6 +466,27 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
         }
     }
 
+    // Market numbers are dense. A distant merger can renumber both endpoints
+    // without changing their members, anchors or physical transport costs.
+    decltype(_trade_plan.lanes) retained;
+    if (!_trade_plan.lanes.empty()) {
+        std::vector<int32_t> remap(old_market_count, -1);
+        for (int32_t m = 0; m < old_market_count; ++m) {
+            const auto first = _market_cell_offsets[m], end = _market_cell_offsets[m + 1];
+            if (first == end) continue;
+            const int32_t next = new_cell_to_market[_market_cells[first]];
+            if (destination_cells[next] != end - first ||
+                _market_anchor_cells[m] != new_market_anchor_cells[next]) continue;
+            if (std::all_of(_market_cells.begin() + first, _market_cells.begin() + end,
+                    [&](int32_t c) { return new_cell_to_market[c] == next; })) remap[m] = next;
+        }
+        for (const auto &[key, lane] : _trade_plan.lanes) {
+            const int32_t a = remap[old.cell_to_market[lane.from]];
+            const int32_t b = remap[old.cell_to_market[lane.to]];
+            if (a >= 0 && b >= 0 && a != b)
+                retained.emplace(trade_route_cache_key(a, b, static_cast<int32_t>(key >> 60)), lane);
+        }
+    }
     // Atomically install the new MarketStore layout and metadata.
     market_store().market_count = new_market_count;
     market_store().price_ceilings.clear();
@@ -487,6 +504,7 @@ bool NativeEconomyRuntime::reconcile_market_topology(bool restoring, std::string
     _trade_active_keys.clear();
     _trade_active_key_idle_cycles.clear();
     _trade_plan.clear_transient();
+    _trade_plan.lanes.swap(retained);
     reset_local_startup_demand();
     mark_market_signal_full_rebuild("market_topology_reconciled");
     mark_input_reserve_full_rebuild("market_topology_reconciled");

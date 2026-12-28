@@ -121,6 +121,26 @@ Dictionary DCWorldExt::get_military_army(int64_t army) {
     // folds their individual custody records into its main lane.
     out["serving_population"] = core->corps_member(core->army_handle(slot)) ? armies.cached_headcount[s] : 0;
     out["lane_funds"] = lane_funds;
+    if (published && s < published->lane_consumption.size() && published->lane_consumption[s]) {
+        const auto &view = *published->lane_consumption[s];
+        Dictionary report;
+        report["people"] = view.people;
+        report["days"] = view.days;
+        report["income"] = view.income;
+        report["satisfaction_q16"] = view.satisfaction_q16;
+        Array needs;
+        for (const auto &item : view.needs) {
+            Dictionary need;
+            need["id"] = String::utf8(item.id.c_str());
+            need["target"] = item.target;
+            need["filled"] = item.filled;
+            need["cost"] = item.cost;
+            need["state"] = item.state;
+            needs.push_back(need);
+        }
+        report["needs"] = needs;
+        out["lane_consumption"] = report;
+    }
     out["lane_pay_supported"] = published ? published->lane_pay_supported :
         army_lane_pay_supported(static_cast<const NativeEconomyRuntime *>(_economy_runtime));
     out["personnel"] = lane_population >= 0 ? lane_population : armies.cached_headcount[s];

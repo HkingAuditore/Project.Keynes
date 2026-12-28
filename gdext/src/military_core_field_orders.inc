@@ -39,7 +39,7 @@ const char *MilitaryCore::field_order_error(const MilitaryCommand &cmd) const {
         auto group = field_group(_corps, id);
         if (group == _corps.end() || group->id != id || group->country != cmd.country || group->is_template)
             return "corps_unknown";
-        if (group->front || group->opening) return "front_command_required";
+        if (group->assigned_war || group->front || group->opening) return "front_command_required";
         if (group->closing || group->recalling || group->armies.empty() || !group->returns.empty() ||
             ((merge || split) && (!group->incoming.empty() || !group->transfers.empty()))) return "corps_busy";
         if (group->armies.size() != 1) return "corps_scattered";

@@ -11,6 +11,7 @@
 
 namespace pk {
 
+struct ArmyConsumptionView;
 class MilitaryCore;
 struct MilitaryCatalog;
 class ModifierRuntime;
@@ -81,6 +82,7 @@ struct RuntimeMilitaryFrame {
     bool lane_pay_supported = false;
     std::vector<int64_t> lane_population;
     std::vector<int64_t> lane_funds;
+    std::vector<std::shared_ptr<const ArmyConsumptionView>> lane_consumption;
     godot::Dictionary result;
 };
 

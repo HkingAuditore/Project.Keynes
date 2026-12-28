@@ -1,5 +1,6 @@
 #include "economy_runtime_trade_includes.inc"
 #include "terrain_movement_cost.h"
+#include <map>
 
 namespace pk {
 
@@ -515,6 +516,58 @@ int32_t NativeEconomyRuntime::trade_edge_cost(
 
 #include "economy_runtime_trade_pricing.inc"
 
+// Without a first shipment there is no export EMA. Freeze a single cycle of
+// outstanding domestic demand, shared by the connected surplus mines. This is
+// a procurement target only. Routing, cash, freight and profit still gate trade.
+void NativeEconomyRuntime::freeze_bullion_export_targets() {
+    _epoch_bullion_export_target.clear();
+    const int32_t markets = market_store().market_count.get();
+    if (_trade_runtime_mode.get() != 2 || !_trade_topology.ready || markets < 2 ||
+        _startup_monetary_good_indices.empty()) return;
+    // The catalog accepts gold as the sole monetary good.
+    const int32_t good = _startup_monetary_good_indices.front();
+    struct Pool { int64_t deficit = 0, supply = 0; };
+    std::map<std::pair<int32_t, int32_t>, Pool> pools;
+    struct Source { int32_t market; int64_t supply; Pool *pool; };
+    std::vector<Source> sources;
+    const int64_t days = std::max(1, _epoch_days.get());
+    for (int32_t m = 0; m < markets; ++m) {
+        const auto lane = market_store().index(m, good);
+        int64_t demand = market_store().demand_ema[lane];
+        int64_t offered = 0, business = 0;
+        for (int32_t k = _market_cell_offsets[m]; k < _market_cell_offsets[m + 1]; ++k) {
+            const int32_t sig = market_signal_index(_market_cells[k], good);
+            if (sig < 0) continue;
+            offered = saturating_add(offered, _epoch_offered_supply_ema[sig], _saturation_count);
+            business = saturating_add(business, _epoch_business_demand_ema[sig], _saturation_count);
+        }
+        demand = std::max(demand, business);
+        if (demand == offered) continue;
+        int32_t anchor = -1;
+        if (!trade_market_good_eligible(m, good, anchor)) continue;
+        auto &pool = pools[{_epoch_cell_country[anchor], _trade_topology.component[anchor]}];
+        if (offered > demand) {
+            const int64_t surplus = saturating_mul(offered - demand, days, _saturation_count);
+            pool.supply = saturating_add(pool.supply, surplus, _saturation_count);
+            sources.push_back({m, surplus, &pool});
+        } else {
+            const int64_t need = saturating_mul(demand - offered, days, _saturation_count);
+            pool.deficit = saturating_add(pool.deficit,
+                std::max<int64_t>(0, need - market_store().stock[lane]), _saturation_count);
+        }
+    }
+    _epoch_bullion_export_target.assign(markets, 0);
+    for (const auto &source : sources) {
+        auto &pool = *source.pool;
+        if (pool.deficit <= 0 || pool.supply <= 0) continue;
+        const int64_t share = mul_div_sat(std::min(pool.deficit, pool.supply),
+            source.supply, pool.supply, _saturation_count);
+        _epoch_bullion_export_target[source.market] = share;
+        pool.supply -= source.supply;
+        pool.deficit -= share;
+    }
+}
+
 int64_t NativeEconomyRuntime::merchant_inventory_target(
         int32_t market, int32_t good, int32_t signal_index,
         int64_t realized_withdrawal,
@@ -524,8 +577,14 @@ int64_t NativeEconomyRuntime::merchant_inventory_target(
         good >= market_store().good_count.get() || _good_storage_modes[good] != 0) return 0;
     const int64_t index = market_store().index(market, good);
     int64_t feasible_daily = market_store().demand_ema[index];
-    if (signal_index >= 0) feasible_daily = saturating_add(
-        feasible_daily, _market_signals.business_demand_ema[signal_index], sat);
+    const bool bullion = monetary_face_value(good) > 0;
+    if (signal_index >= 0) {
+        const int64_t business = _market_signals.business_demand_ema[signal_index];
+        // The market EMA already includes workshop orders. Do not reserve
+        // bullion twice for the same buyer.
+        feasible_daily = bullion ? std::max(feasible_daily, business)
+                                 : saturating_add(feasible_daily, business, sat);
+    }
     feasible_daily = saturating_add(
         feasible_daily,
         epoch_procurement_demand_daily_for_market(market, good), sat);
@@ -542,14 +601,18 @@ int64_t NativeEconomyRuntime::merchant_inventory_target(
     }
     const bool survival_good = _survival_food_good_mask[good] != 0 ||
         _survival_clothing_good_mask[good] != 0;
-    protected_daily = std::max<int64_t>(protected_daily,
-        smoothed_supply / (survival_good ? 2 : 4));
-    if (protected_daily == 0 && export_ema <= 0) {
-        protected_daily = std::max<int64_t>(0, cold_start_daily_supply);
+    // Bullion has a guaranteed buyer outside the goods market. Mining alone
+    // must never cause speculative purchases out of the merchant budget.
+    if (!bullion) {
+        protected_daily = std::max<int64_t>(protected_daily,
+            smoothed_supply / (survival_good ? 2 : 4));
+        if (protected_daily == 0 && export_ema <= 0) {
+            protected_daily = std::max<int64_t>(0, cold_start_daily_supply);
+        }
     }
     const int64_t relief_q16 = frozen_relief_q16 >= 0 ? frozen_relief_q16
         : trade_relief_pressure_q16(market, good, sat);
-    if (relief_q16 > 0) {
+    if (!bullion && relief_q16 > 0) {
         const int64_t relief_base = std::max<int64_t>(
             std::max<int64_t>(protected_daily, feasible_daily),
             std::max<int64_t>(GOODS_SCALE, cold_start_daily_supply));

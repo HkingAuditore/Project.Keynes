@@ -114,7 +114,7 @@ struct CountryApi {
     // v18: manual cell assignment (locked cells) and the administrative cash spend counter.
     // v19: multi-slot political laws (slot_count + per-country slot law indices) and private investment capability.
     // v20: administrative district macro decrees (population guidance + industry sector priority) gated by CAP_DISTRICT_DECREES.
-    static constexpr int32_t SCHEMA_VERSION = 20;
+    static constexpr int32_t SCHEMA_VERSION = 21;
     static constexpr uint32_t CAP_TREASURY_CONSTRUCTION = 1u << 0u;
     static constexpr uint32_t CAP_DOMESTIC_FREE_MIGRATION = 1u << 1u;
     static constexpr uint32_t CAP_PRIVATE_INVESTMENT = 1u << 2u;

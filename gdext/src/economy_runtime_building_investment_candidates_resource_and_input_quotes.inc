@@ -284,16 +284,25 @@
                     ? _production_input_reserve[input_signal] : 0;
                 const int64_t free_stock = std::max<int64_t>(
                     0, market_store().stock[input_index] - reserved);
-                // Monetary goods (e.g. gold) are minted into currency at
-                // production settlement rather than entering market stock;
-                // their offered_supply_ema is not purchasable industrial input
-                // supply, so only actual market free_stock may back coverage.
-                const bool is_monetary_good = candidate.good_id >= 0 &&
-                    candidate.good_id < static_cast<int32_t>(
-                        _good_monetary_issue_values.size()) &&
-                    _good_monetary_issue_values[candidate.good_id] > 0;
-                const int64_t offered = (!is_monetary_good && input_signal >= 0)
+                // A new workshop can redirect future mine output only when
+                // merchants can fund it. Already coined output is never stock.
+                const int64_t face = monetary_face_value(candidate.good_id);
+                const bool is_monetary_good = face > 0;
+                int64_t offered = input_signal >= 0
                     ? _market_signals.offered_supply_ema[input_signal] : 0;
+                int64_t base_unit_price = market_store().price[input_index];
+                if (is_monetary_good) {
+                    const int64_t factor = _good_merchant_buy_factor_q16[candidate.good_id];
+                    if (factor > 0) {
+                        base_unit_price = std::max(base_unit_price,
+                            (face * Q16_ONE + factor - 1) / factor);
+                        const int64_t affordable = mul_div_sat(investment_merchant_cash(cell),
+                            GOODS_SCALE, base_unit_price, _saturation_count);
+                        offered = std::min(offered, affordable / cell_elapsed_days(cell));
+                    } else {
+                        offered = 0;
+                    }
+                }
                 const int64_t effective_period_supply = saturating_add(
                     free_stock, saturating_mul(offered,
                         cell_elapsed_days(cell), _saturation_count),
@@ -305,13 +314,11 @@
                         effective_period_supply, Q16_ONE, required_period,
                         _saturation_count)) : Q16_ONE;
                 const int64_t cold_cover = is_monetary_good
-                    ? (free_stock > 0 ? Q16_ONE : 0)
+                    ? (effective_period_supply > 0 ? Q16_ONE : 0)
                     : ((free_stock <= 0 && offered <= 0)
                         ? startup_producer_hard_input_cover_q16(
                             cell, candidate.good_id, _saturation_count)
                         : Q16_ONE);
-                const int64_t base_unit_price = market_store().price[
-                    market_store().index(market, candidate.good_id)];
                 const TransactionQuote input_quote = quote_transaction(
                     cell, candidate.good_id, base_unit_price,
                     false, true, _saturation_count, GOODS_SCALE);

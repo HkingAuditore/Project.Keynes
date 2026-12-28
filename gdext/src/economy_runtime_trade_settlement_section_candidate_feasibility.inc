@@ -1,3 +1,4 @@
+    TradeOrderSlots slots{_trade_max_orders.get() - trade_orders_store().size(), {}};
     for (const TradeCandidate &candidate : _trade_plan.ready_candidates) {
         const int32_t source_country = candidate.source_country >= 0
             ? candidate.source_country : candidate.country;
@@ -128,11 +129,6 @@
         }
         const int64_t destination_index = market_store().index(
             destination_market, candidate.good);
-        clipped.source_price = estimate_trade_price(source_market, candidate.good,
-            market_store().stock[market_index] - clipped.quantity, sat);
-        clipped.destination_price = estimate_trade_price(
-            destination_market, candidate.good,
-            market_store().stock[destination_index] + clipped.quantity, sat);
         auto destination_cash_it = destination_trade_cash_remaining.find(
             destination_market);
         if (destination_cash_it == destination_trade_cash_remaining.end()) {
@@ -227,6 +223,11 @@
                                        delivery_efficiency_q16);
         int64_t low = min_viable;
         int64_t high = clipped.quantity;
+        // Even a one-unit foreign load charges its destination. Domestic
+        // shipments charge only the source. Skip a futile binary search when
+        // no positive work can fit, retaining the fiscal intent path below.
+        if (country_capacity[static_cast<size_t>(destination_country)] == 0)
+            high = 0;
         int64_t best_quantity = 0;
         TradeQuote best_quote;
         int64_t best_total_work = 0;
@@ -288,70 +289,7 @@
                 -std::min<int64_t>(0, nominal_quote.import_transfer) >
                     tariff_remaining(destination_country, 0);
             if (subsidy_blocked && _trade_runtime_mode.get() == 2) {
-                // An intent is a bounded next-batch request only. It must not
-                // change stock, merchant cash, actual tariff events, or the
-                // current fiscal base. Its resource arbitration is shadow-only
-                // and follows the same stable candidate order as real dispatch.
-                const uint64_t intent_source_key = (static_cast<uint64_t>(
-                    static_cast<uint32_t>(source_market)) << 32) |
-                    static_cast<uint32_t>(candidate.good);
-                const uint64_t intent_destination_key = (static_cast<uint64_t>(
-                    static_cast<uint32_t>(destination_market)) << 32) |
-                    static_cast<uint32_t>(candidate.good);
-                auto intent_source_it = intent_source_remaining.find(intent_source_key);
-                if (intent_source_it == intent_source_remaining.end())
-                    intent_source_it = intent_source_remaining.emplace(
-                        intent_source_key, source_it->second).first;
-                auto intent_destination_it = intent_destination_remaining.find(
-                    intent_destination_key);
-                if (intent_destination_it == intent_destination_remaining.end())
-                    intent_destination_it = intent_destination_remaining.emplace(
-                        intent_destination_key, destination_it->second).first;
-                auto intent_cash_it = intent_destination_cash_remaining.find(
-                    destination_market);
-                if (intent_cash_it == intent_destination_cash_remaining.end())
-                    intent_cash_it = intent_destination_cash_remaining.emplace(
-                        destination_market, available_cash).first;
-                int64_t intent_quantity = 0;
-                TradeQuote intent_quote;
-                int64_t intent_source_work = 0;
-                int64_t intent_destination_work = 0;
-                int64_t intent_low = 1;
-                int64_t intent_high = std::min(clipped.quantity,
-                    std::min(intent_source_it->second,
-                        intent_destination_it->second));
-                while (intent_low <= intent_high) {
-                    const int64_t mid = intent_low +
-                        (intent_high - intent_low) / 2;
-                    TradeQuote quote;
-                    int64_t total_work = 0;
-                    int64_t source_work = 0;
-                    int64_t destination_work = 0;
-                    quote_for_quantity(mid, quote, total_work, source_work,
-                        destination_work);
-                    const bool capacity_ok = total_work > 0 &&
-                        source_work <= intent_country_capacity[
-                            static_cast<size_t>(source_country)] &&
-                        destination_work <= intent_country_capacity[
-                            static_cast<size_t>(destination_country)];
-                    const bool cash_ok = quote.importer_outlay >= 0 &&
-                        quote.importer_outlay <= intent_cash_it->second;
-                    if (capacity_ok && cash_ok) {
-                        intent_quantity = mid;
-                        intent_quote = quote;
-                        intent_source_work = source_work;
-                        intent_destination_work = destination_work;
-                        intent_low = mid + 1;
-                    } else {
-                        intent_high = mid - 1;
-                    }
-                }
-                if (intent_quantity > 0 && !quote_is_viable(intent_quote))
-                    intent_quantity = 0;
-                const int64_t import_request = intent_quantity > 0
-                    ? -std::min<int64_t>(0, intent_quote.import_transfer) : 0;
-                const int64_t export_request = intent_quantity > 0
-                    ? -std::min<int64_t>(0, intent_quote.export_transfer) : 0;
+#include "economy_runtime_trade_subsidy_intent.inc"
                 if (import_request > 0) {
                     const int32_t lane = tariff_epoch_lane_index(
                         candidate.destination, 0, true);
@@ -408,11 +346,8 @@
                         (intent_quote.export_transfer < 0
                             ? TRADE_LINE_EXPORT_SUBSIDY : 0);
                     _staging_gameplay_facts.push_back(fact);
-                    if (static_cast<int32_t>(
-                            _trade_plan.deferred_subsidy_candidates.size()) <
-                            _trade_max_candidates.get()) {
-                        _trade_plan.deferred_subsidy_candidates.push_back(candidate);
-                    }
+                    // The durable lane will request a fresh quote next day.
+                    // Only the fiscal intent crosses this settlement boundary.
                     std::vector<EventLeg> intent_legs;
                     if (trace_detail_for_cell(candidate.source) ||
                         trace_detail_for_cell(candidate.destination)) {
@@ -459,7 +394,8 @@
         clipped.export_transfer = best_quote.export_transfer;
         clipped.transaction_transfer = best_quote.transaction_transfer;
         clipped.capacity_work = best_total_work;
-        clipped.flags = best_quote.foreign ? TRADE_LINE_FOREIGN : 0;
+        clipped.flags = candidate.flags & (TRADE_LINE_WATER_ROUTE | TRADE_LINE_MARITIME_ROUTE);
+        if (best_quote.foreign) clipped.flags |= TRADE_LINE_FOREIGN;
         if (relief_route) clipped.flags |= TRADE_LINE_RELIEF;
         if (best_quote.import_transfer < 0)
             clipped.flags |= TRADE_LINE_IMPORT_SUBSIDY;
@@ -486,13 +422,10 @@
                 TRADE_SIGNAL_DIAG_STOCK);
             continue;
         }
-        if (_trade_runtime_mode.get() == 2 &&
-            trade_orders_store().size() + static_cast<int32_t>(accepted.size()) >=
-                _trade_max_orders.get()) {
+        if (_trade_runtime_mode.get() == 2 && !slots.reserve_line(clipped.source, clipped.destination)) {
             ++_trade_rejected_order_cap;
-            record_trade_signal_attempt(candidate.destination, candidate.good,
-                TRADE_SIGNAL_DIAG_ORDER_CAP);
-            break;
+            record_trade_signal_attempt(candidate.destination, candidate.good, TRADE_SIGNAL_DIAG_ORDER_CAP);
+            continue; // Another route may still have an open order.
         }
         const int64_t import_subsidy = -std::min<int64_t>(
             0, clipped.import_transfer);

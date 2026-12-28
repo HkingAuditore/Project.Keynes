@@ -175,7 +175,7 @@ func start() -> void:
 	var native_paths: Dictionary = {}
 	for dim in ["summary", "cohorts", "buildings", "resources", "market"]:
 		native_paths[dim] = export_dir.path_join(
-			"economy_record_%s_v25%s_%s.csv" % [ts, scope_tag, dim])
+			"economy_record_%s_v26%s_%s.csv" % [ts, scope_tag, dim])
 
 	_pending_start_config = {
 		"record_summary": _record_summary,

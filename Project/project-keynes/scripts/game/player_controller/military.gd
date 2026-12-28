@@ -588,6 +588,12 @@ static func _military_command_entry(id: StringName, args: Dictionary, command_ma
 		"military.corps.open_front":
 			entry["corps_id"] = args.corps_id
 			entry["segment_id"] = args.segment_id
+		"military.corps.assign_war":
+			entry["war_id"] = args.war_id
+			entry["corps_ids"] = args.corps_ids
+		"military.war.set_strategy":
+			entry["war_id"] = args.war_id
+			entry["strategy"] = args.strategy
 		"military.corps.apply_template", "military.corps.deploy_batch":
 			entry["corps_ids"] = args.corps_ids
 			if id == &"military.corps.apply_template":

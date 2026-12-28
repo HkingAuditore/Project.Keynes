@@ -1,0 +1,95 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://assets/themes/player_session_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://scripts/ui/components/icon_badge.gd" id="2_icon"]
+
+[node name="DiplomacyTradePickBar" type="PanelContainer"]
+z_index = 20
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -332.0
+offset_top = -92.0
+offset_right = 332.0
+offset_bottom = -18.0
+grow_horizontal = 2
+grow_vertical = 0
+theme = ExtResource("1_theme")
+theme_type_variation = &"PKPaperPopup"
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_bottom = 8
+
+[node name="Layout" type="GridContainer" parent="Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 6
+columns = 2
+
+[node name="Summary" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="Pin" type="Control" parent="Margin/Layout/Summary"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+script = ExtResource("2_icon")
+
+[node name="Details" type="VBoxContainer" parent="Margin/Layout/Summary"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 1
+
+[node name="Direction" type="Label" parent="Margin/Layout/Summary/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierValue"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Hint" type="Label" parent="Margin/Layout/Summary/Details"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "点选高亮地块，再点取消选择"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Actions" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="PickStatus" type="Label" parent="Margin/Layout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+horizontal_alignment = 1
+
+[node name="Cancel" type="Button" parent="Margin/Layout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(68, 44)
+layout_mode = 2
+theme_type_variation = &"PKSlipButton"
+text = "取消"
+
+[node name="Confirm" type="Button" parent="Margin/Layout/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 44)
+layout_mode = 2
+theme_type_variation = &"PKSealPrimaryButton"
+text = "确认选地"
+tooltip_text = "将所选地块带回交易桌"

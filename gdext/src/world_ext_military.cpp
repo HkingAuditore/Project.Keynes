@@ -173,11 +173,13 @@ std::shared_ptr<const NativeMilitaryRuntime::Published> NativeMilitaryRuntime::p
         frame->lane_pay_supported = economy_api::military_army_lane_pay_supported(*_economy_runtime);
         const auto &armies = core().armies();
         frame->lane_population.assign(armies.active.size(), -1);
+        frame->lane_consumption.resize(armies.active.size());
         frame->lane_funds.assign(armies.active.size(), -1);
         for (size_t index = 0; index < armies.active.size(); ++index) {
             if (!armies.active[index]) continue;
             const auto handle = core().army_handle(static_cast<int32_t>(index));
             frame->lane_population[index] = economy_api::military_army_population(*_economy_runtime, handle);
+            frame->lane_consumption[index] = economy_api::military_army_consumption(*_economy_runtime, handle);
             frame->lane_funds[index] = economy_api::military_army_funds(*_economy_runtime, handle);
         }
     }

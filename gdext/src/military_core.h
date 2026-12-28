@@ -99,6 +99,8 @@ enum MilitaryCommandOp : uint16_t {
     MCMD_CORPS_SPLIT = 66,
     MCMD_CORPS_MERGE = 67,
     MCMD_CORPS_OPEN_FRONT = 68, // other = idle corps, count = border stretch
+    MCMD_CORPS_ASSIGN_WAR = 69, // other = war, longs = sorted corps ids
+    MCMD_WAR_STRATEGY = 83, // other = war, count = stance
     // Bilateral diplomacy commands (handled by military_core_diplomacy.cpp).
     MCMD_DIPLOMACY_OPEN_BORDERS = 70,    // other = target handle, count = 1 propose / 0 cancel
     MCMD_DIPLOMACY_NON_AGGRESSION = 71,  // other = target handle, count = 1 propose / 0 break
@@ -120,7 +122,7 @@ inline bool military_diplomacy_op(uint16_t op) {
 }
 
 inline bool military_corps_batch(uint16_t op) {
-    return op == MCMD_CORPS_APPLY_TEMPLATE || op == MCMD_CORPS_DEPLOY_BATCH;
+    return op == MCMD_CORPS_ASSIGN_WAR || op == MCMD_CORPS_APPLY_TEMPLATE || op == MCMD_CORPS_DEPLOY_BATCH;
 }
 
 // Peace term encoding inside MilitaryCommand.ints (kind, a, b) triples and

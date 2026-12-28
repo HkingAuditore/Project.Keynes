@@ -96,6 +96,7 @@ void publish_military_contacts(const MilitaryCore &core, Dictionary &out, int32_
             row["war_id"] = f.war;
             row["attacker_slot"] = a;
             row["defender_slot"] = b;
+            row["manual_order"] = f.manual_order[country == a ? 0 : 1];
             row["order"] = int32_t(f.orders[country == a ? 0 : 1]);
             const int side = country == a ? 0 : 1;
             row["objective"] = f.objective[side];

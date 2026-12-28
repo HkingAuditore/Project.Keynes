@@ -336,6 +336,7 @@ bool NativeEconomyRuntime::apply_peer_asset_side_effects(
         const size_t lane_row = static_cast<size_t>(row);
         _army_personnel.funds[lane_row] = saturating_add(
             _army_personnel.funds[lane_row], amount, _saturation_count);
+        _army_personnel.pay_since_settlement[lane_row] += amount;
         _army_personnel.epoch_income[lane_row] = saturating_add(
             _army_personnel.epoch_income[lane_row], amount, _saturation_count);
         trace_record_cashflow(_army_personnel.cell[lane_row],

@@ -308,11 +308,14 @@ void MilitaryCore::demobilize_annexed(int defeated, int receiver, const Military
 
 // Resolve against committed borders. Never infer a handover from proposed terms.
 void MilitaryCore::repatriate_corps(const MilitaryWorldDigest &digest) {
+    // Retire the war task first. Successful repatriation clears the recall,
+    // and another active war must keep its own corps in the field.
+    release_war_corps();
     for (auto &war : _wars) {
         if (!war.repatriate || war.territory_pending) continue;
         war.repatriate = false;
         for (auto &group : _corps) {
-            if (group.is_template || (group.country != war.attacker_handle && group.country != war.defender_handle)) continue;
+            if (group.assigned_war || group.is_template || (group.country != war.attacker_handle && group.country != war.defender_handle)) continue;
             const auto owner = country_slot_for_handle(group.country);
             if (owner < 0) continue;
             for (const auto *members : {&group.armies, &group.incoming}) for (auto handle : *members) {

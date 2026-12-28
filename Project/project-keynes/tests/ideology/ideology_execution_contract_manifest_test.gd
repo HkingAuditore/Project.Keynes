@@ -290,6 +290,14 @@ func _test_json_identity() -> void:
 # --- D. the verdict table ----------------------------------------------------
 
 func _test_verdict_table() -> void:
+	const OLD_INVESTMENT := 7462389326583004515
+	const NEW_INVESTMENT := 5748708522295368102
+	for pair in [[OLD_INVESTMENT, NEW_INVESTMENT], [NEW_INVESTMENT, OLD_INVESTMENT],
+			[OLD_INVESTMENT + 1, NEW_INVESTMENT], [OLD_INVESTMENT, NEW_INVESTMENT + 1]]:
+		var upgrade: Dictionary = _coordinator._execution_contract_verdict(
+			_stamped(str(pair[0])), pair[1], true)
+		_expect("only the directed investment upgrade is compatible",
+			bool(upgrade.ok) == (pair[0] == OLD_INVESTMENT and pair[1] == NEW_INVESTMENT), str(upgrade))
 	print("")
 	print("[11.5] ===== D. the whole-package verdict =====")
 	var matching := _stamped(str(CONTRACT))

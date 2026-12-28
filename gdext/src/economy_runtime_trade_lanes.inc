@@ -1,0 +1,129 @@
+// Discovery snapshots group supply by market. Daily quotes never depend on the
+// discovery cursor or on the eight-probe path cache retaining a slot.
+void NativeEconomyRuntime::prepare_trade_discovery() {
+    auto &p = _trade_plan;
+    p.market_search = true;
+    std::stable_sort(p.sources.begin(), p.sources.end(), [](const auto &a, const auto &b) {
+        return a.market < b.market;
+    });
+    // Only discovery uses this ordering. Preserve a deterministic turn for
+    // ordinary candidates in addition to the oldest unsatisfied requests.
+    if ((p.completed_scans & 1) && !p.destinations.empty()) {
+        std::rotate(p.destinations.begin(), p.destinations.begin() +
+            (p.completed_scans / 2) % p.destinations.size(), p.destinations.end());
+        if (p.completed_scans % 4 == 1) {
+            std::stable_sort(p.destinations.begin(), p.destinations.end(), [](const auto &a, const auto &b) {
+                if (a.response_priority != b.response_priority) return a.response_priority < b.response_priority;
+                return a.age_days > b.age_days;
+            });
+        }
+    }
+    // Alternate the first market, preserving whole groups across checkpoints.
+    const int32_t n = market_store().market_count.get();
+    if (n > 0 && !p.sources.empty()) {
+        auto pivot = std::lower_bound(p.sources.begin(), p.sources.end(), p.completed_scans % n,
+            [](const auto &a, int64_t market) { return a.market < market; });
+        std::rotate(p.sources.begin(), pivot, p.sources.end());
+    }
+}
+
+void NativeEconomyRuntime::match_trade_lanes() {
+    auto &p = _trade_plan;
+    p.checked_today = p.quoted_today = p.merged_today = 0;
+    const auto &markets = market_store();
+    const int32_t goods = markets.good_count.get();
+    const int32_t count = markets.market_count.get();
+    if (!_trade_topology.ready || goods <= 0 || count <= 0 ||
+        _epoch_cell_country.size() != static_cast<size_t>(_cell_count.get())) return;
+    const auto valid = [&](uint64_t key, int32_t from, int32_t to) {
+        return from >= 0 && to >= 0 && from < _cell_count.get() && to < _cell_count.get() &&
+            markets.cell_to_market[from] != markets.cell_to_market[to] &&
+            trade_route_cache_key(markets.cell_to_market[from], markets.cell_to_market[to],
+                                  static_cast<int32_t>(key >> 60)) == key;
+    };
+    // Import only market-to-market entries with verified physical portals.
+    // Point path queries also share the old hash table and may lack endpoints.
+    if (!p.lanes_initialized) {
+        if (p.route_cache_country_topology_hash == _trade_topology.topology_hash &&
+            p.route_cache_topology_generation == _trade_topology.topology_generation) {
+            for (size_t i = 0; i < p.route_cache_keys.size(); ++i) {
+                const auto key = p.route_cache_keys[i];
+                const int32_t cost = p.route_cache_costs[i];
+                const int32_t from = p.route_cache_src_cells[i], to = p.route_cache_dst_cells[i];
+                if (decode_route_cache_cost(cost) > 0 && valid(key, from, to))
+                    p.lanes.emplace(key, TradeLane{from, to, cost});
+            }
+        }
+        p.lanes_initialized = true;
+    }
+    if (p.lanes.empty()) return;
+    struct Item { TradeSignal offer, request; };
+    struct Summary {
+        std::vector<uint64_t> sell, buy;
+        std::vector<int32_t> index;
+    };
+    std::vector<Summary> summary(count);
+    std::vector<Item> items;
+    items.reserve(_trade_active_keys.size());
+    const size_t words = (static_cast<size_t>(goods) + 63) / 64;
+    for (const uint64_t key : _trade_active_keys) {
+        const int32_t m = static_cast<int32_t>(key >> 32), g = static_cast<int32_t>(key);
+        int32_t anchor = -1;
+        if (m < 0 || m >= count || g < 0 || g >= goods ||
+            !trade_market_good_eligible(m, g, anchor)) continue;
+        const auto index = markets.index(m, g);
+        const int64_t stock = markets.stock[index];
+        int64_t sat = 0;
+        const int64_t sell = std::min(stock - trade_export_floor(m, g, sat),
+            mul_div_sat(stock, _trade_max_stock_share_q16.get(), Q16_ONE, sat));
+        // Settlement clips against any outstanding inbound cargo again.
+        const int64_t buy = std::max(trade_local_stock_target(m, g, sat),
+            trade_arbitrage_stock_cap(m, g, sat)) - stock;
+        if (sell <= 0 && buy <= 0) continue;
+        auto &s = summary[m];
+        if (s.index.empty()) {
+            s.sell.resize(words); s.buy.resize(words); s.index.assign(goods, -1);
+        }
+        const uint64_t bit = uint64_t{1} << (g % 64);
+        s.index[g] = static_cast<int32_t>(items.size());
+        items.emplace_back();
+        auto &item = items.back();
+        const int32_t country = _epoch_cell_country[anchor];
+        if (sell > 0) {
+            s.sell[g / 64] |= bit;
+            item.offer = {anchor, g, country, markets.price[index], sell, 0, 0, m};
+        }
+        if (buy > 0) {
+            s.buy[g / 64] |= bit;
+            const int32_t clock = trade_signal_clock_index(anchor, g);
+            const int64_t first = clock < 0 ? -1 : _trade_signal_first_seen_day[clock];
+            const int32_t age = first < 0 ? 0 : static_cast<int32_t>(std::clamp<int64_t>(
+                _sample_day - first, 0, std::numeric_limits<int32_t>::max()));
+            const int32_t priority = clock < 0 ? 0 : _trade_signal_first_dispatch_day[clock] >= 0
+                ? 2 : _trade_signal_last_attempt_day[clock] >= 0 ? 1 : 0;
+            item.request = {anchor, g, country, markets.price[index], buy, age, priority, m};
+        }
+    }
+    for (const auto &[key, lane] : p.lanes) {
+        if (!valid(key, lane.from, lane.to)) continue;
+        const int32_t country = _epoch_cell_country[lane.from];
+        if (country < 0 || water_layer_index(water_capability_for_country(country, true)) !=
+                static_cast<int32_t>(key >> 60)) continue;
+        ++p.checked_today;
+        const auto &a = summary[markets.cell_to_market[lane.from]];
+        const auto &b = summary[markets.cell_to_market[lane.to]];
+        if (a.index.empty() || b.index.empty()) continue;
+        for (size_t w = 0; w < words; ++w) {
+            uint64_t bits = a.sell[w] & b.buy[w];
+            for (size_t bit = 0; bits; ++bit, bits >>= 1) {
+                if (!(bits & 1)) continue;
+                const size_t g = 64 * w + bit;
+
+                ++p.quoted_today;
+                quote_trade_lane(items[a.index[g]].offer, items[b.index[g]].request,
+                    decode_route_cache_cost(lane.encoded_cost), decode_route_cache_flags(lane.encoded_cost),
+                    lane.from, lane.to);
+            }
+        }
+    }
+}

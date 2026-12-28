@@ -1014,19 +1014,19 @@ terms = Array[Resource]([SubResource("TermRegimeSubsidizedConstructionCharter0")
 script = ExtResource("4_term")
 stat_key = &"country.construction.cost_factor"
 operation = 2
-value = 1.04
+value = 0.90
 
 [sub_resource type="Resource" id="TermRegimeNonInterventionCharter1"]
 script = ExtResource("4_term")
 stat_key = &"country.trade.capacity_factor"
 operation = 2
-value = 1.04
+value = 1.15
 
 [sub_resource type="Resource" id="DefRegimeNonInterventionCharter"]
 script = ExtResource("3_definition")
 key = &"regime.non_intervention.charter"
 display_name = "法律·轻政简赋"
-description = "国家不再包办民用工程：商贸流通更顺畅，但建造各自为政导致摊派成本略升。"
+description = "民间组织建设，建造成本降低10%，贸易容量提高15%。"
 domain = 1
 stack_policy = 1
 max_stacks = 1

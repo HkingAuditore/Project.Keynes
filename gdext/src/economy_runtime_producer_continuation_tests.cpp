@@ -143,6 +143,9 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         while (slots < static_cast<size_t>(fresh._trade_route_cache_entries.get())) slots <<= 1;
         const auto open_search = [&](NativeEconomyRuntime &side, uint32_t stamp, uint32_t old, int32_t junk) {
             auto &plan = side._trade_plan;
+            plan.lanes_initialized = true;
+            plan.market_search = true;
+            plan.lanes.emplace(2, NativeEconomyRuntime::TradeLane{0, 2, 7});
             plan.phase = NativeEconomyRuntime::TradePlanStore::ROUTE;
             plan.route_search_active = true;
             plan.route_search_source = 0;
@@ -182,6 +185,17 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
             plan.dest_hit_stamp[0] == plan.search_stamp || plan.heap != veteran._trade_plan.heap) {
             error = "trade_search_cold_restore_lost";
             return false;
+        }
+        // TLN1 ends in key, origin, destination, cost. Corrupt each field and
+        // require rejection without partially overwriting the installed state.
+        for (const size_t back : {20u, 12u, 8u, 4u}) {
+            auto bad = saved;
+            bad[bad.size() - back] = back == 4 ? 0 : 3;
+            if (EconomyAuthorityTransfer::restore_trade_continuation(loaded, bad) ||
+                EconomyAuthorityTransfer::capture_trade_continuation(loaded) != saved) {
+                error = "trade_lane_invalid_or_partial_restore";
+                return false;
+            }
         }
     }
 

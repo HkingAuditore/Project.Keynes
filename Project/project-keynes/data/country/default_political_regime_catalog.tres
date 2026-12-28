@@ -18,10 +18,11 @@ script = ExtResource("2_definition")
 id = &"non_intervention"
 slot_id = &"state_investment"
 display_name = "不干预"
-detail = "国库不再直接兴建或拆除民用建筑（国防军事建筑除外）。"
+detail = "须先实行自由市场。国库退出民用建造和拆除，保留国防建设。民间投资意愿提高30%，常规评估频率提高50%，启动资金目标降低15%，回本期限延长20%，单次清算比例上限提高25%。"
 icon_key = &"country.politics"
 modifier_definition_keys = PackedStringArray("regime.non_intervention.cohesion", "regime.non_intervention.charter")
-required_technology_id = &"tech.fiscal_non_intervention"
+required_technology_id = &"tech.private_investment_charter"
+incompatible_law_ids = PackedStringArray("investment_ban")
 
 [sub_resource type="Resource" id="LawMandatoryRegistration"]
 script = ExtResource("2_definition")
@@ -48,7 +49,7 @@ script = ExtResource("2_definition")
 id = &"investment_ban"
 slot_id = &"private_investment"
 display_name = "禁止投资"
-detail = "禁止民间新建扩建；空置或亏损停产民用建筑不破产清算。"
+detail = "须保留资助建造。禁止民间新建和扩建，空置或亏损停产的民用建筑免于清算。"
 icon_key = &"country.politics"
 modifier_definition_keys = PackedStringArray("regime.investment_ban.cohesion", "regime.investment_ban.charter")
 

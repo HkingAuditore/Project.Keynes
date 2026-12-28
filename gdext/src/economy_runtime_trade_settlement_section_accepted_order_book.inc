@@ -18,7 +18,7 @@
         const TradeCandidate &first = accepted[cursor];
         const int64_t arrival = arrival_for(first);
         const size_t begin = cursor;
-        while (cursor < accepted.size() && cursor - begin < 16 &&
+        while (cursor < accepted.size() && cursor - begin < TradeOrderSlots::lines_per_order &&
                accepted[cursor].source == first.source &&
                accepted[cursor].destination == first.destination &&
                arrival_for(accepted[cursor]) == arrival) ++cursor;
@@ -125,6 +125,7 @@
             first.destination, static_cast<int64_t>(cursor - begin), cash,
             capacity, arrival, trace_trade_detail ? &trade_legs : nullptr,
             trade_event_flags);
+        if (cursor - begin > 1) ++_trade_plan.merged_today;
         ++_trade_orders_dispatched;
         // Transient per-country counter for era advancement (country as
         // source or destination; one count per dispatched order).

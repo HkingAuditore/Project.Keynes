@@ -20,7 +20,7 @@ POD 与 checkpoint。政治目录内容身份必须与保存内容匹配；旧�
 
 所有命令从仓库根目录运行；Python 用 `~/.local/bin/python3`，Godot 用 `/opt/homebrew/bin/godot`。日志目录必须是新目录。
 
-改到具体功能（地形起伏、经济平衡、天气/光照 Shader、时代晋升、军事界面、GM 屏蔽、科技节奏、军需市场）时，另读 [专项开发约束](feature-guides.md) 的对应小节。
+改到具体功能（地形起伏、经济平衡、跨市场路线和每日多商品结算、天气/光照 Shader、时代晋升、军事界面、GM 屏蔽、科技节奏、军需市场）时，另读 [专项开发约束](feature-guides.md) 的对应小节。
 
 地图绘制的常规桌面性能复测使用[固定海岸平移场景](../../tools/perf/coast_pan/README.md)。
 
@@ -178,6 +178,7 @@ cd tools/ci && for g in check_size_ratchet.py check_cpp_deps.py check_cross_doma
 | 保存续跑矩阵 | `check_replay_matrix.py --godot … --log-dir <新>`；`--full`、`--annual`、`--annual-neighbors`、`--military`、`--military-annual` | 改继续态、事件/ACK 游标、军事 lot、军饷、累计收入、编号恢复 |
 | 单场景续跑 | `check_committed_replay.py --checkpoint --trace --days 10` | 定位首个差异 |
 | 气候存档 | `check_committed_replay.py --godot … --checkpoint --trace --days 10 --log-dir <新>` | 改 CLM2 或经济发布块 |
+| 军团调度 | `tests/runtime/military_war_dispatch_test.gd`、`tests/military/military_ui_test.gd` | 改参战指派、战线接管或攻防策略，见 [战争指挥与军团调度](feature-guides.md#战争指挥与军团调度) |
 | 军费专用库 | 用 `gdext/tests/SConstruct.military_fiscal_probe` 构建，回归加 `--military-fiscal-probe <绝对路径>` | 改军饷、财政端口 |
 
 `tests/ideology/` 下那批意识形态/气候测试（含 `ideology_boundary_lock_reachability_test.gd`）给 `WorldRuntimeHost` 赋 `runtime_climate_authority_enabled`，该属性在 `project-keynes` 里早已移除（只剩 `scripts/game/climate_authority_policy.gd` 的注释和 `Project/perf-validation` 的旧拷贝），所以它们启动即失败、也不在任何 runner 里。C++ 侧的 `NativeSimulationHost::_economy_authority_boundary_mutex` 仍在，但 GDScript 的可达性测试需要重写，重写前不要把旧文件当回归依据。

@@ -10,6 +10,8 @@
 #include "runtime_module_descriptor.h"
 #include <cassert>
 #include "country_core_apply.h"
+#include "modifier_api.h"
+#include "country_district_policy.h"
 #include "country_ai_runtime.h"
 #include "country_runtime.h"
 #include "economy_runtime.h"
@@ -157,6 +159,18 @@ bool NativeSimulationHost::execute_country_worker_stage(
                 newly_queued_ids.push_back(command.request_id);
             newly_queued_commands.push_back(command);
         }
+        // Freeze the executor's committed Modifier view, including restored effects.
+        std::vector<double> district_bonuses;
+        const auto *prior = _country_pod_authority.borrow_state();
+        if (_economy_modifier_view && prior) {
+            district_bonuses.resize(prior->country_count);
+            for (uint32_t slot = 0; slot < prior->country_count; ++slot) {
+                if (!prior->country_active[slot]) continue;
+                const uint64_t handle = (uint64_t{prior->country_generation[slot]} << 32u) | slot;
+                district_bonuses[slot] = modifier_api::country_admin_district_limit_bonus(
+                    *_economy_modifier_view, handle);
+            }
+        }
         // Country AI: plan day D from the authority committed through D-1.
         // AI commands are tracked separately so a rejection never strands
         // them in _pending (plan_day fails the whole day on any bad command).
@@ -164,6 +178,8 @@ bool NativeSimulationHost::execute_country_worker_stage(
         if (country_ai != nullptr && country_ai->due(day)) {
             std::string snapshot_error;
             if (_country_pod_authority.snapshot(_country_ai_snapshot, snapshot_error)) {
+                if (!district_bonuses.empty())
+                    refresh_district_limits(_country_ai_snapshot, _country_pod_catalog, district_bonuses);
                 const auto economy_view = copy_country_ai_economy_view();
                 assert(!economy_view.data || economy_view.observe(_country_ai_economy_view_version));
                 const auto digest = economy_view.data;
@@ -189,7 +205,7 @@ bool NativeSimulationHost::execute_country_worker_stage(
         const auto observed = _country_observations.find(day);
         const auto *observations = observed == _country_observations.end() ? nullptr : &observed->second;
         bool country_planned = _country_pod_authority.plan_day(
-            day, input_generation, _country_pod_plan, error, observations);
+            day, input_generation, _country_pod_plan, error, observations, district_bonuses);
         if (!country_planned &&
             country_ai != nullptr &&
             _country_pod_authority.remove_pending_producer(COUNTRY_AI_PRODUCER_ID) > 0) {
@@ -197,7 +213,7 @@ bool NativeSimulationHost::execute_country_worker_stage(
             if (country_ai != nullptr) country_ai->reject_staged(day, error.c_str());
             error.clear();
             country_planned = _country_pod_authority.plan_day(
-                day, input_generation, _country_pod_plan, error, observations);
+                day, input_generation, _country_pod_plan, error, observations, district_bonuses);
         }
         if (!country_planned) {
             if (country_ai != nullptr) country_ai->abort(day);

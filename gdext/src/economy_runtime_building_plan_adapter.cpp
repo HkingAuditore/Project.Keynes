@@ -84,6 +84,7 @@ bool NativeEconomyBuildingPlanExecutor::execute(
     result.merchant_credit_committed = legacy_result->merchant_credit_committed;
     result.recovery_candidates = legacy_result->recovery_candidates;
     result.recovery_approved = legacy_result->recovery_approved;
+    result.recovery_restarted = legacy_result->recovery_restarted;
     result.loss_suspended_building_groups =
         legacy_result->loss_suspended_building_groups;
     result.unprofitable_building_groups =

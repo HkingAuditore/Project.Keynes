@@ -33,6 +33,7 @@ func _init() -> void:
 func _test_private_investment_by_regime(catalog: Dictionary, profile: Dictionary) -> void:
 	for regime in [
 		"subsidized_construction,mandatory_registration,investment_ban",
+		"subsidized_construction,mandatory_registration,free_market",
 		"non_intervention,mandatory_registration,free_market",
 		"non_intervention,free_movement,free_market",
 	]:

@@ -47,6 +47,7 @@
                                   int32_t cell);
     // Reconciliation read-out for the bridge: 0 when the army has no lane.
     int64_t military_army_population(uint64_t army_handle) const;
+    std::shared_ptr<const ArmyConsumptionView> military_army_consumption(uint64_t army_handle) const;
     int64_t military_army_funds(uint64_t army_handle) const;
     int32_t military_army_cell(uint64_t army_handle) const;
     int32_t military_army_satisfaction_q16(uint64_t army_handle) const;

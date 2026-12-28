@@ -140,6 +140,23 @@ bool test_front_open_and_merge(const MilitaryTerrainInput &t, std::string &repor
     ST_CHECK(f2_it != core._fronts.end() && f2_it->war == war.id && f2_it->orders[0] == 1,
              "new front belongs to same war and starts with advancing order");
 
+    {   // Both on the same line. Keep the lock, then release a spare on weekly review.
+        auto plan = core;
+        auto view = d;
+        view.day -= (view.day - war.id) % 7;
+        for (auto &group : plan._corps) {
+            group.assigned_war = war.id;
+            group.front = f2_id;
+            group.manual_front = true;
+            group.activity = CORPS_HOLDING;
+        }
+        plan.dispatch_war_corps(view);
+        ST_CHECK(plan._corps[0].front == f2_id, "a locked reserve stays put");
+        plan._corps[0].manual_front = false;
+        plan.dispatch_war_corps(view);
+        ST_CHECK(plan._corps[0].front == f1_id && plan._corps[1].front == f2_id,
+            "weekly review covers the empty line without abandoning the other");
+    }
     // PKMI save/restore round-trip while engagement-backed front is active.
     const auto saved = core.encode();
     MilitaryCore cold = core;
@@ -210,6 +227,42 @@ struct OpenFrontWorld {
 } // namespace
 
 bool test_open_front_routes(const MilitaryTerrainInput &t, std::string &report) {
+    {
+        OpenFrontWorld w;
+        ST_CHECK(w.init(t, false), "auto dispatch world");
+        auto &core = w.sim.core;
+        auto cmd = w.order;
+        cmd.op = MCMD_CORPS_ASSIGN_WAR; cmd.count = 0; cmd.longs = {1};
+        auto bad = cmd; bad.longs.push_back(1);
+        ST_CHECK(!core.validate_command(bad, w.sim.error), "duplicate war assignment refused");
+        bad = cmd; bad.other = 999;
+        ST_CHECK(!core.validate_command(bad, w.sim.error), "unknown war refused");
+        ST_CHECK(core.validate_command(cmd, w.sim.error), "assign war: " + w.sim.error);
+        core.apply_command(cmd, 2);
+        ST_CHECK(w.day() && core._corps[0].opening, "automatically march without a front: " + w.sim.error);
+        auto cold = w;
+        auto bytes = core.encode();
+        ST_CHECK(cold.sim.core.restore(bytes.data(), bytes.size(), w.sim.error), "war dispatch restore: " + w.sim.error);
+        while (core._fronts.empty() && core.last_day() < 90) {
+            ST_CHECK(w.day() && cold.day() && cold.sim.core.encode() == core.encode(), "auto march replay: " + w.sim.error);
+        }
+        ST_CHECK(!core._fronts.empty() && core._corps[0].front, "autonomous contact");
+        auto lock = cmd; lock.op = MCMD_CORPS_DEPLOY_BATCH; lock.other = core._corps[0].front;
+        core.apply_command(lock, core.last_day());
+        ST_CHECK(core._corps[0].manual_front, "manual assignment locks the corps");
+        core.apply_command(cmd, core.last_day());
+        ST_CHECK(!core._corps[0].manual_front, "reassigning resumes automation");
+        auto stance = cmd; stance.op = MCMD_WAR_STRATEGY; stance.longs.clear(); stance.count = 4;
+        ST_CHECK(!core.validate_command(stance, w.sim.error), "invalid strategy refused");
+        stance.count = 0; core.apply_command(stance, core.last_day());
+        ST_CHECK(w.day() && !core._fronts.empty() && !core._fronts[0].orders[0], "defensive strategy holds");
+        auto manual = stance; manual.op = MCMD_FRONT_SET_ORDER; manual.other = core._fronts[0].id; manual.count = 2;
+        core.apply_command(manual, core.last_day());
+        core.dispatch_war_corps(w.sim.dg);
+        ST_CHECK(core._fronts[0].orders[0] == 2, "manual order overrides defense");
+        core._wars[0].finish(core.last_day());
+        ST_CHECK(w.day() && !core._corps[0].assigned_war && !core._corps[0].front, "peace releases roster");
+    }
     // Overland and across a strait: both end as a front of their own. The
     // published estimate must match what happens.
     for (bool sea : {false, true}) {

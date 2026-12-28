@@ -92,6 +92,26 @@ func _sample_military_world(host: WorldRuntimeHost, clock: WorldClock) -> Dictio
 		if day == 37:
 			_expect("shrinking quota is not newly full", row.get("fill_status") == "returning")
 		if day in [36, 39]:
+			var consumption: Dictionary = military.army(row.army_handles[0]).get("lane_consumption", {})
+			_expect("D%d army consumption reports paid wages" % day, int(consumption.get("income", 0)) > 0)
+			var supplied := 0
+			var personal := 0
+			var valid := int(consumption.get("days", 0)) > 0 and int(consumption.get("people", 0)) == actual
+			for need in consumption.get("needs", []):
+				valid = valid and need.target > 0 and need.filled >= 0 and need.filled <= need.target and need.cost >= 0
+				if need.state:
+					supplied += 1
+					valid = valid and need.cost == 0
+				else:
+					personal += 1
+			_expect("D%d army publishes ration and personal consumption (%d + %d)" % [day, supplied, personal],
+				valid and supplied == 2 and personal > 0)
+			var local := preload("res://scripts/ui/local_army_population.gd")
+			var cohorts := []
+			local.apply_to_cohort_rows(cohorts, {"population": 1},
+				local.for_cell(military, scenario._capital, scenario._player), func(v: int) -> String: return str(v))
+			_expect("soldier dossier includes all published needs", cohorts.size() == 1
+				and cohorts.front().demand_rows.size() == supplied + personal and cohorts.front().demand_groups.size() == 2)
 			_expect("corps publishes its own settled payroll and history",
 				int(row.get("paid_payroll_30", -1)) > 0 and row.get("arrived_30") == 3
 				and row.get("losses_30") == 0 and not row.get("history", []).is_empty())

@@ -175,10 +175,8 @@ func declare_war() -> void:
 
 
 static func war_lines(sheet: Dictionary) -> PackedStringArray:
-	var allies := PackedStringArray(sheet.diplomacy.get("ally_names", PackedStringArray()))
 	var lines := PackedStringArray(["双方现有条约全部作废。"])
-	if not allies.is_empty():
-		lines.append("对方盟友可能参战：%s。" % "、".join(allies))
+	lines.append_array(DiplomacyProjection.war_support_lines(sheet.diplomacy))
 	return lines
 
 

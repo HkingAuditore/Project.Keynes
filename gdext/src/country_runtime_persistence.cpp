@@ -236,7 +236,7 @@ bool NativeCountryRuntime::decode_save(const std::vector<uint8_t> &bytes, std::s
     if (!staged.decode_save_in_place(bytes, error)) return false;
     size_t header_cursor = 8; // validated PKCN magic + schema
     uint64_t saved_catalog = 0;
-    if (read_le(bytes, header_cursor, saved_catalog) && saved_catalog != staged.catalog_hash()) {
+    if (read_le(bytes, header_cursor, saved_catalog) && saved_catalog == AGRARIAN_PRIOR_COUNTRY_CATALOG && saved_catalog != staged.catalog_hash()) {
         staged._legacy_district_hash = staged.compute_state_hash();
         for (size_t slot = 0; slot < staged._countries.active.size(); ++slot)
             if (staged._countries.active[slot]) staged.refresh_discovery(static_cast<int32_t>(slot));
@@ -244,6 +244,10 @@ bool NativeCountryRuntime::decode_save(const std::vector<uint8_t> &bytes, std::s
         staged._state_hash_cache_valid = false;
     }
 
+    size_t version_cursor = 4;
+    uint32_t saved_version = 0;
+    if (!read_le(bytes, version_cursor, saved_version)) return false;
+    staged.migrate_investment_laws(saved_version);
     ModifierRuntime *live_modifier = _modifier_runtime;
     NativeEconomyRuntime *live_economy = _economy_runtime;
     EffectRuntime *live_effect = _effect_runtime;
@@ -270,7 +274,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
+    if (version != SCHEMA_VERSION && version != 20 && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
         version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
@@ -300,7 +304,8 @@ bool NativeCountryRuntime::decode_save_in_place(
     // PKCN 20, agrarian route revision. Only prerequisites and reveal predicates
     // changed. Both endpoints are pinned, and all ordered IDs are checked below.
     const bool migrate_agrarian_routes = agrarian_route_migration(version, saved_catalog, expected_catalog);
-    if ((saved_catalog != expected_catalog && !migrate_agrarian_routes) ||
+    if ((saved_catalog != expected_catalog && !migrate_agrarian_routes &&
+         !investment_catalog_migration(version, saved_catalog, expected_catalog)) ||
         cell_count != _cell_count ||
         good_count_value != static_cast<int32_t>(_good_ids.size()) ||
         profession_count != static_cast<int32_t>(_profession_ids.size()) ||

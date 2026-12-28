@@ -51,6 +51,7 @@
     void rebuild_building_review_buckets();
     void review_recovery_building_group(int32_t group_index);
     bool country_controls_civil_buildings(int32_t cell) const;
+    bool laissez_faire(int32_t cell) const;
     bool private_investment_blocked(int32_t cell) const;
     void remove_civil_units(int32_t group_index, int64_t count, bool automatic);
     void finalize_household_building_cell(int32_t cell, int64_t &saturation,
@@ -78,7 +79,7 @@
     bool resolve_construction_group_material(
         int32_t cell, int32_t group, int64_t base_quantity, bool frozen,
         int32_t &out_good, int64_t &out_physical) const;
-    bool is_storable_nonmonetary_good(int32_t good) const;
+    bool is_storable_good(int32_t good) const;
     int32_t resolved_maintenance_horizon_days(const BuildingType &type) const;
     int64_t merchant_protected_reserve(int32_t signal) const;
     int64_t daily_maintenance_cost_for_type(
@@ -145,7 +146,7 @@
     int64_t bullion_quota_remaining(int32_t cell, int32_t good) const;
     int64_t consume_bullion_quota(int32_t cell, int32_t good,
                                   int64_t requested, int64_t &sat);
-    int32_t monetary_fixed_price(int32_t good) const;
+    int32_t monetary_face_value(int32_t good) const;
     PricePressure price_pressure(int32_t market, int32_t good, int64_t household_demand,
                                  int64_t stock, int64_t shortage_q16,
                                  int32_t signal_index, int64_t &saturation_count) const;

@@ -1,5 +1,6 @@
 #include "economy_runtime.h"
 #include "economy_runtime_trade_contact.h"
+#include "economy_trade_order_slots.h"
 #include "country_api.h"
 
 #include <algorithm>
@@ -487,35 +488,16 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error,
 
 bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     const auto started = Clock::now();
-    // A full global route scan may span hundreds of fixed five-day cycles on
-    // a populated map. Publish the deterministic chunk accumulated since the
-    // prior settlement instead of withholding every profitable route until
-    // the final source is visited. Dispatch revalidates price, stock, cash,
-    // capacity and topology below, so partial publication remains conservative
-    // while the stable route cursor provides eventual fairness.
-    bool candidates_changed = false;
-    if (_trade_plan.ready_candidates.empty() &&
-        !_trade_plan.working_candidates.empty()) {
-        _trade_plan.ready_candidates.swap(_trade_plan.working_candidates);
-        candidates_changed = true;
-    }
-    if (!_trade_plan.deferred_subsidy_candidates.empty()) {
-        const size_t available = static_cast<size_t>(std::max(0,
-            _trade_max_candidates.get() - static_cast<int32_t>(
-                _trade_plan.ready_candidates.size())));
-        const size_t append_count = std::min(
-            available, _trade_plan.deferred_subsidy_candidates.size());
-        _trade_plan.ready_candidates.insert(
-            _trade_plan.ready_candidates.end(),
-            _trade_plan.deferred_subsidy_candidates.begin(),
-            _trade_plan.deferred_subsidy_candidates.begin() + append_count);
-        _trade_plan.deferred_subsidy_candidates.clear();
-        candidates_changed = candidates_changed || append_count > 0;
-    }
-    if (candidates_changed) {
-        std::stable_sort(_trade_plan.ready_candidates.begin(),
-            _trade_plan.ready_candidates.end(), [&](const TradeCandidate &a,
-                                                     const TradeCandidate &b) {
+    // Requote known lanes at the dispatch boundary. Old planner quotes and
+    // deferred subsidy intents must never spend the same stock twice.
+    auto &plan = _trade_plan;
+    plan.working_candidates.clear();
+    plan.ready_candidates.clear();
+    match_trade_lanes();
+    plan.deferred_subsidy_candidates.clear();
+    _trade_plan_candidates_finalized_slice = static_cast<int64_t>(plan.ready_candidates.size());
+    if (!plan.ready_candidates.empty()) {
+        const auto priority = [&](const TradeCandidate &a, const TradeCandidate &b) {
                 const int32_t a_deadline = std::max(
                     0, _trade_response_days.get() - a.signal_age_days);
                 const int32_t b_deadline = std::max(
@@ -534,7 +516,17 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
                 if (a.destination != b.destination)
                     return a.destination < b.destination;
                 return a.good < b.good;
-            });
+        };
+        // Bound each sort run without discarding matches from later markets.
+        auto &rows = plan.ready_candidates;
+        const size_t batch = std::max(1, _trade_max_candidates.get());
+        for (size_t start = 0; start < rows.size(); start += batch)
+            std::stable_sort(rows.begin() + start, rows.begin() + std::min(start + batch, rows.size()), priority);
+        for (size_t width = batch; width < rows.size(); width *= 2) {
+            for (size_t start = 0; start + width < rows.size(); start += 2 * width)
+                std::inplace_merge(rows.begin() + start, rows.begin() + start + width,
+                    rows.begin() + std::min(start + 2 * width, rows.size()), priority);
+        }
     }
     std::vector<int64_t> country_capacity(static_cast<size_t>(
         std::max(0, _epoch_country_count)), 0);

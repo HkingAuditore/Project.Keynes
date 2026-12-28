@@ -490,6 +490,11 @@ func _apply_sheet() -> void:
 	_sheet_note.text = ("%s%s" % [data.note, rep_suffix]) if not at_war else String(data.note)
 	_locate_button.disabled = int(data.locate_cell) < 0
 	_apply_kpis(data.get("kpis", []) as Array)
+	var partners: PackedStringArray = dip.get("partner_lines", PackedStringArray())
+	%PartnerTitle.visible = known and dip.has("partner_lines")
+	%PartnerTitle.text = "条约国 · %d" % dip.treaty_partners.size() if not partners.is_empty() else "暂无条约国"
+	%PartnerList.visible = %PartnerTitle.visible and not partners.is_empty()
+	%PartnerList.text = "\n".join(partners)
 
 	for control in [_opinion_tag, _attitude, _treaty_rows, _trade, %TreatyRule, %TradeRule]:
 		control.visible = known

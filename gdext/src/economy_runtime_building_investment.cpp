@@ -153,6 +153,15 @@ int64_t NativeEconomyRuntime::investment_resource_committed(
         ? _investment_resource_committed_by_cell[index] : 0;
 }
 
+bool NativeEconomyRuntime::laissez_faire(int32_t cell) const {
+    if (cell < 0 || cell >= static_cast<int32_t>(_epoch_cell_country.size())) return false;
+    const int32_t slot = _epoch_cell_country[cell];
+    // A missing owner or incomplete snapshot must never confer a policy bonus.
+    return slot >= 0 && static_cast<size_t>(slot) < _epoch_country_blocks_private_investment.size() &&
+        static_cast<size_t>(slot) < _epoch_country_political_regime_capabilities.size() &&
+        !private_investment_blocked(cell) && !country_controls_civil_buildings(cell);
+}
+
 bool NativeEconomyRuntime::private_investment_blocked(int32_t cell) const {
     if (cell < 0 || cell >= static_cast<int32_t>(_epoch_cell_country.size())) return false;
     const int32_t slot = _epoch_cell_country[cell];

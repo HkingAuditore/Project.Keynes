@@ -173,9 +173,8 @@
             0, Q16_ONE);
         market_store().last_shortage_q16.write_scalar(idx, static_cast<uint16_t>(
             std::min<int64_t>(Q16_ONE - 1, shortage)), market_mutation_sink());
-        const int32_t fixed_price = monetary_fixed_price(good);
-        int64_t bounded = fixed_price;
-        if (fixed_price <= 0) {
+        int64_t bounded = 0;
+        {
             const PricePressure pressure = price_pressure(
                 market, good, ema, market_store().stock[idx], shortage, signal_index, sat);
             if (pressure.glut_cost_damped) ++result.price_glut_cost_damp_hits;

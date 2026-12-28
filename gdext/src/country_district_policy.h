@@ -3,6 +3,7 @@
 #include "country_admin_district_solver.h"
 #include "runtime_pod_protocol.h"
 #include <algorithm>
+#include <cmath>
 
 namespace pk {
 // AI proposals and command validation must use the same zero-based era,
@@ -48,6 +49,32 @@ inline int32_t pod_country_era_index(const RuntimeCountryPodSnapshot &state,
         }
     }
     return era;
+}
+
+inline int32_t effective_district_limit(int32_t era, double bonus) {
+    int32_t base = 1, radius = kAdminDistrictDefaultRadiusCost;
+    admin_district_era_baseline(era, base, radius);
+    if (!std::isfinite(bonus)) bonus = 0.0;
+    return static_cast<int32_t>(std::clamp(base + std::floor(bonus + 1e-6), 1.0, 32.0));
+}
+
+// The caller supplies one frozen value per country, including zero on expiry.
+inline bool refresh_district_limits(RuntimeCountryPodSnapshot &state,
+                                    const RuntimeCountryPodCatalog &catalog,
+                                    const std::vector<double> &bonuses) {
+    auto &limits = state.country_district_limits;
+    bool changed = limits.size() != state.country_count;
+    limits.resize(state.country_count, 1);
+    for (uint32_t slot = 0; slot < state.country_count; ++slot) {
+        if (!state.country_active[slot]) continue;
+        const auto limit = effective_district_limit(
+            pod_country_era_index(state, catalog, slot), bonuses[slot]);
+        if (limits[slot] == limit) continue;
+        limits[slot] = limit;
+        ++state.country_state_version[slot];
+        changed = true;
+    }
+    return changed;
 }
 
 inline int32_t pod_country_district_radius(const RuntimeCountryPodSnapshot &state,

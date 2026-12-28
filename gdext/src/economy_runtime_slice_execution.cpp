@@ -371,9 +371,12 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
             return;
         }
     }
+    const int64_t base_share = _recovery_liquidation_max_share_q16.get();
+    const int64_t retirement_share = laissez_faire(group.cell)
+        ? std::min<int64_t>(Q16_ONE, base_share * 5 / 4) : base_share;
     const int64_t max_retire = std::max<int64_t>(1,
         saturating_add(saturating_mul(group.count,
-            _recovery_liquidation_max_share_q16.get(), _saturation_count),
+            retirement_share, _saturation_count),
             Q16_ONE - 1, _saturation_count) / Q16_ONE);
     // Collapse v2 (2026-11-26): the last building may collapse as well (except
     // service buildings which keep at least one unit). A zero-count row stays

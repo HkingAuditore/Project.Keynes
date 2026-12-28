@@ -28,6 +28,15 @@ constexpr int32_t kLaneQ16One = ArmyPersonnelStore::LANE_Q16_ONE;
 
 // ───────────────────────── Guest consumption (§1.3) ──────────────────────────
 
+std::shared_ptr<const ArmyConsumptionView> NativeEconomyRuntime::military_army_consumption(
+        uint64_t army_handle) const {
+    const auto row = _army_personnel.find(army_handle);
+    if (row == ArmyPersonnelStore::NO_ROW) return {};
+    const auto &view = _army_personnel.consumption[row];
+    if (view.people != _army_personnel.population[row] || view.needs.empty()) return {};
+    return std::make_shared<const ArmyConsumptionView>(view);
+}
+
 void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, MarketResult &result) {
     if (_army_personnel.empty() || _army_personnel.size() <= 0) return;
     if (market < 0 || market >= market_store().market_count.get()) return;
@@ -75,6 +84,12 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
         const bool can_buy = merchant_ok && !merchants.empty() &&
             lane_country != 0 &&
             (cell_country == 0 || static_cast<uint64_t>(cell_country) == lane_country);
+        auto &view = _army_personnel.consumption[r];
+        view.needs.clear();
+        view.people = people;
+        view.days = epoch_days;
+        view.income = _army_personnel.pay_since_settlement[r];
+        _army_personnel.pay_since_settlement[r] = 0;
         int64_t funds_left = std::max<int64_t>(0, _army_personnel.funds[r]);
         const int64_t funds_before = funds_left;
         int64_t total_desired = 0;
@@ -103,7 +118,9 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
             if (survival_basket)
                 survival_desired = saturating_add(survival_desired, target, sat);
             int64_t filled = 0;
-            if (profession_need_is_state_supplied(profession, need.stable_id)) {
+            const auto before = spent;
+            const bool state = profession_need_is_state_supplied(profession, need.stable_id);
+            if (state) {
                 // Ration needs are supplied in kind by Military: no market
                 // purchase, the fill ratio is the army's published ration.
                 filled = mul_div_sat(target, ration_q16, kLaneQ16One, sat);
@@ -204,6 +221,8 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
                 }
             }
             filled = std::clamp<int64_t>(filled, 0, target);
+            if (need.stable_id >= 0 && static_cast<size_t>(need.stable_id) < _need_ids.size())
+                view.needs.push_back({_need_ids[need.stable_id], target, filled, spent - before, state});
             total_filled = saturating_add(total_filled, filled, sat);
             if (survival_basket)
                 survival_filled = saturating_add(survival_filled, filled,
@@ -268,6 +287,7 @@ void NativeEconomyRuntime::run_army_personnel_consumption(int32_t market, Market
                   mul_div_sat(total_filled, kLaneQ16One, total_desired, sat),
                   0, kLaneQ16One - 1))
             : kLaneQ16One - 1;
+        view.satisfaction_q16 = _army_personnel.satisfaction_q16[r];
         lane_spent = saturating_add(lane_spent, spent, sat);
         _army_personnel.survival_q16[r] = survival_desired > 0
             ? static_cast<int32_t>(std::clamp<int64_t>(

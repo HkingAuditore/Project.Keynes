@@ -317,12 +317,16 @@ bool RuntimeIdeologyPodAuthority::restore(
         !read_le(data,end,cursor,state.next_submit_order) || magic != SAVE_MAGIC ||
         abi != RUNTIME_IDEOLOGY_POD_ABI_VERSION) { error = "ideology_pod_save_header_invalid"; return false; }
     if (catalog_hash != _catalog.catalog_hash) {
-        if (_catalog.country_catalog_hash != AGRARIAN_CURRENT_COUNTRY_POD) {
+        if (_catalog.country_catalog_hash != AGRARIAN_CURRENT_COUNTRY_POD &&
+            _catalog.country_catalog_hash != INVESTMENT_COUNTRY_POD) {
             error = "ideology_pod_save_header_invalid"; return false;
         }
         auto previous = _catalog;
+        previous.country_catalog_hash = AGRARIAN_CURRENT_COUNTRY_POD;
+        const bool old_laws = _catalog.country_catalog_hash == INVESTMENT_COUNTRY_POD &&
+            compute_catalog_hash(previous) == catalog_hash;
         previous.country_catalog_hash = AGRARIAN_PRIOR_COUNTRY_POD;
-        if (compute_catalog_hash(previous) != catalog_hash) {
+        if (!old_laws && compute_catalog_hash(previous) != catalog_hash) {
             error = "ideology_pod_save_header_invalid"; return false;
         }
     }

@@ -82,7 +82,8 @@ bool NativeCountryRuntime::restore_core_checkpoint(
     const uint64_t current_catalog = catalog_hash();
     const bool migrate = agrarian_route_migration(checkpoint.country_schema_version,
         checkpoint.catalog_hash, current_catalog);
-    if (checkpoint.catalog_hash != current_catalog && !migrate) {
+    if (checkpoint.catalog_hash != current_catalog && !migrate &&
+        !investment_catalog_migration(checkpoint.country_schema_version, checkpoint.catalog_hash, current_catalog)) {
         error = "country_checkpoint_catalog_mismatch";
         return false;
     }
@@ -107,6 +108,7 @@ bool NativeCountryRuntime::restore_core_checkpoint(
         staged._state_hash_cache_valid = false;
     }
 
+    staged.migrate_investment_laws(checkpoint.country_schema_version);
     ModifierRuntime *live_modifier = _modifier_runtime;
     NativeEconomyRuntime *live_economy = _economy_runtime;
     EffectRuntime *live_effect = _effect_runtime;

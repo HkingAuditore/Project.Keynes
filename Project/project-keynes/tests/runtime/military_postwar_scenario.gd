@@ -2,6 +2,7 @@ extends "res://tests/runtime/background_daily_military_scenario.gd"
 
 ## Fixture only: choose neutral border geography before the first day. All
 ## player orders, including both white peace offers, go through PlayerController.
+var automatic := false
 var player: PlayerController
 var wars := []
 var lines := []
@@ -86,6 +87,10 @@ func collect_day(day: int, max_slices: int) -> void:
 		wars.sort()
 		for i in 2:
 			lines.append(snap.fronts[i].front_id)
+			if automatic:
+				_order(&"military.war.set_strategy", {"war_id": wars[i], "strategy": 0}, 14)
+				_order(&"military.corps.assign_war", {"war_id": wars[i], "corps_ids": PackedInt64Array([snap.corps[i].id])}, 14)
+				continue
 			# Keep the alternating border intact for the two separate peace offers.
 			_order(&"military.front.set_order", {"front_id": lines[i], "order": 0}, 14)
 			_check.call("contact follows the correct conflict", snap.fronts[i].war_id == wars[i])

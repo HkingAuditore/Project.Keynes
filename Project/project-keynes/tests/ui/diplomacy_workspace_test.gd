@@ -389,7 +389,8 @@ func _check_workspace() -> void:
 
 func _check_commands() -> void:
 	var model := set_relation(_fixture_model(), FAR_SLOT, 40, {"alliance": true, "open_borders": true,
-		"war_reason": "war_allies", "ally_slots": [NEIGHBOUR_SLOT]})
+		"war_reason": "war_allies", "ally_slots": [NEIGHBOUR_SLOT], "attacking_ally_slots": [ENEMY_SLOT],
+		"treaty_partners": {NEIGHBOUR_SLOT: [4, 2, 1], PLAYER_SLOT: [3, 1], ENEMY_SLOT: [5]}})
 	var mounted: Dictionary = await _mount(Vector2(1040, 500), model)
 	var ws: DiplomacyWorkspace = mounted.ws
 	var sent: Array = mounted.controller.commands
@@ -504,13 +505,24 @@ func _check_commands() -> void:
 	ws.select_country(FAR_HANDLE)
 	_expect("war note names the barrier", ws._war_note.text == DiplomacyText.reason("war_allies"))
 	_expect("likely defenders are named", DiplomacyWorkspace.Commands.war_lines(ws.sheet())[1].contains("河洛"))
+	_expect("five treaty groups list all signatories and count each country once",
+		ws.get_node("%PartnerTitle").text == "条约国 · 3" and ws.get_node("%PartnerList").is_visible_in_tree()
+		and ws.get_node("%PartnerList").text == "开放边境：青川（我国）、河洛\n互不侵犯：河洛\n同盟：青川（我国）\n防御协定：河洛\n互惠通商：赤原")
+	var payload := preload("res://scripts/ui/game_ui/war_declaration_routes.gd").build_attacker_payload(
+		ws.view_model(), ws.sheet(), FAR_HANDLE)
+	_expect("ceremony names published partners by side", payload.support_lines == PackedStringArray([
+		"可能为对方参战（1 国）：河洛", "可能为我方参战（1 国）：赤原"]))
+	ws.select_country(NEIGHBOUR_HANDLE)
+	_expect("switching dossiers clears partners when unpublished", not ws.get_node("%PartnerTitle").visible
+		and ws.get_node("%PartnerList").text.is_empty())
 	_finished.append("commands")
 	mounted.host.queue_free()
 	await process_frame
 
 
 func _check_narrow() -> void:
-	var mounted: Dictionary = await _mount(Vector2(560, 900))
+	var model := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"treaty_partners": {}})
+	var mounted: Dictionary = await _mount(Vector2(560, 900), model)
 	var ws: DiplomacyWorkspace = mounted.ws
 	_expect("narrow starts on the roster", ws.get_node("%RosterCard").visible and not ws.get_node("%SheetCard").visible)
 	(ws._rows_by_id[NEIGHBOUR_HANDLE] as Button).pressed.emit()
@@ -518,6 +530,8 @@ func _check_narrow() -> void:
 	_expect("tapping a country opens its file", ws.has_mobile_subview() and ws.get_node("%SheetCard").visible
 		and not ws.get_node("%RosterCard").visible and ws.selected_country() == NEIGHBOUR_HANDLE)
 	_expect("trade tariff grid folds to one column on narrow", (ws.get_node("%TariffGrid") as GridContainer).columns == 1)
+	_expect("published empty list is explicit on narrow screens", ws.get_node("%PartnerTitle").text == "暂无条约国"
+		and ws.get_node("%PartnerTitle").is_visible_in_tree() and not ws.get_node("%PartnerList").visible)
 	_expect("back returns to the roster", ws.pop_mobile_subview() and ws.get_node("%RosterCard").visible)
 	_finished.append("narrow")
 	mounted.host.queue_free()

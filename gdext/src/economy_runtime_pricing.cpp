@@ -64,7 +64,7 @@ static_assert(price_adjustment_reference(100, 1000, 1) == 1000);
 
 } // namespace
 
-int32_t NativeEconomyRuntime::monetary_fixed_price(int32_t good) const {
+int32_t NativeEconomyRuntime::monetary_face_value(int32_t good) const {
     if (good < 0 || good >= static_cast<int32_t>(_good_monetary_issue_values.size())) {
         return 0;
     }
@@ -78,10 +78,6 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
         int32_t market, int32_t good, int64_t household_demand, int64_t stock,
         int64_t shortage_q16, int32_t signal_index, int64_t &sat) const {
     PricePressure out;
-    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
-        out.adjustment_anchor_price = fixed_price;
-        return out;
-    }
     out.household_demand = std::max<int64_t>(0, household_demand);
     const bool frozen_signals =
         _epoch_business_demand_ema.size() == _market_signals.business_demand_ema.size() &&
@@ -145,10 +141,15 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
     if (!any_signal && signal_index >= 0) {
         accumulate_signal(signal_index);
     }
-    // Government research procurement is a frozen non-household buyer. It
-    // must participate in price formation as well as investment candidate
-    // discovery; otherwise the first research producer is valued at the
-    // default price forever because no historical stock withdrawal exists.
+    // A mine supplying another market must also be able to quote the mint floor.
+    const int32_t face = monetary_face_value(good);
+    if (face > 0 && market >= 0 && market < static_cast<int32_t>(
+            _epoch_bullion_export_target.size()) && _epoch_bullion_export_target[market] > 0) {
+        const int64_t exports = std::max<int64_t>(1, _epoch_bullion_export_target[market] /
+            std::max(1, _epoch_days.get()));
+        out.business_demand = std::max(out.business_demand, exports);
+    }
+    // Frozen government procurement also participates in price formation.
     const int64_t signal_business_demand = out.business_demand;
     const int64_t procurement_demand =
         epoch_procurement_demand_daily_for_market(market, good);
@@ -164,6 +165,11 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::price_pressure(
     const int64_t demand = saturating_add(
         std::max<int64_t>(out.household_demand, signal_business_demand),
         procurement_demand, sat);
+    // A mine alone does not create a retail market for bullion.
+    if (face > 0 && demand == 0 && shortage_q16 == 0) {
+        out.adjustment_anchor_price = face;
+        return out;
+    }
     if (shadow_derived_quantity > 0) {
         const int64_t derived = shadow_derived_quantity;
         const int64_t real_flow = saturating_add(demand, out.supply, sat);
@@ -389,10 +395,12 @@ int64_t NativeEconomyRuntime::next_price_v6(
         int32_t good, int64_t current_price, const PricePressure &pressure,
         int32_t days, int64_t &sat, bool &rate_clamped, bool &rise_damped, bool *minimum_tick) const {
     if (minimum_tick) *minimum_tick = false;
-    if (const int32_t fixed_price = monetary_fixed_price(good); fixed_price > 0) {
+    const int32_t face = monetary_face_value(good);
+    if (face > 0 && ((pressure.household_demand == 0 && pressure.business_demand == 0 &&
+            pressure.shortage_q16 == 0) || _good_merchant_buy_factor_q16[good] <= 0)) {
         rate_clamped = false;
         rise_damped = false;
-        return fixed_price;
+        return face;
     }
     const int64_t unclamped_change_q16 = pressure.change_q16;
     const int64_t change_q16 = std::clamp<int64_t>(unclamped_change_q16,
@@ -464,6 +472,12 @@ int64_t NativeEconomyRuntime::next_price_v6(
         next = saturating_add(next, mul_div_sat(
             reversion_target - next,
             alpha_q16, Q16_ONE, sat), sat);
+    }
+    if (face > 0) {
+        // Round up so truncating the merchant bid still pays the mint value.
+        const int64_t factor = std::clamp<int64_t>(_good_merchant_buy_factor_q16[good], 1, Q16_ONE);
+        const int64_t retail_floor = (int64_t(face) * Q16_ONE + factor - 1) / factor;
+        next = std::max(next, retail_floor);
     }
     return next;
 }

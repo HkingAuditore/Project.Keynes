@@ -11,6 +11,7 @@
     int64_t non_aggression_until(int32_t slot_a, int32_t slot_b) const;
     int64_t nap_cooldown_until(int32_t slot_a, int32_t slot_b) const;
     int64_t alliance_cooldown_until(int32_t slot_a, int32_t slot_b) const;
+    std::vector<std::pair<int32_t, bool>> war_call_candidates(int32_t attacker, int32_t defender, int64_t day) const;
     bool are_allies(int32_t slot_a, int32_t slot_b) const;
     bool has_defensive_pact(int32_t slot_a, int32_t slot_b) const;
     int64_t defensive_pact_cooldown_until(int32_t slot_a, int32_t slot_b) const;

@@ -145,6 +145,8 @@ const COMMAND_MILITARY_CORPS_MERGE := &"military.corps.merge"
 const COMMAND_MILITARY_CORPS_CREATE := &"military.corps.create"
 const COMMAND_MILITARY_CORPS_TEMPLATE := &"military.corps.template"
 const COMMAND_MILITARY_CORPS_APPLY_TEMPLATE := &"military.corps.apply_template"
+const COMMAND_MILITARY_CORPS_ASSIGN_WAR := &"military.corps.assign_war"
+const COMMAND_MILITARY_WAR_STRATEGY := &"military.war.set_strategy"
 const COMMAND_MILITARY_CORPS_DEPLOY_BATCH := &"military.corps.deploy_batch"
 const COMMAND_MILITARY_CORPS_EDIT := &"military.corps.edit"
 const COMMAND_MILITARY_CORPS_REMOVE := &"military.corps.remove"
@@ -530,7 +532,10 @@ static func _validate_command_args(
 				return _result(false, "invalid_args", "请选择一个空闲军团。")
 			if not args.get("segment_id") is int or args.segment_id <= 0:
 				return _result(false, "invalid_args", "请选择一段敌方边境。")
-		COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
+		COMMAND_MILITARY_WAR_STRATEGY:
+			if not args.get("war_id") is int or args.war_id <= 0 or not args.get("strategy") is int or args.strategy < 0 or args.strategy > 3:
+				return _result(false, "invalid_args", "请选择战争和有效的指挥策略。")
+		COMMAND_MILITARY_CORPS_ASSIGN_WAR, COMMAND_MILITARY_CORPS_APPLY_TEMPLATE, COMMAND_MILITARY_CORPS_DEPLOY_BATCH:
 			var ids = args.get("corps_ids")
 			if not ids is PackedInt64Array or ids.is_empty() or ids.size() > 256 or args.has("corps_id"):
 				return _result(false, "invalid_args", "请一次选择 1 至 256 个军团。")
@@ -539,7 +544,10 @@ static func _validate_command_args(
 				if group <= previous:
 					return _result(false, "invalid_args", "军团编号必须递增且不重复。")
 				previous = group
-			if id == COMMAND_MILITARY_CORPS_APPLY_TEMPLATE:
+			if id == COMMAND_MILITARY_CORPS_ASSIGN_WAR:
+				if not args.get("war_id") is int or args.war_id <= 0 or args.has("front_id") or args.has("template_id") or args.has("int_pairs"):
+					return _result(false, "invalid_args", "请选择当前战争。")
+			elif id == COMMAND_MILITARY_CORPS_APPLY_TEMPLATE:
 				var quotas = args.get("int_pairs")
 				if not args.get("template_id") is int or args.template_id <= 0 or args.has("front_id") \
 						or not quotas is PackedInt32Array or quotas.size() % 2 or quotas.size() > 128:

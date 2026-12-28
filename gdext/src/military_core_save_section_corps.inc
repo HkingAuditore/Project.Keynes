@@ -58,6 +58,12 @@ bool read_corps(Reader &r, MilitaryCore &tmp) {
         const auto closing = r.u8();
         const auto recalling = r.u8();
         row.opening = r.i64();
+        row.assigned_war = r.i32();
+        const auto locked = r.u8();
+        if (locked > 1 || row.assigned_war < 0 || (locked && (!row.assigned_war || !row.front)) ||
+            (row.assigned_war && (closing || recalling || row.is_template ||
+                (row.opening && row.opening >> 32 != row.assigned_war)))) return false;
+        row.manual_front = locked != 0;
         const auto activity = r.u8();
         if (recalling > 1 || activity > CORPS_HOME_UNAVAILABLE || (row.is_template && activity) ||
             (recalling && (closing || row.front || row.is_template)) ||

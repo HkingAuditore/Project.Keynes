@@ -120,6 +120,7 @@ const char *MilitaryCore::open_front_error(const MilitaryCommand &cmd) const {
     const auto group = std::lower_bound(_corps.begin(), _corps.end(), cmd.other,
         [](const auto &row, uint64_t id) { return row.id < id; });
     if (group == _corps.end() || group->id != cmd.other || group->country != cmd.country) return "corps_unknown";
+    if (group->assigned_war && group->assigned_war != (cmd.count >> 32)) return "corps_busy";
     if (const char *reason = idle_corps_error(*group)) return reason;
     const auto *war = find_war_const(int32_t(cmd.count >> 32));
     if (!war || !war->active) return "war_not_found";

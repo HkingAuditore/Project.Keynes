@@ -430,10 +430,12 @@ int32_t NativeEconomyRuntime::find_entrepreneur_source(
             // merchant cohort instead of using the generic positive-gain floor.
             return;
         }
+        const int64_t willingness = laissez_faire(cell)
+            ? std::min<int64_t>(Q16_ONE, chance_q16 * 13 / 10) : chance_q16;
         const int64_t willing_floor = mul_div_sat(
-            available_population, chance_q16, Q16_ONE, sat);
+            available_population, willingness, Q16_ONE, sat);
         const int64_t willingness_numerator = saturating_mul(
-            available_population, chance_q16, sat);
+            available_population, willingness, sat);
         const int64_t willingness_remainder =
             willingness_numerator - saturating_mul(
                 willing_floor, Q16_ONE, sat);

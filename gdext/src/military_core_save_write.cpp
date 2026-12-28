@@ -394,8 +394,8 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
-        w.u8(4); // PKMI wars: front-rollup archived ledger + dynamic casualty baseline
-        w.i32(x.archived_battle_q16);
+        w.u8(5); // PKMI wars: side-specific strategy
+        w.i32(x.archived_battle_q16); w.u8(x.strategy[0]); w.u8(x.strategy[1]);
         w.i32(x.archived_occupation_q16);
         w.i32(x.global_occupation_q16);
         w.i64(x.casualty_baseline);
@@ -628,7 +628,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         for (auto v : row.armies) w.u64(v);
         w.u32(uint32_t(row.incoming.size()));
         for (auto v : row.incoming) w.u64(v);
-        w.u8(row.closing); w.u8(row.recalling); w.i64(row.opening); w.u8(row.activity);
+        w.u8(row.closing); w.u8(row.recalling); w.i64(row.opening); w.i32(row.assigned_war); w.u8(row.manual_front); w.u8(row.activity);
         w.i32(row.resume_q16);
         for (auto factor : row.blocked_q16) w.i32(factor);
         w.u32(uint32_t(row.history.size()));
@@ -654,7 +654,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
     w.u32(uint32_t(_fronts.size()));
     for (const auto &f : _fronts) {
         w.u64(f.id); w.i32(f.war); w.i64(f.last_contact);
-        w.u8(f.orders[0]); w.u8(f.orders[1]);
+        w.u8(f.orders[0]); w.u8(f.orders[1]); w.u8(f.manual_order[0]); w.u8(f.manual_order[1]);
         for (auto cell : f.objective) w.i32(cell);
         for (auto notice : f.objective_notice) w.u8(notice);
         for (auto id : f.merged_from) w.u64(id);

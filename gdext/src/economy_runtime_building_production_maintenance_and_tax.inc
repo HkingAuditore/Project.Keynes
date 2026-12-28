@@ -59,7 +59,7 @@
                         cell, bom_group, item.quantity, true,
                         resolved_good, resolved_daily)) continue;
             } else {
-                if (!is_storable_nonmonetary_good(resolved_good) ||
+                if (!is_storable_good(resolved_good) ||
                     !good_input_candidate_available(cell, resolved_good, true))
                     continue;
             }

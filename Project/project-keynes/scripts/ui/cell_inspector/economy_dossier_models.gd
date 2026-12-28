@@ -388,8 +388,8 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			"value": sat_float,
 			"kind": "text",
 			"text": sat_text,
-			"caption": ("短板：%s" % worst_dim_name) if (not worst_dim_name.is_empty() and worst_dim_name != "—") else "各维均衡",
-			"tone": "risk" if sat_float < 0.40 else ("warn" if sat_float < 0.65 else ""),
+			"caption": row.get("army_ration_caption", ("短板：%s" % worst_dim_name) if (not worst_dim_name.is_empty() and worst_dim_name != "—") else "各维均衡"),
+			"tone": "" if sat_text == "待结算" else ("risk" if sat_float < 0.40 else ("warn" if sat_float < 0.65 else "")),
 			"positive_good": true,
 			"spark": row.get("satisfaction_spark", PackedFloat32Array()),
 			"delta": float(row.get("satisfaction_delta", NAN)),
@@ -428,6 +428,9 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			if sidx >= 0:
 				radar_values[sidx] = clampf(_parse_leading_float(sdict.get("value", "0"), 0.0) / 100.0, 0.0, 1.0)
 
+	if row.has("army_ration_caption"):
+		radar_axes.clear()
+		radar_values.clear()
 	var dimension_bars = []
 	if not sat_rows.is_empty():
 		for idx in range(sat_rows.size()):
@@ -581,6 +584,13 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			tip_lines.append("满足用途：%s" % "、".join(need_names))
 		if not drivers.is_empty():
 			tip_lines.append("弹性归因：%s" % "，".join(drivers))
+		if drow.has("army_source"):
+			right_text = "%.0f%% · %s" % [float(drow.army_ratio) * 100.0, qty_text]
+			tip_lines = PackedStringArray([
+				"%s · %s" % [dname, drow.army_source],
+				"人均每日需求 %s · 已满足 %.3f · 缺口 %.3f" % [qty_text, drow.army_filled, maxf(0.0, float(item.qty) - drow.army_filled)],
+				"人均每日自费 %s" % cost_text if cost_text != "—" else "实物配给，不计个人支出",
+			])
 		var bar_color = UITokens.DOSSIER_BRASS
 		if price_delta < -10:
 			bar_color = UITokens.DOSSIER_OXBLOOD
@@ -590,7 +600,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			"id": String(drow.get("id", "demand_" + dname)),
 			"label": dname,
 			"icon": StringName(drow.get("icon", &"metric.goods")),
-			"value": clampf(float(item.metric) / peak_metric, 0.0, 1.0),
+			"value": float(drow.army_ratio) if drow.has("army_ratio") else clampf(float(item.metric) / peak_metric, 0.0, 1.0),
 			"text": right_text,
 			"color": bar_color,
 			"tooltip": "\n".join(tip_lines),

@@ -354,8 +354,7 @@ int64_t NativeEconomyRuntime::trade_market_population_daily_floor(
 int64_t NativeEconomyRuntime::trade_arbitrage_stock_cap(
         int32_t market, int32_t good, int64_t &sat) const {
     if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
-        good >= market_store().good_count.get() || _good_storage_modes[good] != 0 ||
-        monetary_fixed_price(good) > 0) {
+        good >= market_store().good_count.get() || _good_storage_modes[good] != 0) {
         return 0;
     }
     const int64_t default_price = good < static_cast<int32_t>(_good_default_price.size())

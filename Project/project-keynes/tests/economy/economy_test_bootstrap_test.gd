@@ -263,8 +263,8 @@ func _initialize() -> void:
 	_expect("native bootstrap receives all building groups",
 		int(boot.get("building_group_count", 0)) == int(first.building_group_count))
 	var csv_test := _start_csv_recorder(ext, map, csv_resource_slot_ids, csv_resource_ids)
-	_expect("native CSV v25 recorder starts", bool(csv_test.get("ok", false)) and
-		int(csv_test.get("schema_version", 0)) == 25)
+	_expect("native CSV v26 recorder starts", bool(csv_test.get("ok", false)) and
+		int(csv_test.get("schema_version", 0)) == 26)
 	var buildings: Dictionary = facade.building_cell_snapshot(0)
 	var second_buildings: Dictionary = facade.building_cell_snapshot(1)
 	_expect("both resource-backed land cells receive the planned settlements",
@@ -706,7 +706,7 @@ func _verify_csv_recorder(ext: Object, start_result: Dictionary,
 		int(status.get("written_epochs", 0)) == 3)
 	_expect("CSV reports no writer error", str(status.get("error_code", "")) == "")
 	var paths: Dictionary = start_result.get("test_paths", {})
-	var expected_columns := {"summary": 186, "cohorts": 32, "buildings": 132,
+	var expected_columns := {"summary": 190, "cohorts": 32, "buildings": 132,
 		"resources": 23, "market": 53}
 	for dim in expected_columns:
 		var path: String = str(paths.get(dim, ""))
@@ -723,7 +723,7 @@ func _verify_csv_recorder(ext: Object, start_result: Dictionary,
 				lines[line_idx].split(",", true).size() == int(expected_columns[dim]))
 	var summary_text := FileAccess.get_file_as_string(str(paths.summary)).trim_prefix("﻿")
 	var summary_header := summary_text.split("\n", false)[0].split(",", true)
-	_expect("summary CSV v25 exposes labor, employment catch-up and bullion diagnostics",
+	_expect("summary CSV v26 exposes labor, employment catch-up and bullion diagnostics",
 		[
 			"construction_goods_consumed", "building_investment_candidates",
 			"building_owner_mobility", "building_owner_job_reallocations",
@@ -733,7 +733,8 @@ func _verify_csv_recorder(ext: Object, start_result: Dictionary,
 			"building_investment_blocked_funds",
 			"building_investment_blocked_materials",
 			"building_investment_probability_skips",
-			"trade_response_deadline_misses_cumulative",
+			"trade_known_routes", "trade_routes_checked", "trade_lane_quotes",
+			"trade_multi_good_orders", "trade_response_deadline_misses_cumulative",
 			"merchant_credit_outstanding", "recovery_approved",
 			"trade_candidates_arbitrated_out",
 			"merchant_cash", "merchant_inventory_liquidation_value",
@@ -771,7 +772,7 @@ func _verify_csv_recorder(ext: Object, start_result: Dictionary,
 	var building_text := FileAccess.get_file_as_string(str(paths.buildings)).trim_prefix("﻿")
 	var building_lines := building_text.split("\n", false)
 	var building_header := building_lines[0].split(",", true)
-	_expect("building CSV v25 exposes lifecycle, material, and bullion diagnostics",
+	_expect("building CSV v26 exposes lifecycle, material, and bullion diagnostics",
 		["last_temperature_fit_q16", "last_water_fit_q16",
 			"last_climate_capacity_q16", "last_climate_lost_output",
 			"suspended_restart_cycles", "suspended_liquidation_failed_reviews",

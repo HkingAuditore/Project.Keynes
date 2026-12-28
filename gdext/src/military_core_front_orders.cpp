@@ -116,7 +116,9 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
     } else if (returning) destinations.push_back(home);
     const auto is_goal = [&](int32_t c) { return std::binary_search(destinations.begin(), destinations.end(), c); };
     bool all_home = true;
-    row.activity = row.front && row.armies.empty() ? CORPS_AWAITING_PERSONNEL : CORPS_IDLE;
+    const bool waiting = row.assigned_war && !row.front && !row.opening;
+    row.activity = (row.front || waiting) && row.armies.empty() ? CORPS_AWAITING_PERSONNEL :
+        waiting && (row.activity == CORPS_NO_ROUTE || row.activity == CORPS_PLANNING) ? row.activity : CORPS_IDLE;
     auto report = [&](CorpsActivity state) {
         // A blocked formation must stay visible even if another is ready.
         if (row.activity == CORPS_NO_ROUTE || row.activity == CORPS_HOME_UNAVAILABLE) return;
@@ -155,7 +157,7 @@ void MilitaryCore::prepare_corps_orders(MilitaryCorps &row, const MilitaryWorldD
             else { report(CORPS_ENGAGED); continue; }
         }
         if (row.opening && !returning) { advance_opening(row, s, d); continue; }
-        if (!returning && !row.front && !row.closing) {
+        if (!returning && !row.front && !row.closing && !row.assigned_war) {
             if (a.mission[s] == MILITARY_MISSION_MOVE ||
                 a.mission[s] == MILITARY_MISSION_EXPLORE) continue;
         }

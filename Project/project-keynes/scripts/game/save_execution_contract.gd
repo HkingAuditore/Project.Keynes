@@ -163,6 +163,10 @@ static func _execution_contract_verdict(owner, raw_manifest, running: int,
 		return owner._contract_verdict(true,
 			"contract_unstated" if state_present else "contract_unstated_no_state",
 			running, 0, state_present)
+	# The investment-law revision only changes two national multipliers.
+	# Certify this one directed upgrade, identical to the PKID payload gate.
+	if saved == 7462389326583004515 and running == 5748708522295368102:
+		return owner._contract_verdict(true, "contract_investment_upgrade", running, saved, false)
 	if saved != running:
 		return owner._contract_verdict(false, "contract_differs", running, saved, false)
 	return owner._contract_verdict(true, "contract_matches", running, saved, false)

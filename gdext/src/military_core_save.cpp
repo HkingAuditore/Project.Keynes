@@ -83,6 +83,11 @@ bool read_fronts(Reader &r, MilitaryCore &tmp) {
         MilitaryFront f;
         f.id = r.u64(); f.war = r.i32(); f.last_contact = r.i64();
         f.orders[0] = r.u8(); f.orders[1] = r.u8();
+        for (auto &locked : f.manual_order) {
+            const auto flag = r.u8();
+            if (flag > 1) return false;
+            locked = flag != 0;
+        }
         for (auto &cell : f.objective) cell = r.i32();
         for (auto &notice : f.objective_notice) notice = r.u8();
         for (auto &id : f.merged_from) {
@@ -393,11 +398,17 @@ bool decode_into(MilitaryCore &tmp, Reader &r, std::string &error) {
             }
             courses.erase(it);
         }
+        if (row.assigned_war) {
+            const auto *assigned = tmp.find_war_const(row.assigned_war);
+            if (!assigned || !assigned->active || (row.country != assigned->attacker_handle &&
+                row.country != assigned->defender_handle)) { error = "pkmi_bad_war_assignment"; return false; }
+        }
         if (!row.front) continue;
         const auto it = std::lower_bound(tmp._fronts.begin(), tmp._fronts.end(), row.front,
             [](const MilitaryFront &f, uint64_t id) { return f.id < id; });
         const auto *war = it == tmp._fronts.end() || it->id != row.front ? nullptr : tmp.find_war_const(it->war);
-        if (!war || (row.country != war->attacker_handle && row.country != war->defender_handle)) {
+        if (!war || (row.assigned_war && row.assigned_war != war->id) ||
+            (row.country != war->attacker_handle && row.country != war->defender_handle)) {
             error = "pkmi_corps_front_invalid"; return false;
         }
     }

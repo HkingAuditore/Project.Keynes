@@ -40,6 +40,8 @@ void ArmyPersonnelStore::clear() {
     funds.clear();
     epoch_income.clear();
     epoch_expense.clear();
+    consumption.clear();
+    pay_since_settlement.clear();
     satisfaction_q16.clear();
     survival_q16.clear();
     ration_q16.clear();
@@ -80,6 +82,8 @@ void ArmyPersonnelStore::push_empty_row(uint64_t army_handle) {
     funds.push_back(0);
     epoch_income.push_back(0);
     epoch_expense.push_back(0);
+    consumption.emplace_back();
+    pay_since_settlement.push_back(0);
     satisfaction_q16.push_back(kLaneQ16One - 1);
     survival_q16.push_back(kLaneQ16One - 1);
     ration_q16.push_back(kLaneQ16One);
@@ -165,6 +169,8 @@ void ArmyPersonnelStore::release(int32_t row) {
         funds[hole] = funds[j];
         epoch_income[hole] = epoch_income[j];
         epoch_expense[hole] = epoch_expense[j];
+        consumption[hole] = std::move(consumption[j]);
+        pay_since_settlement[hole] = pay_since_settlement[j];
         satisfaction_q16[hole] = satisfaction_q16[j];
         survival_q16[hole] = survival_q16[j];
         ration_q16[hole] = ration_q16[j];
@@ -184,6 +190,8 @@ void ArmyPersonnelStore::release(int32_t row) {
     funds.pop_back();
     epoch_income.pop_back();
     epoch_expense.pop_back();
+    consumption.pop_back();
+    pay_since_settlement.pop_back();
     satisfaction_q16.pop_back();
     survival_q16.pop_back();
     ration_q16.pop_back();

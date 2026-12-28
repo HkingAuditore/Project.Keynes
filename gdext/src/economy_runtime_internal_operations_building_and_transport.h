@@ -191,6 +191,10 @@
     bool run_trade_planner_slice(int64_t &work_done, std::string &error);
     bool begin_trade_plan_slice(int64_t &work_done, std::string &error);
     bool trade_vision_allows_pair(int32_t source, int32_t destination) const;
+    void match_trade_lanes();
+    void prepare_trade_discovery();
+    bool quote_trade_lane(const TradeSignal &source, const TradeSignal &destination,
+                          int32_t route_cost, uint8_t flags, int32_t from, int32_t to);
     bool route_trade_source(int32_t source_index, int32_t expansion_budget,
                             int32_t &expansions_done, bool &source_done,
                             std::string &error);

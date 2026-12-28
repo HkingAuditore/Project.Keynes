@@ -184,6 +184,30 @@ func _war_page() -> void:
 	_expect("goal and progress use the published war", _says("索赔 2000", overview) and _says("63.0%", overview))
 	_expect("partial and unseen troops remain distinct", _says("≥3600", overview) and _says("未知", overview))
 	await _shot("overview")
+	_expect("war defaults to steady automatic dispatch", overview.command._choice.selected == 1)
+	await _click(overview.command._all, "send idle corps to war")
+	_expect("only free corps are sent together", _last() == [&"military.corps.assign_war",
+		{"war_id": 7, "corps_ids": PackedInt64Array([102, 103])}])
+	_expect("wait for publication before resending", overview.command._all.disabled)
+	var frame: Dictionary = _ws.view_model().snapshot().duplicate(true)
+	var names := {31: "青阳线", 32: "河口线"}
+	var war := {"id": 7, "strategy": 1}
+	frame.corps[0].assigned_war = 7
+	frame.corps[0].manual_front = false
+	overview.command.refresh(frame, war, {31: frame.fronts[0]}, names, _session.day + 1)
+	await _click(_find("锁定战线", overview), "pin current line")
+	_expect("pin only the current corps", _last() == [&"military.corps.assign_front", {"corps_id": 101, "front_id": 31}])
+	frame.corps[0].manual_front = true
+	overview.command.refresh(frame, war, {31: frame.fronts[0]}, names, _session.day + 2)
+	await _click(_find("恢复自动", overview), "release manual lock")
+	_expect("resuming names the war, not a destination", _last() == [&"military.corps.assign_war",
+		{"war_id": 7, "corps_ids": PackedInt64Array([101])}])
+	overview.command.refresh(frame, war, {31: frame.fronts[0]}, names, _session.day + 3)
+	await _click(overview.command._pick, "open corps picker")
+	await _click(overview.command._pool.get_child(1), "select one idle corps")
+	await _click(overview.command._send, "deploy selection")
+	_expect("only selected corps assigned", _last() == [&"military.corps.assign_war",
+		{"war_id": 7, "corps_ids": PackedInt64Array([103])}])
 	await _click(_find("会战", overview), "battle ledger")
 	_expect("the last clash uses its own losses and push", overview._clashes.get_child(0).get_child(2).text == "120 人"
 		and overview._clashes.get_child(0).get_child(4).text == "370 人"

@@ -419,7 +419,7 @@ func _recall_all(ids: Array) -> void:
 
 
 func _order(index: int) -> void:
-	if index == int(_line.get("order", 0)) and _order_sent.is_empty():
+	if index == int(_line.get("order", 0)) and _line.get("manual_order", false) and _order_sent.is_empty():
 		return
 	var result: Dictionary = submit.call(&"military.front.set_order", {"front_id": front, "order": index})
 	if result.get("ok", false):

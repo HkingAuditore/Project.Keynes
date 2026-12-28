@@ -578,8 +578,10 @@ int64_t NativeEconomyRuntime::merchant_procurement_quota(
     int64_t feasible_daily = std::max<int64_t>(0, market_store().demand_ema[index]);
     if (signal_index >= 0 && signal_index < static_cast<int32_t>(
             _market_signals.business_demand_ema.size())) {
-        feasible_daily = saturating_add(feasible_daily,
-            std::max<int64_t>(0, _market_signals.business_demand_ema[signal_index]), sat);
+        const int64_t business = std::max<int64_t>(
+            0, _market_signals.business_demand_ema[signal_index]);
+        feasible_daily = monetary_face_value(good) > 0 ? std::max(feasible_daily, business)
+                                                      : saturating_add(feasible_daily, business, sat);
     }
     // Derived demand remains a shadow price/investment signal.  It is not a
     // merchant procurement quota and therefore cannot spend stock or cash.
@@ -596,7 +598,7 @@ int64_t NativeEconomyRuntime::merchant_procurement_quota(
     const int64_t restock_quota = std::max<int64_t>(
         0, saturating_sub(std::max<int64_t>(0, target), projected_stock, sat));
     int64_t continuity_quota = 0;
-    if (is_storable_nonmonetary_good(good) && forecast_daily > 0) {
+    if (is_storable_good(good) && forecast_daily > 0) {
         const int64_t high_water = mul_div_sat(
             std::max<int64_t>(0, target), MERCHANT_INVENTORY_HIGH_WATER_Q16,
             Q16_ONE, sat);

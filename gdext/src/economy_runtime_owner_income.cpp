@@ -181,8 +181,7 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
     // are all income.  Otherwise a cashless subsistence cycle is reported as
     // a loss even when it covered the owner's food needs.
     const int64_t observed_receipts = scale_fact(saturating_add(
-        saturating_add(std::max<int64_t>(0, group.last_market_receipt),
-                       std::max<int64_t>(0, group.last_bullion_mint_receipt), sat),
+        std::max<int64_t>(0, group.last_market_receipt),
         std::max<int64_t>(0, group.last_producer_support_receipt), sat));
     int64_t realized_survival_output_value = 0;
     if (group.last_output > 0 && group.cell >= 0 && group.cell < _cell_count.get()) {

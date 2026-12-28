@@ -337,7 +337,7 @@
                 daily_in_kind_livelihood, _saturation_count);
             const int64_t effective_owner_startup_days =
                 zero_build_self_employed_unemployed_fallback ? 0 : owner_startup_days;
-            const int64_t required_capital = saturating_add(construction_cost,
+            const int64_t full_capital = saturating_add(construction_cost,
                 saturating_add(saturating_mul(daily_input_cost,
                     _investment_operating_cycles.get() * cell_elapsed_days(cell),
                     _saturation_count), saturating_add(saturating_mul(
@@ -348,6 +348,14 @@
                                 _saturation_count),
                             _saturation_count),
                         _saturation_count), _saturation_count), _saturation_count);
+            // Never discount invoices or create money. Only the cash buffer
+            // above the price of the selected materials can be reduced.
+            const bool private_led = laissez_faire(cell);
+            const int64_t required_capital = private_led
+                ? std::max(construction_cost, full_capital - mul_div_sat(full_capital, 15, 100, _saturation_count))
+                : full_capital;
+            const int64_t max_payback = static_cast<int64_t>(_investment_max_payback_days.get()) *
+                (private_led ? 120 : 100) / 100;
             if (diagnostic != nullptr) {
                 diagnostic->required_capital = required_capital;
                 diagnostic->projected_profit_per_day = daily_profit;
@@ -436,7 +444,7 @@
             }
             const bool displacement_candidate = stealable > 0 &&
                 cost_advantage_q16 > 0;
-            if (payback > _investment_max_payback_days.get() &&
+            if (payback > max_payback &&
                 !displacement_candidate) {
                 reject(INVESTMENT_REJECTION_PAYBACK);
                 continue;
@@ -684,7 +692,7 @@
             // instead of letting tiny low-capex camps or uncapitalized margins
             // crowd out higher-productivity employer industries.
             const int64_t npv_horizon_days = std::clamp<int64_t>(
-                _investment_max_payback_days.get(), 1, 60);
+                max_payback, 1, 60);
             const int64_t base_npv = daily_profit > 0
                 ? saturating_sub(
                     saturating_mul(daily_profit, npv_horizon_days,

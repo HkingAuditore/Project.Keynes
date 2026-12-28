@@ -113,6 +113,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
     int64_t _merchant_credit_committed = 0;
     int64_t _recovery_candidates = 0;
     int64_t _recovery_approved = 0;
+    int64_t _recovery_restarted = 0;
     int64_t _loss_suspended_building_groups = 0;
     int64_t _unprofitable_building_groups = 0;
     int64_t _utilization_sum_q16 = 0;
@@ -122,6 +123,7 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
         result.merchant_credit_committed = _merchant_credit_committed;
         result.recovery_candidates = _recovery_candidates;
         result.recovery_approved = _recovery_approved;
+        result.recovery_restarted = _recovery_restarted;
         result.loss_suspended_building_groups =
             _loss_suspended_building_groups;
         result.unprofitable_building_groups =

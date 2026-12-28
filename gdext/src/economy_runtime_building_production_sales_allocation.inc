@@ -224,18 +224,6 @@
         int64_t total_purchase_value = 0;
         for (int32_t good : touched_goods) {
             const int64_t monetary_issue_value = _good_monetary_issue_values[good];
-            if (monetary_issue_value > 0) {
-                // Bullion never competes for merchant inventory cash.  Its
-                // entire sellable remainder is settled by producer support,
-                // which mints the catalogued face value below.
-                quota_by_good[good] = 0;
-                purchase_value_by_good[good] = 0;
-                budget_by_good[good] = 0;
-                weight_by_good[good] = 0;
-                procurement_outlay_price_by_good[good] = 1;
-                buy_factor_by_good[good] = 0;
-                continue;
-            }
             const int32_t signal = market_signal_index(cell, good);
             const int64_t realized = signal >= 0
                 ? _market_signals.realized_withdrawal_ema[signal] : 0;
@@ -243,9 +231,13 @@
             const int64_t exports = flow >= 0 ? _trade_flows.export_ema[flow] : 0;
             const int64_t cold_start_supply = sellable_by_good[good] /
                 cell_days;
-            const int64_t target = merchant_inventory_target(
+            int64_t target = merchant_inventory_target(
                 market, good, signal, realized, exports, cold_start_supply,
                 _saturation_count);
+            if (monetary_issue_value > 0 && market < static_cast<int32_t>(
+                    _epoch_bullion_export_target.size())) {
+                target = std::max(target, _epoch_bullion_export_target[market]);
+            }
             if (_good_storage_modes[good] == 1) {
                 // Cycle-flow goods cannot persist as inventory. Let the producer
                 // attempt a low-price same-cycle clearing/support pass before the
@@ -263,6 +255,11 @@
             const int64_t buy_price = std::max<int64_t>(1, mul_div_sat(
                 market_store().price[market_store().index(market, good)],
                 buy_factor_by_good[good], Q16_ONE, _saturation_count));
+            // The discounted producer bid must match the mint option.
+            if (monetary_issue_value > 0 && (buy_factor_by_good[good] <= 0 ||
+                    buy_price < monetary_issue_value)) {
+                quota_by_good[good] = 0;
+            }
             const TransactionQuote procurement_quote = quote_transaction(
                 cell, good, buy_price, false, false, _saturation_count, -1);
             const int64_t outlay_price = std::max<int64_t>(

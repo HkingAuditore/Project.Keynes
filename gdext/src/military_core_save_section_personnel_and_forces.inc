@@ -73,7 +73,7 @@
                             !c.cells.empty() || !c.ints.empty() || !c.longs.empty())) {
                         error = "pkmi_bad_corps_order"; return false;
                     }
-                    if (military_corps_batch(c.op) && !tmp.valid_corps_batch_shape(c)) {
+                    if ((c.op == MCMD_WAR_STRATEGY || military_corps_batch(c.op)) && !tmp.valid_corps_batch_shape(c)) {
                         error = "pkmi_bad_corps_batch"; return false;
                     }
                     tmp._pending.push_back(std::move(c));

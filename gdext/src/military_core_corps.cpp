@@ -107,6 +107,9 @@ void MilitaryCore::prepare_corps_quotes() {
 }
 
 bool MilitaryCore::valid_corps_batch_shape(const MilitaryCommand &cmd) const {
+    if (cmd.op == MCMD_WAR_STRATEGY)
+        return cmd.country && cmd.other && cmd.other <= INT32_MAX && cmd.count >= 0 && cmd.count <= 3 &&
+            !cmd.army && cmd.longs.empty() && cmd.ints.empty() && cmd.cells.empty();
     if (!cmd.country || !cmd.other || cmd.other > INT64_MAX || cmd.longs.empty() || cmd.longs.size() > 256 ||
         cmd.count || cmd.army || !cmd.cells.empty()) return false;
     int64_t previous = 0;
@@ -114,6 +117,7 @@ bool MilitaryCore::valid_corps_batch_shape(const MilitaryCommand &cmd) const {
         if (id <= previous) return false;
         previous = id;
     }
+    if (cmd.op == MCMD_CORPS_ASSIGN_WAR) return cmd.other <= INT32_MAX && cmd.ints.empty();
     if (cmd.op == MCMD_CORPS_DEPLOY_BATCH) return cmd.ints.empty();
     const size_t keys = catalog().units.size() + catalog().gear.size();
     if (cmd.op != MCMD_CORPS_APPLY_TEMPLATE || cmd.ints.size() % 2 || cmd.ints.size() > keys * 2)
@@ -161,6 +165,13 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
     const auto &handles = core.last_digest().country_handle;
     if (!handles.empty() && (size_t(owner) >= handles.size() || handles[owner] != cmd.country))
         return "command_unknown_country";
+    if (cmd.op == MCMD_WAR_STRATEGY || cmd.op == MCMD_CORPS_ASSIGN_WAR) {
+        if (!core.valid_corps_batch_shape(cmd)) return "corps_bad_batch";
+        const auto *war = core.find_war_const(int32_t(cmd.other));
+        if (!war || !war->active) return "war_not_found";
+        if (war->attacker_handle != cmd.country && war->defender_handle != cmd.country) return "not_a_belligerent";
+        if (cmd.op == MCMD_WAR_STRATEGY) return nullptr;
+    }
     if (military_corps_batch(cmd.op)) {
         if (!core.valid_corps_batch_shape(cmd)) return "corps_bad_batch";
         for (auto id : cmd.longs) {
@@ -168,6 +179,13 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             if (row == core._corps.end() || row->id != uint64_t(id) || row->country != cmd.country || row->is_template)
                 return "corps_unknown";
             if (row->closing) return "corps_closing";
+            if (cmd.op == MCMD_CORPS_ASSIGN_WAR) {
+                if (row->recalling || (row->assigned_war && uint64_t(row->assigned_war) != cmd.other) ||
+                    (row->opening && uint64_t(row->opening >> 32) != cmd.other)) return "corps_busy";
+                if (row->front && std::none_of(core._fronts.begin(), core._fronts.end(), [&](const auto &f) {
+                    return f.id == row->front && uint64_t(f.war) == cmd.other;
+                })) return "corps_busy";
+            }
         }
         if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE) {
             auto source = find_group(core._corps, cmd.other);
@@ -187,6 +205,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
                     return "technology_locked";
             return nullptr;
         }
+        if (cmd.op == MCMD_CORPS_ASSIGN_WAR) return nullptr;
         // Deployment continues through the same live contact check as a single corps.
     }
     if (cmd.op >= MCMD_CORPS_ASSIGN_FRONT) {
@@ -197,7 +216,7 @@ const char *corps_error(const MilitaryCore &core, const MilitaryCommand &cmd, bo
             if (it == core._corps.end() || it->id != uint64_t(cmd.count) || it->country != cmd.country || it->is_template)
                 return "corps_unknown";
             if (it->closing) return "corps_closing";
-            if (cmd.op == MCMD_CORPS_RECALL) return it->front || it->opening ? nullptr : "corps_not_deployed";
+            if (cmd.op == MCMD_CORPS_RECALL) return it->assigned_war || it->front || it->opening ? nullptr : "corps_not_deployed";
         } else if (cmd.op != MCMD_FRONT_SET_OBJECTIVE && (cmd.count < 0 || cmd.count > 3)) {
             return "front_bad_order";
         }
@@ -301,21 +320,44 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         static constexpr const char *ops[] = {"military.corps.create", "military.corps.template",
             "military.corps.edit", "military.corps.remove", "military.corps.assign_front",
             "military.corps.recall", "military.front.set_order"};
-        const auto op = cmd.op == MCMD_CORPS_APPLY_TEMPLATE ? "military.corps.apply_template" :
+        const auto op = cmd.op == MCMD_CORPS_ASSIGN_WAR ? "military.corps.assign_war" :
+            cmd.op == MCMD_WAR_STRATEGY ? "military.war.set_strategy" :
+            cmd.op == MCMD_CORPS_APPLY_TEMPLATE ? "military.corps.apply_template" :
             cmd.op == MCMD_CORPS_DEPLOY_BATCH ? "military.corps.deploy_batch" :
             cmd.op == MCMD_FRONT_SET_OBJECTIVE ? "military.front.set_objective" :
             ops[cmd.op - MCMD_CORPS_CREATE];
         if (cmd.value > 0) _player_command_rejections.push_back({op, cmd.value, reason});
         return;
     }
+    if (cmd.op == MCMD_WAR_STRATEGY) {
+        auto &war = *find_war(int32_t(cmd.other));
+        const int side = war.attacker_handle == cmd.country ? 0 : 1;
+        war.strategy[side] = uint8_t(cmd.count);
+        for (auto &f : _fronts) if (f.war == war.id) f.manual_order[side] = false;
+        return;
+    }
+    auto manual = [&](MilitaryCorps &group, uint64_t front) {
+        const auto owner = country_slot_for_handle(group.country);
+        const bool national_ai = size_t(owner) < _ai_country.size() && _ai_country[owner];
+        group.manual_front = front && !national_ai;
+        group.assigned_war = group.manual_front ? std::lower_bound(_fronts.begin(), _fronts.end(), front,
+            [](const auto &f, uint64_t id) { return f.id < id; })->war : 0;
+    };
     if (military_corps_batch(cmd.op)) {
         // All targets and the source were checked before touching the first row.
         for (auto id : cmd.longs) {
             auto row = find_group(_corps, id);
+            if (cmd.op == MCMD_CORPS_ASSIGN_WAR) {
+                if (!row->front && !row->opening) row->activity = CORPS_IDLE;
+                row->assigned_war = int32_t(cmd.other);
+                row->manual_front = false;
+                continue;
+            }
             if (cmd.op == MCMD_CORPS_APPLY_TEMPLATE)
                 split_establishment(cmd.ints, int32_t(_catalog.units.size()), row->quotas, row->mix);
             else {
                 const bool changed = row->front != cmd.other || row->recalling || row->opening != 0;
+                manual(*row, cmd.other);
                 row->front = cmd.other; row->recalling = false; row->opening = 0;
                 if (changed) {
                     for (auto handle : row->armies) {
@@ -331,7 +373,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         auto &f = *std::lower_bound(_fronts.begin(), _fronts.end(), cmd.other,
             [](const auto &front, uint64_t id) { return front.id < id; });
         const int side = find_war_const(f.war)->attacker_handle == cmd.country ? 0 : 1;
-        if (cmd.op == MCMD_FRONT_SET_ORDER) f.orders[side] = uint8_t(cmd.count);
+        if (cmd.op == MCMD_FRONT_SET_ORDER) { f.orders[side] = uint8_t(cmd.count); f.manual_order[side] = true; }
         else {
             f.objective[side] = int32_t(cmd.count);
             f.objective_notice[side] = MilitaryFront::NONE;
@@ -346,6 +388,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         const uint64_t next_front = next_recalling ? 0 : cmd.other;
         const bool changed = row.front != next_front || row.recalling != next_recalling || row.opening != 0;
         row.recalling = next_recalling;
+        manual(row, next_front);
         row.front = next_front;
         row.opening = 0;
         if (changed) {
@@ -361,6 +404,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
     if (cmd.op == MCMD_CORPS_REMOVE) {
         if (it->armies.empty() && it->incoming.empty() && it->transfers.empty()) _corps.erase(it);
         else {
+            manual(*it, 0);
             it->closing = true;
             it->recalling = false;
             it->front = 0;

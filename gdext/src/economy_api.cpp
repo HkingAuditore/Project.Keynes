@@ -226,6 +226,10 @@ int32_t set_military_ration_satisfaction(NativeEconomyRuntime &economy, const st
 int32_t set_military_cell_garrison(NativeEconomyRuntime &economy, const std::vector<int32_t> &cells, const std::vector<int32_t> &heads) { return economy.set_military_cell_garrison(cells, heads); }
 void set_military_army_ration(NativeEconomyRuntime &economy, uint64_t army_handle, int32_t ration_q16) { economy.set_military_army_ration(army_handle, ration_q16); }
 int64_t military_army_population(const NativeEconomyRuntime &economy, uint64_t army_handle) { return economy.military_army_population(army_handle); }
+std::shared_ptr<const ArmyConsumptionView> military_army_consumption(
+        const NativeEconomyRuntime &economy, uint64_t army_handle) {
+    return economy.military_army_consumption(army_handle);
+}
 int64_t military_army_funds(const NativeEconomyRuntime &economy, uint64_t army_handle) { return economy.military_army_funds(army_handle); }
 bool military_army_lane_split_supported(const NativeEconomyRuntime &economy) { return economy.military_army_lane_split_supported(); }
 bool military_army_lane_pay_supported(const NativeEconomyRuntime &economy) { return economy.military_army_lane_pay_supported(); }

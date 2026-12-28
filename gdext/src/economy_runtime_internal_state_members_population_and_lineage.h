@@ -227,6 +227,9 @@
     int64_t _labor_signal_cells_rebuilt = 0;
     int64_t _input_reserve_groups_rebuilt = 0;
     std::vector<int64_t> _epoch_business_demand_ema;
+    // Physical bullion only. Rebuilt from committed markets before production.
+    std::vector<int64_t> _epoch_bullion_export_target;
+    void freeze_bullion_export_targets();
     // Leontief shadow derived demand from unmet final/business deficits through
     // preferred producer BOMs. Recomputed each sample; excluded from PKEC/hash.
     std::vector<int64_t> _epoch_derived_business_demand;

@@ -206,3 +206,14 @@ static func reputation_text(rep: int) -> String:
 
 static func _dict(value) -> Dictionary:
 	return value if value is Dictionary else {}
+
+
+static func war_support_lines(diplomacy: Dictionary) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var defenders := PackedStringArray(diplomacy.get("ally_names", []))
+	var attackers := PackedStringArray(diplomacy.get("attacking_ally_names", []))
+	if not defenders.is_empty():
+		lines.append("可能为对方参战（%d 国）：%s" % [defenders.size(), "、".join(defenders)])
+	if not attackers.is_empty():
+		lines.append("可能为我方参战（%d 国）：%s" % [attackers.size(), "、".join(attackers)])
+	return lines

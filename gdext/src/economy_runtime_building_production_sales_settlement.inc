@@ -152,20 +152,6 @@
                 }
             }
         }
-        // Monetary outputs share one cell-level issuance pool. Allocate the
-        // pool by each offer's requested mint value, using a cumulative split
-        // so gold and silver compete fairly and the last offer receives any
-        // fixed-point remainder. The same physical output can never claim the
-            // Monetary catalog goods do not bypass the local settlement chain.
-        for (Offer &offer : offers) {
-            if (offer.good < 0 || offer.good >= market_store().good_count.get()) continue;
-            // Monetary catalog goods follow the same owner -> merchant ->
-            // producer-support path as every other good.  They are physical
-            // outputs here, not a separate minting sink.
-            const int64_t issue_value = _good_monetary_issue_values[offer.good];
-            if (issue_value <= 0 || offer.sellable <= 0) continue;
-            offer.bullion_sold = offer.sellable;
-        }
         GoodsBill procurement_bill;
         int32_t procurement_bill_good = -1;
         for (const Offer &offer : offers) {
@@ -183,18 +169,14 @@
                 market_store().price[market_store().index(market, offer.good)],
                 std::max<int32_t>(1, buy_factor_by_good[offer.good]),
                 Q16_ONE, _saturation_count));
-            int64_t sold = offer.sellable;
+            const int64_t sold = offer.merchant_sold;
             int64_t paid = 0;
-            int64_t supported = offer.supported;
+            const int64_t supported = offer.supported;
             int64_t support_paid = offer.support_paid;
             if (issue_value > 0) {
-                // Bullion is never a merchant purchase.  Producer support
-                // accepts the whole sellable batch and mints its face value.
-                sold = 0;
-                supported = offer.sellable;
+                // Only the remainder after funded purchases is coined.
                 support_paid = mul_div_sat(supported, issue_value, GOODS_SCALE,
                     _saturation_count);
-                paid = 0;
                 _explicit_money_mint = saturating_add(
                     _explicit_money_mint, support_paid, _saturation_count);
                 _bullion_money_issued = saturating_add(
@@ -208,8 +190,8 @@
                     _silver_money_issued = saturating_add(
                         _silver_money_issued, support_paid, _saturation_count);
                 }
-            } else {
-                sold = offer.merchant_sold;
+            }
+            if (sold > 0) {
                 const int64_t base_payment = procurement_bill.add(sold, buy_price, _saturation_count);
                 const TransactionQuote procurement_quote = quote_transaction(
                     cell, offer.good, base_payment, true, false,
@@ -288,9 +270,9 @@
             const int64_t total_paid = producer_after_business_tax;
             if (issue_value > 0)
                 add_receipt(sales.last_bullion_mint_receipt, support_paid);
-            else
-                add_receipt(sales.last_market_receipt, paid);
+            // The mint receipt is the bullion subset of producer support.
             add_receipt(sales.last_producer_support_receipt, support_paid);
+            add_receipt(sales.last_market_receipt, paid);
             if (business_tax > 0)
                 add_receipt(sales.last_business_tax_paid, business_tax);
             else if (business_tax < 0)
@@ -334,21 +316,9 @@
             audit_touch_market_lane(
                 static_cast<size_t>(offer_stock_index));
             market_store().stock.write_scalar(offer_stock_index, saturating_add(
-                market_store().stock[offer_stock_index], accepted,
+                market_store().stock[offer_stock_index], issue_value > 0 ? sold : accepted,
                 _saturation_count), market_mutation_sink());
             if (issue_value > 0) {
-                // Coined bullion is consumed by the money system: the sold batch
-                // was minted into currency (see the issue_value branch above), so
-                // it must not linger as market stock. Net stock change for these
-                // goods is zero (+accepted then -sold, and supported==0 here).
-                // Record the removal as an explicit goods-conservation sink so the
-                // closing-stock check stays balanced. Without this, gold/silver
-                // stock accrues as ghost inventory, the utilization planner reads
-                // it as unsellable surplus, and throttles production to the probe
-                // floor -> owner/employee targets collapse -> mines shed workers.
-                market_store().stock.write_scalar(offer_stock_index, saturating_sub(
-                    market_store().stock[offer_stock_index], supported,
-                    _saturation_count), market_mutation_sink());
                 _bullion_stock_consumed = saturating_add(
                     _bullion_stock_consumed, supported, _saturation_count);
             }
@@ -359,11 +329,10 @@
                     _epoch_producer_merchant_sold_current.size())) {
                 // Bullion issuance and producer support are non-market sinks.
                 // Only purchases debited from merchant cash count as sell-through.
-                const int64_t merchant_sold = issue_value > 0 ? 0 : sold;
                 _epoch_producer_merchant_sold_current[producer_signal] =
                     saturating_add(
                         _epoch_producer_merchant_sold_current[producer_signal],
-                        merchant_sold, _saturation_count);
+                        sold, _saturation_count);
                 // Unsold sellable output is not destroyed.  It remains local
                 // inventory and can be purchased or producer-supported by the
                 // next settlement pass.

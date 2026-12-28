@@ -4,6 +4,8 @@ class_name DiplomacyTradePickRoutes
 ## 外交交易桌的「地图直选模式」：临时收起国家卷宗，在地图上高亮可选地块，
 ## 点击即可增删，确认后回到交易桌并同步所选地块列表。
 
+const BAR_SCENE := preload("res://scenes/ui/diplomacy_trade_pick_bar.tscn")
+const MAX_CELLS := 16
 const META_SESSION := &"_diplomacy_trade_pick_session"
 const META_BAR := &"_diplomacy_trade_pick_bar"
 
@@ -40,7 +42,7 @@ static func handle_map_cell(host, cell_index: int) -> bool:
 	var idx := selected.find(cell_index)
 	if idx >= 0:
 		selected.remove_at(idx)
-	elif allowed.find(cell_index) >= 0 and selected.size() < 16:
+	elif allowed.find(cell_index) >= 0 and selected.size() < MAX_CELLS:
 		selected.append(cell_index)
 	session["selected"] = selected
 	host.set_meta(META_SESSION, session)
@@ -83,71 +85,49 @@ static func _render_overlay(host) -> void:
 
 static func _show_bar(host) -> void:
 	_hide_bar(host)
-	var bar := PanelContainer.new()
-	bar.name = "DiplomacyTradePickBar"
-	bar.theme_type_variation = &"PKPaperPopup"
-	bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bar.offset_left = 220
-	bar.offset_right = -220
-	bar.offset_top = -78
-	bar.offset_bottom = -18
-	bar.z_index = 20
-
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	bar.add_child(margin)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	margin.add_child(row)
-
-	var lbl := Label.new()
-	lbl.name = "PickStatus"
-	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.theme_type_variation = &"PKDossierBody"
-	row.add_child(lbl)
-
-	var cancel_btn := Button.new()
-	cancel_btn.text = "取消"
-	cancel_btn.custom_minimum_size = Vector2(76, 36)
-	cancel_btn.theme_type_variation = &"PKSlipButton"
-	cancel_btn.pressed.connect(func() -> void: finish(host, false))
-	row.add_child(cancel_btn)
-
-	var ok_btn := Button.new()
-	ok_btn.text = "确认返回交易桌"
-	ok_btn.custom_minimum_size = Vector2(132, 36)
-	ok_btn.theme_type_variation = &"PKSealPrimaryButton"
-	ok_btn.pressed.connect(func() -> void: finish(host, true))
-	row.add_child(ok_btn)
-
+	var bar := BAR_SCENE.instantiate() as PanelContainer
 	host.add_child(bar)
 	host.set_meta(META_BAR, bar)
+	var session: Dictionary = host.get_meta(META_SESSION)
+	var target := String(session.get("target_name", "")).strip_edges()
+	if target.is_empty():
+		target = "对方"
+	var direction := bar.get_node("%Direction") as Label
+	direction.text = ("向%s转让地块" if int(session.side) == 0 else "向%s求购地块") % target
+	direction.tooltip_text = direction.text
+	bar.get_node("%Pin").set_semantic(&"action.pin", UITokens.DOSSIER_OXBLOOD)
+	bar.get_node("%Cancel").pressed.connect(finish.bind(host, false))
+	bar.get_node("%Confirm").pressed.connect(finish.bind(host, true))
+	var resized := bar.get_viewport().size_changed
+	var layout := func() -> void: _layout_bar(bar)
+	resized.connect(layout)
+	bar.tree_exiting.connect(func() -> void: resized.disconnect(layout), CONNECT_ONE_SHOT)
+	_layout_bar(bar)
 	_update_bar_text(host)
 
 
+static func _layout_bar(bar: PanelContainer) -> void:
+	var width := minf(664.0, bar.get_viewport_rect().size.x - 24.0)
+	var layout := bar.get_node("%Layout") as GridContainer
+	layout.columns = 1 if width < 600.0 else 2
+	bar.offset_left = -width * 0.5
+	bar.offset_right = width * 0.5
+	bar.offset_top = bar.offset_bottom - 74.0
+
+
 static func _update_bar_text(host) -> void:
-	if not host.has_meta(META_BAR):
-		return
-	var bar = host.get_meta(META_BAR)
-	if bar == null or not is_instance_valid(bar):
-		return
-	var lbl: Label = bar.find_child("PickStatus", true, false)
-	if lbl == null:
-		return
+	var bar := host.get_meta(META_BAR) as PanelContainer
 	var session: Dictionary = host.get_meta(META_SESSION)
-	var side_name := "我方转让地块" if int(session.get("side", 0)) == 0 else "对方求购地块"
-	var sel: PackedInt32Array = session.get("selected", PackedInt32Array())
-	lbl.text = "交易选地（%s · %s）：已选 %d 块，点击地图高亮格增删" % [
-		String(session.get("target_name", "")), side_name, sel.size()]
+	var selected: PackedInt32Array = session.selected
+	bar.get_node("%PickStatus").text = "已选 %d / %d 格" % [selected.size(), MAX_CELLS]
+	bar.get_node("%Hint").text = ("已达上限，再点已选地块可移除" if selected.size() >= MAX_CELLS
+		else "点选高亮地块，再点取消选择")
 
 
 static func _hide_bar(host) -> void:
 	if host.has_meta(META_BAR):
 		var bar = host.get_meta(META_BAR)
 		if bar != null and is_instance_valid(bar):
+			bar.hide()
 			bar.queue_free()
 		host.remove_meta(META_BAR)

@@ -112,7 +112,8 @@ bool ModifierRuntime::restore_domain(int32_t domain, const std::vector<uint8_t> 
         error = "modifier_restore_domain_mismatch";
         return false;
     }
-    const bool catalog_matches =
+    const bool old_investment = saved_catalog != 0 && saved_catalog == _legacy_investment_catalog_hash;
+    const bool catalog_matches = old_investment ||
         saved_catalog == _catalog_hash ||
         (allow_tax_catalog_extension && saved_catalog == _legacy_catalog_hash_without_tax);
     if (!catalog_matches) {
@@ -167,7 +168,8 @@ bool ModifierRuntime::restore_domain(int32_t domain, const std::vector<uint8_t> 
             }
             const TermDefinition &expected = _terms[_definitions[item.definition].term_begin + t];
             if (stat_id(stat_key_value) != expected.stat_id || add != expected.add ||
-                factor != expected.factor) {
+                factor != (old_investment && definition_key == "regime.non_intervention.charter"
+                    ? 1.04 : expected.factor)) {
                 error = "modifier_restore_term_incompatible";
                 return false;
             }

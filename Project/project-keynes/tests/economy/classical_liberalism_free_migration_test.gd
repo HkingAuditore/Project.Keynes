@@ -49,7 +49,7 @@ func _run() -> void:
 
 	_test_domestic_free_migration_enabled(compiled, catalog)
 	_test_non_liberal_regime_does_not_migrate(compiled, catalog)
-	_test_regime_gate(compiled, catalog, "non_intervention", "tech.fiscal_non_intervention")
+	_test_regime_gate(compiled, catalog, "non_intervention", "tech.private_investment_charter")
 	_test_regime_gate(compiled, catalog, "free_market", "tech.private_investment_charter")
 	_test_regime_gate(compiled, catalog, "free_movement", "tech.free_migration_charter")
 	_test_military_construction_allowed_under_classical_liberalism(compiled, catalog)
@@ -354,7 +354,29 @@ func _test_regime_gate(
 	_expect("%s refused before %s" % [regime, milestone],
 		not (snap_refused.get("active_regime_keys", PackedStringArray()) as PackedStringArray).has(regime))
 
-	var ext_unlocked := _setup_world(compiled, catalog, 8805, "subsidized_construction,mandatory_registration,investment_ban",
+	var initial := "subsidized_construction,mandatory_registration,investment_ban"
+	if regime == "non_intervention":
+		var fiscal := _setup_world(compiled, catalog, 8807, initial,
+			PackedStringArray(["tech.fiscal_non_intervention"]))
+		var fiscal_handle := int(fiscal.get_country_cell_summary(0).country_handle)
+		var fiscal_view: Dictionary = fiscal.get_country_political_regime_snapshot(fiscal_handle)
+		_expect("fiscal research alone grants neither investment law",
+			fiscal_view.locked_regime_keys.has(regime) and fiscal_view.locked_regime_keys.has("free_market"))
+		var blocked := _setup_world(compiled, catalog, 8806, initial, PackedStringArray([milestone]))
+		var target := int(blocked.get_country_cell_summary(0).country_handle)
+		var before: Dictionary = blocked.get_country_political_regime_snapshot(target)
+		_expect("both laws unlocked by the charter", not before.locked_regime_keys.has(regime)
+			and not before.locked_regime_keys.has("free_market"))
+		_expect("investment ban conflicts with non-intervention", before.incompatible_regime_keys.has(regime))
+		var attempt: Dictionary = blocked.submit_country_commands(CountryCommandBatchScript.pack([{
+			"opcode": 28, "effective_day": 0, "sequence": 102, "target_handle": target, "stable_id": regime,
+		}], true, 0))
+		_expect("conflict submitted for validation", bool(attempt.get("ok", false)))
+		_step_days(blocked, 2, 0)
+		var after: Dictionary = blocked.get_country_political_regime_snapshot(target)
+		_expect("cannot close both construction channels", after.active_regime_keys.has("subsidized_construction"))
+		initial = "subsidized_construction,mandatory_registration,free_market"
+	var ext_unlocked := _setup_world(compiled, catalog, 8805, initial,
 		PackedStringArray([milestone]))
 	var handle_u := int(ext_unlocked.get_country_cell_summary(0).get("country_handle", 0))
 	var snap_unlocked: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
@@ -372,6 +394,17 @@ func _test_regime_gate(
 	_expect("unlocked regime switch command admitted", bool(switch_submit.get("ok", false)))
 	_step_days(ext_unlocked, 2, 0)
 	var snap_switched: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
+	if regime == "non_intervention":
+		_expect("investment ban cannot be restored while the treasury is inactive",
+			snap_switched.incompatible_regime_keys.has("investment_ban"))
+		var reverse: Dictionary = ext_unlocked.submit_country_commands(CountryCommandBatchScript.pack([{
+			"opcode": 28, "effective_day": 2, "sequence": 104,
+			"target_handle": handle_u, "stable_id": "investment_ban",
+		}], true, 0))
+		_expect("reverse conflict submitted for validation", bool(reverse.get("ok", false)))
+		_step_days(ext_unlocked, 2, 2)
+		var retained: Dictionary = ext_unlocked.get_country_political_regime_snapshot(handle_u)
+		_expect("private investment remains enabled", retained.active_regime_keys.has("free_market"))
 	_expect("%s switch succeeds at %s" % [regime, milestone],
 		(snap_switched.get("active_regime_keys", PackedStringArray()) as PackedStringArray).has(regime)
 		and bool(snap_switched.get("can_domestic_free_migration", false)) == (regime == "free_movement"))

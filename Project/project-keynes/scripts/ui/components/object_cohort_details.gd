@@ -97,7 +97,9 @@ static func _apply_cohort_dossier_data(owner: ObjectDetailDialog, row: Dictionar
 		var axes: PackedStringArray = dossier.get("radar_axes", PackedStringArray())
 		var vals: PackedFloat32Array = dossier.get("radar_values", PackedFloat32Array())
 		var refs: PackedFloat32Array = dossier.get("radar_reference", PackedFloat32Array())
-		radar.set_values(axes, vals, refs, UITokens.DOSSIER_OXBLOOD)
+		radar.visible = not axes.is_empty()
+		if radar.visible:
+			radar.set_values(axes, vals, refs, UITokens.DOSSIER_OXBLOOD)
 	var dim_bars := owner._cohort_refs.get("dimension_bars") as DossierBarList
 	if dim_bars != null:
 		var dbars: Array = dossier.get("dimension_bars", [])
@@ -141,6 +143,7 @@ static func _apply_cohort_dossier_data(owner: ObjectDetailDialog, row: Dictionar
 	var tier_bars := owner._cohort_refs.get("demand_tier_bars") as DossierBarList
 	if tier_kicker != null:
 		tier_kicker.visible = not tier_bars_data.is_empty()
+		tier_kicker.text = "按供应方式统计满足率" if row.has("army_ration_caption") else "按需求用途满足率"
 	if tier_bars != null:
 		tier_bars.visible = not tier_bars_data.is_empty()
 		tier_bars.set_rows(tier_bars_data)
@@ -149,12 +152,13 @@ static func _apply_cohort_dossier_data(owner: ObjectDetailDialog, row: Dictionar
 	var active_bars := owner._cohort_refs.get("active_demand_bars") as DossierBarList
 	if goods_kicker != null:
 		goods_kicker.visible = not active_bars_data.is_empty()
+		goods_kicker.text = "需求明细 · 满足率与人均日需求量" if row.has("army_ration_caption") else "活跃消费物资明细"
 	if active_bars != null:
 		active_bars.visible = not active_bars_data.is_empty()
 		active_bars.set_rows(active_bars_data)
 	var empty_note := owner._cohort_refs.get("demand_empty_note") as Label
 	if empty_note != null:
-		empty_note.text = "当前无活跃物资消费。"
+		empty_note.text = "等待首次随军消费结算。" if row.has("army_ration_caption") else "当前无活跃物资消费。"
 		empty_note.visible = active_bars_data.is_empty()
 	var inactive_note := owner._cohort_refs.get("inactive_note") as Label
 	if inactive_note != null:

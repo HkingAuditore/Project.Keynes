@@ -1,3 +1,28 @@
+    // Non-intervention adds one review per two cycles, never to mixed economies.
+    {
+        auto instance = std::make_unique<NativeEconomyRuntime>();
+        auto &review = *instance;
+        review._cell_count = 702;
+        review._epoch_cell_country.assign(702, 0);
+        review._epoch_cell_country[317] = 1;
+        review._locked_market_cycle_days = 5;
+        review._locked_investment_cycle_days = 30;
+        // Freeze the private ban separately from treasury capability, as in
+        // the epoch capture. Include a blocked country without treasury powers.
+        review._epoch_country_blocks_private_investment = {0, 1, 0};
+        review._epoch_country_political_regime_capabilities = {UINT32_MAX, 0, 0};
+        review._epoch_cell_country[12] = 2;
+        int mixed = 0, private_led = 0;
+        for (int day = 1; day <= 60; ++day) {
+            mixed += review.cell_due_investment_review(13, day);
+            private_led += review.cell_due_investment_review(12, day);
+        }
+        if (mixed != 2 || private_led != 3 || review.laissez_faire(317) ||
+            review.laissez_faire(-1) || review.laissez_faire(702)) {
+            error = "investment_law_review_cadence_invalid";
+            return false;
+        }
+    }
     // Demand is addressed by cell even when several cells share one market.
     // Only touched cells should pay for a row of goods, including after reuse.
     {
