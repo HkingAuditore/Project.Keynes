@@ -215,6 +215,7 @@ TESTS = (
     "tests/country/country_admin_district_test.gd",
     "tests/country/country_district_assignment_test.gd",
     "tests/country/country_district_assignment_worker_test.gd",
+    "tests/country/country_district_radius_modifier_freeze_test.gd",
     "tests/ui/district_boundary_routes_test.gd",
     "tests/ui/admin_district_ui_flow_test.gd",
     "tests/runtime/runtime_country_peer_bridge_test.gd",

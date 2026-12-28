@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"bricks"
 display_name = "砖块"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"bricks"
 substitution_category_ids = PackedStringArray("bricks", "classical_construction", "industrial_construction")
 technology_tags = PackedStringArray("industry.construction", "tech.kiln_firing", "tech.factory_system")
@@ -14,3 +14,4 @@ default_price = 22000
 reference_max_price = 1100000
 price_adjust_q16 = 1536
 demand_price_elasticity_q16 = 49152
+transit_loss_factor_q16 = 39322

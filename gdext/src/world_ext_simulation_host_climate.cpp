@@ -593,6 +593,19 @@ Dictionary DCWorldExt::apply_runtime_climate_writeback(
                 return array;
             };
             _map_data->set("base_landform_arr", bytes(season->base_landform));
+            Array samples;
+            for (const auto &row : season->ecology) {
+                if (row->day <= _climate_writeback_applied_day) continue;
+                Dictionary sample;
+                sample["day"] = row->day;
+                sample["vegetation"] = bytes(row->vegetation);
+                sample["vitality"] = bytes(row->vitality);
+                samples.push_back(sample);
+            }
+            out["ecology_samples"] = samples;
+            out["ecology_capacity"] = static_cast<int64_t>(season->ecology_capacity());
+            out["ecology_year"] = season->days_per_year;
+            out["ecology_period"] = season->sample_period;
             out["season_day"] = season->day;
             out["biome_history"] = bytes(season->biome_history);
             out["vegetation_history"] = bytes(season->vegetation_history);

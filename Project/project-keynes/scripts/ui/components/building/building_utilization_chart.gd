@@ -172,7 +172,7 @@ func _draw() -> void:
 		var val_size := 11 if is_sub else 12
 		var val_color: Color = UITokens.DOSSIER_INK_MUTED if is_sub else UITokens.DOSSIER_INK
 		_text(Vector2(bar_right + 8.0, baseline), _fit_text(String(row.get("text", "")), val_size,
-			value_width), val_size, val_color, "sans_strong",
+			value_width, "sans_strong"), val_size, val_color, "sans_strong",
 			HORIZONTAL_ALIGNMENT_RIGHT, value_width)
 
 		if indent == 0:

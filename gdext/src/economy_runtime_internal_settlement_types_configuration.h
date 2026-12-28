@@ -156,7 +156,7 @@
     std::array<int32_t, SAT_PRESSURE_LEVEL_COUNT - 1>
         _satisfaction_pressure_thresholds_q16 = {13107, 26214, 39322, 52429};
     int32_t _wage_ema_alpha_q16 = 8192;
-    EconomyTrackedScalar<int32_t> _employment_mobility_daily_q16{_metadata_changes, {{15, 8}, "metadata.employment_mobility_daily_q16", EconomyFieldEncoding::I32, 4}, 13107};
+    EconomyTrackedScalar<int32_t> _employment_mobility_daily_q16{_metadata_changes, {{15, 8}, "metadata.employment_mobility_daily_q16", EconomyFieldEncoding::I32, 4}, 3932};
     // Extra hurdle when both source and target start understaffed and the source
     // still has positive opportunity income. Keeps opportunity-gradient flow
     // while suppressing small-gap understaffed↔understaffed thrashing.
@@ -168,9 +168,9 @@
     // separate multi-week reverse-move lock. Profile-overridable so the lock can
     // be restored without a rebuild if a regression reappears.
     int32_t _employment_understaffed_mobility_cooldown_days = 1;
-    EconomyTrackedScalar<int32_t> _employment_choice_temperature_q16{_metadata_changes, {{15, 7}, "metadata.employment_choice_temperature_q16", EconomyFieldEncoding::I32, 4}, 6554};
-    int32_t _wage_max_rise_q16_per_day = 1311;
-    int32_t _wage_max_fall_q16_per_day = 1311;
+    EconomyTrackedScalar<int32_t> _employment_choice_temperature_q16{_metadata_changes, {{15, 7}, "metadata.employment_choice_temperature_q16", EconomyFieldEncoding::I32, 4}, 32768};
+    int32_t _wage_max_rise_q16_per_day = 2621;
+    int32_t _wage_max_fall_q16_per_day = 2621;
     // Damping: contract wage floor may not exceed the building's per-employee
     // affordable revenue times this ratio (Q16). Prevents living-cost floor from
     // pushing wages far beyond what the employer can pay. 0 disables the cap.
@@ -217,7 +217,7 @@
     EconomyTrackedScalar<int32_t> _trade_max_candidates{_metadata_changes, {{15, 92}, "config.trade_max_candidates", EconomyFieldEncoding::I32, 4}, 8192};
     EconomyTrackedScalar<int32_t> _trade_max_orders{_metadata_changes, {{15, 93}, "config.trade_max_orders", EconomyFieldEncoding::I32, 4}, 4096};
     EconomyTrackedScalar<int32_t> _trade_flow_ema_alpha_q16{_metadata_changes, {{15, 90}, "config.trade_flow_ema_alpha_q16", EconomyFieldEncoding::I32, 4}, 8192};
-    EconomyTrackedScalar<int32_t> _trade_max_stock_share_q16{_metadata_changes, {{15, 96}, "config.trade_max_stock_share_q16", EconomyFieldEncoding::I32, 4}, 32768};
+    EconomyTrackedScalar<int32_t> _trade_max_stock_share_q16{_metadata_changes, {{15, 96}, "config.trade_max_stock_share_q16", EconomyFieldEncoding::I32, 4}, 6554};
     EconomyTrackedScalar<int32_t> _trade_export_floor_days{_metadata_changes, {{15, 88}, "config.trade_export_floor_days", EconomyFieldEncoding::I32, 4}, 5};
     EconomyTrackedScalar<int32_t> _trade_export_inventory_fraction_q16{_metadata_changes, {{15, 89}, "config.trade_export_inventory_fraction_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE / 2};
     EconomyTrackedScalar<int32_t> _trade_import_fill_fraction_q16{_metadata_changes, {{15, 91}, "config.trade_import_fill_fraction_q16", EconomyFieldEncoding::I32, 4}, 49152};

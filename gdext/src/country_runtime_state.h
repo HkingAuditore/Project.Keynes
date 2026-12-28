@@ -206,6 +206,24 @@
     // Manual cell assignment (PKCN v18): cell -> district_id, ordered so saves,
     // hashes and iteration never depend on insertion order.
     AdminDistrictOverrideMap _cell_district_override;
+    // Explicit independent-cell intent (PKCN v22): cell -> owning country slot.
+    // Automatic radius growth never reabsorbs these cells.
+    AdminDistrictManualReleaseMap _cell_admin_manual_release;
+    // Last effective district radius processed per country (PKCN v22). A daily
+    // increase is the sole trigger for automatic coverage of independent land.
+    // Zero/absent entries establish a baseline without claiming (legacy saves
+    // and newly created countries).
+    // Materialized daily effective radii. Worker read replicas install these
+    // from the committed POD snapshot; Native mode materializes them from the
+    // current era and the day-start Modifier bonus before command validation.
+    std::vector<int32_t> _country_district_radii;
+    std::vector<int32_t> _country_processed_district_radii;
+    // Transient day-start Modifier bonus snapshot (not PKCN, not state hash).
+    // Freezing only the bonus keeps same-day era milestones visible while
+    // deferring same-day Modifier/Peer ACK changes to the next simulated day.
+    int64_t _country_district_radius_bonus_day =
+        std::numeric_limits<int64_t>::min();
+    std::vector<double> _country_district_radius_bonuses;
     // Cumulative administrative spending (cash removed from treasuries by boundary
     // changes). Economy adds it back when it audits money so that the spend is a
     // booked outflow, not a conservation error.

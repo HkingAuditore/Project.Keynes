@@ -4,6 +4,7 @@ const Adapter = preload("res://scripts/game/world_runtime_presentation.gd")
 const Reference = preload("res://tests/game/world_runtime_presentation_reference.gd")
 const Overlay = preload("res://scripts/game/world_runtime_overlay.gd")
 const OverlayReference = preload("res://tests/game/world_runtime_overlay_reference.gd")
+const VisualAdapter = preload("res://scripts/game/world_runtime_visual_adapter.gd")
 var failures := 0
 var checks := 0
 
@@ -56,6 +57,65 @@ class ProcessRequests extends RefCounted:
 	var calls: Array = []
 	func record(enabled: bool) -> void: calls.append(enabled)
 
+class CountryCommitHost extends RefCounted:
+	var _player_country_slot := 0
+	var _country_visual_refresh_pending := false
+	var _country_visual_refresh_reason := ""
+	var overlay_mode := OverlayMode.MODE.NONE
+	var overlay_dirty_reasons: Array = []
+	func map_overlay_diagnostics() -> Dictionary:
+		return {"request": {"mode": overlay_mode}}
+	func mark_map_overlay_dirty(reason: StringName = &"runtime") -> void:
+		overlay_dirty_reasons.append(reason)
+
+func _check_country_commit_admin_overlay_refresh() -> void:
+	var adapter := VisualAdapter.new()
+	var host := CountryCommitHost.new()
+	host.overlay_mode = OverlayMode.MODE.ADMIN_DISTRICTS
+	adapter._on_country_committed(host, {"changed_cells": 0, "changed_countries": 1})
+	_check("admin overlay refreshes on country commit without territory delta",
+		host.overlay_dirty_reasons == [&"country_committed"])
+	_check("country state commit keeps territory visual path idle",
+		not host._country_visual_refresh_pending)
+
+	host.overlay_dirty_reasons.clear()
+	adapter._on_country_committed(host, {
+		"generation": 7,
+		"changed_cells": 0,
+		"changed_countries": 0,
+		"dirty_families": 1 << 1,
+	})
+	_check("worker state-only commit refreshes admin overlay",
+		host.overlay_dirty_reasons == [&"country_committed"])
+	_check("worker state-only commit keeps territory visual path idle",
+		not host._country_visual_refresh_pending)
+
+	host.overlay_dirty_reasons.clear()
+	adapter._on_country_committed(host, {
+		"generation": 8,
+		"changed_cells": 0,
+		"changed_countries": 0,
+		"dirty_families": 1 << 3,
+	})
+	_check("unrelated dirty-family bits do not refresh admin overlay",
+		host.overlay_dirty_reasons.is_empty())
+
+	host.overlay_dirty_reasons.clear()
+	host.overlay_mode = OverlayMode.MODE.RESOURCE_RESERVE
+	adapter._on_country_committed(host, {"changed_cells": 0, "changed_countries": 1})
+	_check("non-admin overlay ignores country state commit",
+		host.overlay_dirty_reasons.is_empty())
+
+	host.overlay_mode = OverlayMode.MODE.ADMIN_DISTRICTS
+	adapter._on_country_committed(host, {"changed_cells": 0, "changed_countries": 0})
+	_check("empty country commit does not dirty admin overlay",
+		host.overlay_dirty_reasons.is_empty())
+
+	adapter._on_country_committed(host, {"changed_cells": 1, "changed_countries": 1})
+	_check("territory commit preserves budgeted visual refresh path",
+		host._country_visual_refresh_pending
+		and host._country_visual_refresh_reason == "country_territory_committed")
+
 func _compare_overlay() -> void:
 	var previous := OverlayReference.new()
 	var current := Overlay.new()
@@ -102,6 +162,7 @@ func _compare_overlay() -> void:
 func _init() -> void:
 	_check_building_rotation()
 	_check_catalog_reuse()
+	_check_country_commit_admin_overlay_refresh()
 	_compare_overlay()
 	for fog in [false, true]:
 		for force in [false, true]:

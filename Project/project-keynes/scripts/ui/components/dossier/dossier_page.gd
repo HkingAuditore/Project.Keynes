@@ -27,6 +27,18 @@ func set_narrow(narrow: bool, width: float = 0.0) -> void:
 	_apply_narrow()
 
 
+# A catalog entry can be public before its first market or building sample.
+# Resolve it only on explicit navigation, never during daily refresh.
+func _subject_profile(directory: String, id: String) -> Resource:
+	if not id.is_valid_identifier():
+		return null
+	var path := directory.path_join(id + ".tres")
+	if not ResourceLoader.exists(path):
+		return null
+	var profile := ResourceLoader.load(path)
+	return profile if profile != null and String(profile.get("id")) == id else null
+
+
 func focus_item(_item) -> void:
 	pass
 

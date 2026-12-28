@@ -516,9 +516,9 @@ static func _people_ledger_columns(_owner: FamilyWorkspace) -> Array:
 		{"id": "city", "label": "据点", "width": 76.0, "kind": "text", "optional": true, "sortable": true},
 		{"id": "role", "label": "身份", "width": 98.0, "kind": "text", "sortable": true},
 		{"id": "building", "label": "产业", "width": 86.0, "kind": "text", "optional": true, "sortable": true},
-		{"id": "worth", "label": "净资产", "width": 80.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "flow", "label": "净收支", "width": 80.0, "kind": "money", "align": "right", "sortable": true},
-		{"id": "sat", "label": "生存", "width": 86.0, "kind": "bar", "optional": true, "sortable": true},
+		{"id": "worth", "label": "净资产", "width": 94.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "flow", "label": "净收支", "width": 94.0, "kind": "money", "align": "right", "sortable": true},
+		{"id": "sat", "label": "生存", "width": 100.0, "kind": "bar", "optional": true, "sortable": true},
 	]
 
 

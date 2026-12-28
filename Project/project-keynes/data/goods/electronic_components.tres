@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"electronic_components"
 display_name = "电子元件"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"electronic_components"
 substitution_category_ids = PackedStringArray("electronic_components")
 technology_tags = PackedStringArray("industry.machinery", "tech.electronic_control")
@@ -14,3 +14,4 @@ default_price = 52000
 reference_max_price = 2600000
 price_adjust_q16 = 2355
 demand_price_elasticity_q16 = 75366
+transit_loss_factor_q16 = 81920

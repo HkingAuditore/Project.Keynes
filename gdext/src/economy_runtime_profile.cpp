@@ -255,25 +255,25 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
         dict_num<int32_t>(profile, "wage_ema_alpha_q16", 8192), 0,
         static_cast<int32_t>(Q16_ONE));
     _employment_mobility_daily_q16 = std::clamp(
-        dict_num<int32_t>(profile, "employment_mobility_daily_q16", 13107), 0,
+        dict_num<int32_t>(profile, "employment_mobility_daily_q16", 3932), 0,
         static_cast<int32_t>(Q16_ONE));
     _employment_understaffed_reallocation_hurdle_mult_q16 = std::clamp(
         dict_num<int32_t>(profile,
             "employment_understaffed_reallocation_hurdle_mult_q16",
-            static_cast<int32_t>(Q16_ONE)),
+            static_cast<int32_t>(Q16_ONE * 2)),
         static_cast<int32_t>(Q16_ONE),
         static_cast<int32_t>(Q16_ONE * 4));
     _employment_understaffed_mobility_cooldown_days = std::clamp(
         dict_num<int32_t>(profile,
             "employment_understaffed_mobility_cooldown_days", 1), 1, 365);
     _employment_choice_temperature_q16 = std::clamp(
-        dict_num<int32_t>(profile, "employment_choice_temperature_q16", 6554), 1,
+        dict_num<int32_t>(profile, "employment_choice_temperature_q16", 32768), 1,
         static_cast<int32_t>(Q16_ONE));
     _wage_max_rise_q16_per_day = std::clamp(
-        dict_num<int32_t>(profile, "wage_max_rise_q16_per_day", 1311), 0,
+        dict_num<int32_t>(profile, "wage_max_rise_q16_per_day", 2621), 0,
         static_cast<int32_t>(Q16_ONE));
     _wage_max_fall_q16_per_day = std::clamp(
-        dict_num<int32_t>(profile, "wage_max_fall_q16_per_day", 1311), 0,
+        dict_num<int32_t>(profile, "wage_max_fall_q16_per_day", 2621), 0,
         static_cast<int32_t>(Q16_ONE));
     _wage_income_cap_ratio_q16 = std::max(0,
         dict_num<int32_t>(profile, "wage_income_cap_ratio_q16", 78643));
@@ -359,7 +359,7 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _trade_flow_ema_alpha_q16 = std::clamp(dict_num<int32_t>(
         profile, "trade_flow_ema_alpha_q16", 8192), 0, static_cast<int32_t>(Q16_ONE));
     _trade_max_stock_share_q16 = std::clamp(dict_num<int32_t>(
-        profile, "trade_max_stock_share_q16", 32768), 1, static_cast<int32_t>(Q16_ONE));
+        profile, "trade_max_stock_share_q16", 6554), 1, static_cast<int32_t>(Q16_ONE));
     _trade_export_floor_days = std::clamp(dict_num<int32_t>(
         profile, "trade_export_floor_days", 5), 1, 365);
     _trade_export_inventory_fraction_q16 = std::clamp(dict_num<int32_t>(
@@ -504,7 +504,7 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     const auto expected_elast = packed_i32(profile, "preset_elasticity_curve_q16");
     const auto supplied_elast = packed_i32(profile, "elasticity_curve_q16");
     if (scope < 0 || scope > 1 || difficulty < -1 || difficulty > 3 ||
-        (difficulty >= 0 && (difficulty >= 2) != (scope == 1)) ||
+        (difficulty >= 0 && (difficulty >= 1) != (scope == 1)) ||
         (difficulty >= 0 && (expected.size() != _need_scale_by_tier_q16.size() || supplied != expected)) ||
         (difficulty >= 0 && (expected_surv <= 0 || supplied_surv != expected_surv)) ||
         (difficulty >= 0 && (expected_elast.size() != _elasticity_scales_q16.size() || supplied_elast != expected_elast)) ||

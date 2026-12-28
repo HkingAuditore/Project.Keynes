@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"glass"
 display_name = "玻璃"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"glass"
 substitution_category_ids = PackedStringArray("glass", "industrial_construction")
 technology_tags = PackedStringArray("industry.construction", "tech.early_glassmaking", "tech.industrial_chemistry")
@@ -14,3 +14,4 @@ default_price = 22000
 reference_max_price = 1100000
 price_adjust_q16 = 1536
 demand_price_elasticity_q16 = 49152
+transit_loss_factor_q16 = 81920

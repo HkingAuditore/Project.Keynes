@@ -41,6 +41,7 @@
       "scope": "Reviewed owner Apply entry; member access superset, not transitive alias proof",
       "allowed_members": [
         "_bootstrapped",
+        "_catalog",
         "_next_generation",
         "_pending",
         "_plan_active",
@@ -52,7 +53,8 @@
         "begin_economy_treasury_spend"
       ],
       "readonly_members": [
-        "_bootstrapped"
+        "_bootstrapped",
+        "_catalog"
       ]
     },
     {

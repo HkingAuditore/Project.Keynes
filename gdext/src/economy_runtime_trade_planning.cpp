@@ -1,4 +1,6 @@
+#include "economy_trade_profile.h"
 #include "economy_runtime_trade_includes.inc"
+#include "parallel_dispatcher.h"
 
 namespace pk {
 
@@ -14,6 +16,7 @@ double elapsed_ms(const Clock::time_point &start) {
 
 bool NativeEconomyRuntime::route_trade_source(
         int32_t source_index, int32_t expansion_budget,
+        const TradeDemandIndex &by_good,
         int32_t &expansions_done, bool &source_done, std::string &error) {
     expansions_done = 0;
     source_done = false;
@@ -85,25 +88,40 @@ bool NativeEconomyRuntime::route_trade_source(
             source_components.end());
 
         std::vector<int32_t> dest_portals;
+        auto &disconnected = _trade_plan.disconnected;
+        if (_trade_plan.disconnected_owners != _epoch_country_topology_hash ||
+            _trade_plan.disconnected_generation != _trade_topology.topology_generation) {
+            disconnected.clear();
+            _trade_plan.disconnected_owners = _epoch_country_topology_hash;
+            _trade_plan.disconnected_generation = _trade_topology.topology_generation;
+        }
         // One search covers the union of all goods offered by this market.
-        std::vector<uint8_t> offered(market_store().good_count.get(), 0);
-        for (size_t i = source_index; i < _trade_plan.sources.size(); ++i) {
-            const auto &item = _trade_plan.sources[i];
-            if (item.market != source_market) break;
-            offered[item.good] = 1;
-            if (!_trade_plan.market_search) break;
+        // Mark positions in the original queue. Visiting them in order preserves
+        // urgency, rotation, portal tie breaks and the shortlist limit.
+        const size_t n = _trade_plan.destinations.size();
+        std::vector<uint64_t> matches((n + 63) / 64, by_good.empty() ? UINT64_MAX : 0);
+        if (!by_good.empty()) {
+            for (size_t i = source_index; i < _trade_plan.sources.size(); ++i) {
+                const auto &item = _trade_plan.sources[i];
+                if (item.market != source_market) break;
+                for (int32_t pos : by_good[item.good])
+                    matches[pos / 64] |= uint64_t{1} << (pos % 64);
+                if (!_trade_plan.market_search) break;
+            }
         }
         std::vector<uint8_t> scheduled(market_store().market_count.get(), 0);
         // Alternate cost-first passes with an urgent/rotating shortlist. The
         // latter can reach a distant shortage even when nearer targets fill up.
         const bool shortlist = _trade_plan.market_search && (_trade_plan.completed_scans & 1);
         int32_t remaining = _trade_target_count.get();
-        for (auto it = _trade_plan.destinations.begin(); it != _trade_plan.destinations.end(); ++it) {
-            const TradeSignal &destination = *it;
-            // Seed local links on the first pass, then expand only for a
-            // matching good. A retained lane itself never consumes a slot.
-            const bool bootstrap = _trade_plan.market_search && _trade_plan.completed_scans == 0;
-            if (!bootstrap && !offered[destination.good]) continue;
+        for (size_t pos = 0; pos < n; ++pos) {
+            if (!matches[pos / 64]) {
+                pos |= 63;
+                continue;
+            }
+            if (!(matches[pos / 64] & (uint64_t{1} << (pos % 64)))) continue;
+            if (trade_profile.enabled) ++trade_profile.visited;
+            const TradeSignal &destination = _trade_plan.destinations[pos];
             const int32_t dest_market = destination.market >= 0
                 ? destination.market
                 : (destination.cell >= 0 &&
@@ -126,6 +144,12 @@ bool NativeEconomyRuntime::route_trade_source(
                 ++_trade_route_cache_hits;
                 continue;
             }
+            const auto miss = disconnected.find(key);
+            if (miss != disconnected.end() && miss->second.source == source.cell &&
+                miss->second.destination == destination.cell && miss->second.cap == cap) {
+                if (trade_profile.enabled) ++trade_profile.disconnected_hits;
+                continue;
+            }
             collect_market_water_portals(dest_market, cap, dest_portals);
             dest_portals.push_back(destination.cell);
             std::sort(dest_portals.begin(), dest_portals.end());
@@ -134,7 +158,7 @@ bool NativeEconomyRuntime::route_trade_source(
                 dest_portals.end());
             bool any_reachable = false;
             const int32_t dest_signal_idx =
-                static_cast<int32_t>(it - _trade_plan.destinations.begin());
+                static_cast<int32_t>(pos);
             for (int32_t dp : dest_portals) {
                 const int32_t dcomp = trade_component_for(dp, cap);
                 if (dcomp < 0) continue;
@@ -145,7 +169,12 @@ bool NativeEconomyRuntime::route_trade_source(
                     any_reachable = true;
                 }
             }
-            if (!any_reachable) continue;
+            if (!any_reachable) {
+                // Never cache budget exhaustion, visibility or quote failures.
+                if (disconnected.size() < _trade_plan.route_cache_keys.size())
+                    disconnected[key] = {source.cell, destination.cell, cap};
+                continue;
+            }
             ++_trade_route_cache_misses;
             ++_trade_plan.route_search_pending_targets;
             if (shortlist && --remaining == 0) break;
@@ -446,6 +475,14 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             _trade_plan_scan_finalize_ms += elapsed_ms(finalize_started);
         }
     } else if (_trade_plan.phase == TradePlanStore::ROUTE) {
+        // Rebuilt from the sealed discovery queue, including after cold load.
+        // Bootstrap intentionally considers destinations without a matching good.
+        TradeDemandIndex by_good;
+        if (!_trade_plan.market_search || _trade_plan.completed_scans != 0) {
+            by_good.resize(market_store().good_count.get());
+            for (size_t i = 0; i < _trade_plan.destinations.size(); ++i)
+                by_good[_trade_plan.destinations[i].good].push_back(static_cast<int32_t>(i));
+        }
         int32_t completed_sources = 0;
         int32_t expansion_budget = TRADE_ROUTE_EXPANSIONS_PER_SLICE;
         while (_trade_plan.route_cursor <
@@ -454,7 +491,7 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             int32_t expansions_done = 0;
             bool source_done = false;
             if (!route_trade_source(
-                    _trade_plan.route_cursor, expansion_budget,
+                    _trade_plan.route_cursor, expansion_budget, by_good,
                     expansions_done, source_done, error)) return false;
             work_done += expansions_done;
             expansion_budget -= expansions_done;
@@ -477,7 +514,14 @@ bool NativeEconomyRuntime::run_trade_planner_slice(
             _trade_plan_route_finalize_ms += elapsed_ms(finalize_started);
         }
     }
-    _trade_plan_ms += elapsed_ms(started);
+    const double duration = elapsed_ms(started);
+    _trade_plan_ms += duration;
+    if (trade_profile.enabled) {
+        EconomyCostProbe::record("trade.discovery", _sample_day, duration, trade_profile.visited);
+        EconomyCostProbe::record("trade.disconnected_hits", _sample_day, 0, trade_profile.disconnected_hits);
+        trade_profile.disconnected_hits = 0;
+        trade_profile.visited = 0;
+    }
     return true;
 }
 

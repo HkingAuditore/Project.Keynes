@@ -145,8 +145,8 @@ NONFOOD_REF_BASE = {
 # food untouched while normalizing bloated raw calories in higher plans so non-food
 # reaches 36-52% at wealth=1.0 without inflating opening living costs into bankruptcy.
 PLAN_SCALES = {
-    "plan_unemployed":             (1.00, 0.00),  # food-only (untouched)
-    "survival_household":          (1.00, 0.30),  # survival floor (food untouched, ~16% non-food)
+    "plan_unemployed":             (1.00, 0.35),  # wealth-gated full needs (food untouched, ~35% non-food base)
+    "survival_household":          (1.00, 0.45),  # survival floor + wealth-gated full needs (food untouched)
     "hunter_household":            (0.84, 0.72),  # ~34% non-food, total ~1.46
     "agrarian_household":          (0.78, 0.85),  # ~39% non-food, total ~1.63
     "extractive_household":        (0.74, 0.96),  # ~39% non-food, total ~1.71

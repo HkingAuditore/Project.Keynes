@@ -621,13 +621,34 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
     _epoch_commands.clear();
     process_country_ai_colonization_intents(day_index);
     drain_worker_command_inbox();
-    auto due_end = _pending_commands.stable_partition(
-                                         [&](const Command &c) {
-        return c.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && c.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT &&
-            c.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT && c.effective_day <= day_index;
+    EconomyCostProbe::record("epoch.pending_commands", day_index, 0, _pending_commands.size());
+    const char *queue_trace = runtime_switch_value(RuntimeSwitch::PK_ECONOMY_COST_CSV);
+    if (queue_trace && *queue_trace) {
+        uint64_t resets = 0, forecasts = 0, purchases = 0, personnel = 0, future = 0;
+        for (const auto &row : _pending_commands) {
+            if (row.effective_day > day_index) ++future;
+            else if (row.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND) {
+                if (row.i32_0 == -1) ++resets;
+                else ++forecasts;
+            } else if (row.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT) ++purchases;
+            else if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT) ++personnel;
+        }
+        EconomyCostProbe::record("epoch.pending.resets", day_index, 0, resets);
+        EconomyCostProbe::record("epoch.pending.forecasts", day_index, 0, forecasts);
+        EconomyCostProbe::record("epoch.pending.purchases", day_index, 0, purchases);
+        EconomyCostProbe::record("epoch.pending.personnel", day_index, 0, personnel);
+        EconomyCostProbe::record("epoch.pending.future", day_index, 0, future);
+    }
+    // Retained receipts often occupy the entire prefix. Extract due rows in
+    // queue order and only re-encode the suffix changed by their removal.
+    _pending_commands.erase_if([&](const Command &c) {
+        if (c.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
+            c.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT ||
+            c.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT ||
+            c.effective_day > day_index) return false;
+        _epoch_commands.push_back(c);
+        return true;
     });
-    _epoch_commands.assign(_pending_commands.begin(), due_end);
-    _pending_commands.erase(_pending_commands.begin(), due_end);
     _epoch_commands.stable_sort( [](const Command &a, const Command &b) {
         if (a.effective_day != b.effective_day) return a.effective_day < b.effective_day;
         if (a.sequence != b.sequence) return a.sequence < b.sequence;

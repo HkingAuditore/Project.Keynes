@@ -495,6 +495,11 @@
         int64_t inactive_reversion_alpha_q16 = 0;
     };
 
+    struct PriceBasis {
+        PricePressure pressure;
+        bool fixed = false;
+    };
+
     struct Command {
         int32_t opcode = 0;
         int64_t effective_day = 0;

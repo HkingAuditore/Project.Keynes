@@ -5,6 +5,7 @@
 #include "country_district_policy.h"
 #include "country_core.h"
 #include "country_api.h"
+#include "terrain_movement_cost.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,7 +17,8 @@ namespace pk {
 
 namespace {
 constexpr uint32_t COUNTRY_SECTION_MARKER = 0x32445043u; // CPD2
-constexpr uint32_t COUNTRY_SECTION_ABI = 3u;
+constexpr uint32_t COUNTRY_SECTION_ABI = 4u;
+constexpr uint32_t COUNTRY_SECTION_ABI_MIN = 3u;
 constexpr uint32_t COUNTRY_COMMAND_CAPACITY = RUNTIME_COMMAND_QUEUE_CAPACITY;
 constexpr uint64_t FNV_OFFSET = 1469598103934665603ull;
 constexpr uint64_t FNV_PRIME = 1099511628211ull;
@@ -454,6 +456,7 @@ uint64_t RuntimeCountryPodAuthority::hash_business_state(
 }
 
 #include "runtime_country_pod_daily_plan.inc"
+#include "runtime_country_pod_district_radii.inc"
 bool RuntimeCountryPodAuthority::commit_day(
         RuntimeCountryPodPlan &plan, const std::vector<RuntimeDomainAck> &acks,
         std::string &error) {
@@ -518,6 +521,14 @@ bool RuntimeCountryPodAuthority::commit_day(
                 activation.peer_flags, error)) {
             return false;
         }
+    }
+    bool district_radii_changed = false;
+    if (!finalize_country_pod_district_radii(
+            next, _catalog, plan, district_radii_changed, error)) {
+        return false;
+    }
+    if (district_radii_changed) {
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
     }
     const bool changed = plan.header.dirty_families != 0 || !plan.commands.empty();
     next.committed_day = plan.header.day;

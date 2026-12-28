@@ -233,19 +233,72 @@ static func _kpi_changed(owner: TechnologyWorkspace, id: String, signature: int)
 
 static func _development_value_text(owner: TechnologyWorkspace, definition: Dictionary, current: int, qualifier: int,
 		consecutive: int, target_days: int) -> String:
-	var metric_type := int(definition.get("metric_type", 0))
-	var current_text := str(current)
-	var target_text := str(qualifier)
-	if metric_type == TechnologyWorkspace.DevelopmentAchievementCatalogScript.MetricType.SATISFACTION_Q16:
-		current_text = "%d%%" % int(round(float(current) * 100.0 / 65536.0))
-		target_text = "%d%%" % int(round(float(qualifier) * 100.0 / 65536.0))
-	elif metric_type in [TechnologyWorkspace.DevelopmentAchievementCatalogScript.MetricType.INDUSTRY_OUTPUT,
-		TechnologyWorkspace.DevelopmentAchievementCatalogScript.MetricType.TRADE_QUANTITY]:
-		current_text = UITokens.format_compact_number_cn(float(current) / 1000.0, 1)
-		target_text = UITokens.format_compact_number_cn(float(qualifier) / 1000.0, 1)
-	var duration := " · %d/%d日" % [mini(consecutive, target_days), target_days] \
-		if target_days > 1 else ""
-	return "%s/%s%s" % [current_text, target_text, duration]
+	const M = TechnologyWorkspace.DevelopmentAchievementCatalogScript.MetricType
+	var metric := int(definition.get("metric_type", 0))
+	var subjects: Array = definition.get("subject_ids", [])
+	var label := String(definition.get("display_name", "发展目标"))
+	var unit := ""
+	var value := str(current)
+	var target := str(qualifier)
+	match metric:
+		M.MAX_SETTLEMENT_TIER:
+			label = "全国最高聚落等级"
+			unit = " 级"
+		M.SETTLEMENT_COUNT:
+			label = "%s 级及以上聚落" % str(subjects[0])
+			unit = " 座"
+		M.INDUSTRY_OUTPUT, M.NATIONAL_OUTPUT, M.TRADE_QUANTITY:
+			value = _quantity(current)
+			target = _quantity(qualifier)
+			if metric == M.TRADE_QUANTITY:
+				label = "累计贸易量"
+			elif metric == M.NATIONAL_OUTPUT:
+				label = "全国市场日均产量"
+			elif definition.subject_kind == TechnologyWorkspace.DevelopmentAchievementCatalogScript.SubjectKind.GOOD:
+				label = label.trim_suffix("实践") + "\n合计日均产量"
+			else:
+				label = label.get_slice("产出规模", 0) + "日均产量"
+		M.SATISFACTION_Q16, M.EMPLOYMENT_SHARE_Q16, M.OUTPUT_SHARE_Q16, M.MARITIME_TRADE_SHARE_Q16:
+			var percent := roundi(qualifier * 100.0 / 65536.0)
+			target = "%d%%" % percent
+			value = ("%.2f%%" % (current * 100.0 / 65536.0)) if current != qualifier else target
+			if current < qualifier and roundi(current * 10000.0 / 65536.0) >= percent * 100:
+				value = "低于 " + target
+			match metric:
+				M.SATISFACTION_Q16: label = "人口加权综合满意度"
+				M.EMPLOYMENT_SHARE_Q16: label = ("农业" if subjects.has("agriculture") else "制造业") + "就业占比"
+				M.OUTPUT_SHARE_Q16: label = ("渔业" if subjects.has("fish") else "畜牧业") + "产值占比"
+				M.MARITIME_TRADE_SHARE_Q16: label = label.trim_suffix("商贸实践") + "贸易额占比"
+		M.POPULATION, M.INDUSTRY_EMPLOYMENT:
+			label = label.get_slice(" ", 0)
+			unit = " 人"
+		M.BUILDING_ACTIVE:
+			label = "活跃生产设施" if subjects.is_empty() else "活跃商品作物设施"
+			unit = " 座"
+		M.PRODUCED_GOOD_VARIETY:
+			label = "实际产出的商品作物"
+			unit = " 类"
+		M.TRADE_GOOD_VARIETY:
+			label = "累计贸易商品"
+			unit = " 类"
+		M.TRADE_PARTNER_COUNT:
+			label = "累计贸易伙伴"
+			unit = " 个"
+		M.TRADE_BASE_VALUE:
+			label = "累计贸易基础价值" if subjects.is_empty() else "商品作物累计贸易基础价值"
+		M.MARITIME_TRADE_VALUE:
+			label = label.trim_prefix("规模").trim_suffix("实践") + "基础价值"
+	if current < 0:
+		value = "暂无数据"
+	var line := "%s\n%s / %s%s" % [label, value, target, unit]
+	if target_days > 1:
+		line += "\n%s达标  %s / %d 天" % ["累计" if definition.get("cumulative", false) else "连续",
+			str(mini(consecutive, target_days)) if consecutive >= 0 else "—", target_days]
+	return line
+
+
+static func _quantity(raw: int) -> String:
+	return ("%.3f" % (raw / 1000.0)).rstrip("0").trim_suffix(".")
 
 
 # The current era is the deepest era whose milestone the country already holds,

@@ -322,8 +322,18 @@ bool NativeEconomyRuntime::begin_trade_plan_slice(
                 }
                 idle = market_store().stock[index] <= 0 && market_store().demand_ema[index] <= 0 &&
                     market_store().last_shortage_q16[index] == 0 && !building_signal &&
+                    epoch_research_demand_daily_for_market(market, good) <= 0 &&
                     !std::binary_search(_trade_plan_init.inflight_keys.begin(),
                                         _trade_plan_init.inflight_keys.end(), key);
+                if (idle) {
+                    int64_t arbitrage_sat = 0;
+                    const bool arbitrage_signal =
+                        trade_arbitrage_stock_cap(market, good,
+                            arbitrage_sat) > 0;
+                    _saturation_count = saturating_add(
+                        _saturation_count, arbitrage_sat, _saturation_count);
+                    idle = !arbitrage_signal;
+                }
             }
             if (!idle) {
                 _trade_active_key_idle_cycles.erase(key);

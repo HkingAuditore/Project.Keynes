@@ -60,6 +60,8 @@ func _init() -> void:
 	if not bool(economy_config.get("ok", false)):
 		print("  economy configure diagnostic=", economy_config)
 	_expect("economy configures", bool(economy_config.get("ok", false)))
+	_expect("inspector trace enables for research procurement",
+		bool(ext.set_economy_inspector_trace_cell(0).get("ok", false)))
 	var signatures: PackedStringArray = compiled.signature_keys
 	var merchant := signatures.find("merchant|default")
 	var stock := PackedInt64Array()
@@ -184,6 +186,13 @@ func _init() -> void:
 		procurement_cash > 0 and before_cash - after_cash == procurement_cash)
 	_expect("research procurement cash reaches local merchants",
 		merchant_income_after - merchant_income_before >= procurement_cash)
+	var merchant_pop: Dictionary = ext.get_population_cell_snapshot(0)
+	var business_sales := _merchant_cashflow_income(merchant_pop, "merchant_business_sales")
+	var other_income := _merchant_cashflow_income(merchant_pop, "other")
+	_expect("research procurement cash is traced as merchant_business_sales not other",
+		bool(merchant_pop.get("settlement_detail_available", false))
+		and business_sales >= procurement_cash
+		and other_income == 0)
 	# 支出侧：发布出来的财政批次必须把这笔非税支出公布出来，否则国库现金在掉、
 	# 国库收支的净额却还是零——这正是玩家看到的「买了科技值但支出是 0」。
 	var fiscal: Dictionary = country.fiscal_snapshot(handle)
@@ -351,6 +360,8 @@ func _test_shared_market_non_zero_anchor_procurement(compiled: Dictionary) -> vo
 	profile.market_runtime_mode = "ACTIVE"
 	_expect("shared-market procurement economy configures", bool(ext.configure_economy(
 		catalog, profile, n, 9044).get("ok", false)))
+	_expect("shared-market inspector trace enables",
+		bool(ext.set_economy_inspector_trace_cell(4).get("ok", false)))
 	var signatures: PackedStringArray = compiled.signature_keys
 	var merchant := signatures.find("merchant|default")
 	var good_count := (compiled.good_ids as PackedStringArray).size()
@@ -403,9 +414,34 @@ func _test_shared_market_non_zero_anchor_procurement(compiled: Dictionary) -> vo
 			"population_error": day0.get("population_error"),
 		})
 	_expect("non-zero anchor shared market executes research procurement", ok)
+	var shared_pop: Dictionary = ext.get_population_cell_snapshot(4)
+	var shared_business_sales := _merchant_cashflow_income(shared_pop, "merchant_business_sales")
+	var shared_other_income := _merchant_cashflow_income(shared_pop, "other")
+	_expect("shared-market research procurement cash is traced as merchant_business_sales not other",
+		bool(shared_pop.get("settlement_detail_available", false))
+		and shared_business_sales >= procurement_cash
+		and shared_other_income == 0)
 
 ## 本 epoch 内商人累计的现金收入：科研采购的国库付款按商人人口等比记在这里，
 ## 所以用它确认「钱确实到了商人手里」而不是凭空消失。
+func _merchant_cashflow_income(snapshot: Dictionary, target_source_id: String) -> int:
+	if not bool(snapshot.get("settlement_detail_available", false)):
+		return -1
+	var flags: PackedByteArray = snapshot.get("merchant_flags", PackedByteArray())
+	var offsets: PackedInt32Array = snapshot.get("settlement_cashflow_offsets", PackedInt32Array())
+	var source_indices: PackedInt32Array = snapshot.get("settlement_cashflow_source_indices", PackedInt32Array())
+	var source_ids: PackedStringArray = snapshot.get("settlement_cashflow_source_stable_ids", PackedStringArray())
+	var incomes: PackedInt64Array = snapshot.get("settlement_cashflow_income", PackedInt64Array())
+	var total := 0
+	for i in range(flags.size()):
+		if int(flags[i]) == 0 or i + 1 >= offsets.size():
+			continue
+		for flow in range(int(offsets[i]), int(offsets[i + 1])):
+			var src_idx := int(source_indices[flow])
+			if src_idx >= 0 and src_idx < source_ids.size() and String(source_ids[src_idx]) == target_source_id:
+				total += int(incomes[flow])
+	return total
+
 func _merchant_epoch_income(ext: Object) -> int:
 	var snapshot: Dictionary = ext.get_population_cell_snapshot(0)
 	var flags: PackedByteArray = snapshot.get("merchant_flags", PackedByteArray())

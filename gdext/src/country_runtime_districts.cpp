@@ -18,6 +18,8 @@ namespace pk {
 
 using namespace godot;
 
+#include "country_runtime_district_radii.inc"
+
 namespace {
 
 inline bool landform_is_passable_land(uint8_t landform) noexcept {
@@ -77,24 +79,34 @@ int32_t NativeCountryRuntime::country_district_limit(int32_t slot) const {
     return effective_district_limit(era, bonus);
 }
 
-int32_t NativeCountryRuntime::country_district_radius_cost(int32_t slot) const {
-    if (slot < 0 || slot >= static_cast<int32_t>(_countries.active.size()) ||
-        _countries.active[static_cast<size_t>(slot)] == 0) {
-        return kAdminDistrictDefaultRadiusCost;
-    }
-    const int32_t era = std::max<int32_t>(0, visual_era_index_for_slot(slot));
-    int32_t base_limit = 1;
-    int32_t base_radius = kAdminDistrictDefaultRadiusCost;
-    admin_district_era_baseline(era, base_limit, base_radius);
-    int32_t bonus = 0;
-    if (_modifier_runtime != nullptr) {
-        const double raw = modifier_api::country_admin_district_radius_bonus(
-            *_modifier_runtime, make_handle(slot));
-        if (std::isfinite(raw)) {
-            bonus = static_cast<int32_t>(std::llround(raw));
+void NativeCountryRuntime::prune_admin_district_manual_releases_for_slot(
+        int32_t slot) {
+    std::vector<int32_t> seats;
+    for (const AdminDistrict &district : _admin_districts) {
+        if (district.country_slot == slot && district.center_cell >= 0) {
+            seats.push_back(district.center_cell);
         }
     }
-    return std::clamp<int32_t>(base_radius + bonus, 10, 1000);
+    std::sort(seats.begin(), seats.end());
+    for (auto it = _cell_admin_manual_release.begin();
+         it != _cell_admin_manual_release.end();) {
+        if (it->second != slot) {
+            ++it;
+            continue;
+        }
+        const int32_t cell = it->first;
+        const bool valid_cell = cell >= 0 && cell < _cell_count;
+        const bool valid_owner = valid_cell &&
+            _cell_country_slot[static_cast<size_t>(cell)] == slot;
+        const bool water = valid_cell && cell < static_cast<int32_t>(_is_water.size()) &&
+            _is_water[static_cast<size_t>(cell)] != 0u;
+        const bool seat = std::binary_search(seats.begin(), seats.end(), cell);
+        if (!valid_cell || !valid_owner || water || seat) {
+            it = _cell_admin_manual_release.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 uint8_t NativeCountryRuntime::country_water_capability(int32_t slot) const {
@@ -252,6 +264,7 @@ void NativeCountryRuntime::refresh_district_topology_hash() {
 
 void NativeCountryRuntime::solve_staged_country_districts(
         int32_t slot, const std::vector<int32_t> &owners,
+        uint8_t water_capability, int32_t member_retention_radius,
         const std::vector<AdminDistrict> &districts,
         AdminDistrictOverrideMap &locks,
         std::vector<AdminDistrictSpec> &specs,
@@ -271,8 +284,9 @@ void NativeCountryRuntime::solve_staged_country_districts(
         effective.assign(owners.size(), -1);
     }
     solve_country_admin_districts_with_overrides(
-        _district_topology, owners, slot, country_water_capability(slot),
-        country_district_radius_cost(slot), specs, locks, effective, &solved);
+        _district_topology, owners, slot, water_capability,
+        member_retention_radius, specs, locks,
+        effective, &solved);
 }
 
 void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
@@ -284,6 +298,7 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
 
     prune_invalid_districts_for_slot(slot);
     if (_countries.active[static_cast<size_t>(slot)] == 0) {
+        prune_admin_district_manual_releases_for_slot(slot);
         for (int32_t c = 0; c < _cell_count; ++c) {
             if (_cell_country_slot[static_cast<size_t>(c)] == slot) {
                 _cell_district_id[static_cast<size_t>(c)] = -1;
@@ -295,6 +310,7 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
     }
 
     const int32_t created_capital_did = ensure_capital_district_for_slot(slot);
+    prune_admin_district_manual_releases_for_slot(slot);
 
     std::vector<AdminDistrictSpec> specs;
     for (const AdminDistrict &d : _admin_districts) {
@@ -309,17 +325,20 @@ void NativeCountryRuntime::recompute_country_districts(int32_t slot) {
 
     const uint8_t water_cap = country_water_capability(slot);
     const int32_t radius = country_district_radius_cost(slot);
+    const int32_t retention_radius =
+        country_district_member_retention_radius(slot);
     if (created_capital_did > 0 && _district_topology.valid()) {
         claim_uncovered_cells_for_district(
             _district_topology, _cell_country_slot, slot, water_cap, radius,
-            specs, created_capital_did, _cell_district_override);
+            specs, created_capital_did, _cell_district_override,
+            _cell_admin_manual_release);
     }
     solve_country_admin_districts_with_overrides(
         _district_topology,
         _cell_country_slot,
         slot,
         water_cap,
-        radius,
+        retention_radius,
         specs,
         _cell_district_override,
         _cell_district_id,
@@ -359,6 +378,12 @@ void NativeCountryRuntime::recompute_all_districts() {
             lock = _cell_district_override.erase(lock);
         } else {
             ++lock;
+        }
+    }
+    for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
+        if (_countries.active[slot] == 0) {
+            prune_admin_district_manual_releases_for_slot(
+                static_cast<int32_t>(slot));
         }
     }
     for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
@@ -451,7 +476,8 @@ Dictionary NativeCountryRuntime::capture_district_topology(
                 claim_uncovered_cells_for_country(
                     _district_topology, _cell_country_slot, s,
                     country_water_capability(s), country_district_radius_cost(s),
-                    specs, _cell_district_override);
+                    specs, _cell_district_override,
+                    _cell_admin_manual_release);
             }
             _district_initial_claim_done = true;
         }
@@ -523,7 +549,7 @@ Dictionary NativeCountryRuntime::get_country_districts_snapshot(
         : country_district_limit(slot);
     const int32_t computed_radius = country_district_radius_cost(slot);
     const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
-        ? std::max(computed_radius, worker->country_district_radii[static_cast<size_t>(slot)])
+        ? worker->country_district_radii[static_cast<size_t>(slot)]
         : computed_radius;
 
     // Count owned cells per district and uncovered cells.

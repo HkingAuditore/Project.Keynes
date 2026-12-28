@@ -88,20 +88,7 @@
                     destination_market, candidate.good, destination_sat),
                 trade_arbitrage_stock_cap(
                     destination_market, candidate.good, destination_sat));
-            int64_t inbound = 0;
-            for (int32_t order = 0; order < trade_orders_store().size(); ++order) {
-                const int32_t odest = trade_orders_store().destinations[order];
-                const int32_t odest_m =
-                    odest >= 0 && static_cast<size_t>(odest) < market_store().cell_to_market.size()
-                        ? market_store().cell_to_market[static_cast<size_t>(odest)] : odest;
-                if (odest_m != destination_market) continue;
-                for (int32_t line = trade_orders_store().line_offsets[order];
-                     line < trade_orders_store().line_offsets[order + 1]; ++line) {
-                    if (trade_orders_store().line_goods[line] == candidate.good)
-                        inbound = saturating_add(inbound,
-                            trade_orders_store().line_quantities[line], destination_sat);
-                }
-            }
+            const int64_t inbound = incoming.quantity(destination_market, candidate.good, &destination_sat);
             const int64_t destination_stock = market_store().stock[market_store().index(
                 destination_market, candidate.good)];
             destination_it = destination_remaining.emplace(destination_key,
@@ -193,16 +180,18 @@
             continue;
         }
         if (clipped.quantity < before_profit_clip) ++_trade_quantity_profit_clips;
+        TradePriceCurve sell_curve, buy_curve;
         auto quote_for_quantity = [&](int64_t quantity, TradeQuote &quote,
                                       int64_t &total_work,
                                       int64_t &source_work,
                                       int64_t &destination_work) {
+            if (trade_profile.enabled) ++trade_profile.budget_probes;
             const int64_t delivered = trade_delivered_quantity(
                 quantity, delivery_efficiency_q16);
-            const int32_t quoted_source = estimate_trade_price(
+            const int32_t quoted_source = estimate_trade_price(sell_curve,
                 source_market, candidate.good,
                 market_store().stock[market_index] - quantity, sat);
-            const int32_t quoted_destination = estimate_trade_price(
+            const int32_t quoted_destination = estimate_trade_price(buy_curve,
                 destination_market, candidate.good,
                 market_store().stock[destination_index] + delivered, sat);
             quote = make_trade_quote(candidate.source, candidate.destination,

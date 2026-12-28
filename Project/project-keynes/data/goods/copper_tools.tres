@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"copper_tools"
 display_name = "铜工具"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"tools"
 substitution_category_ids = PackedStringArray("tools")
 technology_tags = PackedStringArray("tech.copper_annealing")
@@ -14,3 +14,4 @@ production_quality_level = 2
 production_efficiency_q16 = 42598
 default_price = 45000
 reference_max_price = 2250000
+transit_loss_factor_q16 = 49152

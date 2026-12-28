@@ -387,9 +387,94 @@ int64_t NativeEconomyRuntime::trade_arbitrage_stock_cap(
         if (anchor >= 0) accumulate_cell(anchor);
     }
     demand = saturating_add(demand, std::max<int64_t>(0,
-        epoch_procurement_demand_daily_for_market(market, good) -
-        epoch_research_demand_daily_for_market(market, good)), sat);
-    const int64_t active_daily = std::max(demand, realized);
+        epoch_procurement_demand_daily_for_market(market, good)), sat);
+    int64_t latent_soft_daily = 0;
+    if (demand <= 0 && realized <= 0 &&
+        _building_cell_offsets.size() ==
+            static_cast<size_t>(_cell_count.get() + 1) &&
+        !_building_types.empty() && !_building_inputs.empty()) {
+        // A profitable installed producer can have zero realized purchases
+        // precisely because the local input price has made soft-tool use
+        // uneconomic. Its planned activity is still a structural use for the
+        // SKU, so expose a bounded arbitrage target without manufacturing
+        // household demand, business EMA, or a shortage episode.
+        auto accumulate_soft = [&](int32_t cell) {
+            if (cell < 0 || cell >= _cell_count.get()) return;
+            for (int32_t group_index = _building_cell_offsets[cell];
+                 group_index < _building_cell_offsets[cell + 1]; ++group_index) {
+                const auto group = building_view(
+                    static_cast<size_t>(group_index));
+                if (group.cell != cell || group.count <= 0 ||
+                    group.operating_state != 0 ||
+                    group.purchase_intent_capacity_q16 <= 0 ||
+                    group.type_id < 0 ||
+                    group.type_id >= static_cast<int32_t>(_building_types.size()) ||
+                    !building_available(cell, group.type_id, true)) {
+                    continue;
+                }
+                const BuildingType &type = _building_types[group.type_id];
+                const int64_t intent_q16 = std::clamp<int64_t>(
+                    group.purchase_intent_capacity_q16, 0, Q16_ONE);
+                const bool target_available =
+                    market_store().stock[market_store().index(market, good)] > 0 ||
+                    good_input_candidate_available(cell, good, true);
+                if (!target_available) continue;
+                for (int32_t edge = 0; edge < type.input_count; ++edge) {
+                    const ProductionInput &input =
+                        _building_inputs[type.input_begin + edge];
+                    const int64_t required = std::clamp<int64_t>(
+                        input.required_q16, 0, Q16_ONE);
+                    if (required <= 0 || required >= Q16_ONE) continue;
+                    // Any locally unlocked soft-input candidate can open
+                    // arbitrage discovery, not only the substitute currently
+                    // ranked first. A cheaper stocked substitute can otherwise
+                    // hide a valid high-price lane from the planner entirely.
+                    int64_t physical_daily = 0;
+                    for (int32_t cursor = input.candidate_begin;
+                         cursor < input.candidate_begin + input.candidate_count;
+                         ++cursor) {
+                        if (cursor < 0 || cursor >= static_cast<int32_t>(
+                                _building_input_candidates.size())) {
+                            continue;
+                        }
+                        const InputCandidate &candidate =
+                            _building_input_candidates[cursor];
+                        if (candidate.good_id != good) continue;
+                        if (cursor < static_cast<int32_t>(
+                                _building_input_candidate_physical_daily.size())) {
+                            physical_daily =
+                                _building_input_candidate_physical_daily[cursor];
+                        }
+                        if (physical_daily <= 0) {
+                            const int32_t efficiency =
+                                std::max<int32_t>(1, candidate.efficiency_q16);
+                            physical_daily = mul_div_sat(
+                                input.quantity, Q16_ONE, efficiency, sat);
+                            if (mul_div_sat(physical_daily, efficiency,
+                                    Q16_ONE, sat) < input.quantity) {
+                                ++physical_daily;
+                            }
+                        }
+                        break;
+                    }
+                    if (physical_daily <= 0) continue;
+                    const int64_t per_building = mul_div_sat(
+                        physical_daily, intent_q16, Q16_ONE, sat);
+                    latent_soft_daily = saturating_add(latent_soft_daily,
+                        saturating_mul(per_building, group.count, sat), sat);
+                }
+            }
+        };
+        if (static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                 k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+                accumulate_soft(_market_cells[static_cast<size_t>(k)]);
+            }
+        } else {
+            accumulate_soft(market_anchor_cell(market));
+        }
+    }
+    const int64_t active_daily = std::max({demand, realized, latent_soft_daily});
     if (active_daily <= 0) return 0;
     int64_t base_daily = active_daily;
     if (current_price >= saturating_mul(default_price, 2, sat)) {

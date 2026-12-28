@@ -1,19 +1,35 @@
 int32_t NativeEconomyRuntime::estimate_trade_price(
-        int32_t market, int32_t good, int64_t stock_after, int64_t &sat) const {
+        TradePriceCurve &curve, int32_t market, int32_t good, int64_t stock_after, int64_t &sat) const {
     const int64_t index = market_store().index(market, good);
-    const int32_t anchor = market_anchor_cell(market);
-    int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
-    if (signal < 0 && market >= 0 &&
-        static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-        for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
-             k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
-            signal = market_signal_index(_market_cells[static_cast<size_t>(k)], good);
-            if (signal >= 0) break;
+    const bool positive = stock_after > 0;
+    PriceBasis zero;
+    if (!positive || !curve.ready) {
+        const int32_t anchor = market_anchor_cell(market);
+        int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
+        if (signal < 0 && market >= 0 &&
+            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+            for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
+                 k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
+                signal = market_signal_index(_market_cells[static_cast<size_t>(k)], good);
+                if (signal >= 0) break;
+            }
         }
+        auto &basis = positive ? curve.basis : zero;
+        basis = price_basis(market, good, market_store().demand_ema[index],
+            std::max<int64_t>(0, stock_after), market_store().last_shortage_q16[index],
+            signal, positive ? curve.basis_sat : sat);
+        if (positive) curve.ready = true;
     }
-    const PricePressure pressure = price_pressure(
-        market, good, market_store().demand_ema[index], std::max<int64_t>(0, stock_after),
-        market_store().last_shortage_q16[index], signal, sat);
+    if (positive) sat += curve.basis_sat;
+    const auto &basis = positive ? curve.basis : zero;
+    const int64_t inventory = !basis.fixed && _good_storage_modes[good] == 0
+        ? inventory_pressure(basis.pressure.inventory_target, stock_after, sat) : 0;
+    if (positive && inventory == curve.last_inventory) {
+        sat += curve.last_sat;
+        return curve.last_price;
+    }
+    const int64_t before = sat;
+    const auto pressure = finish_pressure(basis, good, inventory, sat);
     bool rate_clamped = false;
     bool rise_damped = false;
     const int64_t current_price = market_store().price[index];
@@ -21,9 +37,15 @@ int32_t NativeEconomyRuntime::estimate_trade_price(
         std::max(1, _epoch_days.get()), sat, rate_clamped, rise_damped);
     // Share the settlement shaping so a planned destination price can never
     // exceed a price the settlement path is actually able to reach.
-    return static_cast<int32_t>(shape_price(
+    const auto price = static_cast<int32_t>(shape_price(
         market_price_ceiling(market, good, pressure.adjustment_anchor_price),
         current_price, next, sat, nullptr, nullptr));
+    if (positive) {
+        curve.last_sat = sat - before;
+        curve.last_inventory = inventory;
+        curve.last_price = price;
+    }
+    return price;
 }
 
 int64_t NativeEconomyRuntime::trade_relief_pressure_q16(
@@ -81,8 +103,7 @@ int64_t NativeEconomyRuntime::trade_relief_pressure_q16(
                         std::max<int64_t>(1, desired_total), sat), 0, Q16_ONE));
     }
     const int64_t procurement = std::max<int64_t>(0,
-        epoch_procurement_demand_daily_for_market(market, good) -
-        epoch_research_demand_daily_for_market(market, good));
+        epoch_procurement_demand_daily_for_market(market, good));
     if (procurement > 0) {
         pressure = std::max(pressure, std::clamp<int64_t>(mul_div_sat(
             std::max<int64_t>(0, procurement - market_store().stock[index]), Q16_ONE,
@@ -135,8 +156,7 @@ int64_t NativeEconomyRuntime::trade_local_stock_target(
     }
     const int64_t reserve_total = std::max(input_reserve_sum, constr_reserve_max);
     demand = saturating_add(demand, std::max<int64_t>(0,
-        epoch_procurement_demand_daily_for_market(market, good) -
-        epoch_research_demand_daily_for_market(market, good)), sat);
+        epoch_procurement_demand_daily_for_market(market, good)), sat);
     // Derived demand is not a stock target.  It may influence price pressure
     // and investment ordering, but never creates a trade procurement lane.
     const int64_t relief_q16 = trade_relief_pressure_q16(market, good, sat);
@@ -332,8 +352,39 @@ int32_t NativeEconomyRuntime::trade_delivery_efficiency_q16(
     constexpr int64_t kTradeLossHalfLifeDays = 25;
     const int64_t half_life = std::max<int64_t>(
         1, saturating_mul(effective_speed, kTradeLossHalfLifeDays, sat));
-    const int64_t denom = saturating_add(
-        half_life, static_cast<int64_t>(route_cost), sat);
+    int64_t loss_mult_q16 = Q16_ONE;
+    if (good >= 0 &&
+        static_cast<size_t>(good) < _good_transit_loss_factor_q16.size()) {
+        loss_mult_q16 = std::max<int64_t>(
+            0, _good_transit_loss_factor_q16[static_cast<size_t>(good)]);
+    }
+    if (good >= 0 && source_country >= 0 && destination_country >= 0) {
+        const size_t good_count = _good_ids.size();
+        const size_t source_good_index =
+            static_cast<size_t>(source_country) * good_count +
+            static_cast<size_t>(good);
+        const size_t destination_good_index =
+            static_cast<size_t>(destination_country) * good_count +
+            static_cast<size_t>(good);
+        if (good_count > 0 &&
+            static_cast<size_t>(good) < good_count &&
+            source_good_index <
+                _epoch_country_good_effective_loss_factor_q16.size() &&
+            destination_good_index <
+                _epoch_country_good_effective_loss_factor_q16.size()) {
+            const int64_t country_loss_q16 = (static_cast<int64_t>(
+                _epoch_country_good_effective_loss_factor_q16[source_good_index]) +
+                _epoch_country_good_effective_loss_factor_q16[destination_good_index]) / 2;
+            loss_mult_q16 = mul_div_sat(
+                loss_mult_q16, country_loss_q16, Q16_ONE, sat);
+        }
+    }
+    if (loss_mult_q16 <= 0) return Q16_ONE;
+    const int64_t effective_route_cost = loss_mult_q16 == Q16_ONE
+        ? static_cast<int64_t>(route_cost)
+        : mul_div_sat(static_cast<int64_t>(route_cost),
+            loss_mult_q16, Q16_ONE, sat);
+    const int64_t denom = saturating_add(half_life, effective_route_cost, sat);
     const int64_t eta = mul_div_sat(half_life, Q16_ONE, std::max<int64_t>(1, denom), sat);
     return static_cast<int32_t>(std::clamp<int64_t>(eta, 1, Q16_ONE));
 }
@@ -361,24 +412,23 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
     if (source_market < 0 || source_market >= market_store().market_count.get() || destination_market < 0 || destination_market >= market_store().market_count.get()) return 0;
     const int64_t source_stock = market_store().stock[market_store().index(source_market, good)];
     const int64_t destination_stock = market_store().stock[market_store().index(destination_market, good)];
+    if (trade_profile.enabled) ++trade_profile.searches;
+    TradePriceCurve sell_curve, buy_curve;
     auto quote = [&](int64_t quantity, int32_t &quoted_source,
                      int32_t &quoted_destination, int64_t &quoted_profit,
                      int64_t &quoted_margin) {
+        if (trade_profile.enabled) ++trade_profile.probes;
         const int64_t delivered = trade_delivered_quantity(
             quantity, delivery_efficiency_q16);
         if (delivered <= 0) {
-            quoted_source = estimate_trade_price(
-                source_market, good, source_stock - quantity, sat);
-            quoted_destination = estimate_trade_price(
-                destination_market, good, destination_stock, sat);
+            quoted_source = estimate_trade_price(sell_curve, source_market, good, source_stock - quantity, sat);
+            quoted_destination = estimate_trade_price(buy_curve, destination_market, good, destination_stock, sat);
             quoted_profit = -1;
             quoted_margin = -Q16_ONE;
             return false;
         }
-        quoted_source = estimate_trade_price(
-            source_market, good, source_stock - quantity, sat);
-        quoted_destination = estimate_trade_price(
-            destination_market, good, destination_stock + delivered, sat);
+        quoted_source = estimate_trade_price(sell_curve, source_market, good, source_stock - quantity, sat);
+        quoted_destination = estimate_trade_price(buy_curve, destination_market, good, destination_stock + delivered, sat);
         const TradeQuote trade_quote = make_trade_quote(
             source, destination, good, quantity, quoted_source,
             quoted_destination, relief_route, sat, delivery_efficiency_q16);
@@ -399,16 +449,18 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
                                    delivery_efficiency_q16);
     int64_t low = min_viable;
     int64_t high = max_quantity;
-    int64_t best = 0;
+    int64_t best = 0, best_sat = 0;
     while (low <= high) {
         const int64_t mid = low + (high - low) / 2;
         int32_t quoted_source = 0;
         int32_t quoted_destination = 0;
         int64_t quoted_profit = 0;
         int64_t quoted_margin = 0;
+        const int64_t before = sat;
         if (quote(mid, quoted_source, quoted_destination,
                   quoted_profit, quoted_margin)) {
             best = mid;
+            best_sat = sat - before;
             source_price = quoted_source;
             destination_price = quoted_destination;
             profit = quoted_profit;
@@ -419,7 +471,8 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
         }
     }
     if (best > 0 && best != max_quantity) {
-        quote(best, source_price, destination_price, profit, margin_q16);
+        // The successful iteration already retained all four outputs.
+        sat += best_sat;
     }
     return best;
 }

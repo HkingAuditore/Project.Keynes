@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"soap"
 display_name = "清洁用品"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("soft_goods")
 category_id = &"soap"
 substitution_category_ids = PackedStringArray("soap")
 technology_tags = PackedStringArray("industry.chemicals", "tech.petrochemical_industry", "tech.urban_sanitation")

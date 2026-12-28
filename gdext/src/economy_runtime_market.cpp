@@ -51,6 +51,57 @@ int64_t NativeEconomyRuntime::interpolate_household_wealth_lut(
     return y0 + (y1 - y0) * (ratio - x0) / (x1 - x0);
 }
 
+void NativeEconomyRuntime::apply_wealth_quality_substitution(
+        const Need &need, int64_t wealth_ratio_q16,
+        std::array<int64_t, MAX_VARIANTS_PER_NEED> &cohort_variant_scores,
+        int64_t &score_sum, int64_t &sat) const {
+    if (score_sum <= 0 || wealth_ratio_q16 <= Q16_ONE) return;
+    if (need.satisfaction_tier != SAT_DIM_COMFORT &&
+        need.satisfaction_tier != SAT_DIM_LUXURY) return;
+    const int32_t v_count = std::min<int32_t>(
+        need.variant_count, MAX_VARIANTS_PER_NEED);
+    if (v_count <= 1) return;
+    int32_t max_grade_q16 = -1;
+    int32_t min_grade_q16 = Q16_ONE + 1;
+    int32_t active_count = 0;
+    for (int32_t v = 0; v < v_count; ++v) {
+        if (cohort_variant_scores[static_cast<size_t>(v)] <= 0) continue;
+        const int32_t grade = _variants[static_cast<size_t>(
+            need.variant_begin + v)].satisfaction_grade_q16;
+        max_grade_q16 = std::max(max_grade_q16, grade);
+        min_grade_q16 = std::min(min_grade_q16, grade);
+        ++active_count;
+    }
+    if (active_count <= 1 || max_grade_q16 <= min_grade_q16) return;
+    // Ramps linearly from 0 at 1.0x reference wealth to 1.0 at 4.0x+.
+    const int64_t affluence_q16 = std::clamp<int64_t>(
+        (wealth_ratio_q16 - Q16_ONE) / 3, 0, Q16_ONE);
+    if (affluence_q16 <= 0) return;
+    int64_t new_sum = 0;
+    for (int32_t v = 0; v < v_count; ++v) {
+        const int64_t old_score = cohort_variant_scores[static_cast<size_t>(v)];
+        if (old_score <= 0) continue;
+        const int32_t grade = _variants[static_cast<size_t>(
+            need.variant_begin + v)].satisfaction_grade_q16;
+        const int64_t gap_q16 = std::max<int64_t>(0, max_grade_q16 - grade);
+        int64_t adjusted = old_score;
+        if (gap_q16 == 0) {
+            const int64_t boost_q16 = Q16_ONE + affluence_q16 * 2;
+            adjusted = std::max<int64_t>(1, mul_div_sat(
+                old_score, boost_q16, Q16_ONE, sat));
+        } else {
+            const int64_t penalty_q16 = std::clamp<int64_t>(
+                (affluence_q16 * gap_q16 * 2) / Q16_ONE,
+                0, (Q16_ONE * 15) / 16);
+            adjusted = std::max<int64_t>(1, mul_div_sat(
+                old_score, Q16_ONE - penalty_q16, Q16_ONE, sat));
+        }
+        cohort_variant_scores[static_cast<size_t>(v)] = adjusted;
+        new_sum = saturating_add(new_sum, adjusted, sat);
+    }
+    score_sum = new_sum;
+}
+
 int64_t NativeEconomyRuntime::variant_unit_price(int32_t market, int32_t variant_id,
                                                   int64_t &sat) const {
     if (market < 0 || market >= market_store().market_count.get() || variant_id < 0 ||
@@ -590,6 +641,8 @@ void NativeEconomyRuntime::compute_cohort_demand_preview(
             score_sum = saturating_add(
                 score_sum, score, sat);
         }
+        apply_wealth_quality_substitution(
+            need, wealth_ratio_q16, cohort_variant_scores, score_sum, sat);
         if (score_sum <= 0) continue;
         int64_t desired = desired_need_units_for_funds(
             slot, need_index, 1, need_environment[need_index],

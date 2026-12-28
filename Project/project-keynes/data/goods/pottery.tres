@@ -6,9 +6,10 @@
 script = ExtResource("1")
 id = &"pottery"
 display_name = "日用器皿"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"pottery"
 substitution_category_ids = PackedStringArray("pottery")
 technology_tags = PackedStringArray("tech.factory_system", "tech.hand_pottery")
 default_price = 22000
 reference_max_price = 1100000
+transit_loss_factor_q16 = 81920

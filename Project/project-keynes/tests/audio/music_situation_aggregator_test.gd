@@ -67,22 +67,26 @@ func _init() -> void:
 
 
 func _test_active_player_war_count() -> void:
-	_check(AggregatorScript.active_player_war_count({"ok": false, "wars": [{"active": true, "attacker": 0, "defender": 1}]}, 0) == 0,
+	_check(AggregatorScript.active_player_war_count({"ok": false, "wars": [
+		{"attacker_slot": 0, "defender_slot": 1},
+	]}, 0) == 0,
 		"non-ok military snapshot reports zero active wars")
 	var snap := {
 		"ok": true,
-		"country": 2,
+		"country": 101,
+		"country_slot": 2,
 		"wars": [
-			{"active": false, "attacker": 2, "defender": 1},
-			{"active": true, "attacker": 0, "defender": 1},
-			{"active": true, "attacker": 2, "defender": 3},
-			{"active": true, "attacker": 4, "defender": 2},
+			{"active": false, "attacker_slot": 2, "defender_slot": 1},
+			{"attacker_slot": 0, "defender_slot": 1},
+			{"attacker_slot": 2, "defender_slot": 3},
+			{"attacker_slot": 4, "defender_slot": 2},
+			{"attacker": 1, "defender": 2},
 		],
 	}
 	_check(AggregatorScript.active_player_war_count(snap, 2) == 2,
-		"counts active wars where player is attacker or defender and ignores inactive or AI-only wars")
+		"counts canonical active wars where player is attacker or defender and ignores inactive or AI-only wars")
 	_check(AggregatorScript.active_player_war_count(snap, -1) == 2,
-		"falls back to snapshot country slot when player slot is unset")
+		"falls back to snapshot country_slot rather than the country handle")
 
 
 class _StubMap extends RefCounted:
@@ -144,8 +148,13 @@ class _StubMilitary extends RefCounted:
 	var player_slot := 0
 	func is_configured() -> bool:
 		return true
-	func snapshot() -> Dictionary:
-		return {"ok": true, "country": player_slot, "wars": wars}
+	func country_snapshot(country: int) -> Dictionary:
+		return {
+			"ok": true,
+			"country": country,
+			"country_slot": player_slot,
+			"wars": wars,
+		}
 
 
 class _StubGenerator extends RefCounted:
@@ -200,7 +209,7 @@ func _test_war_music_lifecycle() -> void:
 	ctrl.military = mil
 
 	# 1. AI-only war must not trigger player war music.
-	mil.wars = [{"active": true, "attacker": 1, "defender": 2}]
+	mil.wars = [{"attacker_slot": 1, "defender_slot": 2}]
 	var agg = AggregatorScript.new()
 	agg.configure(host, gen, ctrl)
 	bus.push(GameplayEventBus.EVENT_MILITARY_WAR_DECLARED, 1, 2)
@@ -222,11 +231,13 @@ func _test_war_music_lifecycle() -> void:
 	# 3. Active war in committed military snapshot sustains War music across 60s without new events
 	#    (covers cold load into an ongoing war and lulls between battles).
 	mil.wars = [
-		{"active": true, "attacker": 0, "defender": 1},
-		{"active": true, "attacker": 2, "defender": 0},
+		{"attacker_slot": 0, "defender_slot": 1},
+		{"attacker_slot": 2, "defender_slot": 0},
 	]
 	var agg_ongoing = AggregatorScript.new()
 	agg_ongoing.configure(host, gen, ctrl)
+	_check(int(agg_ongoing.diagnostics().get("active_war_count", 0)) == 2,
+		"committed military country snapshot supplies the ongoing war count")
 	_advance(agg_ongoing, 2.0)
 	_check(agg_ongoing.music_state() == AggregatorScript.MUSIC_STATE_WAR,
 		"active war in committed snapshot enters War music state without needing a fresh event")
@@ -236,8 +247,7 @@ func _test_war_music_lifecycle() -> void:
 
 	# 4. Ending one war while another remains active keeps War music playing.
 	mil.wars = [
-		{"active": false, "attacker": 0, "defender": 1},
-		{"active": true, "attacker": 2, "defender": 0},
+		{"attacker_slot": 2, "defender_slot": 0},
 	]
 	bus.push(GameplayEventBus.EVENT_MILITARY_WAR_ENDED, 0, 1)
 	agg_ongoing.refresh_global_from_commit()
@@ -246,10 +256,7 @@ func _test_war_music_lifecycle() -> void:
 		"ending one war while another is still active keeps War music state")
 
 	# 5. Ending all wars releases War music smoothly without waiting full hold duration.
-	mil.wars = [
-		{"active": false, "attacker": 0, "defender": 1},
-		{"active": false, "attacker": 2, "defender": 0},
-	]
+	mil.wars = []
 	bus.push(GameplayEventBus.EVENT_MILITARY_WAR_ENDED, 2, 0)
 	agg_ongoing.refresh_global_from_commit()
 	_advance(agg_ongoing, 15.0)

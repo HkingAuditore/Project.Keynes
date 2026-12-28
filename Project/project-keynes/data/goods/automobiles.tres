@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"automobiles"
 display_name = "汽车"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"automobiles"
 substitution_category_ids = PackedStringArray("automobiles")
 technology_tags = PackedStringArray("industry.machinery", "tech.internal_combustion")
@@ -14,3 +14,4 @@ default_price = 52000
 reference_max_price = 2600000
 price_adjust_q16 = 2355
 demand_price_elasticity_q16 = 75366
+transit_loss_factor_q16 = 49152

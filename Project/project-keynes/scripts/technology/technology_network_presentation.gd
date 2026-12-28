@@ -18,6 +18,7 @@ const MODIFIER_SUBJECT_NAMES := {
 	"country.research.institution_output_factor": "科研机构产出",
 	"country.trade.capacity_factor": "国内贸易容量",
 	"country.trade.speed_factor": "贸易速度",
+	"country.trade.loss_factor": "贸易运输损耗",
 }
 
 const PRODUCTION_FAMILY_NAMES := {
@@ -150,6 +151,10 @@ static func modifier_effect_subject(term: Dictionary) -> String:
 				return "商品「%s」生产投入" % _catalog_name(&"good", target, subject)
 			"country.consumption.good":
 				return "商品「%s」家庭消费" % _catalog_name(&"good", target, subject)
+			"country.trade.loss_tag":
+				var tag_name := String(ModifierCatalog.TRADE_LOSS_TAG_DISPLAY_NAMES.get(
+					target, target))
+				return "%s运输损耗" % tag_name
 		if parts[0] == "country" and parts[1] == "resource":
 			var resource := _catalog_name(&"resource", parts[2], subject)
 			match parts[3]:
@@ -170,7 +175,10 @@ static func modifier_effect_subject(term: Dictionary) -> String:
 				return "%s·%s产出" % [geography, sector]
 			"country.trade.good":
 				var good := _catalog_name(&"good", parts[3], subject)
-				var metric := "贸易容量" if parts[4] == "capacity_factor" else "贸易速度"
+				var metric := "贸易速度"
+				match parts[4]:
+					"capacity_factor": metric = "贸易容量"
+					"loss_factor": metric = "运输损耗"
 				return "商品「%s」%s" % [good, metric]
 			"country.climate.profile":
 				var profile := String(ModifierCatalog.PRODUCTION_CLIMATE_PROFILE_DISPLAY_NAMES.get(

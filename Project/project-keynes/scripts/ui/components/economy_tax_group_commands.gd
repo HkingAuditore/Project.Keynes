@@ -42,7 +42,8 @@ func submit_group_rate(key: String, kind: String, rate_bp: int,
 				"rate_basis_points": rate_bp, "tax_assessment_mode": mode})
 			if not bool(result.get("ok", false)):
 				chunks_failed += 1
-				if first_reason.is_empty(): first_reason = String(result.get("reason", "被拒"))
+				if first_reason.is_empty():
+					first_reason = String(result.get("message", result.get("reason", "被拒")))
 				continue
 			submitted += chunk.size()
 			for item_id in chunk: _apply_optimistic_item(kind, String(item_id), rate_bp, mode, true)
@@ -89,7 +90,8 @@ func submit_group_clear(key: String, kind: String) -> Dictionary:
 				"kind": int(_workspace.TAX_KIND[kind]), "item_ids": chunk})
 			if not bool(result.get("ok", false)):
 				chunks_failed += 1
-				if first_reason.is_empty(): first_reason = String(result.get("reason", "被拒"))
+				if first_reason.is_empty():
+					first_reason = String(result.get("message", result.get("reason", "被拒")))
 				continue
 			submitted += chunk.size()
 			for item_id in chunk: _apply_optimistic_item(kind, String(item_id), default_rate, default_mode, false)

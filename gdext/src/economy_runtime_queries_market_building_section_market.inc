@@ -31,6 +31,7 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     PackedInt64Array funded_business_demand;
     PackedInt64Array unfunded_business_demand;
     PackedInt64Array offered_supply_ema;
+    PackedInt64Array market_offered_supply_ema;
     PackedInt64Array local_output, local_consumption, local_net, realized_withdrawal_ema;
     PackedInt64Array production_input_reserve;
     PackedInt64Array construction_material_reserve;
@@ -64,6 +65,10 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
 	PackedInt64Array trade_export_ema;
 	PackedInt64Array trade_inbound;
 	PackedInt64Array trade_outbound;
+	PackedInt64Array market_trade_import_ema;
+	PackedInt64Array market_trade_export_ema;
+	PackedInt64Array market_trade_inbound;
+	PackedInt64Array market_trade_outbound;
 	PackedStringArray category_ids;
 	PackedInt32Array storage_modes;
 	PackedInt64Array monetary_issue_values;
@@ -74,19 +79,111 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     int64_t snapshot_saturation = 0;
     int64_t merchant_inventory_retail_value = 0;
     int64_t merchant_inventory_liquidation_value = 0;
-    std::vector<int64_t> inbound(static_cast<size_t>(market_store().good_count.get()), 0);
-    std::vector<int64_t> outbound(static_cast<size_t>(market_store().good_count.get()), 0);
+    const int32_t good_count = market_store().good_count.get();
+    const size_t good_slots = static_cast<size_t>(std::max(0, good_count));
+    const bool market_mapping_valid =
+        market >= 0 && market < market_store().market_count.get() &&
+        market_store().cell_to_market.size() == static_cast<size_t>(_cell_count.get());
+    const auto cell_in_market = [&](int32_t cell) {
+        return market_mapping_valid && cell >= 0 && cell < _cell_count.get() &&
+            market_store().cell_to_market[static_cast<size_t>(cell)] == market;
+    };
+    std::vector<int64_t> inbound(good_slots, 0);
+    std::vector<int64_t> outbound(good_slots, 0);
+    std::vector<int64_t> market_inbound(good_slots, 0);
+    std::vector<int64_t> market_outbound(good_slots, 0);
+    std::vector<int64_t> market_supply(good_slots, 0);
+    std::vector<int64_t> market_import_ema(good_slots, 0);
+    std::vector<int64_t> market_export_ema(good_slots, 0);
     int64_t next_arrival = -1;
+    int64_t market_next_arrival = -1;
     int64_t inbound_escrow = 0;
     int64_t outbound_escrow = 0;
+    const bool market_members_valid =
+        market_mapping_valid &&
+        _market_cell_offsets.size() ==
+            static_cast<size_t>(market_store().market_count.get()) + 1U &&
+        _market_cells.size() == static_cast<size_t>(_cell_count.get());
+    const int32_t market_begin = market_members_valid
+        ? _market_cell_offsets[static_cast<size_t>(market)] : 0;
+    const int32_t market_end = market_members_valid
+        ? _market_cell_offsets[static_cast<size_t>(market) + 1U] : 0;
+    const bool market_range_valid =
+        market_members_valid && market_begin >= 0 && market_end >= market_begin &&
+        market_end <= static_cast<int32_t>(_market_cells.size());
+    const bool market_supply_valid =
+        market_range_valid &&
+        _market_signals.cell_offsets.size() ==
+            static_cast<size_t>(_cell_count.get()) + 1U &&
+        _market_signals.good_ids.size() ==
+            _market_signals.offered_supply_ema.size();
+    const bool market_flow_valid =
+        market_range_valid &&
+        _trade_flows.cells.size() == _trade_flows.goods.size() &&
+        _trade_flows.cells.size() == _trade_flows.import_ema.size() &&
+        _trade_flows.cells.size() == _trade_flows.export_ema.size();
+    if (market_range_valid) {
+        for (int32_t k = market_begin; k < market_end; ++k) {
+            const int32_t member = _market_cells[static_cast<size_t>(k)];
+            if (!cell_in_market(member)) continue;
+            if (market_supply_valid) {
+                const int32_t signal_begin =
+                    _market_signals.cell_offsets[static_cast<size_t>(member)];
+                const int32_t signal_end =
+                    _market_signals.cell_offsets[static_cast<size_t>(member) + 1U];
+                if (signal_begin >= 0 && signal_end >= signal_begin &&
+                    signal_end <= static_cast<int32_t>(_market_signals.good_ids.size())) {
+                    for (int32_t signal = signal_begin; signal < signal_end; ++signal) {
+                        const int32_t good =
+                            _market_signals.good_ids[static_cast<size_t>(signal)];
+                        if (good < 0 || good >= good_count) continue;
+                        market_supply[static_cast<size_t>(good)] = saturating_add(
+                            market_supply[static_cast<size_t>(good)],
+                            std::max<int64_t>(0,
+                                _market_signals.offered_supply_ema[static_cast<size_t>(signal)]),
+                            snapshot_saturation);
+                    }
+                }
+            }
+            if (market_flow_valid) {
+                const size_t flow_begin = static_cast<size_t>(
+                    std::lower_bound(_trade_flows.cells.begin(),
+                        _trade_flows.cells.end(), member) -
+                    _trade_flows.cells.begin());
+                size_t flow = flow_begin;
+                while (flow < _trade_flows.cells.size() &&
+                    _trade_flows.cells[flow] == member) {
+                    const int32_t good = _trade_flows.goods[flow];
+                    if (good >= 0 && good < good_count) {
+                        market_import_ema[static_cast<size_t>(good)] = saturating_add(
+                            market_import_ema[static_cast<size_t>(good)],
+                            std::max<int64_t>(0,
+                                _trade_flows.import_ema[flow]),
+                            snapshot_saturation);
+                        market_export_ema[static_cast<size_t>(good)] = saturating_add(
+                            market_export_ema[static_cast<size_t>(good)],
+                            std::max<int64_t>(0,
+                                _trade_flows.export_ema[flow]),
+                            snapshot_saturation);
+                    }
+                    ++flow;
+                }
+            }
+        }
+    }
     for (int32_t order = 0; order < trade_orders_store().size(); ++order) {
         const bool destination_order = trade_orders_store().destinations[order] == cell_idx;
         const bool source_order = trade_orders_store().sources[order] == cell_idx;
+        const bool market_destination =
+            cell_in_market(trade_orders_store().destinations[order]);
+        const bool market_source =
+            cell_in_market(trade_orders_store().sources[order]);
         const bool is_inbound = destination_order &&
             trade_orders_store().cargo_delivered[order] == 0;
         const bool is_outbound = source_order &&
             trade_orders_store().cargo_delivered[order] == 0;
-        if (!destination_order && !source_order) continue;
+        if (!destination_order && !source_order &&
+            !market_destination && !market_source) continue;
         if ((is_inbound || is_outbound) &&
             (next_arrival < 0 || trade_orders_store().arrival_days[order] < next_arrival))
             next_arrival = trade_orders_store().arrival_days[order];
@@ -97,6 +194,25 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
             const int32_t good = trade_orders_store().line_goods[line];
             if (is_inbound) inbound[good] += trade_orders_store().line_quantities[line];
             if (is_outbound) outbound[good] += trade_orders_store().line_quantities[line];
+            if (market_destination &&
+                trade_orders_store().cargo_delivered[order] == 0) {
+                market_inbound[static_cast<size_t>(good)] = saturating_add(
+                    market_inbound[static_cast<size_t>(good)],
+                    trade_orders_store().line_quantities[line], snapshot_saturation);
+            }
+            if (market_source && !market_destination &&
+                trade_orders_store().cargo_delivered[order] == 0) {
+                market_outbound[static_cast<size_t>(good)] = saturating_add(
+                    market_outbound[static_cast<size_t>(good)],
+                    trade_orders_store().line_quantities[line], snapshot_saturation);
+            }
+        }
+        const bool market_pending =
+            trade_orders_store().cargo_delivered[order] == 0 &&
+            (market_destination || market_source);
+        if (market_pending && (market_next_arrival < 0 ||
+            trade_orders_store().arrival_days[order] < market_next_arrival)) {
+            market_next_arrival = trade_orders_store().arrival_days[order];
         }
     }
     for (int32_t g = 0; g < market_store().good_count.get(); ++g) {
@@ -152,6 +268,8 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
             0, desired_business - funded_business));
         offered_supply_ema.push_back(signal >= 0 ?
             _market_signals.offered_supply_ema[signal] : 0);
+        market_offered_supply_ema.push_back(
+            market_supply_valid ? market_supply[static_cast<size_t>(g)] : 0);
         const int64_t realized = signal >= 0 ?
             _market_signals.realized_withdrawal_ema[signal] : 0;
         realized_withdrawal_ema.push_back(realized);
@@ -253,6 +371,12 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
 		trade_export_ema.push_back(flow >= 0 ? _trade_flows.export_ema[flow] : 0);
 		trade_inbound.push_back(inbound[g]);
 		trade_outbound.push_back(outbound[g]);
+		market_trade_import_ema.push_back(
+			market_flow_valid ? market_import_ema[static_cast<size_t>(g)] : 0);
+		market_trade_export_ema.push_back(
+			market_flow_valid ? market_export_ema[static_cast<size_t>(g)] : 0);
+		market_trade_inbound.push_back(market_inbound[static_cast<size_t>(g)]);
+		market_trade_outbound.push_back(market_outbound[static_cast<size_t>(g)]);
 		category_ids.push_back(String(_good_category_ids[g].c_str()));
 		storage_modes.push_back(_good_storage_modes[g]);
 		monetary_issue_values.push_back(_good_monetary_issue_values[g]);
@@ -280,6 +404,7 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     out["funded_business_demand"] = funded_business_demand;
     out["unfunded_business_demand"] = unfunded_business_demand;
     out["offered_supply_ema"] = offered_supply_ema;
+    if (market_supply_valid) out["market_offered_supply_ema"] = market_offered_supply_ema;
     out["flow_days"] = _published_flow_days;
     out["local_output"] = local_output;
     out["local_consumption"] = local_consumption;
@@ -324,6 +449,15 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
 	out["trade_inbound"] = trade_inbound;
 	out["trade_outbound"] = trade_outbound;
 	out["trade_next_arrival_day"] = next_arrival;
+	if (market_flow_valid) {
+		out["market_trade_import_ema"] = market_trade_import_ema;
+		out["market_trade_export_ema"] = market_trade_export_ema;
+	}
+	if (market_mapping_valid) {
+		out["market_trade_inbound"] = market_trade_inbound;
+		out["market_trade_outbound"] = market_trade_outbound;
+		out["market_trade_next_arrival_day"] = market_next_arrival;
+	}
 	out["trade_inbound_escrow_cash"] = inbound_escrow;
 	out["trade_outbound_escrow_cash"] = outbound_escrow;
     PackedInt64Array merchant_handles;

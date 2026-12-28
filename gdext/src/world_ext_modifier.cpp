@@ -217,6 +217,17 @@ Dictionary DCWorldExt::run_modifier_daily(int64_t day_index) {
         out["suppressed"] = true;
         return out;
     }
+    // The legacy SUS order commits Modifier before Country, while the native
+    // runtime graph runs Country first. Capture the radius bonus in both paths
+    // before this day's Modifier commands can change it. Country's first slice
+    // sees the same idempotent freeze when Modifier does not need to run.
+    if (_country_runtime != nullptr &&
+        (_runtime_host == nullptr ||
+         !_runtime_host->domain_is_worker_authoritative(
+             RuntimeDomainId::COUNTRY))) {
+        static_cast<NativeCountryRuntime *>(_country_runtime)
+            ->freeze_country_district_radius_bonuses(day_index);
+    }
     return runtime_from(_modifier_runtime)->run_daily(day_index);
 }
 

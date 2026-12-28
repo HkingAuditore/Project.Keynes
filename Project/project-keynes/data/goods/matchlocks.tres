@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"matchlocks"
 display_name = "早期火枪"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"firearms"
 substitution_category_ids = PackedStringArray("firearms")
 technology_tags = PackedStringArray("tech.gunpowder_weapons")
@@ -15,3 +15,4 @@ default_price = 46000
 reference_max_price = 2300000
 price_adjust_q16 = 1638
 demand_price_elasticity_q16 = 39322
+transit_loss_factor_q16 = 49152

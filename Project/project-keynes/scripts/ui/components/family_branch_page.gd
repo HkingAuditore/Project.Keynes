@@ -473,7 +473,7 @@ static func branch_meter_dicts(_owner: FamilyWorkspace, row: Dictionary) -> Arra
 static func _ledger_columns() -> Array:
 	return [
 		{"id": "city", "label": "据点", "min_width": 112.0, "expand": true, "kind": "text", "sortable": true},
-		{"id": "prestige", "label": "威望", "width": 88.0, "kind": "bar", "sortable": true},
+		{"id": "prestige", "label": "威望", "width": 104.0, "kind": "bar", "sortable": true},
 		{"id": "pop", "label": "族人", "width": 72.0, "kind": "number", "align": "right", "sortable": true},
 		{"id": "buildings", "label": "产业", "width": 64.0, "kind": "number", "align": "right", "optional": true, "sortable": true},
 		{"id": "effects", "label": "生效与联动", "short_label": "效果", "width": 108.0, "kind": "text", "optional": true, "sortable": true},

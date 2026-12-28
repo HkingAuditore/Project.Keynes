@@ -51,14 +51,20 @@ func _draw() -> void:
 		var label := String(row.get("to", ""))
 		if int(row.get("corps_id", 0)) > 0:
 			label += " · 第 %d 军团" % int(row.corps_id)
-		_text(Vector2(text_x, baseline), _fit_text(label, NAME_SIZE, w - text_x - 96.0),
-			NAME_SIZE, UITokens.DOSSIER_INK_SOFT, "sans_strong")
-		if bool(row.get("foreign", false)):
-			_text(Vector2(w - 160.0, baseline - 1.0), "外", META_SIZE,
-				UITokens.DOSSIER_OXBLOOD, "sans_strong")
 		var count := UITokens.format_compact_number_cn(float(row.get("count", 0)), 1)
-		_text(Vector2(w - 74.0, baseline), count, COUNT_SIZE, UITokens.DOSSIER_INK,
-			"numeral", HORIZONTAL_ALIGNMENT_RIGHT, 74.0)
+		var count_w := maxf(40.0, ceilf(_text_width(count, COUNT_SIZE, "numeral")) + 2.0)
+		var foreign := bool(row.get("foreign", false))
+		var tag_reserve := (_text_width("外", META_SIZE, "sans_strong") + 6.0) if foreign else 0.0
+		var label_budget := maxf(24.0, w - text_x - count_w - tag_reserve - 10.0)
+		var fitted_label := _fit_text(label, NAME_SIZE, label_budget, "sans_strong")
+		_text(Vector2(text_x, baseline), fitted_label,
+			NAME_SIZE, UITokens.DOSSIER_INK_SOFT, "sans_strong")
+		if foreign:
+			var tag_x := text_x + _text_width(fitted_label, NAME_SIZE, "sans_strong") + 6.0
+			_text(Vector2(tag_x, baseline - 1.0), "外", META_SIZE,
+				UITokens.DOSSIER_OXBLOOD, "sans_strong")
+		_text(Vector2(w - count_w, baseline), count, COUNT_SIZE, UITokens.DOSSIER_INK,
+			"numeral", HORIZONTAL_ALIGNMENT_RIGHT, count_w)
 		var bar_top := top + 22.0
 		var track := Rect2(Vector2(text_x, bar_top),
 			Vector2(maxf(24.0, w - text_x - META_WIDTH - 8.0), BAR_HEIGHT))

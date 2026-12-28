@@ -1,5 +1,7 @@
 # 地图生成与渲染数据交接
 
+静态地理科研信号在地图 SoA 装配后生成。`terrain_gen.gd` 将逐格 `terrain_arr` 作为 `terrain` 传给 `run_research_signal_generation_pass`，长度必须等于格数。陆格的 `landform.oasis` 以生成时的 `TerrainType.TERRAIN.OASIS`（23）为准，包含无河的湖畔绿洲。资源追加阶段沿用已有信号。
+
 河谷和可见水面使用同一河网、两套尺度。地形基线 `hm_size` 仍按原笔宽计算侵蚀和地形高度。分块地表按每层的世界范围和纹素密度重新栅格化河道，水面基准半径为 `max(0.14, 0.014 × hex_size / step_x)`，再乘逐段流量系数与端点渐隐。岸带截断距离为目标纹理的 2.8 个纹素，不随基线与分块的分辨率比放大。单图路径在编码 `height_tex.B` 前用相同水面尺度计算显示层。实际分块数和有效密度见启动日志 `visual tile layout`，合并后的纹理尺寸见 `visual tiles.logical_size`。
 
 PKAUTH v3 的标定水系模式先识别海洋连通区，将隔离的底图水格作为湖泊排水根。Priority-Flood 只从指定下游进入受约束的格子，遍历不完整表示存在环路，整次生成失败。河源信号沿父图逆序汇集，径流量、河宽、河岸生态仍由原生汇水计算产生。该模式跳过自动洼地成湖、额外支流生成和邻湖改接。未传 `river_guides` 的地图沿用原有判定。

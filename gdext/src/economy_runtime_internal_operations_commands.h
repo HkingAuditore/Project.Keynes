@@ -17,7 +17,15 @@
                                         int64_t &running) const;
     static uint64_t trade_route_cache_key(int32_t source, int32_t destination,
                                           int32_t layer);
-    int32_t estimate_trade_price(int32_t market, int32_t good,
+    // Local to one search and one market/good. Zero stock has a different
+    // idle reversion and anchor, so it never uses the positive-stock basis.
+    struct TradePriceCurve {
+        PriceBasis basis;
+        bool ready = false;
+        int64_t basis_sat = 0, last_sat = 0, last_inventory = INT64_MIN;
+        int32_t last_price = 0;
+    };
+    int32_t estimate_trade_price(TradePriceCurve &curve, int32_t market, int32_t good,
                                  int64_t stock_after, int64_t &sat) const;
     void collect_market_water_portals(int32_t market, uint8_t cap,
                                       std::vector<int32_t> &out) const;

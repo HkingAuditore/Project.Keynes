@@ -165,6 +165,17 @@
     std::vector<int32_t> _good_merchant_buy_factor_q16;
 	std::vector<uint8_t> _good_trade_enabled;
 	std::vector<int32_t> _good_transport_load_per_unit_q16;
+	std::vector<int32_t> _good_transit_loss_factor_q16;
+	std::vector<std::string> _good_loss_tag_ids;
+	std::vector<int32_t> _good_loss_tag_offsets;
+	std::vector<int32_t> _good_loss_tag_indices;
+	int32_t _country_trade_loss_stat_id = -1;
+	std::vector<int32_t> _country_good_trade_loss_stat_ids;
+	std::vector<int32_t> _country_trade_loss_tag_stat_ids;
+	std::vector<int32_t> _epoch_country_trade_loss_factor_q16;
+	std::vector<int32_t> _epoch_country_good_trade_loss_factor_q16;
+	std::vector<int32_t> _epoch_country_loss_tag_factor_q16;
+	std::vector<int32_t> _epoch_country_good_effective_loss_factor_q16;
 	std::vector<std::string> _good_category_ids;
 	std::vector<int32_t> _good_storage_modes;
 	std::vector<int64_t> _good_monetary_issue_values;

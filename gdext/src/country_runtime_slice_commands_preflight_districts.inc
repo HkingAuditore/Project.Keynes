@@ -21,7 +21,7 @@
                 error = "country_admin_district_center_exists";
                 break;
             }
-            const int32_t limit = country_district_limit(slot);
+            const int32_t limit = staged_country_district_limit(slot);
             if (existing_count >= limit) {
                 error = "country_admin_district_limit_reached";
                 break;
@@ -34,6 +34,7 @@
             created.name_override = command.display_name;
             const int32_t created_id = created.district_id;
             batch.admin_districts.push_back(std::move(created));
+            batch.cell_admin_manual_release.erase(command.cell);
             {
                 std::vector<int32_t> owners = _cell_country_slot;
                 for (const int32_t delta_cell : batch.cell_delta_order)
@@ -49,9 +50,11 @@
                               return a.district_id < b.district_id;
                           });
                 claim_uncovered_cells_for_district(
-                    _district_topology, owners, slot, country_water_capability(slot),
-                    country_district_radius_cost(slot), specs, created_id,
-                    batch.cell_district_override);
+                    _district_topology, owners, slot,
+                    staged_country_water_capability(slot),
+                    staged_country_district_radius(slot), specs, created_id,
+                    batch.cell_district_override,
+                    batch.cell_admin_manual_release);
             }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
@@ -135,6 +138,7 @@
             // Preserve existing district members on seat relocation; prune only
             // cells outside the new seat's reach or disconnected.
             batch.cell_district_override.erase(command.cell);
+            batch.cell_admin_manual_release.erase(command.cell);
             if (old_center >= 0 && old_center != command.cell) {
                 batch.cell_district_override[old_center] = target_dist->district_id;
             }
@@ -145,7 +149,10 @@
                 std::vector<AdminDistrictSpec> specs;
                 std::vector<int32_t> effective = _cell_district_id;
                 AdminDistrictSolveResult solved;
-                solve_staged_country_districts(slot, owners, batch.admin_districts,
+                solve_staged_country_districts(slot, owners,
+                                               staged_country_water_capability(slot),
+                                               staged_country_member_retention_radius(slot),
+                                               batch.admin_districts,
                                                batch.cell_district_override, specs,
                                                effective, solved);
             }
@@ -194,6 +201,7 @@
                     batch.cell_district_override[old_capital] = moved_id;
                 }
             }
+            batch.cell_admin_manual_release.erase(command.cell);
             batch.countries.capital_cell[static_cast<size_t>(slot)] = command.cell;
             {
                 std::vector<int32_t> owners = _cell_country_slot;
@@ -202,7 +210,10 @@
                 std::vector<AdminDistrictSpec> specs;
                 std::vector<int32_t> effective = _cell_district_id;
                 AdminDistrictSolveResult solved;
-                solve_staged_country_districts(slot, owners, batch.admin_districts,
+                solve_staged_country_districts(slot, owners,
+                                               staged_country_water_capability(slot),
+                                               staged_country_member_retention_radius(slot),
+                                               batch.admin_districts,
                                                batch.cell_district_override, specs,
                                                effective, solved);
             }
@@ -226,7 +237,10 @@
             std::vector<AdminDistrictSpec> specs;
             std::vector<int32_t> effective = _cell_district_id;
             AdminDistrictSolveResult solved;
-            solve_staged_country_districts(slot, owners, batch.admin_districts,
+            solve_staged_country_districts(slot, owners,
+                                           staged_country_water_capability(slot),
+                                           staged_country_member_retention_radius(slot),
+                                           batch.admin_districts,
                                            batch.cell_district_override, specs,
                                            effective, solved);
             AdminAssignmentVerdict verdict = AdminAssignmentVerdict::OK;
@@ -242,17 +256,28 @@
                 if (target_center >= 0) {
                     compute_district_reach_mask(
                         _district_topology, owners, slot,
-                        country_water_capability(slot),
-                        country_district_radius_cost(slot), target_center,
+                        staged_country_water_capability(slot),
+                        staged_country_district_radius(slot), target_center,
                         target_in_range, nullptr);
                 }
                 verdict = admin_district_check_assignment(
                     _district_topology, owners, slot, specs, target_in_range,
                     effective, command.cell, command.aux);
             } else {
+                const AdminDistrictManualReleaseMap manual_releases(
+                    batch.cell_admin_manual_release.begin(),
+                    batch.cell_admin_manual_release.end());
                 verdict = admin_district_check_release(
-                    batch.cell_district_override, owners, slot, specs,
-                    command.cell);
+                    _district_topology, batch.cell_district_override,
+                    manual_releases, owners, slot, specs, command.cell);
+            }
+            if (verdict == AdminAssignmentVerdict::NOOP &&
+                command.opcode == COMMAND_CLEAR_CELL_DISTRICT_ASSIGNMENT) {
+                batch.rejected_admin_commands.push_back(
+                    RejectedAdminCommand{
+                        batch.cursor, command,
+                        admin_assignment_error_code(verdict)});
+                continue;
             }
             if (verdict != AdminAssignmentVerdict::OK) {
                 error = admin_assignment_error_code(verdict);
@@ -270,10 +295,13 @@
                 treasury -= cost;
                 batch.admin_cash_spent_total += cost;
             }
-            if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT)
+            if (command.opcode == COMMAND_ASSIGN_CELL_TO_DISTRICT) {
                 batch.cell_district_override[command.cell] = command.aux;
-            else
+                batch.cell_admin_manual_release.erase(command.cell);
+            } else {
                 batch.cell_district_override.erase(command.cell);
+                batch.cell_admin_manual_release[command.cell] = slot;
+            }
             ++batch.countries.state_version[static_cast<size_t>(slot)];
             mark_country(slot);
             event_country_handle = command.target_handle;

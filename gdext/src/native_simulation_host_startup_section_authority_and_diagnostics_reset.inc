@@ -259,6 +259,8 @@
     _events_authority.reset();
     _events_snapshots.reset();
     _events_last_processed_day = -1;
+    _staged_gameplay_event_day = -1;
+    _staged_gameplay_event_commands.clear();
     _economy_fact_event_sequence = restore_pending ? _pending_restore_bundle.economy_fact_event_sequence : 0;
     _trigger_forwarded_event_id = restore_pending ? _pending_restore_bundle.trigger_forwarded_event_id : 0;
     _trigger_forward_sequence = restore_pending ? _pending_restore_bundle.trigger_forward_sequence : 0;

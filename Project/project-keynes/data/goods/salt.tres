@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"salt"
 display_name = "食盐"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("staple_bulk")
 category_id = &"salt"
 substitution_category_ids = PackedStringArray("salt")
 technology_tags = PackedStringArray("industry.primary", "tech.industrial_chemistry", "tech.brine_collection")
@@ -14,3 +14,4 @@ reference_max_price = 1000000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491
 inventory_target_ratio_q16 = 98304
+transit_loss_factor_q16 = 55706

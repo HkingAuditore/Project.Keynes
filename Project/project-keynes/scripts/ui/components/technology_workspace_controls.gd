@@ -99,6 +99,7 @@ static func _ready(owner: TechnologyWorkspace) -> void:
 	owner._tree.technology_activated.connect(owner._on_tree_activated)
 	owner._tree.portal_requested.connect(owner._focus_technology)
 	owner._overview.cell_activated.connect(owner._on_overview_cell_activated)
+	owner._detail.subject_requested.connect(owner.subject_requested.emit)
 	owner._detail.enqueue_requested.connect(owner._enqueue)
 	owner._detail.remove_requested.connect(owner._remove_from_queue)
 	if owner._detail.has_signal("technology_jump_requested"):

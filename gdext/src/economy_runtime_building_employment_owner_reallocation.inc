@@ -11,12 +11,14 @@
         thread_local std::vector<int32_t> owner_job_sources;
         thread_local std::vector<uint8_t> owner_job_source_understaffed;
         thread_local std::vector<uint8_t> owner_job_group_used;
+        thread_local std::vector<uint8_t> owner_job_group_has_employees;
         struct EmployeeOwnerSource {
             int32_t group = -1;
             int32_t role = -1;
             int32_t fill_index = -1;
             int32_t profession = -1;
             int64_t income = 0;
+            int64_t demand = 0;
         };
         thread_local std::vector<EmployeeOwnerSource> employee_owner_sources;
         projected_owner_income.assign(static_cast<size_t>(last - first), 0);
@@ -25,6 +27,7 @@
         owner_job_source_understaffed.clear();
         employee_owner_sources.clear();
         owner_job_group_used.assign(static_cast<size_t>(last - first), uint8_t{0});
+        owner_job_group_has_employees.assign(static_cast<size_t>(last - first), uint8_t{0});
         int64_t local_merchant_population = 0;
         thread_local std::vector<int32_t> cell_present_eths;
         thread_local std::vector<int32_t> owner_slot_by_profession;
@@ -156,15 +159,19 @@
             for (int32_t r = 0; r < type.employee_count; ++r) {
                 const int32_t fill_index = group.employee_fill_begin + r;
                 if (_building_employee_filled[fill_index] <= 0) continue;
+                owner_job_group_has_employees[g - first] = 1;
                 const JobRole &role = _building_employee_roles[type.employee_begin + r];
                 // Military v1: soldiers never transfer OUT voluntarily.
                 if (profession_is_state_service_only(role.profession_id))
                     continue;
                 const int64_t gross_income = expected_employee_gross(
                     role, fill_index);
+                const int64_t role_demand = planned_role_demand(
+                    group, role, fill_index);
                 employee_owner_sources.push_back({g, r, fill_index,
                     role.profession_id, expected_after_tax_income(cell,
-                        role.profession_id, gross_income, _saturation_count)});
+                        role.profession_id, gross_income, _saturation_count),
+                    role_demand});
             }
         }
         std::stable_sort(owner_job_targets.begin(), owner_job_targets.end(),
@@ -272,6 +279,12 @@
                         _signatures[source_group.owner_signature_id].profession_id;
                     const int64_t source_income =
                         projected_owner_income[candidate - first];
+                    // Protect the final owner of a profitable lot that still has
+                    // seated employees; vacating that single owner would drop
+                    // owner_fill_q16 to zero and lay off the entire workforce.
+                    if (source_income > 0 && source_group.filled_owner <= 1 &&
+                        owner_job_group_has_employees[candidate - first] != 0)
+                        continue;
                     int32_t candidate_target_signature = -1;
                     int32_t candidate_source_slot = -1;
                     for (const int32_t source_eth : cell_present_eths) {
@@ -306,7 +319,20 @@
                     // income hurdle. Vacancy and face-value profit may ease the
                     // hurdle via vacancy_adjusted_hurdle_q16, but a worse job
                     // (e.g. forager in-kind >> miner wage) stays ineligible.
-                    if (improvement < hurdle) continue;
+                    if (source_income > 0 && target.disposable_income > 0) {
+                        if (!proportional_equilibrium_allows(
+                                source_group.filled_owner,
+                                group_owner_target[candidate - first],
+                                source_income,
+                                _building_employee_filled[target.fill_index],
+                                target_need, target.disposable_income, hurdle))
+                            continue;
+                    } else if (improvement < hurdle) {
+                        continue;
+                    }
+                    if (owner_mobility_cooldown_active(candidate,
+                            target_group_index))
+                        continue;
                     if (source_profession == _merchant_profession_id &&
                         local_merchant_population <= 1) {
                         ++_last_merchant_protected_rejects;
@@ -365,6 +391,8 @@
                         _saturation_count), market_mutation_sink());
                 owner_job_group_used[source_group_index - first] = 1;
                 owner_job_group_used[target_group_index - first] = 1;
+                record_owner_mobility_cooldown(source_group_index,
+                    target_group_index);
                 ++_building_employee_job_reallocations;
             }
         }
@@ -479,42 +507,19 @@
                     source_hungry && target_survival_priority_cached &&
                     target_income > 0;
                 if (!emergency_survival_move) {
+                    if (source_income > 0 && source_group.filled_owner <= 1 &&
+                        owner_job_group_has_employees[candidate - first] != 0)
+                        continue;
                     if (source_income > 0 && target_income > 0 &&
                         !target_survival_priority) {
-                        const int64_t source_cap = std::max<int64_t>(
-                            1, group_owner_target[candidate - first]);
-                        const int64_t target_cap = std::max<int64_t>(
-                            1, group_owner_target[target_group_index - first]);
-                        const int64_t source_filled = std::max<int64_t>(
-                            1, source_group.filled_owner);
-                        const int64_t target_filled = std::max<int64_t>(
-                            0, target_group.filled_owner);
-                        const int64_t target_mid_fill_q16 = mul_div_sat(
-                            saturating_add(saturating_mul(target_filled, 2,
-                                _saturation_count), 1, _saturation_count),
-                            Q16_ONE,
-                            saturating_mul(target_cap, 2, _saturation_count),
-                            _saturation_count);
-                        const int64_t source_mid_fill_q16 = mul_div_sat(
-                            std::max<int64_t>(0, saturating_sub(
-                                saturating_mul(source_filled, 2,
-                                    _saturation_count), 1, _saturation_count)),
-                            Q16_ONE,
-                            saturating_mul(source_cap, 2, _saturation_count),
-                            _saturation_count);
-                        const int64_t lhs_base = mul_div_sat(
-                            target_mid_fill_q16, source_income, Q16_ONE,
-                            _saturation_count);
-                        const int64_t lhs = mul_div_sat(
-                            lhs_base,
-                            saturating_add(Q16_ONE,
-                                std::max<int64_t>(0, effective_hurdle),
-                                _saturation_count),
-                            Q16_ONE, _saturation_count);
-                        const int64_t rhs = mul_div_sat(
-                            source_mid_fill_q16, target_income, Q16_ONE,
-                            _saturation_count);
-                        if (lhs > rhs) continue;
+                        if (!proportional_equilibrium_allows(
+                                source_group.filled_owner,
+                                group_owner_target[candidate - first],
+                                source_income,
+                                target_group.filled_owner,
+                                group_owner_target[target_group_index - first],
+                                target_income, effective_hurdle))
+                            continue;
                     } else if (improvement < effective_hurdle) {
                         continue;
                     }
@@ -644,7 +649,21 @@
                             transition_hurdle_q16(candidate.profession,
                                 target_owner_profession),
                             target_group, -1);
-                    if (candidate_improvement < owner_hurdle) continue;
+                    if (candidate_current_disposable > 0 && target_income > 0) {
+                        if (!proportional_equilibrium_allows(
+                                _building_employee_filled[candidate.fill_index],
+                                candidate.demand, candidate_current_disposable,
+                                target_group.filled_owner,
+                                group_owner_target[target_group_index - first],
+                                target_income, owner_hurdle))
+                            continue;
+                    } else if (candidate_improvement < owner_hurdle) {
+                        continue;
+                    }
+                    if (candidate.group != target_group_index &&
+                        owner_mobility_cooldown_active(candidate.group,
+                            target_group_index))
+                        continue;
                     source_signature_id = candidate_source_signature;
                     employee_slot = candidate_employee_slot;
                     selected_employee_target_signature = candidate_target_signature;
@@ -705,6 +724,10 @@
                 }
                 owner_job_group_used[candidate.group - first] = 1;
                 owner_job_group_used[target_group_index - first] = 1;
+                if (candidate.group != target_group_index) {
+                    record_owner_mobility_cooldown(candidate.group,
+                        target_group_index);
+                }
                 ++_building_employee_to_owner_reallocations;
                 ++_building_owner_job_reallocations;
                 break;

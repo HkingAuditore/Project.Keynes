@@ -10,13 +10,14 @@ int64_t gross_goods(int64_t units, int32_t yield_q16, int32_t eta_q16) {
 } // namespace
 void MilitaryCore::run_procurement(const MilitaryWorldDigest &digest,
                                    std::vector<MilitaryIntent> &out) {
-    MilitaryIntent reset;
-    reset.kind = MILITARY_INTENT_PROCUREMENT_DEMAND;
-    reset.cell = -1;
-    if (!_lots.active.empty() || !_training.empty()) out.push_back(reset);
-    // The maintenance channel's unfunded gap (design S4-4) rides the same
-    // forecast lane. It is appended after the reset row above so the reset cannot
-    // wipe it, and it carries no custody or cash - it is a signal, never a sale.
+    // Maintenance supplies the leading reset when it has a snapshot, even
+    // an empty replacement. All channels share exactly one reset per batch.
+    if (_maint_forecast.empty() && (!_lots.active.empty() || !_training.empty())) {
+        MilitaryIntent reset;
+        reset.kind = MILITARY_INTENT_PROCUREMENT_DEMAND;
+        reset.cell = -1;
+        out.push_back(reset);
+    }
     for (const MilitaryIntent &maint_signal : _maint_forecast) out.push_back(maint_signal);
     const int32_t cells = _terrain.cell_count;
     const int32_t capacity = digest.country_capacity;

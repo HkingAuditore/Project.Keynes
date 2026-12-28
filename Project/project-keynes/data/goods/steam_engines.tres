@@ -6,9 +6,10 @@
 script = ExtResource("1")
 id = &"steam_engines"
 display_name = "蒸汽机"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"prime_mover"
 substitution_category_ids = PackedStringArray("prime_mover", "industrial_prime_mover", "agricultural_prime_mover")
 technology_tags = PackedStringArray("tech.atmospheric_engine")
 default_price = 80000
 reference_max_price = 4000000
+transit_loss_factor_q16 = 49152

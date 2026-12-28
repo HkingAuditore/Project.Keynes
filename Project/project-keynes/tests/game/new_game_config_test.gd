@@ -34,16 +34,21 @@ func _init() -> void:
 	_expect("four world presets", WorldDifficulty.option_items().size() == 4)
 	for level in range(4):
 		var preset := WorldDifficulty.preset(level)
+		var expected_scope := WorldDifficulty.MarketScope.NATIONAL if level == WorldDifficulty.EASY \
+			else WorldDifficulty.MarketScope.ADMIN_DISTRICT
 		var profile = WorldDifficulty.apply_to_profile(load("res://data/economy/default_economy.tres"), level)
 		var packet: Dictionary = profile.duplicate_deep(Resource.DEEP_DUPLICATE_ALL).to_native_profile()
 		_expect("cooperative configuration keeps world rules %d" % level,
-			packet.world_difficulty == level and packet.market_scope == int(level >= WorldDifficulty.HARD)
+			packet.world_difficulty == level and packet.market_scope == expected_scope
 			and packet.need_scale_by_tier_q16 == WorldDifficulty.need_scale_q16(level)
 			and packet.survival_scale_q16 == WorldDifficulty.survival_scale_q16(level)
 			and packet.preset_survival_scale_q16 == WorldDifficulty.survival_scale_q16(level)
 			and packet.elasticity_curve_q16 == WorldDifficulty.elasticity_curve_q16(level)
 			and packet.preset_elasticity_curve_q16 == WorldDifficulty.elasticity_curve_q16(level))
-		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == int(level >= WorldDifficulty.HARD))
+		_expect("market mode for level %d" % level, preset.get("market_scope", -1) == expected_scope)
+	_expect("easy keeps the national market", WorldDifficulty.hint_of(WorldDifficulty.EASY).contains("全国共享商品市场"))
+	_expect("normal uses administrative district markets",
+		WorldDifficulty.hint_of(WorldDifficulty.NORMAL).contains("各行政区独立市场"))
 	_expect("survival scale is decoupled from ordinary need scale",
 		WorldDifficulty.survival_scale_q16(WorldDifficulty.EASY) == WorldDifficulty.Q16_ONE
 		and WorldDifficulty.survival_scale_q16(WorldDifficulty.NORMAL) == WorldDifficulty.Q16_ONE

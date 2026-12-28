@@ -6,20 +6,22 @@ extends RefCounted
 static func _on_rate_confirmed(owner: EconomyWorkspace, text: String, key: String, kind: String,
 		mode_override: int = -1) -> void:
 	var card: Dictionary = owner._rows.get(key, {})
+	var prev_mode := owner._card_mode(card, kind) if not card.is_empty() else EconomyWorkspace.TAX_MODE_PERCENT_BP
+	var prev_rate := int((card.rates as Dictionary).get(kind, 0)) if not card.is_empty() else 0
 	if not card.is_empty() and (card.spins as Dictionary).has(kind):
 		var spin := (card.spins as Dictionary)[kind] as SpinBox
-		if mode_override >= 0 and mode_override != owner._card_mode(card, kind):
+		if mode_override >= 0 and mode_override != prev_mode:
 			# 玩家在键盘上换了口径：先把下拉与解析口径对齐，再按新量纲解析，
 			# 最后只落一条命令 —— 不必先发一条「归零」再发真正的税率。
 			owner._apply_tax_mode(card, kind, spin, mode_override)
 		var mode := owner._card_mode(card, kind)
 		var fallback_value := TaxLaneEditor.currency_to_absolute_amount(float(spin.value)) \
 			if mode == EconomyWorkspace.TAX_MODE_ABSOLUTE else TaxLaneEditor.percent_to_basis_points(float(spin.value))
-		var fallback := int((card.rates as Dictionary).get(kind, fallback_value))
+		var fallback := prev_rate if mode == prev_mode else fallback_value
 		var rate := TaxLaneEditor.parse_value_text(text, fallback, mode)
 		if rate != fallback:
 			owner._set_spin_basis_points(spin, rate, mode)
-	owner._confirm_spin(key, kind)
+	owner._confirm_spin(key, kind, prev_mode, prev_rate)
 
 
 
@@ -129,13 +131,15 @@ static func _item_draft_key(owner: EconomyWorkspace, kind: String, item_id: Stri
 
 # Typing a rate is the override: a value equal to the inherited default clears
 # the override instead, so no separate override toggle exists anywhere.
-static func _confirm_spin(owner: EconomyWorkspace, key: String, kind: String) -> void:
+static func _confirm_spin(owner: EconomyWorkspace, key: String, kind: String,
+		prev_mode: int = -1, prev_rate: int = 0) -> void:
 	var card: Dictionary = owner._rows.get(key, {})
 	if card.is_empty():
 		return
 	var spin := (card.spins as Dictionary)[kind] as SpinBox
 	var mode := owner._card_mode(card, kind)
-	var fallback := int((card.rates as Dictionary).get(kind, 0))
+	var fallback := prev_rate if (prev_mode >= 0 and mode != prev_mode) \
+		else int((card.rates as Dictionary).get(kind, 0))
 	var rate := fallback
 	if mode == EconomyWorkspace.TAX_MODE_ABSOLUTE:
 		rate = TaxLaneEditor.parse_value_text(
@@ -145,27 +149,48 @@ static func _confirm_spin(owner: EconomyWorkspace, key: String, kind: String) ->
 	if rate != fallback:
 		owner._set_spin_basis_points(spin, rate, mode)
 	var current := int((card.rates as Dictionary).get(kind, 0))
+	var mode_changed := prev_mode >= 0 and mode != prev_mode
 	var overridden := bool((card.overridden as Dictionary).get(kind, false))
 	var item_id := String(card.item_id)
 	owner._draft_overrides.erase(owner._item_draft_key(kind, item_id))
 	if owner._state.draft_commit_key == key and owner._state.draft_commit_kind == kind:
 		owner._stop_draft_timer()
 	if bool(card.is_default):
-		if rate != current or owner._preview_defaults.has(kind):
-			owner._submit_rate(kind, String(card.item_id), rate, true, mode)
+		if rate != current or mode_changed or owner._preview_defaults.has(kind):
+			owner._submit_rate(kind, String(card.item_id), rate, true, mode, prev_mode, prev_rate)
 		else:
 			owner._preview_defaults.erase(kind)
 			owner._refresh_page()
 		return
 	if not overridden and rate == owner._default_rate(kind) and mode == owner._default_mode(kind):
+		if mode_changed:
+			_restore_card_lane(owner, card, kind, prev_mode, prev_rate)
+			owner._refresh_page()
 		return
-	if rate == current and not overridden:
+	if rate == current and not mode_changed and not overridden:
 		return
 	var default_rate := owner._default_rate(kind)
 	if rate == default_rate and overridden and mode == owner._default_mode(kind):
 		owner._clear_override(kind, String(card.item_id))
-	elif rate != current:
-		owner._submit_rate(kind, String(card.item_id), rate, false, mode)
+	elif rate != current or mode_changed:
+		owner._submit_rate(kind, String(card.item_id), rate, false, mode, prev_mode, prev_rate)
+
+
+static func _restore_card_lane(owner: EconomyWorkspace, card: Dictionary, kind: String,
+		restore_mode: int, restore_rate: int) -> void:
+	if card.is_empty():
+		return
+	(card.assessment_modes as Dictionary)[kind] = restore_mode
+	(card.rates as Dictionary)[kind] = restore_rate
+	var mode_button := (card.modes as Dictionary).get(kind) as OptionButton
+	if mode_button != null:
+		var select_index := mode_button.get_item_index(restore_mode)
+		if select_index >= 0 and mode_button.selected != select_index:
+			mode_button.select(select_index)
+	if (card.spins as Dictionary).has(kind):
+		owner._set_spin_basis_points((card.spins as Dictionary)[kind] as SpinBox,
+			restore_rate, restore_mode)
+	card["signature"] = ""
 
 
 
@@ -260,12 +285,13 @@ static func _clear_override(owner: EconomyWorkspace, kind: String, item_id: Stri
 		if owner._tax_groups != null:
 			owner._tax_groups.refresh_active_headers(owner._page, owner._rows)
 	else:
-		owner._set_status(String(result.get("reason", "无法恢复默认税率")))
+		owner._set_status(String(result.get("message", result.get("reason", "无法恢复默认税率"))), true)
 
 
 
 static func _submit_rate(owner: EconomyWorkspace, kind: String, item_id: String, rate: int, is_default: bool,
-		mode: int = EconomyWorkspace.TAX_MODE_PERCENT_BP) -> void:
+		mode: int = EconomyWorkspace.TAX_MODE_PERCENT_BP,
+		rollback_mode: int = -1, rollback_rate: int = 0) -> void:
 	if owner._player_controller == null:
 		return
 	var district_id := owner._state.selected_district_id
@@ -324,15 +350,17 @@ static func _submit_rate(owner: EconomyWorkspace, kind: String, item_id: String,
 	else:
 		if is_default:
 			owner._preview_defaults.erase(kind)
-			var card: Dictionary = owner._rows.get(
-				"%s:__default__" % owner._kind_page(kind), {})
-			if not card.is_empty():
-				owner._set_spin_basis_points(
-					(card.spins as Dictionary)[kind] as SpinBox,
-					int((card.rates as Dictionary).get(kind, 0)),
-					owner._card_mode(card, kind))
-			owner._refresh_page()
-		owner._set_status(String(result.get("reason", "无法调整税率")))
+		var failed_card: Dictionary = owner._rows.get(
+			"%s:%s" % [owner._kind_page(kind), "__default__" if is_default else item_id], {})
+		if not failed_card.is_empty():
+			var restore_mode := rollback_mode if rollback_mode >= 0 else owner._card_mode(failed_card, kind)
+			var restore_rate := rollback_rate if rollback_mode >= 0 \
+				else int((failed_card.rates as Dictionary).get(kind, 0))
+			_restore_card_lane(owner, failed_card, kind, restore_mode, restore_rate)
+		owner._refresh_page()
+		if not is_default and owner._tax_groups != null:
+			owner._tax_groups.refresh_active_headers(owner._page, owner._rows)
+		owner._set_status(String(result.get("message", result.get("reason", "无法调整税率"))), true)
 
 
 
@@ -495,7 +523,7 @@ static func submit_district_group_command(owner: EconomyWorkspace, district_id: 
 		if not bool(res.get("ok", false)):
 			chunks_failed += 1
 			if first_reason.is_empty():
-				first_reason = String(res.get("reason", "被拒"))
+				first_reason = String(res.get("message", res.get("reason", "被拒")))
 			continue
 		submitted += 1
 		on_applied.call(String(raw_id))

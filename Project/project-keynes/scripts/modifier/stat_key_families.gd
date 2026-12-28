@@ -232,6 +232,18 @@ const FAMILIES := [
 		"dimensions": ["need"],
 		"consumer": "economy_runtime epoch freeze -> per-need country household consumption",
 	},
+	{
+		"id": &"country_trade_good_loss",
+		"pattern": "country.trade.good.%s.loss_factor",
+		"dimensions": ["good"],
+		"consumer": "economy_runtime epoch freeze -> trade_delivery_efficiency_q16",
+	},
+	{
+		"id": &"country_trade_loss_tag",
+		"pattern": "country.trade.loss_tag.%s_factor",
+		"dimensions": ["good_semantic_tag"],
+		"consumer": "economy_runtime epoch freeze -> trade_delivery_efficiency_q16",
+	},
 ]
 
 ## Parsed matchers, keyed by family id. Built once: `classify()` runs over every

@@ -497,6 +497,7 @@ static func _compile_native_catalog(context,
 	var catalog_v10 := catalog.duplicate(true)
 	catalog_v10.erase("good_trade_enabled")
 	catalog_v10.erase("good_transport_load_per_unit_q16")
+	catalog_v10.erase("good_transit_loss_factor_q16")
 	catalog_v10["market_catalog_hash"] = await CatalogIO._catalog_hash_impl(market_v10_columns, context)
 	catalog_v10["market_catalog_compat_hash_v8"] = await CatalogIO._catalog_hash_impl(market_v10_v8_columns, context)
 	catalog_v10["market_catalog_compat_hash_v7"] = await CatalogIO._catalog_hash_impl(market_v10_v7_columns, context)

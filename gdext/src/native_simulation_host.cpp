@@ -332,6 +332,18 @@ RuntimeDayCommit NativeSimulationHost::execute_day_plan(
             std::chrono::duration_cast<std::chrono::microseconds>(
                 std::chrono::steady_clock::now() - timing_started).count() >
                 day_budget_us) {
+            if (!day.gameplay_event_commands.empty() &&
+                _events_last_processed_day < plan.context.day) {
+                if (_staged_gameplay_event_day != plan.context.day) {
+                    _staged_gameplay_event_commands.clear();
+                    _staged_gameplay_event_day = plan.context.day;
+                }
+                _staged_gameplay_event_commands.insert(
+                    _staged_gameplay_event_commands.end(),
+                    std::make_move_iterator(day.gameplay_event_commands.begin()),
+                    std::make_move_iterator(day.gameplay_event_commands.end()));
+                day.gameplay_event_commands.clear();
+            }
             _inline_budget_exceeded = true;
             commit.preflight_ok = 0;
             commit.continuation_pending = 0;
@@ -369,7 +381,9 @@ RuntimeDayCommit NativeSimulationHost::execute_day_plan(
         commit.preflight_ok = 0;
         commit.continuation_pending = 1;
     }
-    run_day_events(day, plan.context.day);
+    if ((active_requested & runtime_domain_mask(RuntimeDomainId::EVENTS)) == 0u) {
+        run_day_events(day, plan.context.day);
+    }
     // A failed authoritative Climate day must not advance the clock. The main
     // thread is suppressed, so advancing anyway would silently drop that day:
     // nobody computed it and nothing would ever go back for it. Zero here parks

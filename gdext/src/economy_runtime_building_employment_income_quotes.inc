@@ -119,6 +119,7 @@
 
         auto owner_mobility_cooldown_active = [&](int32_t source_group,
                                                   int32_t target_group) -> bool {
+            if (_owner_mobility_cooldowns.empty()) return false;
             const OwnerMobilityCooldownKey key{
                 cell,
                 std::min(source_group, target_group),
@@ -168,7 +169,16 @@
                 return 0;
             if (source_profession == target_profession)
                 return std::max<int64_t>(1, _investment_displacement_min_advantage_q16);
-            int64_t hurdle = std::max<int64_t>(Q16_ONE / 8,
+            bool cross_sector = false;
+            if (source_profession >= 0 &&
+                target_profession >= 0 &&
+                static_cast<size_t>(source_profession) < _profession_class_index.size() &&
+                static_cast<size_t>(target_profession) < _profession_class_index.size()) {
+                cross_sector = _profession_class_index[static_cast<size_t>(source_profession)] !=
+                    _profession_class_index[static_cast<size_t>(target_profession)];
+            }
+            const int64_t base_cross_hurdle = cross_sector ? (Q16_ONE / 4) : (Q16_ONE / 8);
+            int64_t hurdle = std::max<int64_t>(base_cross_hurdle,
                 _investment_displacement_min_advantage_q16);
             if (target_profession == _merchant_profession_id &&
                 source_profession != _merchant_profession_id) {
@@ -176,6 +186,46 @@
                     _investment_merchant_transition_min_improvement_q16.get());
             }
             return hurdle;
+        };
+        // Profit/income-ratio equilibrium gradient shared by owner and employee
+        // mobility: when both source and target earn positive income, allow a
+        // move only if it moves the fill-rate ratio closer to the income ratio
+        // beyond the hysteresis hurdle:
+        //   ((2*n_t + 1)/(2*C_t)) * d_s * (1 + hurdle) <= ((2*n_s - 1)/(2*C_s)) * d_t
+        auto proportional_equilibrium_allows = [&](int64_t source_filled,
+                                                   int64_t source_cap,
+                                                   int64_t source_income,
+                                                   int64_t target_filled,
+                                                   int64_t target_cap,
+                                                   int64_t target_income,
+                                                   int64_t hurdle_q16) -> bool {
+            const int64_t s_cap = std::max<int64_t>(1, source_cap);
+            const int64_t t_cap = std::max<int64_t>(1, target_cap);
+            const int64_t s_filled = std::max<int64_t>(1, source_filled);
+            const int64_t t_filled = std::max<int64_t>(0, target_filled);
+            const int64_t target_mid_fill_q16 = mul_div_sat(
+                saturating_add(saturating_mul(t_filled, 2, _saturation_count), 1,
+                    _saturation_count),
+                Q16_ONE,
+                saturating_mul(t_cap, 2, _saturation_count),
+                _saturation_count);
+            const int64_t source_mid_fill_q16 = mul_div_sat(
+                std::max<int64_t>(0, saturating_sub(
+                    saturating_mul(s_filled, 2, _saturation_count), 1,
+                    _saturation_count)),
+                Q16_ONE,
+                saturating_mul(s_cap, 2, _saturation_count),
+                _saturation_count);
+            const int64_t lhs_base = mul_div_sat(
+                target_mid_fill_q16, source_income, Q16_ONE, _saturation_count);
+            const int64_t lhs = mul_div_sat(
+                lhs_base,
+                saturating_add(Q16_ONE, std::max<int64_t>(0, hurdle_q16),
+                    _saturation_count),
+                Q16_ONE, _saturation_count);
+            const int64_t rhs = mul_div_sat(
+                source_mid_fill_q16, target_income, Q16_ONE, _saturation_count);
+            return lhs <= rhs;
         };
         auto vacancy_profit_signal_q16 = [&](const BuildingGroupConstRef &group)
                 -> int64_t {
@@ -283,7 +333,7 @@
             // merely by advertising a large vacancy.
             const int64_t relief_q16 = mul_div_sat(
                 vacancy_q16, profit_q16, Q16_ONE, _saturation_count);
-            const int64_t relief_cap = Q16_ONE / 2;
+            const int64_t relief_cap = Q16_ONE / 4;
             const int64_t effective_relief = std::min(relief_cap, relief_q16);
             return std::max<int64_t>(1, mul_div_sat(
                 base_hurdle, Q16_ONE - effective_relief, Q16_ONE,

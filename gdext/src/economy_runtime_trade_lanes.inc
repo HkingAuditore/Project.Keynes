@@ -104,6 +104,70 @@ void NativeEconomyRuntime::match_trade_lanes() {
             item.request = {anchor, g, country, markets.price[index], buy, age, priority, m};
         }
     }
+    trade_profile.lap(trade_profile.summary);
+    // Items and lanes are immutable until all batches have joined. Preserve
+    // lane/bit order for diagnostics, stable sort ties and shared budgets.
+    struct Job { const TradeSignal *sell, *buy; const TradeLane *lane; };
+    constexpr int batch_limit = 2048;
+    const int task_cap = _worker_enabled && parallel_has_real_worker_threads()
+        ? std::min<int>(_worker_task_cap, _worker_tasks_hint > 0 ? _worker_tasks_hint : 8) : 1;
+    std::vector<Job> jobs;
+    std::vector<TradeLaneResult> results;
+    uint64_t parallel_quotes = 0;
+    const auto evaluate = [&](const Job &job, TradeLaneResult &out) {
+        const auto &lane = *job.lane;
+        out.accepted = quote_trade_lane(*job.sell, *job.buy, decode_route_cache_cost(lane.encoded_cost),
+            decode_route_cache_flags(lane.encoded_cost), lane.from, lane.to, out);
+    };
+    const auto commit = [&](const Job &job, const TradeLaneResult &out) {
+        if (out.reason != TRADE_SIGNAL_DIAG_NONE) {
+            if (out.reason == TRADE_SIGNAL_DIAG_ROUTE) ++_trade_rejected_vision;
+            if (out.reason == TRADE_SIGNAL_DIAG_NO_SPREAD) ++_trade_rejected_no_spread;
+            if (out.reason == TRADE_SIGNAL_DIAG_MARGIN) ++_trade_rejected_margin;
+            record_trade_signal_attempt(job.buy->cell, job.sell->good, out.reason);
+        }
+        if (out.rejected_profit) ++_trade_rejected_profit;
+        if (out.clipped) ++_trade_quantity_profit_clips;
+        if (out.relief) ++_trade_relief_candidates;
+        if (out.accepted) {
+            p.ready_candidates.push_back(out.candidate);
+            ++_trade_candidates_generated;
+        }
+    };
+    const auto flush = [&] {
+        const int n = static_cast<int>(jobs.size());
+        if (n == 0) return;
+        const int tasks = std::min(task_cap, n / 128);
+        if (tasks < 2) {
+            for (const auto &job : jobs) {
+                TradeLaneResult out;
+                evaluate(job, out);
+                commit(job, out);
+            }
+        } else {
+            results.clear();
+            results.resize(n);
+            struct Counts { uint64_t probes = 0, searches = 0; };
+            Counts counts[16]{}; // profile caps the executor at 16 tasks
+            parallel_for_range("pk_economy_trade_quotes", tasks, tasks, 1, [&](int begin, int end) {
+                for (int task = begin; task < end; ++task) {
+                    // The executor can also run a chunk inline on the owner.
+                    const auto probes = trade_profile.probes, searches = trade_profile.searches;
+                    for (int i = task*n/tasks; i < (task+1)*n/tasks; ++i) evaluate(jobs[i], results[i]);
+                    counts[task] = {trade_profile.probes - probes, trade_profile.searches - searches};
+                    trade_profile.probes = probes;
+                    trade_profile.searches = searches;
+                }
+            });
+            for (int task = 0; task < tasks; ++task) {
+                trade_profile.probes += counts[task].probes;
+                trade_profile.searches += counts[task].searches;
+            }
+            parallel_quotes += n;
+            for (int i = 0; i < n; ++i) commit(jobs[i], results[i]);
+        }
+        jobs.clear();
+    };
     for (const auto &[key, lane] : p.lanes) {
         if (!valid(key, lane.from, lane.to)) continue;
         const int32_t country = _epoch_cell_country[lane.from];
@@ -120,10 +184,12 @@ void NativeEconomyRuntime::match_trade_lanes() {
                 const size_t g = 64 * w + bit;
 
                 ++p.quoted_today;
-                quote_trade_lane(items[a.index[g]].offer, items[b.index[g]].request,
-                    decode_route_cache_cost(lane.encoded_cost), decode_route_cache_flags(lane.encoded_cost),
-                    lane.from, lane.to);
+                jobs.push_back({&items[a.index[g]].offer, &items[b.index[g]].request, &lane});
+                if (jobs.size() == batch_limit) flush();
             }
         }
     }
+    flush();
+    if (trade_profile.enabled)
+        EconomyCostProbe::record("trade.parallel_quotes", _sample_day, 0, parallel_quotes);
 }

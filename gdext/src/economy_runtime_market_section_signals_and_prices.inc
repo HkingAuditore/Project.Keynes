@@ -224,9 +224,19 @@
         market_store().price.write_scalar(idx, static_cast<int32_t>(bounded), market_mutation_sink());
         const int32_t flow_index = anchor_cell >= 0
             ? trade_flow_index(anchor_cell, good, false) : -1;
+        const bool normal_trade_signal = market_store().stock[idx] > 0 || ema > 0 ||
+            shortage > 0 || signal_index >= 0 || flow_index >= 0 ||
+            epoch_research_demand_daily_for_market(market, good) > 0;
+        bool high_price_arbitrage_signal = false;
+        if (!normal_trade_signal && _good_trade_enabled[good] != 0 &&
+            _good_storage_modes[good] == 0) {
+            int64_t arbitrage_sat = 0;
+            high_price_arbitrage_signal =
+                trade_arbitrage_stock_cap(market, good, arbitrage_sat) > 0;
+            sat = saturating_add(sat, arbitrage_sat, sat);
+        }
         if (_good_trade_enabled[good] != 0 && _good_storage_modes[good] == 0 &&
-            (market_store().stock[idx] > 0 || ema > 0 || shortage > 0 || signal_index >= 0 ||
-             flow_index >= 0)) {
+            (normal_trade_signal || high_price_arbitrage_signal)) {
             result.trade_active_goods.push_back(good);
         }
     }

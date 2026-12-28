@@ -1,3 +1,4 @@
+#include "country_runtime_slice_commands_preflight_apply_staged_state.inc"
     for (; batch.cursor < cursor_limit; ++batch.cursor) {
         const Command &command = batch.commands[batch.cursor];
         uint64_t event_country_handle = 0;
@@ -108,6 +109,8 @@
                 batch.cell_delta_order.push_back(command.cell);
             staged_cell_policy(command.cell) = CellTaxPolicy{};
             if (batch.stage_admin_districts) {
+                batch.cell_district_override.erase(command.cell);
+                batch.cell_admin_manual_release.erase(command.cell);
                 AdminDistrict cap_dist;
                 cap_dist.district_id = batch.next_admin_district_id++;
                 cap_dist.country_slot = new_slot;
@@ -173,6 +176,7 @@
             staged_cell_policy(command.cell) = CellTaxPolicy{};
             if (batch.stage_admin_districts) {
                 batch.cell_district_override.erase(command.cell);
+                batch.cell_admin_manual_release.erase(command.cell);
                 if (command.opcode == COMMAND_CLAIM_UNOWNED_TERRITORY &&
                     target >= 0) {
                     std::vector<AdminDistrictSpec> specs;
@@ -200,8 +204,8 @@
                         owners[static_cast<size_t>(command.cell)] = target;
                         claim_newly_owned_cell_for_country(
                             _district_topology, owners, target,
-                            country_water_capability(target),
-                            country_district_radius_cost(target), specs,
+                            staged_country_water_capability(target),
+                            staged_country_district_radius(target), specs,
                             command.cell, batch.cell_district_override);
                     }
                 }
@@ -379,6 +383,7 @@
                 if (batch.cell_delta.set(cell, annexer))
                     batch.cell_delta_order.push_back(cell);
                 staged_cell_policy(cell) = CellTaxPolicy{};
+                batch.cell_admin_manual_release.erase(cell);
             }
             // The seat of a fallen state marks its heir: country_core_settling_slot.
             if (static_cast<size_t>(victim) < batch.countries.capital_cell.size()) {
@@ -790,3 +795,4 @@
             batch.events.push_back(std::move(event));
         }
     }
+#include "country_runtime_slice_commands_preflight_apply_rejected_admin.inc"

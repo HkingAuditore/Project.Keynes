@@ -49,6 +49,18 @@ def compile_native_check(exe: Path, *sources: str, threaded: bool = False) -> Pa
 
 
 class GuardsTest(unittest.TestCase):
+    def test_trade_local_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = compile_native_check(Path(directory) / 'trade-local-routes',
+                                       'tests/trade_local_routes_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
+    def test_trade_inbound(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = compile_native_check(Path(directory) / 'trade-inbound',
+                                       'tests/trade_inbound_test.cpp')
+            subprocess.run([str(exe)], check=True)
+
     def test_economy_market_singleton(self):
         with tempfile.TemporaryDirectory() as directory:
             exe = compile_native_check(Path(directory) / 'market-singleton',
@@ -271,7 +283,11 @@ class GuardsTest(unittest.TestCase):
 
     def test_country_ai_view_and_contract_negatives(self):
         good = "copy_country_ai_economy_view(); assert(economy_view.observe(_country_ai_economy_view_version));"
+        good_wrapped = "copy_country_ai_economy_view();\nassert(!economy_view.data ||\n    economy_view.observe(\n        _country_ai_economy_view_version));"
         self.assertFalse(views.country_ai_violations(good))
+        self.assertFalse(views.country_ai_violations(good_wrapped))
+        self.assertTrue(views.country_ai_violations("copy_country_ai_economy_view();"))
+        self.assertTrue(views.country_ai_violations("copy_country_ai_economy_view(); economy_view.observe(_country_ai_economy_view_version);"))
         for bad in ("runtime->country_ai_digest();", "auto p=&NativeEconomyRuntime::country_ai_digest;", "auto &a=runtime; a.country_ai_digest();"):
             self.assertTrue(views.country_ai_violations(good + bad))
         with tempfile.TemporaryDirectory() as directory:
@@ -1088,10 +1104,45 @@ class GuardsTest(unittest.TestCase):
             (root / "tools/ci/cpp_save_section_contracts.json").write_text(
                 json.dumps(registry))
             for row in registry["sections"]:
-                target = root / row["source"]
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(read_cpp_source(saves.ROOT / row["source"]))
+                for field in ("source", "version_source"):
+                    relative = row[field]
+                    target = root / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    original = saves.ROOT / relative
+                    content = (read_cpp_source(original)
+                               if target.suffix in {".cpp", ".h", ".inc"}
+                               else original.read_text(encoding="utf-8"))
+                    target.write_text(content, encoding="utf-8")
             self.assertFalse(saves.cpp_section_violations(root))
+            broken = json.loads(json.dumps(registry))
+            country = next(row for row in broken["sections"] if row["domain"] == "country")
+            technology = next(row for row in broken["sections"]
+                              if row["domain"] == "technology")
+            country["version"] = 17
+            technology["version"] = 17
+            (root / "tools/ci/cpp_save_section_contracts.json").write_text(
+                json.dumps(broken))
+            version_errors = saves.cpp_section_violations(root)
+            self.assertIn(
+                "country version mismatch: registry 17 != source 22", version_errors)
+            self.assertIn(
+                "technology version mismatch: registry 17 != source 22", version_errors)
+            (root / "tools/ci/cpp_save_section_contracts.json").write_text(
+                json.dumps(registry))
+            broken = json.loads(json.dumps(registry))
+            broken["sections"][0].pop("version_source")
+            (root / "tools/ci/cpp_save_section_contracts.json").write_text(
+                json.dumps(broken))
+            self.assertIn("climate missing version source: ",
+                          saves.cpp_section_violations(root))
+            broken = json.loads(json.dumps(registry))
+            broken["sections"][0]["version_token"] = "MISSING_CLIMATE_SECTION_ABI"
+            (root / "tools/ci/cpp_save_section_contracts.json").write_text(
+                json.dumps(broken))
+            self.assertIn("climate version token has no literal: MISSING_CLIMATE_SECTION_ABI",
+                          saves.cpp_section_violations(root))
+            (root / "tools/ci/cpp_save_section_contracts.json").write_text(
+                json.dumps(registry))
             broken = json.loads(json.dumps(registry))
             family = next(row for row in broken["sections"] if row["domain"] == "family")
             economy = next(row for row in broken["sections"] if row["domain"] == "economy")

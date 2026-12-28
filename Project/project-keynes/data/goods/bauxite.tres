@@ -6,10 +6,11 @@
 script = ExtResource("1")
 id = &"bauxite"
 display_name = "铝土矿"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"bauxite"
 substitution_category_ids = PackedStringArray("bauxite")
 technology_tags = PackedStringArray("industry.primary", "tech.specialty_alloys", "tech.mineral_spectral_survey")
 reference_max_price = 500000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491
+transit_loss_factor_q16 = 32768

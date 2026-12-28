@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"printed_materials"
 display_name = "典籍印刷品"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("soft_goods")
 category_id = &"printed_materials"
 substitution_category_ids = PackedStringArray("printed_materials")
 technology_tags = PackedStringArray("industry.forestry", "tech.woodblock_printing", "tech.mechanized_printing")

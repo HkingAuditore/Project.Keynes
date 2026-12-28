@@ -31,6 +31,7 @@ static func _research_state_signature(owner: TechnologyWorkspace) -> int:
 		owner._research.get("queue_offsets", PackedInt32Array()),
 		owner._research.get("queue_technology_indices", PackedInt32Array()),
 		owner._research.get("domain_weights_bp", PackedInt32Array()),
+		owner._research.get("research_signal_snapshot", {}),
 		owner._development.get("progress_by_signal", {}),
 		owner._optimistic_queue.keys(),
 		owner._current_day,
@@ -63,6 +64,8 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	var progress := owner._presentation_progress(research_progress)
 	var relations_changed := states != owner._state.last_states
 	owner._state.last_states = states
+	if relations_changed or force:
+		owner._detail.subjects = TechnologyWorkspace.TechnologyDetails.public_subjects(owner, states)
 	if owner._state.compass != null:
 		owner._state.compass.sync_states(states)
 		if owner._available != null and owner._available.has_method("set_compass"):
@@ -82,7 +85,8 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 		snapshot.get("first_cells", PackedInt32Array()),
 		owner._development.get("progress_by_signal", {}),
 	])
-	if summary_key != owner._state.unknown_summary_key:
+	var evidence_changed := summary_key != owner._state.unknown_summary_key
+	if evidence_changed:
 		owner._state.unknown_summary_key = summary_key
 		owner._state.unknown_summaries = \
 			TechnologyWorkspace.TechnologyDetails._unknown_condition_summaries(owner, states)
@@ -106,7 +110,7 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	owner._update_kpis(research_states)
 	if owner._initial_focus_pending:
 		owner._apply_default_focus()
-	owner._refresh_detail(relations_changed)
+	owner._refresh_detail(relations_changed or evidence_changed or force)
 	if not owner._optimistic_queue.is_empty():
 		owner.set_process(true)
 

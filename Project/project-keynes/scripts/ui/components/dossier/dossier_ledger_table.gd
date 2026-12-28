@@ -27,6 +27,7 @@ var empty_text := ""
 
 var _columns: Array = []
 var _visible_columns: Array = []
+var _bar_text_widths: Dictionary = {}
 var _rows: Array = []
 var _order := PackedInt32Array()
 var _hover_row := -1
@@ -69,6 +70,7 @@ func set_columns(columns: Array, default_sort: String = "", descending: bool = t
 	if sort_column.is_empty():
 		sort_column = default_sort
 		sort_descending = descending
+	_compute_bar_text_widths()
 	_layout_columns()
 
 
@@ -76,6 +78,7 @@ func set_rows(rows: Array) -> void:
 	_rows = rows
 	row_height = maxf(row_height, TouchUI.dense_units())
 	_sort()
+	_compute_bar_text_widths()
 	custom_minimum_size.y = _header_height() + _effective_row_height() * float(maxi(1, rows.size())) + 4.0
 	if _hover_row >= rows.size():
 		_hover_row = -1
@@ -200,6 +203,27 @@ static func _column_span(columns: Array) -> float:
 		total += float(column.get("width", 80.0)) if not bool(column.get("expand", false)) \
 			else float(column.get("min_width", 120.0))
 	return total
+
+
+func _compute_bar_text_widths() -> void:
+	_bar_text_widths.clear()
+	for column in _columns:
+		var kind := String(column.get("kind", "text"))
+		if kind != "bar" and kind != "diverging" and kind != "stacked":
+			continue
+		var col_id := String(column.id)
+		var max_w := 0.0
+		var has_text := false
+		for row in _rows:
+			var cell = (row.get("cells", {}) as Dictionary).get(col_id, null)
+			if cell == null:
+				continue
+			var text := String(cell.get("text", "")) if cell is Dictionary else str(cell)
+			if text.is_empty():
+				continue
+			has_text = true
+			max_w = maxf(max_w, _text_width(text, 14, "sans_strong"))
+		_bar_text_widths[col_id] = maxf(46.0, ceilf(max_w) + 2.0) if has_text else 0.0
 
 
 func _sort() -> void:
@@ -514,8 +538,13 @@ func _draw_cell(entry: Dictionary, cell, row: Dictionary, top: float, muted: boo
 	var color: Color = data.get("color", ink)
 	match kind:
 		"bar", "diverging", "stacked":
-			var text_w := minf(width * 0.42, 70.0)
-			var bar_w := maxf(10.0, width - text_w - 6.0)
+			var desired_text_w := float(_bar_text_widths.get(String(column.id), 0.0))
+			if desired_text_w <= 0.0 and not text.is_empty():
+				desired_text_w = maxf(46.0, ceilf(_text_width(text, 14, "sans_strong")) + 2.0)
+			var has_label := desired_text_w > 0.0
+			var min_bar_w := 18.0
+			var text_w := minf(desired_text_w, maxf(0.0, width - min_bar_w - 6.0)) if has_label else 0.0
+			var bar_w := maxf(10.0, width - text_w - 6.0) if has_label else maxf(10.0, width)
 			var bar_rect := Rect2(Vector2(x, top + row_height * 0.5 - 4.0), Vector2(bar_w, 8.0))
 			_rounded_bar(bar_rect, UITokens.DOSSIER_TRACK, 2.0)
 			if kind == "bar":
@@ -543,8 +572,16 @@ func _draw_cell(entry: Dictionary, cell, row: Dictionary, top: float, muted: boo
 						draw_rect(Rect2(Vector2(sx, bar_rect.position.y), Vector2(sw, 8.0)),
 							segment.get("color", UITokens.DOSSIER_BRASS))
 						sx += sw
-			_text(Vector2(x + bar_w + 6.0, baseline), _fit_text(text, 14, text_w), 14, color,
-				"sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, text_w)
+			if has_label and not text.is_empty():
+				var bar_font_size := 14
+				for candidate_size in [14, 13, 12]:
+					bar_font_size = candidate_size
+					if _text_width(text, candidate_size, "sans_strong") <= text_w:
+						break
+				var shown := _fit_text(text, bar_font_size, text_w, "sans_strong")
+				var shown_w := _text_width(shown, bar_font_size, "sans_strong")
+				_text(Vector2(x + width - shown_w, baseline), shown, bar_font_size, color,
+					"sans_strong", HORIZONTAL_ALIGNMENT_LEFT, -1.0)
 		_:
 			var tx := x
 			var icon_key := StringName(data.get("icon", &""))
@@ -562,11 +599,16 @@ func _draw_cell(entry: Dictionary, cell, row: Dictionary, top: float, muted: boo
 			if kind == "money":
 				# 金额列：数字前画一枚金币，单位不再写成字（见 MoneyDisplay）。
 				var room := x + width - tx
-				var shown := _fit_text(text, 14, room - MoneyDisplay.slot_width(14), font_kind)
+				var money_size := 14
+				for candidate_size in [14, 13, 12]:
+					money_size = candidate_size
+					if _text_width(text, candidate_size, font_kind) + MoneyDisplay.slot_width(candidate_size) <= room:
+						break
+				var shown := _fit_text(text, money_size, maxf(0.0, room - MoneyDisplay.slot_width(money_size)), font_kind)
 				if align == HORIZONTAL_ALIGNMENT_RIGHT:
-					_money_text_right(x + width, baseline, shown, 14, color, font_kind)
+					_money_text_right(x + width, baseline, shown, money_size, color, font_kind)
 				else:
-					_money_text(Vector2(tx, baseline), shown, 14, color, font_kind)
+					_money_text(Vector2(tx, baseline), shown, money_size, color, font_kind)
 				return
 			if sub.is_empty():
 				_text(Vector2(tx, baseline), _fit_text(text, 14, x + width - tx, font_kind), 14, color,

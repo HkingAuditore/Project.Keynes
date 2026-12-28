@@ -198,10 +198,34 @@ bool country_core_apply_command(
             }
         }
         state.cell_country_slot[static_cast<size_t>(command.cell)] = new_slot;
+        state.cell_district_override.erase(
+            std::remove_if(state.cell_district_override.begin(),
+                           state.cell_district_override.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.first == command.cell;
+                           }),
+            state.cell_district_override.end());
+        state.cell_admin_manual_release.erase(
+            std::remove_if(state.cell_admin_manual_release.begin(),
+                           state.cell_admin_manual_release.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.first == command.cell;
+                           }),
+            state.cell_admin_manual_release.end());
         if (state.country_district_limits.size() < static_cast<size_t>(new_slot + 1)) {
             state.country_district_limits.resize(static_cast<size_t>(new_slot + 1), 1);
             state.country_district_radii.resize(static_cast<size_t>(new_slot + 1), kAdminDistrictDefaultRadiusCost);
         }
+        if (state.country_district_processed_radii.size() <
+            static_cast<size_t>(new_slot + 1)) {
+            state.country_district_processed_radii.resize(
+                static_cast<size_t>(new_slot + 1), 0);
+        }
+        state.country_district_radii[static_cast<size_t>(new_slot)] =
+            effective_district_radius(
+                pod_country_era_index(state, catalog, new_slot), 0.0);
+        state.country_district_processed_radii[static_cast<size_t>(new_slot)] =
+            state.country_district_radii[static_cast<size_t>(new_slot)];
         pod_recompute_country_districts(state, catalog, new_slot);
         if (old_owner >= 0) pod_recompute_country_districts(state, catalog, old_owner);
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_TERRITORY |
@@ -272,6 +296,13 @@ bool country_core_apply_command(
                                return entry.first == command.cell;
                            }),
             state.cell_district_override.end());
+        state.cell_admin_manual_release.erase(
+            std::remove_if(state.cell_admin_manual_release.begin(),
+                           state.cell_admin_manual_release.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.first == command.cell;
+                           }),
+            state.cell_admin_manual_release.end());
         if (command.opcode == 20 && target >= 0) {
             pod_claim_newly_owned_cell_for_country(state, catalog, target,
                                                    command.cell);
@@ -706,5 +737,7 @@ void country_core_refresh_country_districts_for_tech(
         10, 1000);
     pod_recompute_country_districts(state, catalog, slot);
 }
+
+#include "country_core_district_radii.inc"
 
 } // namespace pk

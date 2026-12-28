@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"medicinal_herbs"
 display_name = "药材"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("staple_bulk")
 category_id = &"medicinal_herbs"
 substitution_category_ids = PackedStringArray("medicinal_herbs")
 technology_tags = PackedStringArray("industry.primary", "tech.commercial_estates", "tech.seed_selection", "tech.wild_medicinal_herb_collection", "tech.tropical_agroindustry")

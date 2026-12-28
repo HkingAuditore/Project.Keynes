@@ -480,14 +480,14 @@ static func _summarize_district_tax(tp_raw, nat_defaults: PackedInt32Array,
 			"mode": eff_m,
 			"national_rate": nat_r,
 			"national_mode": nat_m,
-			"national_rate_text": format_tax_rate(nat_r, nat_m),
+			"national_rate_text": format_tax_rate(nat_r, nat_m, k),
 			"delta_bp": delta_bp,
 			"delta_text": delta_text,
 			"is_absolute": eff_m == TAX_MODE_ABSOLUTE,
 			"rate_coins": float(eff_r) / MONEY_SCALE,
 			"is_custom_default": is_custom,
 			"override_count": int(ov_count_by_kind[k]),
-			"rate_text": format_tax_rate(eff_r, eff_m),
+			"rate_text": format_tax_rate(eff_r, eff_m, k),
 		})
 	return {
 		"kinds": kinds,
@@ -747,11 +747,12 @@ static func _aggregate_market_balance(populated_cells: PackedInt32Array, economy
 	}
 
 
-static func format_tax_rate(rate: int, mode: int) -> String:
+static func format_tax_rate(rate: int, mode: int, kind: int = -1) -> String:
 	if mode == TAX_MODE_ABSOLUTE:
 		var coins := float(rate) / MONEY_SCALE
 		var sign_txt := "+" if coins > 0.0001 else ""
-		return "%s%.2f/件" % [sign_txt, coins]
+		var unit := "/人" if kind == 0 else "/件"
+		return "%s%.2f%s" % [sign_txt, coins, unit]
 	var pct := float(rate) / 100.0
 	if is_equal_approx(pct, round(pct)):
 		return "%d%%" % int(round(pct))

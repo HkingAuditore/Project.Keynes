@@ -8,7 +8,11 @@ signal closed
 
 const IconBadgeScene = preload("res://scenes/ui/icon_badge.tscn")
 const PaperRule = preload("res://scripts/ui/components/military/military_paper_rule.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
 
+const DEFAULT_WIDTH := 468.0
+const COMPACT_WIDTH := 420.0
 const DIR_IMPORT := 1
 const DIR_EXPORT := 2
 const SLIDER_MIN_PCT := -200
@@ -26,7 +30,11 @@ var _can_tariff := false
 var _block_tip := ""
 var _return_focus: Control = null
 var _syncing := false
+var _resize_host: Control = null
 
+var _margin: MarginContainer
+var _scroll: ScrollContainer
+var _col: VBoxContainer
 var _icon: IconBadge
 var _title: Label
 var _subtitle: Label
@@ -43,8 +51,35 @@ func _init() -> void:
 	theme_type_variation = &"PKPaperPopup"
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(468, 0)
 	_build_ui()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PARENTED or what == NOTIFICATION_ENTER_TREE:
+		_bind_resize_host()
+	elif what == NOTIFICATION_EXIT_TREE:
+		_unbind_resize_host()
+
+
+func _bind_resize_host() -> void:
+	var host := get_parent() as Control
+	if host == _resize_host:
+		return
+	_unbind_resize_host()
+	_resize_host = host
+	if _resize_host != null and not _resize_host.resized.is_connected(_on_host_resized):
+		_resize_host.resized.connect(_on_host_resized)
+
+
+func _unbind_resize_host() -> void:
+	if _resize_host != null and is_instance_valid(_resize_host) and _resize_host.resized.is_connected(_on_host_resized):
+		_resize_host.resized.disconnect(_on_host_resized)
+	_resize_host = null
+
+
+func _on_host_resized() -> void:
+	if visible:
+		_recenter()
 
 
 func open_for(good: Dictionary, country_name: String, import_override: int, export_override: int,
@@ -94,12 +129,51 @@ func open_for(good: Dictionary, country_name: String, import_override: int, expo
 	_close_button.grab_focus()
 
 
+func _available_size() -> Vector2:
+	var host := get_parent() as Control
+	if host != null and host.size.x > 1.0 and host.size.y > 1.0:
+		return host.size
+	var vp := ViewportProfile.safe_size_for(self)
+	var safe := TouchUI.safe_insets()
+	return Vector2(
+		maxf(240.0, vp.x - float(safe.get("left", 0.0)) - float(safe.get("right", 0.0))),
+		maxf(200.0, vp.y - float(safe.get("top", 0.0)) - float(safe.get("bottom", 0.0)))
+	)
+
+
 func _recenter() -> void:
 	if not visible:
 		return
-	var min_sz := get_combined_minimum_size()
-	size = Vector2(maxf(468.0, min_sz.x), min_sz.y)
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	var avail := _available_size()
+	var pad_x := 12.0 if avail.x < 600.0 else 24.0
+	var pad_y := 16.0 if avail.y < 540.0 else 24.0
+	var w := clampf(DEFAULT_WIDTH, minf(240.0, avail.x - pad_x), maxf(240.0, avail.x - pad_x))
+	var compact := w < COMPACT_WIDTH
+	var mx := 12 if compact else 18
+	var my := 10 if compact else 14
+	_margin.add_theme_constant_override("margin_left", mx)
+	_margin.add_theme_constant_override("margin_right", mx)
+	_margin.add_theme_constant_override("margin_top", my)
+	_margin.add_theme_constant_override("margin_bottom", my)
+	var inner_sb := get_theme_stylebox("panel")
+	var sb_x := (inner_sb.get_margin(SIDE_LEFT) + inner_sb.get_margin(SIDE_RIGHT)) if inner_sb != null else 0.0
+	var sb_y := (inner_sb.get_margin(SIDE_TOP) + inner_sb.get_margin(SIDE_BOTTOM)) if inner_sb != null else 0.0
+	var inner_w := maxf(180.0, w - float(mx * 2) - sb_x)
+	_col.custom_minimum_size = Vector2(inner_w, 0)
+	_facts_label.custom_minimum_size = Vector2(inner_w, 0)
+	for ctrl in [_import_ctrl, _export_ctrl]:
+		var note := ctrl.get("note", null) as Label
+		if note != null:
+			note.custom_minimum_size = Vector2(inner_w, 0)
+	var max_h := maxf(180.0, minf(520.0, avail.y - pad_y))
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	custom_minimum_size = Vector2.ZERO
+	var content_h := _col.get_combined_minimum_size().y + float(my * 2) + sb_y
+	var needs_scroll := content_h > max_h
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if needs_scroll else ScrollContainer.SCROLL_MODE_DISABLED
+	var h := minf(content_h, max_h)
+	size = Vector2(w, h)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
 
 func close() -> void:
@@ -127,21 +201,28 @@ func reset_button_for(direction: int) -> Button:
 
 
 func _build_ui() -> void:
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 18)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_right", 18)
-	margin.add_theme_constant_override("margin_bottom", 14)
-	add_child(margin)
+	_margin = MarginContainer.new()
+	_margin.add_theme_constant_override("margin_left", 18)
+	_margin.add_theme_constant_override("margin_top", 14)
+	_margin.add_theme_constant_override("margin_right", 18)
+	_margin.add_theme_constant_override("margin_bottom", 14)
+	add_child(_margin)
 
-	var col := VBoxContainer.new()
-	col.custom_minimum_size = Vector2(420, 0)
-	col.add_theme_constant_override("separation", 10)
-	margin.add_child(col)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_margin.add_child(_scroll)
+
+	_col = VBoxContainer.new()
+	_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_col.add_theme_constant_override("separation", 10)
+	_scroll.add_child(_col)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
-	col.add_child(head)
+	_col.add_child(head)
 
 	_icon = IconBadgeScene.instantiate()
 	_icon.custom_minimum_size = Vector2(32, 32)
@@ -155,10 +236,14 @@ func _build_ui() -> void:
 
 	_title = Label.new()
 	_title.theme_type_variation = &"PKDossierHeading"
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title.clip_text = true
 	names.add_child(_title)
 
 	_subtitle = Label.new()
 	_subtitle.theme_type_variation = &"PKDossierCaption"
+	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_subtitle.clip_text = true
 	names.add_child(_subtitle)
 
 	_close_button = Button.new()
@@ -171,27 +256,27 @@ func _build_ui() -> void:
 	head.add_child(_close_button)
 
 	_facts_label = Label.new()
-	_facts_label.custom_minimum_size = Vector2(420, 0)
 	_facts_label.theme_type_variation = &"PKDossierBody"
 	_facts_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_facts_label)
+	_col.add_child(_facts_label)
 
 	var r1 := PaperRule.new()
 	r1.seed_value = 51
-	col.add_child(r1)
+	_col.add_child(r1)
 
-	_import_ctrl = _build_direction_section(col, "对该国此物资 · 进口税", DIR_IMPORT)
+	_import_ctrl = _build_direction_section(_col, "对该国此物资 · 进口税", DIR_IMPORT)
 
 	var r2 := PaperRule.new()
 	r2.seed_value = 67
-	col.add_child(r2)
+	_col.add_child(r2)
 
-	_export_ctrl = _build_direction_section(col, "对该国此物资 · 出口税", DIR_EXPORT)
+	_export_ctrl = _build_direction_section(_col, "对该国此物资 · 出口税", DIR_EXPORT)
 
 	_status_label = Label.new()
 	_status_label.theme_type_variation = &"PKDossierCaption"
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.visible = false
-	col.add_child(_status_label)
+	_col.add_child(_status_label)
 
 
 func _build_direction_section(parent: Control, title: String, direction: int) -> Dictionary:
@@ -234,7 +319,6 @@ func _build_direction_section(parent: Control, title: String, direction: int) ->
 	row.add_child(reset_btn)
 
 	var note := Label.new()
-	note.custom_minimum_size = Vector2(420, 0)
 	note.theme_type_variation = &"PKDossierCaption"
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(note)

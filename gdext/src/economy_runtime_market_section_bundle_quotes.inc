@@ -323,6 +323,9 @@
                 score_sum = saturating_add(
                     score_sum, score, sat);
             }
+            apply_wealth_quality_substitution(
+                need, cohort_wealth_ratio_q16[local],
+                cohort_variant_scores, score_sum, sat);
             // A normative target is independent of wealth, shelf stock,
             // price elasticity and savings-gated variant preferences. Keep an
             // unlocked need in welfare even when it creates no purchase order.

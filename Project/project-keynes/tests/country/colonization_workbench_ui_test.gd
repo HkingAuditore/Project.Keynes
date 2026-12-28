@@ -241,6 +241,38 @@ func _make_panel(stub) -> ColonizationPlannerPanel:
 	panel.set_player_controller(stub)
 	return panel
 
+func _click_control(control: Control) -> void:
+	var point := control.get_global_rect().get_center()
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = point
+		event.global_position = point
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.pressed = down
+		root.push_input(event, true)
+	await process_frame
+
+func _run_resource_lens_button() -> void:
+	root.content_scale_factor = 1.0
+	root.size = Vector2i(1280, 720)
+	var panel := _make_panel(DispatchStub.new())
+	var button := panel.get_node("%ResourceLensButton") as Button
+	var toggles: Array[bool] = []
+	panel.resource_lens_toggled.connect(func(enabled: bool) -> void: toggles.append(enabled))
+	panel.open_target(22)
+	await create_timer(0.14).timeout
+	await process_frame
+	_expect("resource lens icon keeps toggle behavior after icon styling", button.toggle_mode)
+	await _click_control(button)
+	_expect("clicking the resource lens icon emits the enabled state", button.button_pressed and toggles == [true])
+	await _click_control(button)
+	_expect("clicking the resource lens icon again emits the disabled state",
+		not button.button_pressed and toggles == [true, false])
+	panel.close_panel()
+	panel.queue_free()
+	await process_frame
+
 func _run() -> void:
 	root.content_scale_factor = 1.0
 	root.content_scale_size = Vector2i.ZERO
@@ -413,6 +445,7 @@ func _run() -> void:
 	await _run_density_and_layout()
 	await _run_small_screen_many_sources_layout()
 	await _run_manager_entrypoints()
+	await _run_resource_lens_button()
 	_run_roster_entrypoint()
 	_run_controller_guard()
 	await _run_pending_preview_retry()

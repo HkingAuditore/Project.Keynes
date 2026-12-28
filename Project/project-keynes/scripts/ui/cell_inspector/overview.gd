@@ -1,5 +1,6 @@
 extends RefCounted
 
+const EcologyHistory = preload("res://scripts/ui/cell_inspector/ecology_history.gd")
 const OverviewHeader = preload("res://scripts/ui/cell_inspector/overview_header_projection.gd")
 
 const FamilyCategory = preload("res://scripts/ui/cell_inspector/family_category.gd")
@@ -414,12 +415,15 @@ func _hydrology_category(host, _cell: HexCell, _idx: int, _wf: Dictionary, snow:
 
 func _ecology_category(host, cell: HexCell, idx: int, vegetation_v: int, vitality: float) -> Dictionary:
 	var h = host
+	var map: MapData = h._map
+	if idx >= 0 and idx < map.vegetation_vitality_arr.size():
+		vitality = clampf(map.vegetation_vitality_arr[idx], 0.0, 1.0)
 	var stress_heat: float = h._Geography_delegate._adapter_float(h, "get_vegetation_heat_stress", idx, cell.vegetation_heat_stress)
 	var stress_drought: float = h._Geography_delegate._adapter_float(h, "get_vegetation_drought_stress", idx, cell.vegetation_drought_stress)
 	var stress_cold: float = h._Geography_delegate._adapter_float(h, "get_vegetation_cold_stress", idx, cell.vegetation_cold_stress)
 	var regen: float = h._Geography_delegate._adapter_float(h, "get_vegetation_regen_score", idx, cell.vegetation_regen_score)
 	var insights = []
-	var stress_name = "热"
+	var stress_name = "高温"
 	var stress = stress_heat
 	if stress_drought > stress:
 		stress_name = "干旱"
@@ -432,14 +436,14 @@ func _ecology_category(host, cell: HexCell, idx: int, vegetation_v: int, vitalit
 	return {
 		"insights": insights,
 		"metrics": [
-			{"id": "ecology_vegetation", "title": "当前植被", "value": current_name, "subtitle": "" if baseline_name == current_name else "未开发时为%s" % baseline_name, "accent": UITokens.ECO, "icon": "eco"},
-			{"id": "ecology_pressure", "title": "主要压力", "value": "无明显压力" if stress < 0.20 else "%s胁迫%s" % [stress_name, h._Geography_delegate._stress_band(h, stress)], "subtitle": "", "accent": UITokens.RISK if stress >= 0.50 else UITokens.ACCENT, "icon": "warning"},
+			{"id": "ecology_vegetation", "title": "当前植被", "value": current_name, "subtitle": "" if baseline_name == current_name else "原生植被为%s" % baseline_name, "accent": UITokens.ECO, "icon": "eco"},
+			{"id": "ecology_pressure", "title": "主要压力", "value": "无明显压力" if stress < 0.20 else h._Geography_delegate._stress_band(h, stress) + stress_name, "subtitle": "", "accent": UITokens.RISK if stress >= 0.50 else UITokens.ACCENT, "icon": "warning"},
 		],
 		"gauges": [
-			{"id": "ecology_vitality_gauge", "label": "植被活力", "value": vitality, "accent": UITokens.ECO, "status_label": "", "value_text": h._vitality_band(vitality)},
-			{"id": "ecology_regen_gauge", "label": "恢复潜力", "value": regen, "accent": UITokens.ECO, "status_label": "", "value_text": h._vitality_band(regen)},
+			{"id": "ecology_vitality_gauge", "label": "植被活力", "value": vitality, "accent": UITokens.ECO, "status_label": h._vitality_band(vitality)},
+			{"id": "ecology_regen_gauge", "label": "恢复潜力", "value": regen, "accent": UITokens.ECO, "status_label": h._vitality_band(regen)},
 		],
-		"charts": [{"id": "ecology_history", "title": "植被演替", "values": h._Geography_delegate._history_values(h, cell), "accent": UITokens.ECO}],
+		"charts": [EcologyHistory.project(map.ecology_history_for(cell), idx, vegetation_v, vitality)],
 	}
 
 
@@ -488,19 +492,6 @@ func _resources_category(host, resource_state: Array, visibility: Dictionary = {
 	if visible_count == 0:
 		return {}
 	return {"resource_rows": rows, "summary": "%d 种" % visible_count}
-
-
-
-func _history_category(host, cell: HexCell) -> Dictionary:
-	var h = host
-	return {
-		"insights": [],
-		"charts": [
-			{"id": "history_vegetation", "title": "近期植被序列", "values": h._Geography_delegate._history_values(h, cell), "accent": UITokens.ECO},
-			h._Geography_delegate._temperature_chart(h, "history_temperature", "近期温度变化", int(cell.index), h._temp(cell, int(cell.index))),
-		],
-		"badges": h._Geography_delegate._history_badges(h, cell),
-	}
 
 
 

@@ -627,7 +627,8 @@ static func _category_ranks(market: Dictionary, buildings: Dictionary) -> Dictio
 		return {"output": [], "shortage": []}
 	var good_ids: PackedStringArray = market.get("good_ids", PackedStringArray())
 	var price: PackedInt32Array = market.get("price", PackedInt32Array())
-	var supply: PackedInt64Array = market.get("offered_supply_ema", PackedInt64Array())
+	var supply: PackedInt64Array = market.get(
+		"market_offered_supply_ema", market.get("offered_supply_ema", PackedInt64Array()))
 	var shortage: PackedInt32Array = market.get("shortage_q16", PackedInt32Array())
 	var demand: PackedInt64Array = market.get("demand_ema", PackedInt64Array())
 	var business: PackedInt64Array = market.get("business_demand_ema", PackedInt64Array())
@@ -780,7 +781,8 @@ static func market_has_activity(snapshot: Dictionary) -> bool:
 	var stock: PackedInt64Array = snapshot.get("stock", PackedInt64Array())
 	var demand: PackedInt64Array = snapshot.get("demand_ema", PackedInt64Array())
 	var business: PackedInt64Array = snapshot.get("business_demand_ema", PackedInt64Array())
-	var supply: PackedInt64Array = snapshot.get("offered_supply_ema", PackedInt64Array())
+	var supply: PackedInt64Array = snapshot.get(
+		"market_offered_supply_ema", snapshot.get("offered_supply_ema", PackedInt64Array()))
 	for i in range(good_ids.size()):
 		if (i < stock.size() and stock[i] > 0) \
 				or (i < demand.size() and demand[i] > 0) \

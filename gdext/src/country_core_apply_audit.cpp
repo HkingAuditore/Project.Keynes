@@ -86,6 +86,20 @@ bool country_core_first_business_difference(
         set_field("cell_district_override", 0);
         return true;
     }
+    if (reference.cell_admin_manual_release !=
+        worker.cell_admin_manual_release) {
+        set_field("cell_admin_manual_release", 0);
+        return true;
+    }
+    if (reference.country_district_radii != worker.country_district_radii) {
+        set_field("country_district_radii", 0);
+        return true;
+    }
+    if (reference.country_district_processed_radii !=
+        worker.country_district_processed_radii) {
+        set_field("country_district_processed_radii", 0);
+        return true;
+    }
     if (reference.admin_cash_spent_total != worker.admin_cash_spent_total) {
         set_field("admin_cash_spent_total", 0);
         return true;
@@ -369,6 +383,18 @@ uint64_t country_core_hash_business_state(const RuntimeCountryPodSnapshot &state
             mix_u64(static_cast<uint64_t>(static_cast<uint32_t>(entry.second)));
         }
         mix_u64(static_cast<uint64_t>(state.admin_cash_spent_total));
+    }
+    if (!state.cell_admin_manual_release.empty() ||
+        !state.country_district_processed_radii.empty()) {
+        hash_count(state.cell_admin_manual_release);
+        for (const auto &entry : state.cell_admin_manual_release) {
+            mix_u64(static_cast<uint64_t>(
+                static_cast<uint32_t>(entry.first)));
+            mix_u64(static_cast<uint64_t>(
+                static_cast<uint32_t>(entry.second)));
+        }
+        hash_vector(state.country_district_radii);
+        hash_vector(state.country_district_processed_radii);
     }
     return hash;
 }

@@ -9,13 +9,16 @@ signal confirmed
 @onready var _accept: Button = %ConfirmAccept
 @onready var _cancel: Button = %ConfirmCancel
 @onready var _choices: VBoxContainer = %ConfirmChoices
+@onready var _margin: MarginContainer = $ConfirmMargin
 
 var _return_focus: Control
 var _action := Callable()
+var _resize_host: Control = null
 
 
 func _ready() -> void:
 	visible = false
+	_bind_resize_host()
 	_accept.pressed.connect(func() -> void:
 		var action := _action
 		close()
@@ -33,6 +36,28 @@ func _ready() -> void:
 			if action.is_valid():
 				action.call(index))
 	UIAnimation.bind_tactile_button(_accept)
+
+
+func _exit_tree() -> void:
+	if _resize_host != null and is_instance_valid(_resize_host) and _resize_host.resized.is_connected(_on_host_resized):
+		_resize_host.resized.disconnect(_on_host_resized)
+	_resize_host = null
+
+
+func _bind_resize_host() -> void:
+	var host := get_parent() as Control
+	if host == _resize_host:
+		return
+	if _resize_host != null and is_instance_valid(_resize_host) and _resize_host.resized.is_connected(_on_host_resized):
+		_resize_host.resized.disconnect(_on_host_resized)
+	_resize_host = host
+	if _resize_host != null and not _resize_host.resized.is_connected(_on_host_resized):
+		_resize_host.resized.connect(_on_host_resized)
+
+
+func _on_host_resized() -> void:
+	if visible:
+		_fit_popup()
 
 
 func ask(title: String, lines: PackedStringArray, accept: String, danger: bool, source: Control, action: Callable) -> void:
@@ -63,14 +88,43 @@ func choose(title: String, rows: Array, source: Control, action: Callable) -> vo
 
 
 func _open(source: Control, action: Callable) -> void:
+	_bind_resize_host()
 	_action = action
 	_return_focus = source
 	visible = true
 	%Shade.visible = true
-	reset_size()
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	_fit_popup()
+	call_deferred("_fit_popup")
 	UIAnimation.crossfade(self)
 	_cancel.grab_focus()
+
+
+func _fit_popup() -> void:
+	if not visible:
+		return
+	var host := get_parent() as Control
+	var avail_w := host.size.x if (host != null and host.size.x > 1.0) else get_viewport_rect().size.x
+	var w := clampf(380.0, minf(240.0, avail_w - 16.0), maxf(240.0, avail_w - 16.0))
+	var mx := 12 if w < 340.0 else 18
+	var my := 12 if w < 340.0 else 14
+	if _margin != null:
+		_margin.add_theme_constant_override("margin_left", mx)
+		_margin.add_theme_constant_override("margin_right", mx)
+		_margin.add_theme_constant_override("margin_top", my)
+		_margin.add_theme_constant_override("margin_bottom", my)
+	var inner_sb := get_theme_stylebox("panel")
+	var sb_x := (inner_sb.get_margin(SIDE_LEFT) + inner_sb.get_margin(SIDE_RIGHT)) if inner_sb != null else 0.0
+	var inner_w := maxf(180.0, w - float(mx * 2) - sb_x)
+	_body.custom_minimum_size = Vector2(inner_w, 0)
+	for child in _choices.get_children():
+		var button := child as Button
+		if button != null:
+			button.custom_minimum_size = Vector2(inner_w, 44)
+			button.clip_text = true
+			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	custom_minimum_size = Vector2.ZERO
+	reset_size()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
 
 
 func close() -> void:

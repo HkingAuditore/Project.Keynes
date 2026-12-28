@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"livestock_products"
 display_name = "畜牧产品"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("perishable")
 category_id = &"livestock_products"
 substitution_category_ids = PackedStringArray("livestock_products")
 technology_tags = PackedStringArray("industry.food", "tech.herd_management", "tech.modern_husbandry")
@@ -15,3 +15,4 @@ reference_max_price = 800000
 price_adjust_q16 = 717
 demand_price_elasticity_q16 = 22938
 inventory_target_ratio_q16 = 98304
+transit_loss_factor_q16 = 98304

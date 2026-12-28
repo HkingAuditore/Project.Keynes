@@ -5,6 +5,7 @@ class_name DiplomacyTradePickRoutes
 ## 点击即可增删，确认后回到交易桌并同步所选地块列表。
 
 const BAR_SCENE := preload("res://scenes/ui/diplomacy_trade_pick_bar.tscn")
+const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const MAX_CELLS := 16
 const META_SESSION := &"_diplomacy_trade_pick_session"
 const META_BAR := &"_diplomacy_trade_pick_bar"
@@ -99,20 +100,43 @@ static func _show_bar(host) -> void:
 	bar.get_node("%Cancel").pressed.connect(finish.bind(host, false))
 	bar.get_node("%Confirm").pressed.connect(finish.bind(host, true))
 	var resized := bar.get_viewport().size_changed
-	var layout := func() -> void: _layout_bar(bar)
+	var layout := func() -> void:
+		if is_instance_valid(bar):
+			_layout_bar(bar)
 	resized.connect(layout)
-	bar.tree_exiting.connect(func() -> void: resized.disconnect(layout), CONNECT_ONE_SHOT)
+	bar.tree_exiting.connect(func() -> void:
+		if resized.is_connected(layout):
+			resized.disconnect(layout), CONNECT_ONE_SHOT)
 	_layout_bar(bar)
 	_update_bar_text(host)
 
 
 static func _layout_bar(bar: PanelContainer) -> void:
-	var width := minf(664.0, bar.get_viewport_rect().size.x - 24.0)
+	var vp := bar.get_viewport_rect().size
+	var safe := TouchUI.safe_insets()
+	var safe_l := maxf(0.0, float(safe.get("left", 0.0)))
+	var safe_r := maxf(0.0, float(safe.get("right", 0.0)))
+	var safe_b := maxf(0.0, float(safe.get("bottom", 0.0)))
+	var avail_w := maxf(240.0, vp.x - safe_l - safe_r)
+	var width := minf(664.0, avail_w - 24.0)
+	var stacked := width < 600.0
 	var layout := bar.get_node("%Layout") as GridContainer
-	layout.columns = 1 if width < 600.0 else 2
-	bar.offset_left = -width * 0.5
-	bar.offset_right = width * 0.5
-	bar.offset_top = bar.offset_bottom - 74.0
+	layout.columns = 1 if stacked else 2
+	var actions := bar.get_node_or_null("Margin/Layout/Actions") as HBoxContainer
+	if actions != null:
+		actions.add_theme_constant_override("separation", 6 if stacked else 10)
+	var status := bar.get_node("%PickStatus") as Label
+	status.custom_minimum_size.x = 0.0 if stacked else 100.0
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL if stacked else Control.SIZE_FILL
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if stacked else HORIZONTAL_ALIGNMENT_CENTER
+	var confirm := bar.get_node("%Confirm") as Button
+	confirm.custom_minimum_size.x = 96.0 if (stacked and width < 380.0) else 112.0
+	var center_shift := (safe_l - safe_r) * 0.5
+	bar.offset_left = center_shift - width * 0.5
+	bar.offset_right = center_shift + width * 0.5
+	bar.offset_bottom = -18.0 - safe_b
+	var bar_h := maxf(74.0, bar.get_combined_minimum_size().y)
+	bar.offset_top = bar.offset_bottom - bar_h
 
 
 static func _update_bar_text(host) -> void:
@@ -122,6 +146,7 @@ static func _update_bar_text(host) -> void:
 	bar.get_node("%PickStatus").text = "已选 %d / %d 格" % [selected.size(), MAX_CELLS]
 	bar.get_node("%Hint").text = ("已达上限，再点已选地块可移除" if selected.size() >= MAX_CELLS
 		else "点选高亮地块，再点取消选择")
+	_layout_bar(bar)
 
 
 static func _hide_bar(host) -> void:

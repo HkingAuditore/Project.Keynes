@@ -336,6 +336,8 @@ bool NativeCountryRuntime::commit_country_slice(
     auto staged_cell_tax_updates = std::move(batch.cell_tax_updates);
     auto staged_admin_districts = std::move(batch.admin_districts);
     auto staged_cell_district_override = std::move(batch.cell_district_override);
+    auto staged_cell_admin_manual_release =
+        std::move(batch.cell_admin_manual_release);
     const int64_t staged_admin_cash_spent_total = batch.admin_cash_spent_total;
     const int32_t staged_next_admin_district_id = batch.next_admin_district_id;
     auto staged_district_tax_updates = std::move(batch.district_tax_updates);
@@ -495,6 +497,8 @@ bool NativeCountryRuntime::commit_country_slice(
         // Locks and the administrative spend land together with the district
         // table; the recompute below prunes whatever no longer fits.
         _cell_district_override = std::move(staged_cell_district_override);
+        _cell_admin_manual_release =
+            std::move(staged_cell_admin_manual_release);
         _admin_cash_spent_total = staged_admin_cash_spent_total;
         for (size_t s = 0; s < staged_changed_countries.size(); ++s) {
             if (staged_changed_countries[s] != 0) {
@@ -528,9 +532,11 @@ bool NativeCountryRuntime::commit_country_slice(
     }
     const int32_t research_changed = run_research_day(
         day, &peer_context, &peer_context);
+    refresh_country_district_radii_effective();
     if (research_changed > 0) {
         recompute_all_districts();
     }
+    const int32_t districts_changed = reconcile_country_district_radii();
     if (!_peer_protocol_fault_reason.empty()) {
         result.status = CountryCoreStepStatus::FAULTED;
         result.ok = false;
@@ -557,7 +563,8 @@ bool NativeCountryRuntime::commit_country_slice(
     result.cursor_total = static_cast<int64_t>(cursor_limit);
     result.progress_ratio = 1.0;
     result.changed_cells = static_cast<int32_t>(cell_delta_order.size());
-    result.changed_countries = changed_country_count + research_changed;
+    result.changed_countries =
+        changed_country_count + research_changed + districts_changed;
     result.published_to_slot =
         _mode == MODE_ACTIVE && !cell_delta_order.empty();
     result.observation_batch_input = observation_batch_input;

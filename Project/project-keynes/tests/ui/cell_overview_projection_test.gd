@@ -15,6 +15,7 @@ func _run() -> void:
 	_check_price_compare(failures)
 	_check_market_scope(failures)
 	_check_good_total_demand_bar(failures)
+	_check_trade_supply(failures)
 	_check_economy_split(failures)
 	await _check_segment_memory_and_focus(failures)
 	if failures.is_empty():
@@ -373,3 +374,25 @@ func _check_good_total_demand_bar(failures: PackedStringArray) -> void:
 	if chart._row_at(Vector2(20.0, chart.custom_minimum_size.y - 6.0)) != 1:
 		failures.append("point inside local_supply row should hit row 1")
 	chart.free()
+
+
+func _check_trade_supply(failures: PackedStringArray) -> void:
+	var row := {
+		"household_demand_float": 500.0,
+		"business_demand_float": 300.0,
+		"supply_float": 100.0,
+		"import_flow_float": 50.0,
+		"inbound_float": 900.0,
+	}
+	var detail: Dictionary = CellInspectorViewModel.good_dossier_model(row)
+	var bars: Array = detail.get("demand_supply_bars", [])
+	var supply_row: Dictionary = bars[1] if bars.size() > 1 else {}
+	var kpis: Array = detail.get("kpis", [])
+	var balance_kpi: Dictionary = kpis[3] if kpis.size() > 3 else {}
+	if absf(float(supply_row.get("value", 0.0)) - 0.1875) > 1e-4 \
+			or String(supply_row.get("text", "")) != "150/日" \
+			or absf(float((detail.get("supply_demand_bar", {}) as Dictionary).get("right_value", 0.0)) - 150.0) > 1e-4 \
+			or not String(supply_row.get("tooltip", "")).contains("进口"):
+		failures.append("market supply must include arrived imports without counting in-transit cargo")
+	if String(balance_kpi.get("caption", "")) != "-650/日":
+		failures.append("net supply caption must use market supply including arrived imports")

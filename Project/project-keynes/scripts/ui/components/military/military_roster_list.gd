@@ -109,7 +109,7 @@ func _draw() -> void:
 		var name := String(row.get("name", ""))
 		var command := bool(row.get("command", false))
 		var muted := bool(row.get("foreign", false)) and not command
-		var fitted := _fit_text(name, NAME_SIZE, w * 0.5)
+		var fitted := _fit_text(name, NAME_SIZE, w * 0.5, "sans_strong")
 		_text(Vector2(0.0, baseline), fitted, NAME_SIZE,
 			UITokens.DOSSIER_INK_MUTED if muted else UITokens.DOSSIER_INK, "sans_strong")
 		if muted:

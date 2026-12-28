@@ -116,6 +116,14 @@ static func draw_card_row(table, row: Dictionary, top: float, row_h: float, w: f
 		right_limit = minf(right_limit, rect.position.x - 6.0)
 
 	var metrics := _metric_columns(table._columns, primary_id)
+	var px := CARD_PAD_X
+	var pcell = cells.get(primary_id, {})
+	if pcell is Dictionary and pcell.has("icon") and pcell.icon != null:
+		var icon_key := IconBadge.normalize_icon(pcell.icon)
+		if not icon_key.is_empty():
+			table._icon(StringName(icon_key), Rect2(Vector2(px, top + 8.0), Vector2(18.0, 18.0)),
+				UITokens.DOSSIER_INK_MUTED if muted else UITokens.DOSSIER_INK)
+			px += 22.0
 	var hero_col: Dictionary = metrics[0] if not metrics.is_empty() else {}
 	var hero_w := 0.0
 	var line1_y := top + 22.0
@@ -123,21 +131,17 @@ static func draw_card_row(table, row: Dictionary, top: float, row_h: float, w: f
 		var hero_cell = cells.get(String(hero_col.id), {})
 		var hero_text := _cell_display_text(hero_cell)
 		var hero_color := _cell_color(hero_cell, muted)
+		var hero_budget := maxf(48.0, (right_limit - px) * 0.48)
 		if String(hero_col.get("kind", "")) == "money":
-			hero_w = table._money_text_right(right_limit, line1_y, hero_text, 15, hero_color, "sans_strong")
+			var hero_shown: String = table._fit_text(MoneyDisplay.strip_unit(hero_text), 15,
+				maxf(18.0, hero_budget - MoneyDisplay.slot_width(15)), "sans_strong")
+			hero_w = table._money_text_right(right_limit, line1_y, hero_shown, 15, hero_color, "sans_strong")
 		else:
-			hero_w = table._text_width(hero_text, 15, "sans_strong")
-			table._text(Vector2(right_limit - hero_w, line1_y), hero_text, 15, hero_color, "sans_strong")
+			var hero_shown: String = table._fit_text(hero_text, 15, hero_budget, "sans_strong")
+			hero_w = table._text_width(hero_shown, 15, "sans_strong")
+			table._text(Vector2(right_limit - hero_w, line1_y), hero_shown, 15, hero_color, "sans_strong")
 		right_limit -= hero_w + 10.0
 
-	var pcell = cells.get(primary_id, {})
-	var px := CARD_PAD_X
-	if pcell is Dictionary and pcell.has("icon") and pcell.icon != null:
-		var icon_key := IconBadge.normalize_icon(pcell.icon)
-		if not icon_key.is_empty():
-			table._icon(StringName(icon_key), Rect2(Vector2(px, top + 8.0), Vector2(18.0, 18.0)),
-				UITokens.DOSSIER_INK_MUTED if muted else UITokens.DOSSIER_INK)
-			px += 22.0
 	var ptext := _cell_display_text(pcell)
 	var max_title_w := maxf(40.0, right_limit - px)
 	table._text(Vector2(px, line1_y), table._fit_text(ptext, 15, max_title_w, "sans_strong"),
@@ -156,10 +160,11 @@ static func draw_card_row(table, row: Dictionary, top: float, row_h: float, w: f
 		var cell = cells.get(cid, {})
 		var lbl := String(col.get("label", cid)) + " "
 		var val_text := _cell_display_text(cell)
+		var lbl_budget := slot_w * 0.40
 		var lbl_w: float = table._text_width(lbl, 12, "sans")
-		table._text(Vector2(sx, line2_y), table._fit_text(lbl, 12, slot_w * 0.45, "sans"),
+		table._text(Vector2(sx, line2_y), table._fit_text(lbl, 12, lbl_budget, "sans"),
 			12, UITokens.DOSSIER_INK_MUTED, "sans")
-		var vx := sx + minf(lbl_w, slot_w * 0.45)
+		var vx := sx + minf(lbl_w, lbl_budget)
 		var avail_v := maxf(24.0, slot_w - (vx - sx) - 6.0)
 		var vcolor := _cell_color(cell, muted)
 		if String(col.get("kind", "")) == "money":

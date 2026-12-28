@@ -75,16 +75,17 @@ func _draw() -> void:
 	var swatch_y := 5.0
 	var header_base := 16.0
 	var name_room := maxf(64.0, (size.x - label_w) * 0.46)
+	var name_text_room := maxf(24.0, name_room - 18.0)
 	draw_rect(Rect2(bar_left - value_w + 6.0, swatch_y, 10.0, 10.0), _own_color, true)
 	_text(Vector2(bar_left - value_w + 21.0, header_base),
-		_fit_text(_own_label, 12, name_room - 18.0),
-		12, _own_color, "sans_strong", HORIZONTAL_ALIGNMENT_LEFT, name_room - 18.0)
+		_fit_text(_own_label, 12, name_text_room, "sans_strong"),
+		12, _own_color, "sans_strong", HORIZONTAL_ALIGNMENT_LEFT, name_text_room)
 
-	var enemy_name_fit := _fit_text(_enemy_label, 12, name_room - 18.0)
+	var enemy_name_fit := _fit_text(_enemy_label, 12, name_text_room, "sans_strong")
 	draw_rect(Rect2(size.x - 10.0, swatch_y, 10.0, 10.0), _enemy_color, true)
-	_text(Vector2(size.x - 15.0 - name_room, header_base),
+	_text(Vector2(size.x - 15.0 - name_text_room, header_base),
 		enemy_name_fit, 12, _enemy_color, "sans_strong",
-		HORIZONTAL_ALIGNMENT_RIGHT, name_room)
+		HORIZONTAL_ALIGNMENT_RIGHT, name_text_room)
 
 	draw_line(Vector2(0.0, HEADER_HEIGHT - 2.0), Vector2(size.x, HEADER_HEIGHT - 2.0),
 		Color(UITokens.DOSSIER_RULE, 0.35), 1.0)
@@ -102,9 +103,9 @@ func _draw() -> void:
 
 		var own_text := String(row.get("own_text", "—"))
 		var enemy_text := String(row.get("enemy_text", "—"))
-		_text(Vector2(label_w, baseline), _fit_text(own_text, 14, value_w - 8.0),
+		_text(Vector2(label_w, baseline), _fit_text(own_text, 14, value_w - 8.0, "numeral"),
 			14, _own_color, "numeral", HORIZONTAL_ALIGNMENT_RIGHT, value_w - 8.0)
-		_text(Vector2(bar_right + 8.0, baseline), _fit_text(enemy_text, 14, value_w - 8.0),
+		_text(Vector2(bar_right + 8.0, baseline), _fit_text(enemy_text, 14, value_w - 8.0, "numeral"),
 			14, _enemy_color, "numeral")
 
 		var own := maxf(0.0, float(row.get("own_value", 0.0)))

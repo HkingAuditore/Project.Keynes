@@ -517,6 +517,11 @@ bool NativeCountryRuntime::prepare_country_slice(
         return true;
     };
     if (peer_rejection_result()) return false;
+    // Freeze the Modifier bonus once per simulated day. Same-day research or
+    // Peer ACKs may change the live Modifier view, but effective radius uses
+    // this day-start bonus while still following same-day era milestones.
+    freeze_country_district_radius_bonuses(requested_day);
+    refresh_country_district_radii_effective();
 
     context.start = Clock::now();
     const Clock::time_point &start = context.start;
@@ -560,10 +565,14 @@ bool NativeCountryRuntime::prepare_country_slice(
             }
             const int32_t research_changed = run_research_day(
                 requested_day, &peer_context, &peer_context);
+            refresh_country_district_radii_effective();
             if (research_changed > 0) {
                 recompute_all_districts();
                 _state_hash_cache_valid = false;
             }
+            const int32_t districts_changed =
+                reconcile_country_district_radii();
+            if (districts_changed > 0) ++_generation;
             if (!_peer_protocol_fault_reason.empty()) {
                 result.status = CountryCoreStepStatus::FAULTED;
                 result.ok = false;
@@ -583,11 +592,13 @@ bool NativeCountryRuntime::prepare_country_slice(
                 : CountryCoreStepStatus::DAY_QUIESCENT;
             result.semantic_commit = true;
             result.day_barrier = day_barrier;
-            result.stage = research_changed > 0 ? "research_publish" : "idle";
+            result.stage = (research_changed > 0 || districts_changed > 0)
+                ? "research_publish" : "idle";
             result.publish_ms = total_ms;
             result.elapsed_ms = total_ms;
-            result.changed_countries = research_changed;
-            record_reference_frame(research_changed > 0
+            result.changed_countries = research_changed + districts_changed;
+            record_reference_frame(
+                    (research_changed > 0 || districts_changed > 0)
                     ? "research_publish" : "idle",
                 requested_day, true, day_barrier);
             close_boundary_seal();
@@ -722,6 +733,8 @@ bool NativeCountryRuntime::prepare_country_slice(
             _command_batch.admin_districts = _admin_districts;
             _command_batch.next_admin_district_id = _next_admin_district_id;
             _command_batch.cell_district_override = _cell_district_override;
+            _command_batch.cell_admin_manual_release =
+                _cell_admin_manual_release;
             _command_batch.admin_cash_spent_total = _admin_cash_spent_total;
             _command_batch.district_tax_updates.clear();
             _command_batch.district_dirty_countries.assign(_countries.active.size(), 0);

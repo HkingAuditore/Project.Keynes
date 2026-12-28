@@ -101,11 +101,31 @@
             return std::clamp<int64_t>(
                 _labor_signals.pay_ratio_q16[signal], 0, Q16_ONE);
         };
+        auto integer_sqrt_u64 = [](uint64_t n) -> uint64_t {
+            if (n <= 1) return n;
+            uint64_t x = n;
+            uint64_t y = (x + 1) >> 1;
+            while (y < x) {
+                x = y;
+                y = (x + n / x) >> 1;
+            }
+            return x;
+        };
         auto vacancy_weight = [&](int64_t target_disposable,
                                   int64_t vacancy,
                                   int32_t profession,
                                   int64_t utilization_q16) -> int64_t {
             if (vacancy <= 0) return 0;
+            // Sublinear compression for large vacancies keeps a newly built
+            // high-capacity lot from starving existing profitable employers of
+            // the unemployed pool, while remaining strictly monotonic and
+            // integer-deterministic.
+            const int64_t effective_vacancy = vacancy <= 4
+                ? vacancy
+                : saturating_add(4, static_cast<int64_t>(integer_sqrt_u64(
+                    static_cast<uint64_t>(saturating_mul(
+                        vacancy - 4, 4, _saturation_count)))),
+                    _saturation_count);
             const int64_t income_term = target_disposable <= 0
                 ? Q16_ONE / 4
                 : choice_factor_q16(std::clamp<int64_t>(
@@ -114,7 +134,7 @@
                 labor_pay_ratio_q16(profession)) / 2;
             const int64_t utilization_term = (Q16_ONE +
                 std::clamp<int64_t>(utilization_q16, 0, Q16_ONE)) / 2;
-            int64_t weight = saturating_mul(vacancy, income_term,
+            int64_t weight = saturating_mul(effective_vacancy, income_term,
                                              _saturation_count);
             weight = mul_div_sat(weight, payment_term, Q16_ONE,
                                  _saturation_count);

@@ -147,6 +147,11 @@
     int64_t consume_bullion_quota(int32_t cell, int32_t good,
                                   int64_t requested, int64_t &sat);
     int32_t monetary_face_value(int32_t good) const;
+    PriceBasis price_basis(int32_t market, int32_t good, int64_t household_demand,
+                           int64_t stock, int64_t shortage_q16, int32_t signal, int64_t &sat) const;
+    int64_t inventory_pressure(int64_t target, int64_t stock, int64_t &sat) const;
+    PricePressure finish_pressure(const PriceBasis &basis, int32_t good,
+                                  int64_t inventory, int64_t &sat) const;
     PricePressure price_pressure(int32_t market, int32_t good, int64_t household_demand,
                                  int64_t stock, int64_t shortage_q16,
                                  int32_t signal_index, int64_t &saturation_count) const;

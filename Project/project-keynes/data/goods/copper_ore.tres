@@ -6,10 +6,11 @@
 script = ExtResource("1")
 id = &"copper_ore"
 display_name = "铜矿石"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"copper_ore"
 substitution_category_ids = PackedStringArray("copper_ore")
 technology_tags = PackedStringArray("industry.primary", "tech.natural_copper_working", "tech.corporate_mining", "tech.mine_timbering")
 reference_max_price = 500000
 price_adjust_q16 = 922
 demand_price_elasticity_q16 = 29491
+transit_loss_factor_q16 = 32768

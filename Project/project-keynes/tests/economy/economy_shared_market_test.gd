@@ -396,6 +396,8 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 	var days_checked := 0
 	var first_order := -1
 	var arrival_day := -1
+	var checked_inflight_aggregation := false
+	var saw_shared_import := false
 	for day in range(32 if national else 12):
 		if (not national or transfer) and saw_trade_order and not changed:
 			var change := _commands([{
@@ -412,6 +414,9 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 			changed = true
 		var rep := _advance_day(ext, day)
 		arrived = arrived or int(rep.get("trade_orders_arrived", 0)) > 0
+		if int(rep.get("trade_orders_arrived", 0)) > 0:
+			saw_shared_import = saw_shared_import or _has_positive_market_field(
+				ext, n, "market_trade_import_ema")
 		if not rep.get("done", false) or rep.get("fatal", true) or rep.get("goods_error") != 0 \
 				or rep.get("money_error") != 0 or rep.get("population_error") != 0:
 			saw_conserved = false
@@ -424,14 +429,20 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 				and replay.trade_orders_in_flight == rep.trade_orders_in_flight
 				and loaded.get_economy_state_hash() == ext.get_economy_state_hash())
 			days_checked += 1
-		if not saw_trade_order and rep.get("trade_orders_in_flight", 0) > 0:
+		var pending_order: Dictionary = {}
+		if not saw_trade_order and int(rep.get("trade_orders_in_flight", 0)) > 0:
+			pending_order = _find_pending_trade_order(ext, n)
+		if not pending_order.is_empty():
 			saw_trade_order = true
-			var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64)
-			if orders.get("total", 0) == 0: orders = ext.get_trade_orders_for_cell(4, 0, 64)
-			_expect("in-flight order visible at a trading settlement", orders.get("total", 0) > 0)
-			if orders.get("total", 0) > 0:
-				first_order = orders.order_ids[0]
-				arrival_day = orders.arrival_days[0]
+			first_order = int(pending_order.order_id)
+			arrival_day = int(pending_order.arrival_day)
+			_expect("in-flight order visible at a trading settlement", first_order >= 0)
+			if not checked_inflight_aggregation:
+				_expect("shared market snapshots aggregate in-flight member flows",
+					_market_aggregate_matches_members(ext, n, true)
+					and (_has_positive_market_field(ext, n, "market_trade_inbound")
+						or _has_positive_market_field(ext, n, "market_trade_outbound")))
+				checked_inflight_aggregation = true
 			var cn := Checkpoint.save_country(ext)
 			var ec := Checkpoint.save_economy(ext)
 			_expect("save both domains with in-flight cargo", cn.ok and ec.ok)
@@ -486,9 +497,94 @@ func _test_coastal_member_portal_water_trade_and_transit_split(compiled: Diction
 		_expect("international water shipments conserve goods, people and money", saw_conserved)
 		if transfer:
 			_expect("port now shares the new national market", changed and ext.get_market_cell_snapshot(4).market_id == ext.get_market_cell_snapshot(0).market_id)
+		var snapshot_a: Dictionary = ext.get_market_cell_snapshot(4)
+		var snapshot_b: Dictionary = ext.get_market_cell_snapshot(0 if transfer else 5)
+		var shared_import: PackedInt64Array = snapshot_a.get("market_trade_import_ema", PackedInt64Array())
+		var shared_supply: PackedInt64Array = snapshot_a.get("market_offered_supply_ema", PackedInt64Array())
+		var shared_fields_match := true
+		for field in ["market_trade_import_ema", "market_trade_export_ema",
+				"market_trade_inbound", "market_trade_outbound",
+				"market_trade_next_arrival_day"]:
+			if not snapshot_a.has(field) or snapshot_a[field] != snapshot_b.get(field):
+				shared_fields_match = false
+				break
+		_expect("shared market snapshots expose identical aggregated import and supply flows",
+			shared_import == snapshot_b.get("market_trade_import_ema", PackedInt64Array())
+				and shared_supply == snapshot_b.get("market_offered_supply_ema", PackedInt64Array())
+				and shared_fields_match
+				and _market_aggregate_matches_members(ext, n)
+				and saw_shared_import)
 		return
 	_expect("inland district dispatches cross-sea trade via coastal member portal", saw_trade_order and changed)
 	_expect("cross-sea district water trade + mid-transit split remains strictly conserved", saw_conserved)
+
+
+func _has_positive_market_field(ext: Object, cell_count: int, field: String) -> bool:
+	for cell in range(cell_count):
+		var snapshot: Dictionary = ext.get_market_cell_snapshot(cell)
+		if not bool(snapshot.get("ok", false)):
+			continue
+		var values: PackedInt64Array = snapshot.get(field, PackedInt64Array())
+		for value in values:
+			if int(value) > 0:
+				return true
+	return false
+
+
+func _find_pending_trade_order(ext: Object, cell_count: int) -> Dictionary:
+	for cell in range(cell_count):
+		var orders: Dictionary = ext.get_trade_orders_for_cell(cell, 0, 64)
+		if not bool(orders.get("ok", false)):
+			continue
+		var delivered: PackedByteArray = orders.get("cargo_delivered", PackedByteArray())
+		var order_ids: PackedInt64Array = orders.get("order_ids", PackedInt64Array())
+		var arrival_days: PackedInt64Array = orders.get("arrival_days", PackedInt64Array())
+		for index in range(delivered.size()):
+			if delivered[index] == 0 and index < order_ids.size() and index < arrival_days.size():
+				return {
+					"order_id": int(order_ids[index]),
+					"arrival_day": int(arrival_days[index]),
+					"cell": cell,
+				}
+	return {}
+
+
+func _market_aggregate_matches_members(
+		ext: Object, cell_count: int, include_pending: bool = false) -> bool:
+	var markets := {}
+	for cell in range(cell_count):
+		var snapshot: Dictionary = ext.get_market_cell_snapshot(cell)
+		if not bool(snapshot.get("ok", false)):
+			continue
+		var market_id := int(snapshot.get("market_id", -1))
+		if market_id < 0:
+			continue
+		if not markets.has(market_id):
+			markets[market_id] = []
+		(markets[market_id] as Array).append(snapshot)
+	for snapshots in markets.values():
+		var members: Array = snapshots
+		if members.is_empty():
+			continue
+		var goods_count: int = (members[0].get("good_ids", PackedStringArray()) as PackedStringArray).size()
+		var fields := ["offered_supply_ema", "trade_import_ema", "trade_export_ema"]
+		if include_pending:
+			fields.append_array(["trade_inbound", "trade_outbound"])
+		for field in fields:
+			var expected := PackedInt64Array()
+			expected.resize(goods_count)
+			expected.fill(0)
+			for member in members:
+				var values: PackedInt64Array = member.get(field, PackedInt64Array())
+				if values.size() != goods_count:
+					return false
+				for good in range(goods_count):
+					expected[good] += values[good]
+			for member in members:
+				var aggregated: PackedInt64Array = member.get("market_" + field, PackedInt64Array())
+				if aggregated != expected:
+					return false
+	return true
 
 
 func _test_non_zero_anchor_district_household_consumption(compiled: Dictionary, catalog: Dictionary) -> void:
@@ -1012,6 +1108,7 @@ func _test_national_market(compiled: Dictionary, catalog: Dictionary) -> void:
 	var rejected := Checkpoint.restore_economy(other, saved.chunks)
 	_expect("regional rules cannot install a national save", not bool(rejected.get("ok", true)))
 	for invalid in [{"market_scope": 2}, {"market_scope": 0.2}, {"world_difficulty": "4"}, {"world_difficulty": 5}, {"world_difficulty": 4, "market_scope": 0},
+			{"world_difficulty": 0, "market_scope": 1},
 			{"world_difficulty": 2, "market_scope": 0},
 			{"world_difficulty": 3, "market_scope": 0},
 			{"world_difficulty": 1, "market_scope": 0, "preset_need_scale_q16": WorldDifficulty.need_scale_q16(1)},
@@ -1080,9 +1177,10 @@ func _test_disconnected_countries(compiled: Dictionary, catalog: Dictionary, mer
 			and home.stock[food] == 9000000 and foreign.stock[food] == 7000000)
 		_expect("level %d keeps unowned cells separate" % level,
 			ext.get_market_cell_snapshot(2).market_id != ext.get_market_cell_snapshot(5).market_id)
+		var district_markets := int(WorldDifficulty.preset(level).market_scope) == WorldDifficulty.MarketScope.ADMIN_DISTRICT
 		_expect("level %d enclave scope and family exclusion" % level, remote.family_founding_reason == "no_district"
-			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (level < WorldDifficulty.HARD)
-			and remote.stock[food] == (0 if level >= WorldDifficulty.HARD else 9000000))
+			and remote.world_difficulty == level and (remote.market_id == home.market_id) == (not district_markets)
+			and remote.stock[food] == (0 if district_markets else 9000000))
 
 
 func _test_empty_land_food_buffer(compiled: Dictionary, catalog: Dictionary) -> void:

@@ -62,7 +62,7 @@ detail = "允许民间自主投资新建扩建；空置或持续亏损民用建�
 icon_key = &"country.politics"
 capability_keys = PackedStringArray("private_investment")
 modifier_definition_keys = PackedStringArray("regime.free_market.cohesion", "regime.free_market.charter")
-required_technology_id = &"tech.private_investment_charter"
+required_technology_id = &"tech.private_building_rights"
 
 [sub_resource type="Resource" id="LawCentralDirect"]
 script = ExtResource("2_definition")

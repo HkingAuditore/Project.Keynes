@@ -33,11 +33,14 @@
             const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot, created_id);
             pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
                                                    state.cell_district_override.end());
+            const pk::AdminDistrictManualReleaseMap manual_releases(
+                state.cell_admin_manual_release.begin(),
+                state.cell_admin_manual_release.end());
             pk::claim_uncovered_cells_for_district(
                 ctx.topo, state.cell_country_slot, slot,
                 pod_country_water_capability(state, catalog, slot),
                 pod_country_district_radius(state, catalog, slot),
-                ctx.specs, created_id, overrides);
+                ctx.specs, created_id, overrides, manual_releases);
             state.cell_district_override.assign(overrides.begin(), overrides.end());
         }
         pod_recompute_country_districts(state, catalog, slot);
@@ -252,6 +255,13 @@
                                            state.cell_district_override.end());
         locks[command.cell] = command.aux;
         state.cell_district_override.assign(locks.begin(), locks.end());
+        state.cell_admin_manual_release.erase(
+            std::remove_if(state.cell_admin_manual_release.begin(),
+                           state.cell_admin_manual_release.end(),
+                           [&](const std::pair<int32_t, int32_t> &entry) {
+                               return entry.first == command.cell;
+                           }),
+            state.cell_admin_manual_release.end());
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
@@ -262,8 +272,12 @@
         const PodAssignmentContext ctx = pod_assignment_context(state, catalog, slot, 0);
         pk::AdminDistrictOverrideMap locks(state.cell_district_override.begin(),
                                            state.cell_district_override.end());
+        const pk::AdminDistrictManualReleaseMap manual_releases(
+            state.cell_admin_manual_release.begin(),
+            state.cell_admin_manual_release.end());
         const pk::AdminAssignmentVerdict verdict = pk::admin_district_check_release(
-            locks, state.cell_country_slot, slot, ctx.specs, command.cell);
+            ctx.topo, locks, manual_releases, state.cell_country_slot, slot,
+            ctx.specs, command.cell);
         if (verdict != pk::AdminAssignmentVerdict::OK) {
             error = pk::admin_assignment_error_code(verdict);
             return false;
@@ -271,6 +285,17 @@
         if (!pod_charge_boundary_change(state, slot, error)) return false;
         locks.erase(command.cell);
         state.cell_district_override.assign(locks.begin(), locks.end());
+        const auto released = std::lower_bound(
+            state.cell_admin_manual_release.begin(),
+            state.cell_admin_manual_release.end(),
+            std::pair<int32_t, int32_t>{command.cell, slot});
+        if (released == state.cell_admin_manual_release.end() ||
+            released->first != command.cell) {
+            state.cell_admin_manual_release.emplace(
+                released, command.cell, slot);
+        } else {
+            released->second = slot;
+        }
         pod_recompute_country_districts(state, catalog, slot);
         ++state.country_state_version[static_cast<size_t>(slot)];
         plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;

@@ -203,7 +203,7 @@ theme_type_variation = &"PKIconButton"
 
 [node name="SignToggle" type="Button" parent="Drawer/Margin/Column/BodyScroll/BodyColumn/ModeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(68, 44)
+custom_minimum_size = Vector2(84, 44)
 layout_mode = 2
 focus_mode = 0
 clip_text = true

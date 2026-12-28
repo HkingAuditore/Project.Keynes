@@ -524,6 +524,10 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     // one is rebuilt by the next capture anyway.
     _epoch_country_good_trade_capacity_factor_q16.clear();
     _epoch_country_good_trade_speed_factor_q16.clear();
+    _epoch_country_trade_loss_factor_q16.clear();
+    _epoch_country_good_trade_loss_factor_q16.clear();
+    _epoch_country_loss_tag_factor_q16.clear();
+    _epoch_country_good_effective_loss_factor_q16.clear();
     _epoch_country_resource_use_factor_q16.clear();
     _epoch_country_resource_generation_factor_q16.clear();
     _epoch_country_terrain_sector_output_factor_q16.clear();

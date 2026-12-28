@@ -116,10 +116,14 @@
     std::atomic<uint64_t> _events_pod_rejected_count{0};
     // ACTIVE 下硬失败（非包级拒绝）的日子；-1 表示最近一次 Events 已提交。
     std::atomic<int64_t> _events_failed_day{-1};
-    // Events is a diagnostic sidecar. Keep a worker-local watermark so a
-    // Climate input-barrier retry cannot advance its generation twice for the
-    // same host day.
+    // Keep a worker-local watermark so a retry cannot advance Events
+    // generation twice for the same host day. Continuation retries that park
+    // before EVENTS (e.g. Economy fiscal-peer stalls) stash upstream
+    // gameplay_event_commands here until every requested upstream domain has
+    // completed for that day, preserving identical single-day ordering.
     int64_t _events_last_processed_day = -1;
+    int64_t _staged_gameplay_event_day = -1;
+    std::vector<RuntimeCommandPacket> _staged_gameplay_event_commands;
     // Worker-only: ACTIVE economy facts become Events rows, and committed
     // Events rows become Trigger POD ingest commands.
     uint64_t _economy_fact_event_sequence = 0;

@@ -462,6 +462,10 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
     _next_admin_district_id = 1;
     _admin_districts.clear();
     _cell_district_override.clear();
+    _cell_admin_manual_release.clear();
+    _country_district_radii.clear();
+    _country_processed_district_radii.clear();
+    reset_country_district_radius_bonus_freeze();
     _admin_cash_spent_total = 0;
     _district_initial_claim_done = _district_topology.valid();
     _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
@@ -507,6 +511,7 @@ Dictionary NativeCountryRuntime::bootstrap(const Dictionary &packet,
         }
     }
     _bootstrapped = true;
+    refresh_country_district_radii_effective();
     _current_visual_era.resize(_countries.active.size(), -1);
     for (int32_t slot = 0;
          slot < static_cast<int32_t>(_countries.active.size()); ++slot)
@@ -642,6 +647,10 @@ Dictionary NativeCountryRuntime::reset(const String &reason) {
     _cell_tax_policy_free_ids.clear();
     _cell_tax_policy_intern.clear();
     _tax_policy_version = 0;
+    _cell_admin_manual_release.clear();
+    _country_district_radii.clear();
+    _country_processed_district_radii.clear();
+    reset_country_district_radius_bonus_freeze();
     _last_research_day = -1;
     _pending_commands.clear();
     _typed_receipts.clear();

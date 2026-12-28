@@ -125,6 +125,13 @@ func _test_native_passes() -> void:
 
 func _test_landform_csr_excludes_bio(ext) -> bool:
 	var map := _make_two_continent_map()
+	var oasis := map.is_water_arr.find(0)
+	var desert := map.is_water_arr.find(0, oasis + 1)
+	map.terrain_arr[oasis] = TerrainType.TERRAIN.OASIS
+	map.vegetation_arr[oasis] = VegetationType.VEG.OASIS_VEG
+	map.terrain_arr[desert] = TerrainType.TERRAIN.DESERT
+	map.vegetation_arr[desert] = VegetationType.VEG.DESERT_SCRUB
+	map.has_river_arr[desert] = 1
 	var catalog: Dictionary = TechnologyCatalog.compile_native_catalog()
 	var ids: PackedStringArray = catalog.get("research_signal_ids", PackedStringArray())
 	var dense := PackedInt32Array()
@@ -143,6 +150,7 @@ func _test_landform_csr_excludes_bio(ext) -> bool:
 		"width": map.width,
 		"height": map.height,
 		"seed": 7,
+		"terrain": map.terrain_arr,
 		"generation_vegetation": map.vegetation_arr,
 		"landform": map.landform_arr,
 		"has_river": map.has_river_arr,
@@ -157,6 +165,12 @@ func _test_landform_csr_excludes_bio(ext) -> bool:
 	if not bool(result.get("ok", false)):
 		return false
 	var signal_ids: PackedInt32Array = result.get("cell_signal_ids", PackedInt32Array())
+	var offsets: PackedInt32Array = result["cell_signal_offsets"]
+	var oasis_id := ids.find("landform.oasis")
+	_expect("riverless oasis grants oasis evidence",
+			signal_ids.slice(offsets[oasis], offsets[oasis + 1]).has(oasis_id))
+	_expect("desert river alone does not grant oasis evidence",
+			not signal_ids.slice(offsets[desert], offsets[desert + 1]).has(oasis_id))
 	var maize := ids.find("bio.maize")
 	var sheep := ids.find("bio.sheep")
 	var leaked := false

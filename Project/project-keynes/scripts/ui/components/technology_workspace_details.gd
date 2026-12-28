@@ -36,8 +36,10 @@ static func _refresh_detail(host, refresh_relations: bool = true) -> void:
 			host._detail.show_empty()
 		return
 	if not TechnologyTreeView.presents_state(state):
-		host._detail_signature = ""
-		host._detail.show_unknown(host._condition_items(index, states), state)
+		if not refresh_relations and host._detail_signature == "unknown:%d" % index:
+			return
+		host._detail_signature = "unknown:%d" % index
+		host._detail.show_unknown(host._condition_items(index, states), state, index)
 		return
 	var progress: PackedInt64Array = host._research.get(
 		"technology_progress", PackedInt64Array())
@@ -47,14 +49,15 @@ static func _refresh_detail(host, refresh_relations: bool = true) -> void:
 		int(definition.get("cost_points", 1)) * host.POINT_SCALE)))
 	var earned = float(progress[index]) if index < progress.size() else 0.0
 	host._detail.set_schedule(host._schedule_text(index, state))
-	if not refresh_relations and not host._detail_signature.is_empty():
+	if not refresh_relations and host._detail_signature.begins_with("%d:" % index):
 		host._detail.update_progress(state, earned / cost, definition)
 		return
 	var relations = host._relations_for(index, states)
 	# Relation rows are the only part that allocates nodes, so they are rebuilt
 	# only when the selection or any related state actually changed.
-	var signature = "%d:%d:%s" % [index, state, host._relation_signature(relations)]
+	var signature = "%d:%d:%s:%d" % [index, state, host._relation_signature(relations), hash(host._detail.subjects)]
 	if signature == host._detail_signature:
+		host._detail.refresh_conditions(relations.condition_items)
 		host._detail.update_progress(state, earned / cost, definition)
 		return
 	host._detail_signature = signature
@@ -72,9 +75,6 @@ static func _relation_signature(host, relations: Dictionary) -> String:
 		for entry in relations.get(group, []) as Array:
 			parts.append("%d" % int((entry as Dictionary).get("state", 0)))
 		parts.append("/")
-	for entry in relations.get("condition_items", []) as Array:
-		parts.append(String((entry as Dictionary).get("text", "")))
-		parts.append("|")
 	for entry in relations.get("snowball_items", []) as Array:
 		parts.append(String((entry as Dictionary).get("text", "")))
 		parts.append("~")
@@ -192,7 +192,7 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 	var reveal_spec: Dictionary = definition.get("reveal_condition", {})
 	if not reveal_spec.is_empty():
 		var reveal_result = host._evaluate_condition(reveal_spec, states, evidence)
-		var reveal_met = bool(reveal_result.get("met", false))
+		var reveal_met = (index < states.size() and states[index] >= 1) or bool(reveal_result.get("met", false))
 		items.append({
 			"text": "发现条件",
 			"icon": &"technology.state.completed" if reveal_met else &"technology.state.locked",
@@ -202,7 +202,9 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 		for item_value in reveal_result.get("items", []) as Array:
 			var item: Dictionary = item_value
 			var inspiration = item.duplicate()
-			inspiration["text"] = "发现：%s" % String(item.get("text", ""))
+			if reveal_met:
+				inspiration["skip_clue"] = true
+			inspiration["depth"] = int(item.get("depth", 0)) + 1
 			items.append(inspiration)
 	var era_gate: Dictionary = _era_gate_item(host, definition, states)
 	if not era_gate.is_empty():
@@ -231,7 +233,7 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 	var route_start := items.size()
 	var has_met_route := false
 	if not routes.is_empty():
-		items.append({"text": "研究路线 · 任意一条", "icon": &"metric.technology"})
+		items.append({"text": "研究路线 · 任意一条" if routes.size() > 1 else "研究路线", "icon": &"metric.technology"})
 	for route_value in routes:
 		var route: Dictionary = route_value
 		var route_result = host._evaluate_condition(route.get("condition", {}) as Dictionary,
@@ -241,25 +243,42 @@ static func _condition_items(host, index: int, states: PackedInt32Array) -> Arra
 		var presented = TechnologyTreeView.presents_state(int(states[index]) if index < states.size() else 0)
 		var route_name = String(route.get("display_name", "研究条件")) if presented \
 			else _unknown_route_label(routes.find(route_value) + 1, String(route.get("route_type", "")))
-		var route_description = String(route.get("description", "")) if presented else ""
 		var route_text = "研究条件 · %s" % route_name
-		if not route_description.is_empty():
-			route_text += "：%s" % route_description
+		var atoms: Array = route_result.get("items", [])
+		# The authored summary can omit practice thresholds. Use the actual
+		# group below for those routes and keep narrative context elsewhere.
+		if presented and not atoms.any(func(item): return item.has("development")):
+			var description := String(route.get("description", "")).strip_edges()
+			if not description.is_empty():
+				route_text += "：" + description
 		items.append({
 			"text": route_text,
+			"route": true,
 			"icon": &"technology.state.completed" if route_met else &"technology.state.locked",
 			"accent": UITokens.GOOD if route_met else UITokens.WARN,
 			"met": route_met,
 		})
-		for route_item_value in route_result.get("items", []) as Array:
+		for route_item_value in atoms:
 			var route_item: Dictionary = (route_item_value as Dictionary).duplicate()
-			route_item["text"] = "条件 · %s：%s" % [route_name,
-				String(route_item.get("text", ""))]
+			route_item["depth"] = int(route_item.get("depth", 0)) + 1
 			items.append(route_item)
 	if has_met_route:
 		for i in range(route_start, items.size()):
 			items[i]["skip_clue"] = true
 	return items
+
+
+# Only disclose catalog subjects whose technology has already been presented.
+static func public_subjects(host, states: PackedInt32Array) -> Dictionary:
+	var result := {}
+	for i in range(mini(states.size(), host._definitions.size())):
+		if not TechnologyTreeView.presents_state(states[i]):
+			continue
+		for binding in host._definitions[i].get("expected_bindings", []):
+			var kind := int(binding.get("kind", -1))
+			if kind in [1, 2]:
+				result[("good" if kind == 1 else "building") + ":" + str(binding.id)] = true
+	return result
 
 
 static func _unknown_route_label(order: int, route_type: String) -> String:
@@ -362,8 +381,9 @@ static func _signal_evidence(host) -> Dictionary:
 		if signal_index < 0:
 			continue
 		var progress: Dictionary = development_progress[stable_id]
+		var recorded := int((evidence.get(signal_index, {}) as Dictionary).get("count", 0))
 		evidence[signal_index] = {
-			"count": 1 if int(progress.get("completed", 0)) > 0 else 0,
+			"count": maxi(recorded, int(progress.get("completed", 0))),
 			"development": progress,
 		}
 	return evidence
@@ -377,6 +397,7 @@ static func _evaluate_condition(host, spec: Dictionary, states: PackedInt32Array
 	var operator = int(spec.get("operator", host.ResearchConditionScript.Operator.ATOM))
 	if operator == host.ResearchConditionScript.Operator.ATOM:
 		return host._evaluate_condition_atom(spec.get("atom", {}), states, evidence)
+	var nested := children.any(func(child): return child.has("children"))
 	var child_results: Array = []
 	var met_count = 0
 	var items: Array = []
@@ -384,7 +405,13 @@ static func _evaluate_condition(host, spec: Dictionary, states: PackedInt32Array
 		var result = host._evaluate_condition(child as Dictionary, states, evidence)
 		child_results.append(result)
 		met_count += 1 if bool(result.get("met", false)) else 0
-		items.append_array(result.get("items", []))
+		var first := true
+		for item in result.get("items", []):
+			if first and nested:
+				item["ordinal"] = child_results.size()
+			first = false
+			item["depth"] = int(item.get("depth", 0)) + 1
+			items.append(item)
 	var met = false
 	match operator:
 		host.ResearchConditionScript.Operator.ALL_OF:
@@ -409,7 +436,7 @@ static func _evaluate_condition(host, spec: Dictionary, states: PackedInt32Array
 			rule = "以下条件至少满足 %d 项" % int(spec.get("required_count", 1))
 		host.ResearchConditionScript.Operator.NOT: rule = "以下条件不成立"
 	if not rule.is_empty():
-		items.push_front({"text": rule,
+		items.push_front({"text": rule, "group_size": children.size(), "group_met": met_count,
 			"met": met, "icon": &"technology.state.completed" if met else &"technology.state.locked",
 			"accent": UITokens.GOOD if met else UITokens.WARN})
 	return {"met": met, "items": items}
@@ -454,18 +481,22 @@ static func _evaluate_condition_atom(host, atom: Dictionary, states: PackedInt32
 		var definition = host._development_definition(stable_id)
 		var qualifier = int(development.get("qualifier_threshold",
 			definition.get("qualifier_threshold", required)))
-		var current = int(development.get("current_value", 0))
+		var current = int(development.get("current_value", -1))
 		var target_days = maxi(1, int(development.get("target_days",
 			definition.get("duration_days", 1))))
-		var consecutive = int(development.get("consecutive_days", 0))
+		var consecutive = int(development.get("consecutive_days", -1))
 		var met = int(row.get("count", 0)) > 0 or int(development.get("completed", 0)) > 0 \
 			or (current >= qualifier and consecutive >= target_days)
-		var name = String(host._signal_names.get(stable_id, stable_id))
+		var line: String = host._development_value_text(definition, current, qualifier, consecutive, target_days)
+		if met:
+			line = "已达成 · " + line.get_slice("\n", 0)
 		return {
 			"met": met,
 			"items": [{
-				"text": "%s：%s" % [name, host._development_value_text(
-					definition, current, qualifier, consecutive, target_days)],
+				"text": line,
+				"development": definition,
+				"days": consecutive if target_days > 1 else -1,
+				"target_days": target_days,
 				"icon": &"technology.state.completed" if met else &"technology.state.locked",
 				"accent": UITokens.GOOD if met else UITokens.WARN,
 				"source_kind": "signal",
@@ -493,11 +524,14 @@ static func _evaluate_condition_atom(host, atom: Dictionary, states: PackedInt32
 	}
 
 
+static var _development_by_id := {}
+
+
 static func _development_definition(host, signal_id: String) -> Dictionary:
-	for definition in host.DevelopmentAchievementCatalogScript.definitions():
-		if String((definition as Dictionary).get("signal_id", "")) == signal_id:
-			return definition as Dictionary
-	return {}
+	if _development_by_id.is_empty():
+		for definition in host.DevelopmentAchievementCatalogScript.definitions():
+			_development_by_id[definition.signal_id] = definition
+	return _development_by_id.get(signal_id, {})
 
 
 static func _application_state(host, definition: Dictionary,

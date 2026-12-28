@@ -500,6 +500,7 @@ public:
         _effect_forwarder = forwarder;
     }
     void set_effect_runtime_enabled(bool enabled) { _effect_runtime_enabled = enabled; }
+    void freeze_country_district_radius_bonuses(int64_t day);
 
 private:
 #include "country_runtime_command_state.h"

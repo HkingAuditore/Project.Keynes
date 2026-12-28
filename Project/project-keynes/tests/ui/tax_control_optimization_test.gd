@@ -51,6 +51,13 @@ class FakeFacade:
 	func tax_item_exists(kind: int, item_id: StringName) -> bool:
 		return _tax_item_index(kind, item_id) >= 0
 
+	func native_catalog() -> Dictionary:
+		return {
+			"profession_ids": PackedStringArray(valid_items[0]),
+			"good_ids": PackedStringArray(valid_items[1]),
+			"building_type_ids": PackedStringArray(valid_items[2]),
+		}
+
 	func submit(commands: Array[Dictionary]) -> Dictionary:
 		submitted_batches.append(commands.duplicate(true))
 		return {"ok": true, "accepted": commands.size()}
@@ -462,6 +469,31 @@ func _test_admin_district_ui_and_validation(failures: Array[String]) -> void:
 		{"district_id": 1, "kind": 1, "rate_basis_points": 999999, "assessment_mode": 0},
 		facade).get("ok", false)),
 		"validator must refuse out-of-range tax rate for admin.district.tax.set_default")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT,
+		{"district_id": 1, "kind": 0, "rate_basis_points": 50000, "tax_assessment_mode": 0},
+		facade).get("ok", false)),
+		"validator must refuse >100% percent tax via tax_assessment_mode for admin.district.tax.set_default")
+	_check(failures, bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT,
+		{"district_id": 1, "kind": 0, "rate_basis_points": 50000, "tax_assessment_mode": 1},
+		facade).get("ok", false)),
+		"validator must accept 5-coin absolute tax via tax_assessment_mode for admin.district.tax.set_default")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT,
+		{"district_id": 1, "kind": 0, "rate_basis_points": 1000000001, "tax_assessment_mode": 1},
+		facade).get("ok", false)),
+		"validator must refuse out-of-range absolute tax via tax_assessment_mode for admin.district.tax.set_default")
+	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_DEFAULT,
+		{"district_id": 1, "kind": 0, "rate_basis_points": 0, "tax_assessment_mode": 2},
+		facade).get("ok", false)),
+		"validator must refuse unknown tax_assessment_mode for admin.district.tax.set_default")
+	_check(failures, bool(PlayerCommandValidation._validate_command_args(
+		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_SET_OVERRIDE,
+		{"district_id": 1, "kind": 0, "item_id": &"farmer", "rate_basis_points": 500000, "tax_assessment_mode": 1},
+		facade).get("ok", false)),
+		"validator must accept 50-coin absolute tax via tax_assessment_mode for admin.district.tax.set_override")
 	_check(failures, not bool(PlayerCommandValidation._validate_command_args(
 		null, null, never_milestone, PlayerCommandValidation.COMMAND_ADMIN_DISTRICT_TAX_CLEAR_POLICY,
 		{"district_id": -2}, facade).get("ok", false)),

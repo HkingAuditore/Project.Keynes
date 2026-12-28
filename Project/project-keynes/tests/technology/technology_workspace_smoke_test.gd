@@ -96,9 +96,9 @@ func _init() -> void:
 	var development_items: Array = workspace._condition_items(weaving, unknown_states)
 	_expect("unknown technology discovery explains its own development progress",
 		_items_contain(development_items, "发现条件")
-		and _items_contain(development_items, "人口规模 100")
-		and _items_contain(development_items, "80/100")
-		and _items_contain(development_items, "45/90日")
+		and _items_contain(development_items, "人口规模")
+		and _items_contain(development_items, "80 / 100 人")
+		and _items_contain(development_items, "连续达标  45 / 90 天")
 		and not _items_contain(development_items, "62500"))
 	var tree: Control = workspace.tree_view()
 	_expect("tree view exists", tree != null)

@@ -99,7 +99,8 @@ func _run() -> void:
 	await _check_workspace()
 	await _check_commands()
 	await _check_narrow()
-	_expect("every group ran to its end: %s" % [_finished], _finished == ["commands", "narrow"])
+	await _check_trade_portrait()
+	_expect("every group ran to its end: %s" % [_finished], _finished == ["commands", "narrow", "trade_portrait"])
 	print("diplomacy workspace: %d failures" % _failures.size())
 	for failure in _failures:
 		print("  [FAIL] %s" % failure)
@@ -536,6 +537,129 @@ func _check_narrow() -> void:
 	_finished.append("narrow")
 	mounted.host.queue_free()
 	await process_frame
+
+
+func _check_trade_portrait() -> void:
+	var model := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {
+		"treasury": 90000000, "envoys": 1, "embargo_by_us": true, "embargo_by_them": true,
+		"tariff_default_bp": 15000, "their_tariff_default_bp": 15000,
+		"gift_costs": [1200000, 3600000, 9600000], "gift_opinion": [4, 8, 18], "gift_reason": "",
+		"accept_alliance": {"accepted": false, "score": -20, "threshold": 0, "reason": "opinion_too_low",
+			"negotiable": true, "cash_to_balance": 4200000, "factors": {}},
+	})
+	var sizes := [
+		Vector2(360, 780), Vector2(480, 800), Vector2(540, 960),
+		Vector2(720, 1600), Vector2(800, 1600), Vector2(960, 1600),
+		Vector2(844, 390), Vector2(1280, 720),
+	]
+	for vp_v in sizes:
+		var vp: Vector2 = vp_v
+		root.size = Vector2i(int(vp.x), int(vp.y))
+		var mounted: Dictionary = await _mount(vp, model)
+		var ws: DiplomacyWorkspace = mounted.ws
+		var host: Control = mounted.host
+		var modal_layer := Control.new()
+		modal_layer.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		modal_layer.size = vp
+		host.add_child(modal_layer)
+		ws.mount_trade_table_in(modal_layer)
+		ws.select_country(NEIGHBOUR_HANDLE)
+		await process_frame
+		await process_frame
+		var tag := "%dx%d" % [int(vp.x), int(vp.y)]
+
+		# 1. 双边交易桌（全部四个页签 + 双方筹码 + 补足配平按钮）
+		ws._open_trade_table([
+			{"kind": "treaty", "side": 0, "treaty": 3},
+			{"kind": "cell", "side": 1, "cell": _first_cell(NEIGHBOUR_SLOT)},
+		], 4200000)
+		var table = ws._trade_table
+		table._our_cells = [{"cell": 0, "name": "青川北境重镇", "district": "首都直辖区", "buyer_value": 120}]
+		table._their_cells = [{"cell": 16, "name": "河洛东岸良港", "district": "东海行省", "owner_value": 140}]
+		table._last_eval = {"valid": true, "accepted": false, "give_value": 100, "want_value": 240,
+			"required_ratio_bp": 11500, "net_score": -176, "reason": "opinion_too_low",
+			"cash_to_balance": 4200000, "items": [{"value": 100}, {"value": 140}]}
+		for tab_id in ["cash", "cells", "treaties", "policy"]:
+			table._select_tab(tab_id)
+			table._refresh_trade()
+			await process_frame
+			await process_frame
+			var cr: Rect2 = table._card.get_global_rect()
+			_expect("trade table(%s/%s) fits viewport %s (table=%s)" % [tag, tab_id, cr, table.size],
+				cr.position.x >= -1.5 and cr.end.x <= vp.x + 1.5
+				and cr.position.y >= -1.5 and cr.end.y <= vp.y + 1.5)
+			var overflow_btn := ""
+			for node in table._card.find_children("*", "Button", true, false):
+				var b := node as Button
+				if b.is_visible_in_tree() and b.get_global_rect().end.x > cr.end.x + 1.5:
+					overflow_btn = b.text
+					break
+			_expect("trade table(%s/%s) buttons fit inside card (%s)" % [tag, tab_id, overflow_btn],
+				overflow_btn.is_empty())
+		var expect_compact := vp.x <= 720.0
+		_expect("trade table(%s) responsive stack mode=%s (got c=%s o=%s f=%s p=%s sz=%s)" % [
+			tag, str(expect_compact), str(table._compact_layout), str(table._offer_columns.vertical),
+			str(table._footer_box.vertical), str(table._palette_bar.vertical), str(table.size)],
+			table._compact_layout == expect_compact
+			and table._offer_columns.vertical == expect_compact
+			and table._footer_box.vertical == expect_compact
+			and table._palette_bar.vertical == expect_compact)
+		table.close()
+
+		# 2. 市场与物价工具栏、双边往来明细弹窗、单品关税弹窗
+		if vp.x <= 720.0 or vp.x == 1280.0 or vp.y < 540.0:
+			ws.select_tab("market")
+			ws._detail_open = true
+			ws._apply_layout()
+			await process_frame
+			await process_frame
+			var mp = ws.get_node("%MarketPrices")
+			var mr: Rect2 = mp.get_global_rect()
+			var mp_overflow := ""
+			for node in mp._toolbar.find_children("*", "Control", true, false):
+				var c := node as Control
+				if c is Button and c.is_visible_in_tree() and c.get_global_rect().end.x > mr.end.x + 2.0:
+					mp_overflow = (c as Button).text
+					break
+			_expect("market toolbar(%s) fits inside panel (%s)" % [tag, mp_overflow], mp_overflow.is_empty())
+
+			var details_btn: Button = mp.bilateral_details_button()
+			if details_btn != null:
+				details_btn.pressed.emit()
+				await process_frame
+				await process_frame
+				var br: Rect2 = ws._bilateral_trade_popup.get_global_rect()
+				_expect("bilateral popup(%s) fits viewport %s (host=%s)" % [tag, br, ws.size],
+					br.position.x >= -1.5 and br.end.x <= vp.x + 1.5
+					and br.position.y >= -1.5 and br.end.y <= vp.y + 1.5)
+				ws._bilateral_trade_popup.close()
+
+			var iron_btn: Button = mp.good_row_button("iron")
+			if iron_btn != null:
+				iron_btn.pressed.emit()
+				await process_frame
+				await process_frame
+				var gr: Rect2 = ws._good_tariff_popup.get_global_rect()
+				_expect("good tariff popup(%s) fits viewport %s (host=%s)" % [tag, gr, ws.size],
+					gr.position.x >= -1.5 and gr.end.x <= vp.x + 1.5
+					and gr.position.y >= -1.5 and gr.end.y <= vp.y + 1.5)
+				ws._good_tariff_popup.close()
+
+		# 3. 确认/送礼弹窗
+		if vp.x <= 540.0:
+			ws._gift_button.pressed.emit()
+			await process_frame
+			await process_frame
+			var cf: Rect2 = ws._confirm.get_global_rect()
+			_expect("confirm gift popup(%s) fits viewport %s (host=%s)" % [tag, cf, ws.size],
+				cf.position.x >= -1.5 and cf.end.x <= vp.x + 1.5
+				and cf.position.y >= -1.5 and cf.end.y <= vp.y + 1.5)
+			ws._confirm.close()
+
+		mounted.host.queue_free()
+		await process_frame
+	root.size = Vector2i(1280, 720)
+	_finished.append("trade_portrait")
 
 
 # ── fixture ──────────────────────────────────────────────────────────────

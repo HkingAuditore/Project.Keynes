@@ -194,6 +194,27 @@ bool NativeCountryRuntime::matches_released_district(uint64_t current, uint64_t 
         current = undo(current, value);
         saved = undo(saved, value);
     };
+    if (!_cell_admin_manual_release.empty() ||
+        !_country_processed_district_radii.empty()) {
+        for (auto it = _country_processed_district_radii.rbegin();
+             it != _country_processed_district_radii.rend(); ++it) {
+            undo_both(*it);
+        }
+        undo_both(static_cast<uint64_t>(
+            _country_processed_district_radii.size()));
+        for (int32_t slot =
+                 static_cast<int32_t>(_countries.active.size()) - 1;
+             slot >= 0; --slot) {
+            undo_both(country_district_radius_cost(slot));
+        }
+        undo_both(static_cast<uint64_t>(_countries.active.size()));
+        for (auto it = _cell_admin_manual_release.rbegin();
+             it != _cell_admin_manual_release.rend(); ++it) {
+            undo_both(it->second);
+            undo_both(it->first);
+        }
+        undo_both(static_cast<uint64_t>(_cell_admin_manual_release.size()));
+    }
     if (!_cell_district_override.empty() || _admin_cash_spent_total != 0) {
         undo_both(_admin_cash_spent_total);
         for (auto it = _cell_district_override.rbegin(); it != _cell_district_override.rend(); ++it) {
@@ -527,6 +548,29 @@ uint64_t NativeCountryRuntime::compute_state_hash() const {
             hash_bytes(hash, &lock.second, sizeof(lock.second));
         }
         hash_bytes(hash, &_admin_cash_spent_total, sizeof(_admin_cash_spent_total));
+    }
+    if (!_cell_admin_manual_release.empty() ||
+        !_country_processed_district_radii.empty()) {
+        const uint64_t release_count = _cell_admin_manual_release.size();
+        hash_bytes(hash, &release_count, sizeof(release_count));
+        for (const auto &entry : _cell_admin_manual_release) {
+            hash_bytes(hash, &entry.first, sizeof(entry.first));
+            hash_bytes(hash, &entry.second, sizeof(entry.second));
+        }
+        const uint64_t effective_radius_count = _countries.active.size();
+        hash_bytes(hash, &effective_radius_count,
+                   sizeof(effective_radius_count));
+        for (int32_t slot = 0;
+             slot < static_cast<int32_t>(_countries.active.size()); ++slot) {
+            const int32_t radius = country_district_radius_cost(slot);
+            hash_bytes(hash, &radius, sizeof(radius));
+        }
+        const uint64_t processed_radius_count =
+            _country_processed_district_radii.size();
+        hash_bytes(hash, &processed_radius_count,
+                   sizeof(processed_radius_count));
+        for (const int32_t radius : _country_processed_district_radii)
+            hash_bytes(hash, &radius, sizeof(radius));
     }
     return hash;
 }

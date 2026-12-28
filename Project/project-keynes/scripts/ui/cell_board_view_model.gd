@@ -253,10 +253,14 @@ func _market_block(snapshot: Dictionary) -> Dictionary:
 	var demand_ema: PackedInt64Array = snapshot.get("demand_ema", PackedInt64Array())
 	var business_ema: PackedInt64Array = snapshot.get(
 		"business_demand_ema", PackedInt64Array())
+	var market_scoped := snapshot.has("market_offered_supply_ema") \
+		and snapshot.has("market_trade_import_ema")
 	var supply_ema: PackedInt64Array = snapshot.get(
-		"offered_supply_ema", PackedInt64Array())
+		"market_offered_supply_ema" if market_scoped else "offered_supply_ema",
+		PackedInt64Array())
 	var import_ema: PackedInt64Array = snapshot.get(
-		"trade_import_ema", PackedInt64Array())
+		"market_trade_import_ema" if market_scoped else "trade_import_ema",
+		PackedInt64Array())
 	var anchor_price: PackedInt32Array = snapshot.get(
 		"cost_anchor_price", PackedInt32Array())
 	var shortage_q16: PackedInt32Array = snapshot.get(

@@ -30,6 +30,7 @@ const UNIT_RATE_BP = Presentation.UNIT_RATE_BP
 const UNIT_POINTS = Presentation.UNIT_POINTS
 const SECTOR_DISPLAY_NAMES = Presentation.SECTOR_DISPLAY_NAMES
 const HAZARD_DISPLAY_NAMES = Presentation.HAZARD_DISPLAY_NAMES
+const TRADE_LOSS_TAG_DISPLAY_NAMES = Presentation.TRADE_LOSS_TAG_DISPLAY_NAMES
 const PRODUCTION_CLIMATE_PROFILE_DISPLAY_NAMES = Presentation.PRODUCTION_CLIMATE_PROFILE_DISPLAY_NAMES
 
 @export var stats: Array[Resource] = []
@@ -408,6 +409,51 @@ func _compile_native_catalog(context) -> Dictionary:
 		out.stat_domains.append(1)
 		out.stat_min_values.append(0.25)
 		out.stat_max_values.append(6.0)
+		out.stat_persistable.append(1)
+		stat_domains_by_id.append(1)
+		stat_allowed_operations_by_id.append(15)
+	# Trade transit loss modifiers: per-good and per-semantic-tag multipliers.
+	# Appended at the tail so existing dense stat ids stay stable.
+	for good_id in economy.good_ids:
+		if context != null:
+			await context.checkpoint("modifier")
+			if context.canceled:
+				return {"ok": false, "reason": "loading_canceled"}
+		var trade_good_loss_key := StringName(
+			"country.trade.good.%s.loss_factor" % String(good_id))
+		if stat_ids.has(trade_good_loss_key):
+			return {"ok": false, "reason": "modifier_stat_key_invalid_or_duplicate"}
+		stat_ids[trade_good_loss_key] = out.stat_keys.size()
+		out.stat_keys.append(String(trade_good_loss_key))
+		out.stat_domains.append(1)
+		out.stat_min_values.append(0.0)
+		out.stat_max_values.append(8.0)
+		out.stat_persistable.append(1)
+		stat_domains_by_id.append(1)
+		stat_allowed_operations_by_id.append(15)
+	var loss_tag_seen := {}
+	var loss_tag_ids := PackedStringArray()
+	for raw_tag in economy.get("good_semantic_tags", PackedStringArray()):
+		var tag := String(raw_tag)
+		if tag.is_empty() or loss_tag_seen.has(tag):
+			continue
+		loss_tag_seen[tag] = true
+		loss_tag_ids.append(tag)
+	loss_tag_ids.sort()
+	for tag in loss_tag_ids:
+		if context != null:
+			await context.checkpoint("modifier")
+			if context.canceled:
+				return {"ok": false, "reason": "loading_canceled"}
+		var trade_tag_loss_key := StringName(
+			"country.trade.loss_tag.%s_factor" % tag)
+		if stat_ids.has(trade_tag_loss_key):
+			return {"ok": false, "reason": "modifier_stat_key_invalid_or_duplicate"}
+		stat_ids[trade_tag_loss_key] = out.stat_keys.size()
+		out.stat_keys.append(String(trade_tag_loss_key))
+		out.stat_domains.append(1)
+		out.stat_min_values.append(0.0)
+		out.stat_max_values.append(8.0)
 		out.stat_persistable.append(1)
 		stat_domains_by_id.append(1)
 		stat_allowed_operations_by_id.append(15)

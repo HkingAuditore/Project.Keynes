@@ -478,6 +478,17 @@ bool NativeEconomyRuntime::capture_country_epoch(
     _epoch_country_good_trade_speed_factor_q16.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _good_ids.size(), Q16_ONE);
+    _epoch_country_trade_loss_factor_q16.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)), Q16_ONE);
+    _epoch_country_good_trade_loss_factor_q16.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _good_ids.size(), Q16_ONE);
+    _epoch_country_loss_tag_factor_q16.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _good_loss_tag_ids.size(), Q16_ONE);
+    _epoch_country_good_effective_loss_factor_q16.assign(
+        static_cast<size_t>(std::max(0, _epoch_country_count)) *
+            _good_ids.size(), Q16_ONE);
     _epoch_country_water_capability.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)), 0);
     auto country_has_frozen_tech = [&](int32_t country, int32_t tech) {

@@ -120,9 +120,10 @@ func _release(w: Dictionary, day: int, cell: int, sequence: int = 1) -> Dictiona
 
 func _run_day(w: Dictionary, day: int, rows: Array) -> Dictionary:
 	var ext: Object = w.ext
-	var submitted: Dictionary = ext.submit_country_commands(_commands(rows))
-	if not bool(submitted.get("ok", false)):
-		return {"ok": false, "fatal_reason": String(submitted.get("code", "submit_failed"))}
+	if not rows.is_empty():
+		var submitted: Dictionary = ext.submit_country_commands(_commands(rows))
+		if not bool(submitted.get("ok", false)):
+			return {"ok": false, "fatal_reason": String(submitted.get("code", "submit_failed"))}
 	return ext.run_country_slice({"day_index": day})
 
 
@@ -175,6 +176,15 @@ func _case_new_seat_and_free_assign_release() -> void:
 	_expect("zero cash deducted on release", _cash(w) == 0)
 	_expect("subsequent day keeps independent cell as -1",
 		bool(_run_day(w, 4, []).get("ok", false)) and _did(w, 1) == -1)
+	var overlay_after: Dictionary = w.ext.get_world_district_overlay_snapshot()
+	_expect("overlay snapshot publishes manually independent cells",
+		(overlay_after.get("manual_release_cells", PackedInt32Array()) as PackedInt32Array).has(1))
+	var post_release_view: Dictionary = w.ext.preview_country_cell_assignment(
+		int(w.alpha), east, PackedInt32Array(), PackedInt32Array())
+	_expect("preview publishes persisted independent cells",
+		(post_release_view.get("manual_release_cells", PackedInt32Array()) as PackedInt32Array).has(1))
+	_expect("persisted independent cells are excluded from legal release candidates",
+		not (post_release_view.get("legal_release_cells", PackedInt32Array()) as PackedInt32Array).has(1))
 
 
 func _case_refusals() -> void:
@@ -200,13 +210,23 @@ func _case_refusals() -> void:
 			String(res.get("fatal_reason", "")).find(String(row[2])) >= 0)
 		_expect("%s leaves the world untouched" % String(row[0]),
 			int(w.ext.get_country_state_hash()) == hash_before)
-	# Releasing an already-independent cell (cell 9) is refused with NOOP.
+	# An unassigned own land cell can be explicitly marked independent once.
+	# Repeating the request is a NOOP and leaves the state untouched.
 	var w2 := _world(0)
 	if not w2.is_empty():
+		var hash_before_release := int(w2.ext.get_country_state_hash())
 		var res2: Dictionary = _run_day(w2, 2, [_release(w2, 2, 9)])
-		_expect("release of an independent cell is refused", not bool(res2.get("ok", true)))
-		_expect("release refusal names noop",
-			String(res2.get("fatal_reason", "")).find("assignment_noop") >= 0)
+		_expect("explicitly marking an independent cell commits", bool(res2.get("ok", false)))
+		_expect("explicit independent cell stays independent", _did(w2, 9) == -1)
+		_expect("explicit independent intent enters state hash",
+			int(w2.ext.get_country_state_hash()) != hash_before_release)
+		var hash_after_release := int(w2.ext.get_country_state_hash())
+		var repeat: Dictionary = _run_day(w2, 3, [_release(w2, 3, 9)])
+		_expect("repeating an independent intent is refused", not bool(repeat.get("ok", true)))
+		_expect("repeat refusal names noop",
+			String(repeat.get("fatal_reason", "")).find("assignment_noop") >= 0)
+		_expect("repeat refusal leaves the world untouched",
+			int(w2.ext.get_country_state_hash()) == hash_after_release)
 	# Releasing a district seat is refused with CENTER_PROTECTED.
 	var w_seat := _world(0)
 	if not w_seat.is_empty():
@@ -376,6 +396,13 @@ func _case_preview() -> void:
 	_expect("non-adjacent cell 1 in east reach is a legal pick", frontier.has(1))
 	_expect("cell 3 in east reach is a legal pick", frontier.has(3))
 	_expect("seats are never offered", not frontier.has(4) and not frontier.has(0))
+	var legal_release: PackedInt32Array = view.get("legal_release_cells", PackedInt32Array())
+	_expect("legal release candidates include unassigned or assigned own non-seat land",
+		legal_release.has(1) and legal_release.has(7) and legal_release.has(9))
+	_expect("legal release candidates exclude seats and foreign land",
+		not legal_release.has(0) and not legal_release.has(4) and not legal_release.has(8))
+	_expect("preview starts without persisted independent cells",
+		(view.get("manual_release_cells", PackedInt32Array()) as PackedInt32Array).is_empty())
 	var pending := PackedInt32Array([1, 0, 9, 8])
 	var plan: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), east, pending, PackedInt32Array())
 	_expect("preview accepts cell 1 within east reach",
@@ -389,6 +416,20 @@ func _case_preview() -> void:
 	_expect("preview reports zero cost and affordable even with zero cash",
 		int(plan.get("total_cost", -1)) == 0 and bool(plan.get("affordable", false)))
 	_expect("preview never changes state", int(ext.get_country_state_hash()) == hash_before)
+	var release_plan: Dictionary = ext.preview_country_cell_assignment(
+		int(w.alpha), east, PackedInt32Array(), PackedInt32Array([9, 9]))
+	_expect("preview accepts marking an unassigned own cell independent",
+		(release_plan.get("accepted_release_cells", PackedInt32Array()) as PackedInt32Array) == PackedInt32Array([9]))
+	_expect("preview publishes the proposed independent cell",
+		(release_plan.get("manual_release_cells", PackedInt32Array()) as PackedInt32Array).has(9))
+	_expect("newly independent cells leave the legal release candidate set",
+		not (release_plan.get("legal_release_cells", PackedInt32Array()) as PackedInt32Array).has(9))
+	var release_reasons := {}
+	for row in release_plan.get("rejected", []):
+		release_reasons[int(row.get("cell", -1))] = String(row.get("reason", ""))
+	_expect("preview refuses a repeated independent intent",
+		String(release_reasons.get(9, "")).find("assignment_noop") >= 0)
+	_expect("release preview never changes state", int(ext.get_country_state_hash()) == hash_before)
 	# Also verify capital preview refuses east cell 5 (out of capital reach).
 	var cap_plan: Dictionary = ext.preview_country_cell_assignment(int(w.alpha), cap, PackedInt32Array([5]), PackedInt32Array())
 	var cap_reasons := {}

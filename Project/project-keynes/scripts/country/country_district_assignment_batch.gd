@@ -3,8 +3,9 @@ class_name CountryDistrictAssignmentBatch
 
 ## 行政区划手动划界(地块锁定)的命令组装。
 ## 一次涂抹被拆成逐格的既有原生 opcode(38 划入、39 解除),按点击顺序提交到同一
-## effective_day,按 CHUNK_LIMIT 分块。每条命令由后台独立校验(范围、相邻、治所保护、
-## 费用),前台不判断归属是否合法,只负责按顺序转发。
+## effective_day。单次请求受 CHUNK_LIMIT 限制；超过时在提交前整批拒绝，避免前面
+## 分块已经受理、调用方却只拿到最后一块回执。每条命令由后台独立校验(范围、相邻、
+## 治所保护、费用),前台不判断归属是否合法,只负责按顺序转发。
 
 const CHUNK_LIMIT := 256
 
@@ -17,6 +18,8 @@ static func submit_boundary_changes(host, handle: int, district_id: int,
 		return {"ok": false, "reason": "country facade is not configured"}
 	if assign_cells.is_empty() and release_cells.is_empty():
 		return {"ok": false, "reason": "empty boundary change"}
+	if assign_cells.size() + release_cells.size() > CHUNK_LIMIT:
+		return {"ok": false, "reason": "boundary change exceeds single request limit"}
 	if not assign_cells.is_empty() and district_id <= 0:
 		return {"ok": false, "reason": "invalid district"}
 	var commands: Array[Dictionary] = []

@@ -5,7 +5,7 @@ This is deliberately a contract check: it verifies ownership, version guards,
 and the declared restore DAG. It does not pretend to prove C++ alias analysis.
 """
 from __future__ import annotations
-import argparse, json
+import argparse, json, re
 from pathlib import Path
 from cpp_source import read_cpp_source
 
@@ -35,11 +35,29 @@ def violations(root: Path) -> list[str]:
         source = root / row["source"]
         if not source.exists():
             errors.append(f"missing save owner source {row['source']}")
-            continue
-        text = read_cpp_source(source)
-        for token in row.get("tokens", []):
-            if token not in text:
-                errors.append(f"{row['domain']} missing version/reject evidence: {token}")
+        else:
+            text = read_cpp_source(source)
+            for token in row.get("tokens", []):
+                if token not in text:
+                    errors.append(f"{row['domain']} missing version/reject evidence: {token}")
+        version_source = root / row.get("version_source", "")
+        version_token = row.get("version_token")
+        if not version_source.is_file():
+            errors.append(f"{row['domain']} missing version source: {row.get('version_source', '')}")
+        elif not isinstance(version_token, str) or not version_token:
+            errors.append(f"{row['domain']} missing version token")
+        else:
+            version_text = (read_cpp_source(version_source)
+                            if version_source.suffix in {".cpp", ".h", ".inc"}
+                            else version_source.read_text(encoding="utf-8"))
+            match = re.search(re.escape(version_token) + r"\s*(?:=|,)\s*(\d+)[uUlL]*\b",
+                              version_text)
+            if match is None:
+                errors.append(f"{row['domain']} version token has no literal: {version_token}")
+            elif int(match.group(1)) != row["version"]:
+                errors.append(
+                    f"{row['domain']} version mismatch: registry {row['version']} "
+                    f"!= source {match.group(1)}")
         for dep in row.get("restore_after", []):
             if dep not in domains and dep not in known:
                 errors.append(f"{row['domain']} dependency is not registered: {dep}")

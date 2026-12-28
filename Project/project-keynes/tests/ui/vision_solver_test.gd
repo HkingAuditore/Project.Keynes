@@ -66,6 +66,7 @@ func _test_native_vision_research_boundary() -> void:
 	var occupancy := PackedInt32Array()
 	occupancy.resize(n)
 	occupancy[foreign] = 1
+	occupancy[distant] = 1
 	var ext := DCWorldExt.new()
 	var configured: Dictionary = ext.configure_vision_research({
 		"cell_count": n,
@@ -89,7 +90,15 @@ func _test_native_vision_research_boundary() -> void:
 		owned_only.get("discovered_foreign_country") == false)
 	var owned_cells: PackedInt32Array = owned_only.get("observation_cells", PackedInt32Array())
 	_expect("owned territory provides evidence by default",
-		owned_cells.has(source) and not owned_cells.has(foreign))
+		owned_cells.has(source) and owned_only.observation_signals.has(10))
+	_expect("visible wilderness reveals species but not static resources before navigation",
+		owned_cells.has(foreign) and owned_only.observation_signals.has(20)
+		and not owned_only.observation_signals.has(11))
+	_expect("explored-only species remain unknown", not owned_cells.has(distant))
+	var growth: Dictionary = ext.filter_bio_research_observations(
+		PackedInt32Array([foreign, distant]), PackedInt32Array([20, 20]))
+	_expect("new growth is sampled only in current sight",
+		growth.observation_cells == PackedInt32Array([foreign]) and growth.observation_signals == PackedInt32Array([20]))
 	var reference := _make_map(LF.PLAIN, VEG.NONE)
 	reference.country_slot_arr[source] = 0
 	reference.explored_arr[distant] = 1
@@ -111,6 +120,7 @@ func _test_native_vision_research_boundary() -> void:
 		"bio_occupancy_bits": occupancy,
 	})
 	_expect("explored foreign territory unlocks diplomacy", repeated.get("discovered_foreign_country") == true)
+	_expect("unchanged sight does not resubmit species", repeated.observation_signals.is_empty())
 	var visit: Dictionary = ext.run_vision_research_pass({
 		"player_slot": 0, "remote_observation": false,
 		"country_slots": map.country_slot_arr, "explored": owned_only.explored_arr,
@@ -131,6 +141,13 @@ func _test_native_vision_research_boundary() -> void:
 	# The native pass requires the full owner/explored shapes; use a separate
 	# all-unowned map for the mobile-source parity check.
 	var mobile_map := _make_map(LF.PLAIN, VEG.NONE)
+	var lost: Dictionary = ext.run_vision_research_pass({
+		"player_slot": 0, "country_slots": mobile_map.country_slot_arr,
+		"explored": owned_only.explored_arr, "bio_occupancy_bits": occupancy,
+	})
+	_expect("lost sight does not sample explored cells", lost.observation_signals.is_empty())
+	_expect("growth after losing sight is hidden", ext.filter_bio_research_observations(
+		PackedInt32Array([foreign]), PackedInt32Array([20])).observation_cells.is_empty())
 	var mobile_reference := VisionSolver.solve(mobile_map, WorldData.new(), 0,
 		PackedInt32Array([source]))
 	var mobile_native: Dictionary = ext.run_vision_research_pass({
@@ -141,6 +158,9 @@ func _test_native_vision_research_boundary() -> void:
 		"fog_k": mobile_map.fog_k_arr, "bio_occupancy_bits": occupancy,
 	})
 	_expect("native military vision source succeeds", bool(mobile_native.get("ok", false)))
+	_expect("scout sight alone samples species without surveying resources",
+		mobile_native.observation_cells == PackedInt32Array([foreign])
+		and mobile_native.observation_signals == PackedInt32Array([20]))
 	_expect("native military vision matches fallback",
 		PackedByteArray(mobile_native.get("physical_visible", PackedByteArray())) ==
 		mobile_map.visible_arr)
@@ -155,7 +175,7 @@ func _test_native_vision_research_boundary() -> void:
 	var remote_cells: PackedInt32Array = remote.get("observation_cells", PackedInt32Array())
 	var remote_signals: PackedInt32Array = remote.get("observation_signals", PackedInt32Array())
 	_expect("capability backfills current visible foreign evidence",
-		remote_cells.has(foreign) and remote_signals.has(11) and remote_signals.has(20))
+		remote_cells.has(foreign) and remote_signals.has(11) and not remote_signals.has(20))
 	_expect("historical exploration is not remote evidence",
 		not remote_cells.has(distant) or int((remote.physical_visible as PackedByteArray)[distant]) != 0)
 

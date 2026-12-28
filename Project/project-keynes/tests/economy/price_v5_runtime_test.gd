@@ -99,7 +99,7 @@ func _test_low_price_budget(catalog: Dictionary, money: int, taxed: bool = false
 			stock[i] = 0
 	result = ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0]),
-		"signature_ids": PackedInt32Array([signatures.find("worker|default"), signatures.find("merchant|default")]),
+		"signature_ids": PackedInt32Array([signatures.find("industrial_worker|default"), signatures.find("merchant|default")]),
 		"population": PackedInt64Array([1, 1]),
 		"funds": PackedInt64Array([money, 0]),
 	}, {"price": price, "stock": stock})

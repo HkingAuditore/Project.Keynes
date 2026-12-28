@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"wool"
 display_name = "羊毛"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("soft_goods")
 category_id = &"spinnable_fiber"
 substitution_category_ids = PackedStringArray("spinnable_fiber", "natural_spinnable_fiber", "guild_textile_fiber", "primitive_clothing_material")
 technology_tags = PackedStringArray("industry.textile", "tech.motorized_agriculture", "tech.wool_husbandry")

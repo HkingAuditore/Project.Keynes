@@ -28,6 +28,7 @@ const STAT_META := {
 	# Trade
 	"country.trade.capacity_factor": {"label": "国内贸易运力", "lower_better": false, "kind": "pct"},
 	"country.trade.speed_factor": {"label": "国内贸易流通速度", "lower_better": false, "kind": "pct"},
+	"country.trade.loss_factor": {"label": "贸易运输损耗", "lower_better": true, "kind": "pct"},
 	"country.trade.good.wool.capacity_factor": {"label": "羊毛贸易运力", "lower_better": false, "kind": "pct"},
 	"country.trade.good.horses.speed_factor": {"label": "马匹贸易速度", "lower_better": false, "kind": "pct"},
 	"country.trade.good.spices.capacity_factor": {"label": "香料贸易运力", "lower_better": false, "kind": "pct"},

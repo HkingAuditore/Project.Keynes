@@ -34,6 +34,10 @@ extends Resource
 @export var trade_enabled: bool = true
 ## Q16 transport work required by one complete GOODS_SCALE unit per route-cost point.
 @export_range(1, 2147483647, 1) var transport_load_per_unit_q16: int = 65536
+## Q16 intrinsic transit-loss multiplier applied to effective route cost during
+## trade settlement. 65536 = 1.0 baseline, > 65536 = higher loss (perishable /
+## fragile), < 65536 = lower loss (durable bulk), 0 = lossless.
+@export_range(0, 524288, 1) var transit_loss_factor_q16: int = 65536
 
 ## Money subunits issued per complete GOODS_SCALE unit when a merchant accepts
 ## producer output. Only gold may configure a positive value.

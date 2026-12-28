@@ -328,6 +328,70 @@
                                 0, 1.0));
                 }
             }
+            if (_country_trade_loss_stat_id >= 0) {
+                _epoch_country_trade_loss_factor_q16[country] =
+                    modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,
+                        ModifierApi::COUNTRY, _country_trade_loss_stat_id,
+                        country_handle, 0, 1.0));
+            }
+            const size_t good_count = _good_ids.size();
+            const size_t tag_count = _good_loss_tag_ids.size();
+            if (_country_good_trade_loss_stat_ids.size() == good_count) {
+                for (size_t good = 0; good < good_count; ++good) {
+                    const int32_t loss_stat = _country_good_trade_loss_stat_ids[good];
+                    if (loss_stat >= 0) {
+                        const size_t good_index =
+                            static_cast<size_t>(country) * good_count + good;
+                        _epoch_country_good_trade_loss_factor_q16[good_index] =
+                            modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,
+                                ModifierApi::COUNTRY, loss_stat, country_handle,
+                                0, 1.0));
+                    }
+                }
+            }
+            if (_country_trade_loss_tag_stat_ids.size() == tag_count) {
+                for (size_t tag = 0; tag < tag_count; ++tag) {
+                    const int32_t tag_stat = _country_trade_loss_tag_stat_ids[tag];
+                    if (tag_stat >= 0) {
+                        const size_t tag_index =
+                            static_cast<size_t>(country) * tag_count + tag;
+                        _epoch_country_loss_tag_factor_q16[tag_index] =
+                            modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,
+                                ModifierApi::COUNTRY, tag_stat, country_handle,
+                                0, 1.0));
+                    }
+                }
+            }
+            const int64_t country_loss_q16 =
+                _epoch_country_trade_loss_factor_q16[country];
+            for (size_t good = 0; good < good_count; ++good) {
+                const size_t good_index =
+                    static_cast<size_t>(country) * good_count + good;
+                int64_t sat_loss = 0;
+                int64_t eff_loss = mul_div_sat(
+                    country_loss_q16,
+                    _epoch_country_good_trade_loss_factor_q16[good_index],
+                    Q16_ONE, sat_loss);
+                if (good + 1 < _good_loss_tag_offsets.size()) {
+                    for (int32_t k = _good_loss_tag_offsets[good];
+                         k < _good_loss_tag_offsets[good + 1]; ++k) {
+                        const int32_t tag =
+                            _good_loss_tag_indices[static_cast<size_t>(k)];
+                        const size_t tag_index =
+                            static_cast<size_t>(country) * tag_count +
+                            static_cast<size_t>(tag);
+                        if (tag_index < _epoch_country_loss_tag_factor_q16.size()) {
+                            eff_loss = mul_div_sat(
+                                eff_loss,
+                                _epoch_country_loss_tag_factor_q16[tag_index],
+                                Q16_ONE, sat_loss);
+                        }
+                    }
+                }
+                _epoch_country_good_effective_loss_factor_q16[good_index] =
+                    static_cast<int32_t>(std::clamp<int64_t>(
+                        eff_loss, 0, std::numeric_limits<int32_t>::max()));
+            }
             _epoch_country_construction_cost_factor_q16[country] =
                 modifier_factor_q16(
                     modifier_api::country_construction_cost_factor(*_modifier_runtime,

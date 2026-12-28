@@ -13,7 +13,7 @@ func _run() -> void:
 	const Contract = preload("res://scripts/game/save_archive_contract.gd")
 	for level in range(WorldDifficulty.COUNT):
 		var config := {"base": {"difficulty": level}}
-		var scope := int(level >= WorldDifficulty.HARD)
+		var scope := int(WorldDifficulty.preset(level).market_scope)
 		_expect("matching rules", Contract.world_rules_match(config, {"difficulty": level, "market_scope": scope}))
 		_expect("reject mixed market", not Contract.world_rules_match(config, {"difficulty": level, "market_scope": 1 - scope}))
 		_expect("reject different difficulty", not Contract.world_rules_match(config, {"difficulty": (level + 1) % 4, "market_scope": scope}))
@@ -30,7 +30,7 @@ func _run() -> void:
 	_expect("valid file can load", bool(Reader.read_container(_path(), true).ok))
 	for invalid in [{"difficulty": {}}, {"difficulty": null, "market_scope": 0},
 			{"difficulty": -1, "market_scope": 0}, {"difficulty": 4, "market_scope": 0},
-			{"difficulty": 1.5, "market_scope": 0}, {"difficulty": 1, "market_scope": 1},
+			{"difficulty": 1.5, "market_scope": 0}, {"difficulty": 1, "market_scope": 0},
 			{"difficulty": 2, "market_scope": 0}, {"difficulty": 3, "market_scope": 0}, {"market_scope": 1},
 			{"difficulty": 3, "market_scope": "1"}, {"difficulty": 1, "market_scope": false}]:
 		var mixed := header.duplicate(true)

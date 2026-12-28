@@ -645,14 +645,18 @@ func _refresh_player_prosperity() -> void:
 static func active_player_war_count(snapshot: Dictionary, player_slot: int) -> int:
 	if not bool(snapshot.get("ok", false)):
 		return 0
-	var slot := player_slot if player_slot >= 0 else int(snapshot.get("country", -1))
+	var slot := player_slot if player_slot >= 0 else int(snapshot.get("country_slot", -1))
 	if slot < 0:
 		return 0
 	var count := 0
 	for war in snapshot.get("wars", []):
-		if not (war is Dictionary) or not bool(war.get("active", false)):
+		if not (war is Dictionary):
 			continue
-		if int(war.get("attacker", -1)) == slot or int(war.get("defender", -1)) == slot:
+		if war.has("active") and not bool(war.get("active", false)):
+			continue
+		var attacker := int(war.get("attacker_slot", -1))
+		var defender := int(war.get("defender_slot", -1))
+		if attacker == slot or defender == slot:
 			count += 1
 	return count
 
@@ -663,11 +667,12 @@ func _refresh_military_war_state() -> void:
 			_military = _player_controller.get_military_facade()
 		elif _generator != null and _generator.has_method("get_military_facade"):
 			_military = _generator.get_military_facade()
-	if _military == null or not _military.has_method("snapshot"):
+	if _military == null or _player_country_handle <= 0 \
+			or not _military.has_method("country_snapshot"):
 		return
 	if _military.has_method("is_configured") and not _military.is_configured():
 		return
-	var snap: Dictionary = _military.snapshot()
+	var snap: Dictionary = _military.country_snapshot(_player_country_handle)
 	if not bool(snap.get("ok", false)):
 		return
 	_active_war_count = active_player_war_count(snap, _player_country_slot)

@@ -21,6 +21,8 @@ func _run() -> void:
 	_expect("default profile raises building goods output without changing recipe costs",
 		int(default_profile.get("building_output_efficiency_q16", 0)) ==
 		int(default_economy_resource.building_output_efficiency_q16))
+	_expect("default trade stock share offers ten percent per market and good",
+		int(default_profile.get("trade_max_stock_share_q16", 0)) == 6554)
 	var catalog: Dictionary = EconomyCatalogScript.compile_native_catalog()
 	_expect("catalog compiles", bool(catalog.get("ok", false)))
 	if not bool(catalog.get("ok", false)):

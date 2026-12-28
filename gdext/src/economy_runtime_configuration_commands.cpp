@@ -518,6 +518,12 @@ void NativeEconomyRuntime::drain_due_effect_pending_commands() {
     if (_epoch_active || _fatal || !_bootstrapped || _pending_commands.empty())
         return;
     const int64_t due_day = std::max(_current_day.get(), _last_committed_day.get());
+    // No due effect means no queue mutation. Swapping identical rows still
+    // rebuilds the canonical encoding of every retained military receipt.
+    if (std::none_of(_pending_commands.begin(), _pending_commands.end(),
+            [due_day](const Command &cmd) {
+                return cmd.effect_request_id != 0 && cmd.effective_day <= due_day;
+            })) return;
     std::vector<Command> kept;
     kept.reserve(_pending_commands.size());
     for (const Command &command : _pending_commands) {

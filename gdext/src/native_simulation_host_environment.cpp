@@ -110,6 +110,7 @@ NativeSimulationHost::executor_environment_for_day(int64_t day) {
 const char *NativeSimulationHost::stage_prepare_environment(DayExecution &day) {
     if (!_world_environment) return nullptr;
     const char *error = nullptr;
+    _world_environment->sample_ecology(_climate_authority.store());
     _world_environment->prepare(day.plan.context.day + 1, day.plan.context.input_generation + 1,
         _climate_authority, _economy_modifier_view, _economy_production_runtime,
         annual_development_enabled(), error);

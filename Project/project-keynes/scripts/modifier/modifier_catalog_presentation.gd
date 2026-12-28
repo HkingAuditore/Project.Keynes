@@ -10,6 +10,15 @@ const ResourceProfileRegistryScript = preload(
 	"res://scripts/data/resource_profile_registry.gd")
 
 const Q16_ONE := 65536
+const TRADE_LOSS_TAG_DISPLAY_NAMES := {
+	"perishable": "生鲜易腐品",
+	"staple_bulk": "大宗粮农",
+	"durable_bulk": "耐久大宗矿材",
+	"fragile": "易碎与精密品",
+	"liquid_volatile": "液体与危化品",
+	"soft_goods": "织物与纸品",
+	"manufactured_durable": "耐久制成品",
+}
 const STAT_DISPLAY_NAMES := {
 	"country.economy_output_factor": "全社会经济产出",
 	"country.production.input_factor": "全社会生产投入",
@@ -48,6 +57,7 @@ const STAT_DISPLAY_NAMES := {
 	"country.ideology.school_strength_factor.harmony": "调和理念强度",
 	"country.trade.capacity_factor": "国内贸易容量",
 	"country.trade.speed_factor": "贸易速度",
+	"country.trade.loss_factor": "贸易运输损耗",
 	"country.military.supply_consumption_factor": "补给消耗",
 	"country.military.organization_recovery_factor": "组织度恢复",
 	"country.military.occupation_tax_efficiency": "占领税效率",
@@ -108,6 +118,7 @@ const IDEOLOGY_PLAIN_STAT_NAMES := {
 	"country.resource.use_factor": "全社会自然资源耗用",
 	"country.trade.capacity_factor": "国内贸易容量",
 	"country.trade.speed_factor": "贸易速度",
+	"country.trade.loss_factor": "贸易运输损耗",
 	"country.resource.arable_land.managed_generation_factor": "旱地承载力人工恢复速度",
 	"country.resource.freshwater_fish.managed_generation_factor": "淡水鱼群自然恢复速度",
 	"country.resource.timber.managed_generation_factor": "木材自然恢复速度",
@@ -269,6 +280,13 @@ static func _describe_stat_key(stat_key: String) -> Dictionary:
 			var class_label := String(DisplayNames.POLITICAL_CLASS_DISPLAY_NAMES.get(
 				parts[2], parts[2]))
 			return {"label": "%s满意度" % class_label, "unit": UNIT_POINTS}
+		# country.trade.loss_tag.<tag>_factor
+		if parts[0] == "country" and parts[1] == "trade" and parts[2] == "loss_tag":
+			var tag_tail := _strip_suffix(parts[3], "_factor")
+			if tag_tail.is_empty():
+				return {}
+			return {"label": "%s 运输损耗" % String(TRADE_LOSS_TAG_DISPLAY_NAMES.get(tag_tail, tag_tail)),
+				"unit": UNIT_FACTOR}
 		# country.resource.<stable_id>.<use_factor|managed_generation_factor>
 		if parts[0] == "country" and parts[1] == "resource":
 			var resource_name := display_name_of(&"resource", parts[2])
@@ -301,6 +319,11 @@ static func _describe_stat_key(stat_key: String) -> Dictionary:
 				parts[3], parts[3]))
 			return {"label": "%s%s损失" % [profile_name,
 				String(HAZARD_DISPLAY_NAMES.get(hazard, hazard))], "unit": UNIT_FACTOR}
+		# country.trade.good.<good_id>.loss_factor
+		if parts[0] == "country" and parts[1] == "trade" and parts[2] == "good" \
+				and parts[4] == "loss_factor":
+			return {"label": "%s 运输损耗" % display_name_of(&"good", parts[3]),
+				"unit": UNIT_FACTOR}
 		# country.tax.<kind>.<stable_id>.rate_bp
 		if parts[0] == "country" and parts[1] == "tax" and parts[4] == "rate_bp":
 			var target := parts[3]

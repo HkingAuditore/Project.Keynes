@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"fertilizer"
 display_name = "肥料"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("staple_bulk")
 category_id = &"fertilizer"
 substitution_category_ids = PackedStringArray("fertilizer")
 technology_tags = PackedStringArray("industry.chemicals", "tech.crop_rotation", "tech.synthetic_fertilizer")

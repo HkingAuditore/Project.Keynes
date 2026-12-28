@@ -29,7 +29,7 @@ const ENTER_SCALE := 0.94
 
 const SAME_CELL_COLUMNS := [
 	{"id": "name", "label": "番号", "expand": true, "min_width": 92.0},
-	{"id": "heads", "label": "兵力", "width": 58.0, "kind": "number"},
+	{"id": "heads", "label": "兵力", "width": 64.0, "kind": "number"},
 	{"id": "owner", "label": "归属", "width": 72.0, "optional": true},
 ]
 const ENGAGEMENT_COLUMNS := [
@@ -39,8 +39,8 @@ const ENGAGEMENT_COLUMNS := [
 ]
 const FRONT_ARMY_COLUMNS := [
 	{"id": "name", "label": "番号", "expand": true, "min_width": 92.0},
-	{"id": "heads", "label": "兵力", "width": 58.0, "kind": "number"},
-	{"id": "power", "label": "战力", "width": 54.0, "optional": true},
+	{"id": "heads", "label": "兵力", "width": 64.0, "kind": "number"},
+	{"id": "power", "label": "战力", "width": 60.0, "optional": true},
 	{"id": "owner", "label": "归属", "width": 108.0, "optional": true},
 ]
 

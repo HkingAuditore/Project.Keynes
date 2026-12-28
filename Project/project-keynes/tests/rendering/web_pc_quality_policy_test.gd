@@ -286,17 +286,25 @@ func _check_web_hidpi_ui_scaling() -> void:
 	_expect("excessive web_dpr override is clamped to 4.0",
 		is_equal_approx(scaling._resolve_web_dpr(), 4.0))
 
-	# Verify fit_cap math directly against window size: never crushes logical viewport below 1600x960.
+	# Verify desktop CANVAS_ITEMS + EXPAND scaling against 1600x960 baseline without double-scaling web_dpr.
 	var win := DisplayServer.window_get_size()
 	if win.x <= 0 or win.y <= 0:
 		win = Vector2i(1600, 960)
+	var ref_size := Vector2i(960, 1600) if win.y > win.x else Vector2i(1600, 960)
 	scaling.set_qa_override({"profile": "desktop", "web_dpr": 2.0})
 	scaling.configure(100)
-	var expected_cap := maxf(1.0, minf(float(win.x) / 1600.0, float(win.y) / 960.0))
-	var expected_scale := clampf(minf(2.0, expected_cap), 1.0, 4.0)
-	_expect("HiDPI desktop-web device_scale matches fit-capped DPR without shrinking below 1600x960",
-		is_equal_approx(scaling.total_scale(), expected_scale)
-		and root.content_scale_mode == Window.CONTENT_SCALE_MODE_DISABLED)
+	var expected_base := maxf(minf(float(win.x) / float(ref_size.x), float(win.y) / float(ref_size.y)), 0.01)
+	_expect("Desktop scaling uses CANVAS_ITEMS + EXPAND at 1600x960 baseline without double-scaling web_dpr",
+		is_equal_approx(scaling.total_scale(), expected_base)
+		and root.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		and root.content_scale_aspect == Window.CONTENT_SCALE_ASPECT_EXPAND
+		and root.content_scale_size == ref_size
+		and is_equal_approx(root.content_scale_factor, 1.0))
+
+	scaling.configure(125)
+	_expect("Desktop user UI scale percent multiplies base_stretch cleanly",
+		is_equal_approx(scaling.total_scale(), expected_base * 1.25)
+		and is_equal_approx(root.content_scale_factor, 1.25))
 
 	scaling.clear_qa_override()
 	scaling.free()

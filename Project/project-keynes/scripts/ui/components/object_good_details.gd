@@ -148,10 +148,10 @@ static func _trade_order_columns(owner: ObjectDetailDialog) -> Array:
 	return [
 		{"id": "dir", "label": "方向", "width": 42.0},
 		{"id": "counterpart", "label": "对端", "expand": true, "min_width": 78.0},
-		{"id": "quantity", "label": "数量", "width": 52.0, "kind": "number"},
+		{"id": "quantity", "label": "数量", "width": 60.0, "kind": "number"},
 		{"id": "price", "label": "单价", "width": 92.0, "kind": "money", "optional": true},
-		{"id": "route", "label": "行程", "width": 82.0, "kind": "bar"},
-		{"id": "status", "label": "状态", "width": 44.0, "optional": true},
+		{"id": "route", "label": "行程", "width": 96.0, "kind": "bar"},
+		{"id": "status", "label": "状态", "width": 54.0, "optional": true},
 	]
 
 

@@ -604,6 +604,19 @@ func _check_dossier_scene(model: Dictionary, city_cell: int) -> void:
 		dossier.gdp_band_visible() and dossier.kpi_strip_visible())
 	_expect("overview narrows to one column",
 		(dossier.page("overview").get_node("%Columns") as GridContainer).columns == 1)
+	# The science panel passes stable ids, not ledger row numbers. Never
+	# silently substitute the most profitable building or the first good.
+	dossier.focus_technology_subject("good", "copper_ore")
+	_expect("technology link selects copper ore and exposes its chain",
+		market_page._selected_cell.get("id", "") == "copper_ore" and market_page._btn_good_chain.visible)
+	dossier.focus_technology_subject("good", "__missing__")
+	_expect("unknown technology good has no substitute", market_page._selected_cell.is_empty())
+	dossier.focus_technology_subject("building", "copper_ore_collector")
+	_expect("technology link selects the requested building",
+		industry_page._selected_row.get("stable_id", "") == "copper_ore_collector")
+	dossier.focus_technology_subject("building", "__missing__")
+	_expect("unknown technology building has no substitute", industry_page._selected_row.is_empty())
+	dossier.clear_technology_focus()
 	dossier.queue_free()
 
 

@@ -337,19 +337,33 @@ int32_t NativeEconomyRuntime::consumption_living_standard_level(int32_t slot) co
     const size_t base = static_cast<size_t>(slot) * SAT_DIM_COUNT;
     const auto dim = [&](int32_t d) { return population_store().satisfaction_dims[base + d]; };
     const uint8_t mask = satisfaction_applicable_mask(slot);
-    if (dim(SAT_DIM_SUBSISTENCE) < 32768) return 0;
-    if (dim(SAT_DIM_SUBSISTENCE) < 52429) return 1;
-    if (dim(SAT_DIM_SUBSISTENCE) < 62259 ||
-        ((mask & 2U) && dim(SAT_DIM_BASIC) < 32768)) return 2;
-    // Require 75% basic-living coverage (rather than 90%) to advance beyond
-    // "secure" (3): with the 1/8 worst-need blend below, a single missing
-    // non-survival basic item (e.g. soap or edible oil) still lowers the score
-    // visibly without mathematically capping otherwise-affluent cohorts at 3.
-    if (((mask & 2U) && dim(SAT_DIM_BASIC) < 49152) ||
-        !(mask & 4U) || dim(SAT_DIM_COMFORT) < 32768) return 3;
-    if (dim(SAT_DIM_COMFORT) < 58982) return 4;
-    if ((mask & 8U) && dim(SAT_DIM_LUXURY) >= 52429) return 6;
-    return 5;
+    constexpr auto percent = [](int value) { return (value * Q16_ONE + 50) / 100; };
+    struct Minimum {
+        int32_t survival, basic, comfort, luxury;
+    };
+    static constexpr Minimum thresholds[] = {
+        {percent(60), percent(15), 0, 0},                     // 挣扎
+        {percent(80), percent(35), percent(10), 0},           // 贫困
+        {percent(95), percent(60), percent(25), 0},           // 温饱
+        {percent(98), percent(80), percent(50), percent(10)}, // 小康
+        {percent(99), percent(90), percent(75), percent(40)}, // 富裕
+        {percent(99), percent(95), percent(90), percent(80)}, // 奢华
+    };
+    // 不适用的维度在上限内豁免，适用但零满足的维度仍按实际值检查。
+    const bool basic = mask & (1U << SAT_DIM_BASIC);
+    const bool comfort = mask & (1U << SAT_DIM_COMFORT);
+    const bool luxury = mask & (1U << SAT_DIM_LUXURY);
+    int32_t level = 0;
+    for (const Minimum &minimum : thresholds) {
+        if (dim(SAT_DIM_SUBSISTENCE) < minimum.survival ||
+            (basic ? dim(SAT_DIM_BASIC) < minimum.basic : level >= 2) ||
+            (comfort ? dim(SAT_DIM_COMFORT) < minimum.comfort : level >= 3) ||
+            (luxury ? dim(SAT_DIM_LUXURY) < minimum.luxury : level >= 4)) {
+            break;
+        }
+        ++level;
+    }
+    return level;
 }
 
 int64_t NativeEconomyRuntime::update_cohort_satisfaction(

@@ -580,6 +580,7 @@ func _on_chip_pressed(index: int) -> void:
 	var kind := String(FILTER_CHAPTERS.get(_chapter, ""))
 	if kind.is_empty() or index >= _chips.size():
 		return
+	clear_technology_focus()
 	_filters[kind] = _chips[index].get_meta("filter_id")
 	_refresh_filters()
 	_refresh_page()
@@ -624,6 +625,20 @@ func _on_page_navigate(chapter_id: String, payload: Dictionary) -> void:
 
 func _on_locate_requested(cell: int) -> void:
 	locate_cell_requested.emit(cell)
+
+
+func clear_technology_focus() -> void:
+	for chapter in ["market", "industry"]:
+		if _pages.has(chapter):
+			_pages[chapter].clear_technology_focus()
+
+
+func focus_technology_subject(kind: String, stable_id: String) -> void:
+	var chapter := "market" if kind == "good" else "industry"
+	_scroll_by_chapter[chapter] = 0
+	set_scope(-1)
+	_on_page_navigate(chapter, {"focus": {"technology_subject": stable_id}, "sector": -1, "group": ""})
+	_viewport.scroll_vertical = 0
 
 
 func focus_industry_building(type_id: int) -> void:

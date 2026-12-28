@@ -115,6 +115,8 @@ const TECHNOLOGY_STATS := [
 	# era baselines (district limit count & movement-cost radius in kTerrainCostScale).
 	["country.admin.district_limit_bonus", 0.0, 24.0],
 	["country.admin.district_radius_bonus", 0.0, 500.0],
+	# Trade transit loss multiplier (1.0 baseline, < 1.0 lower loss, 0.0 lossless).
+	["country.trade.loss_factor", 0.0, 8.0],
 ]
 
 ## Cell-level military stats (design §16.1 DerivedCellFront, `group_handle = cell`).

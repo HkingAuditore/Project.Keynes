@@ -375,7 +375,7 @@ static func _validate_command_args(
 				if ditem.is_empty() or not _tax_item_exists(facade, dkind, ditem):
 					return _result(false, "invalid_tax_item", "税目无效。")
 			if id != COMMAND_ADMIN_DISTRICT_TAX_CLEAR_OVERRIDE:
-				var dmode := int(args.get("assessment_mode", 0))
+				var dmode := _tax_assessment_mode(args)
 				if dmode != 0 and dmode != 1:
 					return _result(false, "invalid_tax_mode", "税率计量模式无效。")
 				var drate := int(args.get("rate_basis_points", args.get("rate", 0)))

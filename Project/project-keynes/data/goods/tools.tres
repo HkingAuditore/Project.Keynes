@@ -6,10 +6,11 @@
 script = ExtResource("1")
 id = &"tools"
 display_name = "金属工具"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"tools"
 substitution_category_ids = PackedStringArray("tools")
 technology_tags = PackedStringArray("industry.tools", "tech.iron_smelting", "tech.machine_tools")
 production_quality_level = 3
 default_price = 52000
 reference_max_price = 2600000
+transit_loss_factor_q16 = 49152

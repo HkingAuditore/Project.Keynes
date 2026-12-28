@@ -140,6 +140,7 @@ Dictionary DCWorldExt::run_research_signal_generation_pass(const Dictionary &kno
     }
     const int n = int(n64);
     (void)seed;
+    const PackedByteArray terrain = knobs.get("terrain", PackedByteArray());
     const PackedByteArray vegetation = knobs.get("generation_vegetation", PackedByteArray());
     const PackedByteArray landform = knobs.get("landform", PackedByteArray());
     const PackedByteArray rivers = knobs.get("has_river", PackedByteArray());
@@ -149,13 +150,15 @@ Dictionary DCWorldExt::run_research_signal_generation_pass(const Dictionary &kno
     const PackedFloat32Array moisture = knobs.get("moisture", PackedFloat32Array());
     const PackedFloat32Array elevation = knobs.get("elevation", PackedFloat32Array());
     const PackedInt32Array signal_ids = knobs.get("signal_ids", PackedInt32Array());
-    if (vegetation.size() != n || landform.size() != n || rivers.size() != n ||
+    if (terrain.size() != n || vegetation.size() != n || landform.size() != n || rivers.size() != n ||
         volcanoes.size() != n || water.size() != n || temperature.size() != n ||
         moisture.size() != n || elevation.size() != n || signal_ids.size() != 21) {
         out["reason"] = String("research_signal_generation_input_shape_invalid");
         return out;
     }
     // Landform-only CSR. Bio occupancy is seeded after resource bootstrap.
+    constexpr uint8_t kTerrainOasis = 23; // TerrainType.TERRAIN.OASIS
+    const uint8_t *terrain_ids = terrain.ptr();
     const uint8_t *veg = vegetation.ptr();
     const uint8_t *lf = landform.ptr();
     const uint8_t *riv = rivers.ptr();
@@ -228,7 +231,7 @@ Dictionary DCWorldExt::run_research_signal_generation_pass(const Dictionary &kno
             if (grass && dry_land) scratch.push_back(sid[15]);
             if (cold && !forest) scratch.push_back(sid[16]);
             if (cold && forest) scratch.push_back(sid[17]);
-            if (arid && (riv[cell] != 0 || wetland)) scratch.push_back(sid[18]);
+            if (terrain_ids[cell] == kTerrainOasis) scratch.push_back(sid[18]);
             if (highland) scratch.push_back(sid[19]);
             if ((coast || highland) && !forest) scratch.push_back(sid[20]);
         }

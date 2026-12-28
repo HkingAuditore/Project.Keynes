@@ -6,9 +6,10 @@
 script = ExtResource("1")
 id = &"autonomous_systems"
 display_name = "自主系统"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"autonomous_systems"
 substitution_category_ids = PackedStringArray("autonomous_systems")
 technology_tags = PackedStringArray("tech.autonomous_systems")
 default_price = 220000
 reference_max_price = 11000000
+transit_loss_factor_q16 = 81920

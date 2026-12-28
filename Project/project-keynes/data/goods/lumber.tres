@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"lumber"
 display_name = "木材"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"lumber"
 substitution_category_ids = PackedStringArray("lumber", "classical_construction", "industrial_construction")
 technology_tags = PackedStringArray("industry.forestry", "tech.steam_sawmilling", "tech.timber_sawing", "tech.water_power")
@@ -14,3 +14,4 @@ default_price = 18000
 reference_max_price = 900000
 price_adjust_q16 = 1536
 demand_price_elasticity_q16 = 49152
+transit_loss_factor_q16 = 32768

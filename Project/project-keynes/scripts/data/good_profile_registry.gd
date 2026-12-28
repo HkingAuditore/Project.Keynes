@@ -88,6 +88,7 @@ static func compile_native_columns() -> Dictionary:
 	var merchant_buy_factor := PackedInt32Array()
 	var trade_enabled := PackedInt32Array()
 	var transport_load_per_unit_q16 := PackedInt32Array()
+	var transit_loss_factor_q16 := PackedInt32Array()
 	var category_ids := PackedStringArray()
 	var substitution_category_offsets := PackedInt32Array([0])
 	var substitution_category_ids := PackedStringArray()
@@ -151,7 +152,8 @@ static func compile_native_columns() -> Dictionary:
 		var normalized_semantic_tags := PackedStringArray()
 		for tag in p.get("semantic_tags") as PackedStringArray:
 			var normalized := String(tag).strip_edges()
-			if normalized.is_empty() or normalized_semantic_tags.has(normalized):
+			if normalized.is_empty() or normalized_semantic_tags.has(normalized) \
+					or not _is_valid_semantic_tag(normalized):
 				return {"ok": false, "reason": "invalid good semantic tag: %s" % stable_id}
 			normalized_semantic_tags.append(normalized)
 		normalized_semantic_tags.sort()
@@ -195,8 +197,12 @@ static func compile_native_columns() -> Dictionary:
 		var load := int(p.get("transport_load_per_unit_q16"))
 		if load <= 0:
 			return {"ok": false, "reason": "invalid transport load: %s" % stable_id}
+		var loss_factor := int(p.get("transit_loss_factor_q16"))
+		if loss_factor < 0 or loss_factor > 524288:
+			return {"ok": false, "reason": "invalid transit loss factor: %s" % stable_id}
 		trade_enabled.append(1 if storage_mode == "stock" and bool(p.get("trade_enabled")) else 0)
 		transport_load_per_unit_q16.append(load)
+		transit_loss_factor_q16.append(loss_factor)
 	return {
 		"ok": true,
 		"good_ids": ids,
@@ -234,4 +240,18 @@ static func compile_native_columns() -> Dictionary:
 		"good_merchant_buy_factor_q16": merchant_buy_factor,
 		"good_trade_enabled": trade_enabled,
 		"good_transport_load_per_unit_q16": transport_load_per_unit_q16,
+		"good_transit_loss_factor_q16": transit_loss_factor_q16,
 	}
+
+
+static func _is_valid_semantic_tag(tag: String) -> bool:
+	if tag.is_empty():
+		return false
+	for i in range(tag.length()):
+		var code := tag.unicode_at(i)
+		var is_lower := code >= 97 and code <= 122
+		var is_digit := code >= 48 and code <= 57
+		var is_underscore := code == 95
+		if not (is_lower or is_digit or is_underscore):
+			return false
+	return true

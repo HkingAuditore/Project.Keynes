@@ -535,6 +535,7 @@ static func compile(context) -> Dictionary:
 	var market_v10_columns := catalog.duplicate(true)
 	market_v10_columns.erase("good_trade_enabled")
 	market_v10_columns.erase("good_transport_load_per_unit_q16")
+	market_v10_columns.erase("good_transit_loss_factor_q16")
 	var market_v10_v8_columns := market_v10_columns.duplicate(true)
 	market_v10_v8_columns.erase("profession_technology_tag_offsets")
 	market_v10_v8_columns.erase("profession_technology_tags")

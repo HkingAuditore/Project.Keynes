@@ -323,8 +323,15 @@ func _apply_layout() -> void:
 	_roster_card.visible = not _drill or not _detail_open
 	_sheet_card.visible = not _drill or _detail_open
 	_back_button.visible = _drill
+	_roster_card.custom_minimum_size.x = 0.0 if _drill else 300.0
 	_roster_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _drill else Control.SIZE_FILL
+	if _sheet_card.get("content_margin") != null:
+		_sheet_card.content_margin = Vector4(12, 10, 12, 10) if _drill else Vector4(20, 14, 20, 12)
 	_main_row.add_theme_constant_override("separation", 0 if _drill else (10 if size.x < 860.0 else 18))
+	var tight_header := _drill and size.x < 460.0
+	_crest.custom_minimum_size = Vector2(36, 36) if tight_header else Vector2(46, 46)
+	_locate_button.custom_minimum_size = Vector2(64, 32) if tight_header else Vector2(76, 32)
+	_opinion_tag.add_theme_font_size_override("font_size", 15 if tight_header else 19)
 	_kpi_strip.columns = 3 if (_drill or size.x < 920.0) else 6
 	%TariffGrid.columns = 1 if (_drill or size.x < 920.0) else 2
 	_market_prices.set_compact(_drill or size.x < 920.0)

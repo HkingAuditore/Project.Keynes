@@ -35,6 +35,7 @@ file_logging/enable_file_logging.template=true
 window/size/viewport_width=1600
 window/size/viewport_height=960
 window/size/mode=2
+window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=6
 window/handheld/quit_on_go_back=false

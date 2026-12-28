@@ -1,10 +1,12 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/technology_detail_card.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://scenes/ui/icon_badge.tscn" id="2_icon"]
 [ext_resource type="Script" path="res://scripts/ui/components/technology_fact_sheet.gd" id="3_facts"]
 [ext_resource type="Script" path="res://scripts/ui/components/technology_progress_block.gd" id="4_progress"]
 [ext_resource type="PackedScene" path="res://scenes/ui/insight_list.tscn" id="5_insights"]
+
+[ext_resource type="Script" path="res://scripts/ui/components/technology_condition_list.gd" id="6_conditions"]
 
 [node name="TechnologyDetailCard" type="PanelContainer"]
 size_flags_horizontal = 3
@@ -17,6 +19,38 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 
+[node name="Header" type="HBoxContainer" parent="Column"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="HeaderIcon" parent="Column/Header" instance=ExtResource("2_icon")]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 34)
+layout_mode = 2
+size_flags_vertical = 0
+
+[node name="Titles" type="VBoxContainer" parent="Column/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="StateLabel" type="Label" parent="Column/Header/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+autowrap_mode = 1
+
+[node name="NameLabel" type="Label" parent="Column/Header/Titles"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 1
+theme_type_variation = &"PKDossierHeading"
+theme_override_font_sizes/font_size = 34
+
+[node name="HeaderRule" type="HSeparator" parent="Column"]
+layout_mode = 2
+
 [node name="Scroll" type="ScrollContainer" parent="Column"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -28,38 +62,6 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
-
-[node name="Header" type="HBoxContainer" parent="Column/Scroll/Body"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 10
-
-[node name="HeaderIcon" parent="Column/Scroll/Body/Header" instance=ExtResource("2_icon")]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(34, 34)
-layout_mode = 2
-size_flags_vertical = 0
-
-[node name="Titles" type="VBoxContainer" parent="Column/Scroll/Body/Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 2
-
-[node name="StateLabel" type="Label" parent="Column/Scroll/Body/Header/Titles"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"PKDossierKicker"
-autowrap_mode = 1
-
-[node name="NameLabel" type="Label" parent="Column/Scroll/Body/Header/Titles"]
-unique_name_in_owner = true
-layout_mode = 2
-autowrap_mode = 1
-theme_type_variation = &"PKDossierHeading"
-theme_override_font_sizes/font_size = 34
-
-[node name="HeaderRule" type="HSeparator" parent="Column/Scroll/Body"]
-layout_mode = 2
 
 [node name="Placeholder" type="Label" parent="Column/Scroll/Body"]
 unique_name_in_owner = true
@@ -79,11 +81,14 @@ layout_mode = 2
 autowrap_mode = 3
 theme_type_variation = &"PKDossierBody"
 
-[node name="EffectTitle" type="Label" parent="Column/Scroll/Body/DetailBlock"]
+[node name="EffectTitle" type="Button" parent="Column/Scroll/Body/DetailBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "掌握后效果"
-theme_type_variation = &"PKDossierKicker"
+toggle_mode = true
+alignment = 0
+autowrap_mode = 3
+custom_minimum_size = Vector2(0, 36)
 
 [node name="Effects" parent="Column/Scroll/Body/DetailBlock" instance=ExtResource("5_insights")]
 unique_name_in_owner = true
@@ -127,13 +132,17 @@ size_flags_horizontal = 3
 mouse_filter = 2
 script = ExtResource("3_facts")
 
-[node name="ConditionTitle" type="Label" parent="Column/Scroll/Body/DetailBlock"]
+[node name="ConditionTitle" type="Button" parent="Column/Scroll/Body/DetailBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "研究条件"
-theme_type_variation = &"PKDossierKicker"
+toggle_mode = true
+alignment = 0
+autowrap_mode = 3
+custom_minimum_size = Vector2(0, 36)
 
-[node name="Conditions" parent="Column/Scroll/Body/DetailBlock" instance=ExtResource("5_insights")]
+[node name="Conditions" type="VBoxContainer" parent="Column/Scroll/Body/DetailBlock"]
+script = ExtResource("6_conditions")
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -149,11 +158,14 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 3
 
-[node name="HardSuccessorTitle" type="Label" parent="Column/Scroll/Body/DetailBlock"]
+[node name="HardSuccessorTitle" type="Button" parent="Column/Scroll/Body/DetailBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "完成后可解锁"
-theme_type_variation = &"PKDossierKicker"
+toggle_mode = true
+alignment = 0
+autowrap_mode = 3
+custom_minimum_size = Vector2(0, 36)
 
 [node name="HardSuccessors" type="VBoxContainer" parent="Column/Scroll/Body/DetailBlock"]
 unique_name_in_owner = true

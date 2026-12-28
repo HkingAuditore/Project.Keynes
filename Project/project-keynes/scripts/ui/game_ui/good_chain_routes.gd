@@ -53,7 +53,7 @@ static func on_building_jump_requested(
 		host,
 		action: String,
 		type_id: int,
-		_stable_id: String,
+		stable_id: String,
 		_sector_id: String,
 		_building_name: String
 ) -> void:
@@ -62,6 +62,9 @@ static func on_building_jump_requested(
 	close(host)
 	host.open_country_section("economy", "industry")
 	var dossier := _economy_dossier(host)
+	if dossier != null and not stable_id.is_empty() and host._country_panel.has_method("has_technology_origin") and host._country_panel.has_technology_origin():
+		dossier.focus_technology_subject("building", stable_id)
+		return
 	if dossier != null and dossier.has_method("focus_industry_building"):
 		dossier.focus_industry_building(type_id)
 		dossier.call_deferred("focus_industry_building", type_id)

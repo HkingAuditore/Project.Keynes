@@ -286,7 +286,8 @@ void claim_uncovered_cells_for_district(
         int32_t radius_cost,
         const std::vector<AdminDistrictSpec> &country_districts,
         int32_t district_id,
-        AdminDistrictOverrideMap &io_overrides) {
+        AdminDistrictOverrideMap &io_overrides,
+        const AdminDistrictManualReleaseMap &manual_releases) {
     const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
     if (cell_count <= 0 || country_slot < 0 || district_id <= 0) return;
     const int32_t spec_idx = district_index_in(country_districts, district_id);
@@ -309,6 +310,11 @@ void claim_uncovered_cells_for_district(
         if (reachable[idx] == 0u) continue;
         if (cell_country_slot[idx] != country_slot) continue;
         if (cell_is_seat(country_districts, c)) continue;
+        const auto released = manual_releases.find(c);
+        if (released != manual_releases.end() &&
+            released->second == country_slot) {
+            continue;
+        }
         const auto existing = io_overrides.find(c);
         // Never steal a cell that already belongs to any valid district of this country.
         if (existing != io_overrides.end() &&
@@ -326,7 +332,8 @@ void claim_uncovered_cells_for_country(
         uint8_t water_capability,
         int32_t radius_cost,
         const std::vector<AdminDistrictSpec> &country_districts,
-        AdminDistrictOverrideMap &io_overrides) {
+        AdminDistrictOverrideMap &io_overrides,
+        const AdminDistrictManualReleaseMap &manual_releases) {
     const int32_t cell_count = static_cast<int32_t>(cell_country_slot.size());
     if (cell_count <= 0 || country_slot < 0 || country_districts.empty()) return;
     if (!topology.valid() || topology.cell_count != cell_count) return;
@@ -340,6 +347,11 @@ void claim_uncovered_cells_for_country(
         if (cell_country_slot[idx] != country_slot) continue;
         const int32_t did = nearest[idx];
         if (did <= 0 || cell_is_seat(country_districts, c)) continue;
+        const auto released = manual_releases.find(c);
+        if (released != manual_releases.end() &&
+            released->second == country_slot) {
+            continue;
+        }
         const auto existing = io_overrides.find(c);
         if (existing != io_overrides.end() &&
             district_listed(country_districts, existing->second)) {
@@ -569,7 +581,9 @@ AdminAssignmentVerdict admin_district_check_assignment(
 }
 
 AdminAssignmentVerdict admin_district_check_release(
+        const AdminDistrictTopology &topology,
         const AdminDistrictOverrideMap &overrides,
+        const AdminDistrictManualReleaseMap &manual_releases,
         const std::vector<int32_t> &cell_country_slot,
         int32_t country_slot,
         const std::vector<AdminDistrictSpec> &country_districts,
@@ -579,13 +593,22 @@ AdminAssignmentVerdict admin_district_check_release(
         cell_country_slot[static_cast<size_t>(cell)] != country_slot) {
         return AdminAssignmentVerdict::CELL_INVALID;
     }
+    if (topology.valid() && topology.cell_count == cell_count &&
+        topology.is_land[static_cast<size_t>(cell)] == 0u) {
+        return AdminAssignmentVerdict::CELL_INVALID;
+    }
     if (cell_is_seat(country_districts, cell)) {
         return AdminAssignmentVerdict::CENTER_PROTECTED;
     }
-    const auto found = overrides.find(cell);
-    if (found == overrides.end() ||
-        !district_listed(country_districts, found->second)) {
+    const auto released = manual_releases.find(cell);
+    if (released != manual_releases.end() &&
+        released->second == country_slot) {
         return AdminAssignmentVerdict::NOOP;
+    }
+    const auto found = overrides.find(cell);
+    if (found != overrides.end() &&
+        !district_listed(country_districts, found->second)) {
+        return AdminAssignmentVerdict::CELL_INVALID;
     }
     return AdminAssignmentVerdict::OK;
 }

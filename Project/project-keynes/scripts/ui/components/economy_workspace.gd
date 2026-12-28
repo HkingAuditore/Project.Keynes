@@ -574,8 +574,8 @@ func _item_draft_key(kind: String, item_id: String) -> String:
 	return TaxCommands._item_draft_key(self, kind, item_id)
 
 
-func _confirm_spin(key: String, kind: String) -> void:
-	TaxCommands._confirm_spin(self, key, kind)
+func _confirm_spin(key: String, kind: String, prev_mode: int = -1, prev_rate: int = 0) -> void:
+	TaxCommands._confirm_spin(self, key, kind, prev_mode, prev_rate)
 
 
 func _default_mode(kind: String) -> int:
@@ -595,8 +595,8 @@ func _clear_override(kind: String, item_id: String) -> void:
 
 
 func _submit_rate(kind: String, item_id: String, rate: int, is_default: bool,
-		mode: int = TAX_MODE_PERCENT_BP) -> void:
-	TaxCommands._submit_rate(self, kind, item_id, rate, is_default, mode)
+		mode: int = TAX_MODE_PERCENT_BP, rollback_mode: int = -1, rollback_rate: int = 0) -> void:
+	TaxCommands._submit_rate(self, kind, item_id, rate, is_default, mode, rollback_mode, rollback_rate)
 
 
 func _refresh_override_frame(card: Dictionary) -> void:

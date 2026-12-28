@@ -11,6 +11,8 @@ signal session_pause_changed(active: bool)
 signal locate_cell_requested(cell: int)
 signal map_pick_requested(payload: Dictionary)
 
+const TouchUI = preload("res://scripts/ui/touch_ui.gd")
+const ViewportProfile = preload("res://scripts/ui/viewport_profile.gd")
 const CountryCrestScript = preload("res://scripts/ui/components/diplomacy/crest.gd")
 const CountryRowScript = preload("res://scripts/ui/components/diplomacy/country_row.gd")
 
@@ -20,6 +22,10 @@ const CARD_MAX_WIDTH := 860.0
 const CARD_MIN_WIDTH := 540.0
 const CARD_MAX_HEIGHT := 620.0
 const CARD_MIN_HEIGHT := 460.0
+const CARD_PORTRAIT_MAX_HEIGHT := 920.0
+const CARD_COMPACT_WIDTH := 700.0
+const CARD_ULTRA_NARROW_WIDTH := 420.0
+const CRAMPED_HEIGHT := 540.0
 
 const TAB_SPECS := [
 	{"id": "cash", "label": "现金", "icon": &"metric.treasury"},
@@ -39,10 +45,21 @@ var _our_cells: Array = []
 var _their_cells: Array = []
 var _session_active := false
 var _anim_tween: Tween = null
+var _compact_layout := false
+var _ultra_narrow := false
+var _cramped_height := false
+var _card_size := Vector2(CARD_MAX_WIDTH, CARD_MAX_HEIGHT)
 
 var _backdrop: ColorRect
 var _center: CenterContainer
 var _card: PanelContainer
+var _card_margin: MarginContainer
+var _root_col: VBoxContainer
+var _header_box: VBoxContainer
+var _header_top: HBoxContainer
+var _header_pills_row: HFlowContainer
+var _header_meta: HBoxContainer
+var _header_pills_inline: HBoxContainer
 var _our_crest: Control
 var _our_name_label: Label
 var _their_crest: Control
@@ -52,6 +69,9 @@ var _opinion_label: Label
 var _rep_pill: PanelContainer
 var _rep_label: Label
 
+var _body_scroll: ScrollContainer
+var _body_col: VBoxContainer
+var _offer_columns: BoxContainer
 var _give_panel: PanelContainer
 var _give_accent: ColorRect
 var _give_total_label: Label
@@ -61,16 +81,27 @@ var _want_accent: ColorRect
 var _want_total_label: Label
 var _want_box: VBoxContainer
 
+var _palette_bar: BoxContainer
+var _tabs_row: HBoxContainer
+var _palette_bar_spacer: Control
 var _tab_buttons: Dictionary = {}
-var _palette_context_box: HBoxContainer
+var _palette_context_box: HFlowContainer
+var _palette_frame: PanelContainer
+var _palette_pad: MarginContainer
+var _palette_scroll: ScrollContainer
 var _palette_box: VBoxContainer
 
+var _footer_box: BoxContainer
+var _top_readout: BoxContainer
 var _meter_bar: _TradeMeterBar
 var _eval_status_label: Label
 var _eval_delta_pill: PanelContainer
 var _eval_delta_label: Label
 var _eval_numbers_label: Label
 var _eval_ratio_label: Label
+var _meter_spacer: Control
+var _footer_actions_inline: HBoxContainer
+var _footer_actions_wrap: HFlowContainer
 var _balance_button: Button
 var _clear_button: Button
 var _submit_button: Button
@@ -192,9 +223,167 @@ func _update_card_size() -> void:
 	if vp.x <= 1.0 or vp.y <= 1.0:
 		var rect := get_viewport_rect()
 		vp = rect.size if rect.size.x > 1.0 else Vector2(1280.0, 720.0)
-	var w := clampf(vp.x - 64.0, minf(CARD_MIN_WIDTH, vp.x - 24.0), CARD_MAX_WIDTH)
-	var h := clampf(vp.y - 56.0, minf(CARD_MIN_HEIGHT, vp.y - 24.0), CARD_MAX_HEIGHT)
-	_card.custom_minimum_size = Vector2(w, h)
+	var safe := TouchUI.safe_insets()
+	var safe_l := maxf(0.0, float(safe.get("left", 0.0)))
+	var safe_r := maxf(0.0, float(safe.get("right", 0.0)))
+	var safe_t := maxf(0.0, float(safe.get("top", 0.0)))
+	var safe_b := maxf(0.0, float(safe.get("bottom", 0.0)))
+	if _center != null:
+		_center.offset_left = safe_l
+		_center.offset_top = safe_t
+		_center.offset_right = -safe_r
+		_center.offset_bottom = -safe_b
+	var avail_w := maxf(240.0, vp.x - safe_l - safe_r)
+	var avail_h := maxf(240.0, vp.y - safe_t - safe_b)
+	var portrait := ViewportProfile.is_portrait_size(Vector2(avail_w, avail_h))
+	var tight_x := portrait or avail_w < 740.0
+	var pad_x := 24.0 if tight_x else 64.0
+	var pad_y := 24.0 if avail_h < CRAMPED_HEIGHT else (32.0 if portrait else 56.0)
+	var w := clampf(avail_w - pad_x, minf(320.0 if tight_x else CARD_MIN_WIDTH, avail_w - 16.0), CARD_MAX_WIDTH)
+	var max_h := minf(avail_h - 16.0, CARD_PORTRAIT_MAX_HEIGHT) if portrait else CARD_MAX_HEIGHT
+	var h := clampf(avail_h - pad_y, minf(220.0 if avail_h < CRAMPED_HEIGHT else CARD_MIN_HEIGHT, avail_h - 16.0), max_h)
+	_card_size = Vector2(w, h)
+	_card.custom_minimum_size = _card_size
+	var next_compact := w < CARD_COMPACT_WIDTH
+	var next_ultra := w < CARD_ULTRA_NARROW_WIDTH
+	var next_cramped := avail_h < CRAMPED_HEIGHT
+	var layout_changed := next_compact != _compact_layout or next_ultra != _ultra_narrow or next_cramped != _cramped_height
+	_compact_layout = next_compact
+	_ultra_narrow = next_ultra
+	_cramped_height = next_cramped
+	_apply_responsive_layout()
+	if layout_changed and visible and not _sheet.is_empty():
+		_rebuild_palette()
+		_refresh_trade()
+
+
+func _apply_responsive_layout() -> void:
+	if _card_margin == null:
+		return
+	var mx := 10 if _ultra_narrow else (14 if _compact_layout else 22)
+	var my := 10 if (_cramped_height or _ultra_narrow) else (12 if _compact_layout else 16)
+	_card_margin.add_theme_constant_override("margin_left", mx)
+	_card_margin.add_theme_constant_override("margin_right", mx)
+	_card_margin.add_theme_constant_override("margin_top", my)
+	_card_margin.add_theme_constant_override("margin_bottom", my)
+	if _root_col != null:
+		_root_col.add_theme_constant_override("separation", 6 if _cramped_height else (8 if _compact_layout else 12))
+
+	if _header_pills_inline != null and _header_pills_row != null and _opinion_pill != null and _rep_pill != null:
+		var target_parent: Control = _header_pills_row if _compact_layout else _header_pills_inline
+		for pill in [_opinion_pill, _rep_pill]:
+			if pill.get_parent() != target_parent:
+				if pill.get_parent() != null:
+					pill.get_parent().remove_child(pill)
+				target_parent.add_child(pill)
+		_header_pills_inline.visible = not _compact_layout
+		_header_pills_row.visible = _compact_layout
+	if _our_name_label != null and _their_name_label != null:
+		var name_flags := Control.SIZE_EXPAND_FILL if _compact_layout else Control.SIZE_FILL
+		_our_name_label.size_flags_horizontal = name_flags
+		_their_name_label.size_flags_horizontal = name_flags
+		_our_name_label.clip_text = _compact_layout
+		_their_name_label.clip_text = _compact_layout
+		_our_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _compact_layout else TextServer.OVERRUN_NO_TRIMMING
+		_their_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _compact_layout else TextServer.OVERRUN_NO_TRIMMING
+		var name_font := 15 if _ultra_narrow else (17 if _compact_layout else 20)
+		if _compact_layout:
+			_our_name_label.add_theme_font_size_override("font_size", name_font)
+			_their_name_label.add_theme_font_size_override("font_size", name_font)
+		else:
+			_our_name_label.remove_theme_font_size_override("font_size")
+			_their_name_label.remove_theme_font_size_override("font_size")
+	if _our_crest != null and _their_crest != null:
+		var crest_sz := Vector2(26, 26) if _ultra_narrow else (Vector2(30, 30) if _compact_layout else Vector2(34, 34))
+		_our_crest.custom_minimum_size = crest_sz
+		_their_crest.custom_minimum_size = crest_sz
+
+	if _body_scroll != null:
+		var allow_body_scroll := _cramped_height or (_compact_layout and _card_size.y < 600.0)
+		_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if allow_body_scroll else ScrollContainer.SCROLL_MODE_DISABLED
+	if _body_col != null:
+		_body_col.add_theme_constant_override("separation", 6 if _cramped_height else (8 if _compact_layout else 12))
+
+	if _offer_columns != null:
+		_offer_columns.vertical = _compact_layout
+		_offer_columns.add_theme_constant_override("separation", 6 if _cramped_height else (8 if _compact_layout else 12))
+		var offer_h := 162.0
+		if _compact_layout:
+			offer_h = 152.0 if _cramped_height else clampf(_card_size.y * 0.27, 156.0, 240.0)
+		elif _cramped_height:
+			offer_h = 108.0
+		_offer_columns.custom_minimum_size = Vector2(0, offer_h)
+		for side_panel in [_give_panel, _want_panel]:
+			if side_panel != null:
+				side_panel.custom_minimum_size = Vector2(0, 72 if _compact_layout else 0)
+
+	if _palette_bar != null:
+		_palette_bar.vertical = _compact_layout
+		_palette_bar.add_theme_constant_override("separation", 6 if _compact_layout else 6)
+	if _palette_bar_spacer != null:
+		_palette_bar_spacer.visible = not _compact_layout
+	if _tabs_row != null:
+		_tabs_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact_layout else Control.SIZE_FILL
+	for k in _tab_buttons:
+		var tbtn := _tab_buttons[k] as Button
+		tbtn.custom_minimum_size = Vector2(0 if _compact_layout else 84, 34 if TouchUI.is_touch() else 32)
+		tbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact_layout else Control.SIZE_FILL
+		tbtn.clip_text = _compact_layout and not _ultra_narrow
+		if _ultra_narrow:
+			tbtn.add_theme_font_size_override("font_size", 13)
+			tbtn.add_theme_constant_override("h_separation", 2)
+			for s_name in [&"normal", &"hover", &"pressed", &"focus"]:
+				ViewportProfile.apply_compact_stylebox_margins(tbtn, s_name, true, 5.0, 4.0, 5.0, 4.0)
+			for spec in TAB_SPECS:
+				if String(spec.id) == String(k):
+					tbtn.icon = null
+					tbtn.text = String(spec.label)
+					break
+		else:
+			tbtn.remove_theme_font_size_override("font_size")
+			tbtn.remove_theme_constant_override("h_separation")
+			for s_name in [&"normal", &"hover", &"pressed", &"focus"]:
+				ViewportProfile.apply_compact_stylebox_margins(tbtn, s_name, false, 0.0, 0.0, 0.0, 0.0)
+			for spec in TAB_SPECS:
+				if String(spec.id) == String(k):
+					IconButton.apply_with_text(tbtn, StringName(spec.icon), String(spec.label), IconButton.SMALL)
+					break
+	if _palette_frame != null:
+		_palette_frame.custom_minimum_size = Vector2(0, 140 if (_cramped_height or (_compact_layout and _card_size.y < 600.0)) else 0)
+	if _palette_pad != null:
+		var p_pad := 8 if _compact_layout else 10
+		_palette_pad.add_theme_constant_override("margin_left", p_pad)
+		_palette_pad.add_theme_constant_override("margin_right", p_pad)
+		_palette_pad.add_theme_constant_override("margin_top", p_pad)
+		_palette_pad.add_theme_constant_override("margin_bottom", p_pad)
+
+	if _footer_box != null:
+		_footer_box.vertical = _compact_layout
+		_footer_box.add_theme_constant_override("separation", 8 if _compact_layout else 14)
+	if _meter_spacer != null:
+		_meter_spacer.visible = not _compact_layout
+	if _top_readout != null:
+		_top_readout.vertical = _compact_layout
+		_top_readout.add_theme_constant_override("separation", 2 if _compact_layout else 8)
+	if _footer_actions_inline != null and _footer_actions_wrap != null:
+		var action_parent: Control = _footer_actions_wrap if _compact_layout else _footer_actions_inline
+		for btn in [_balance_button, _clear_button, _submit_button]:
+			if btn != null and btn.get_parent() != action_parent:
+				if btn.get_parent() != null:
+					btn.get_parent().remove_child(btn)
+				action_parent.add_child(btn)
+		_footer_actions_inline.visible = not _compact_layout
+		_footer_actions_wrap.visible = _compact_layout
+	if _eval_status_label != null:
+		_eval_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact_layout else Control.SIZE_FILL
+		_eval_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _compact_layout else TextServer.OVERRUN_NO_TRIMMING
+		_eval_status_label.clip_text = _compact_layout
+	if _submit_button != null:
+		_submit_button.custom_minimum_size = Vector2(104 if _ultra_narrow else 118, 38 if TouchUI.is_touch() else 36)
+	if _balance_button != null:
+		_balance_button.custom_minimum_size = Vector2(0, 38 if TouchUI.is_touch() else 36)
+	if _clear_button != null:
+		_clear_button.custom_minimum_size = Vector2(56 if _ultra_narrow else 64, 38 if TouchUI.is_touch() else 36)
 
 
 # ── UI 构建 ──────────────────────────────────────────────────────────────
@@ -220,37 +409,55 @@ func _build_ui() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_center.add_child(_card)
 
-	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 22)
-	margin.add_theme_constant_override("margin_right", 22)
-	margin.add_theme_constant_override("margin_top", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
-	_card.add_child(margin)
+	_card_margin = MarginContainer.new()
+	_card_margin.add_theme_constant_override("margin_left", 22)
+	_card_margin.add_theme_constant_override("margin_right", 22)
+	_card_margin.add_theme_constant_override("margin_top", 16)
+	_card_margin.add_theme_constant_override("margin_bottom", 16)
+	_card.add_child(_card_margin)
 
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	margin.add_child(root)
+	_root_col = VBoxContainer.new()
+	_root_col.add_theme_constant_override("separation", 12)
+	_card_margin.add_child(_root_col)
 
-	_build_header(root)
-	root.add_child(_make_rule())
-	_build_offer_columns(root)
-	_build_palette_section(root)
-	root.add_child(_make_rule())
-	_build_footer(root)
+	_build_header(_root_col)
+	_root_col.add_child(_make_rule())
+
+	_body_scroll = ScrollContainer.new()
+	_body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_root_col.add_child(_body_scroll)
+
+	_body_col = VBoxContainer.new()
+	_body_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_col.add_theme_constant_override("separation", 12)
+	_body_scroll.add_child(_body_col)
+
+	_build_offer_columns(_body_col)
+	_build_palette_section(_body_col)
+	_root_col.add_child(_make_rule())
+	_build_footer(_root_col)
 	_update_card_size()
 
 
 func _build_header(parent: VBoxContainer) -> void:
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 10)
-	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	parent.add_child(header)
+	_header_box = VBoxContainer.new()
+	_header_box.add_theme_constant_override("separation", 6)
+	parent.add_child(_header_box)
+
+	_header_top = HBoxContainer.new()
+	_header_top.add_theme_constant_override("separation", 10)
+	_header_top.alignment = BoxContainer.ALIGNMENT_CENTER
+	_header_box.add_child(_header_top)
 
 	# 左侧：双国徽对峙
 	var parties := HBoxContainer.new()
 	parties.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	parties.add_theme_constant_override("separation", 8)
-	header.add_child(parties)
+	parties.add_theme_constant_override("separation", 6)
+	_header_top.add_child(parties)
 
 	_our_crest = CountryCrestScript.new()
 	_our_crest.custom_minimum_size = Vector2(34, 34)
@@ -260,6 +467,8 @@ func _build_header(parent: VBoxContainer) -> void:
 	_our_name_label = Label.new()
 	_our_name_label.theme_type_variation = &"PKDossierHeading"
 	_our_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_our_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_our_name_label.clip_text = true
 	parties.add_child(_our_name_label)
 
 	var handshake := IconBadge.new()
@@ -276,22 +485,28 @@ func _build_header(parent: VBoxContainer) -> void:
 	_their_name_label = Label.new()
 	_their_name_label.theme_type_variation = &"PKDossierHeading"
 	_their_name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_their_name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_their_name_label.clip_text = true
 	parties.add_child(_their_name_label)
 
 	# 右侧：精炼关系胶囊 + 图标关闭按钮
-	var meta := HBoxContainer.new()
-	meta.add_theme_constant_override("separation", 8)
-	header.add_child(meta)
+	_header_meta = HBoxContainer.new()
+	_header_meta.add_theme_constant_override("separation", 8)
+	_header_top.add_child(_header_meta)
+
+	_header_pills_inline = HBoxContainer.new()
+	_header_pills_inline.add_theme_constant_override("separation", 8)
+	_header_meta.add_child(_header_pills_inline)
 
 	var op_pair := _make_pill()
 	_opinion_pill = op_pair.panel
 	_opinion_label = op_pair.label
-	meta.add_child(_opinion_pill)
+	_header_pills_inline.add_child(_opinion_pill)
 
 	var rep_pair := _make_pill()
 	_rep_pill = rep_pair.panel
 	_rep_label = rep_pair.label
-	meta.add_child(_rep_pill)
+	_header_pills_inline.add_child(_rep_pill)
 
 	var close_btn := Button.new()
 	close_btn.custom_minimum_size = Vector2(34, 34)
@@ -299,23 +514,30 @@ func _build_header(parent: VBoxContainer) -> void:
 	IconButton.apply(close_btn, &"action.close", IconButton.SMALL, "关闭双边交易")
 	UIAnimation.bind_tactile_button(close_btn)
 	close_btn.pressed.connect(close)
-	meta.add_child(close_btn)
+	_header_meta.add_child(close_btn)
+
+	_header_pills_row = HFlowContainer.new()
+	_header_pills_row.visible = false
+	_header_pills_row.add_theme_constant_override("h_separation", 6)
+	_header_pills_row.add_theme_constant_override("v_separation", 4)
+	_header_box.add_child(_header_pills_row)
 
 
 func _build_offer_columns(parent: VBoxContainer) -> void:
-	var columns := HBoxContainer.new()
-	columns.custom_minimum_size = Vector2(0, 162)
-	columns.size_flags_vertical = Control.SIZE_FILL
-	columns.add_theme_constant_override("separation", 12)
-	parent.add_child(columns)
+	_offer_columns = BoxContainer.new()
+	_offer_columns.vertical = false
+	_offer_columns.custom_minimum_size = Vector2(0, 162)
+	_offer_columns.size_flags_vertical = Control.SIZE_FILL
+	_offer_columns.add_theme_constant_override("separation", 12)
+	parent.add_child(_offer_columns)
 
-	var give_parts := _make_side_column(columns, "我方提供", UITokens.DOSSIER_BRASS)
+	var give_parts := _make_side_column(_offer_columns, "我方提供", UITokens.DOSSIER_BRASS)
 	_give_panel = give_parts.panel
 	_give_accent = give_parts.accent
 	_give_total_label = give_parts.total
 	_give_box = give_parts.list
 
-	var want_parts := _make_side_column(columns, "对方提供", UITokens.DOSSIER_SLATE)
+	var want_parts := _make_side_column(_offer_columns, "对方提供", UITokens.DOSSIER_SLATE)
 	_want_panel = want_parts.panel
 	_want_accent = want_parts.accent
 	_want_total_label = want_parts.total
@@ -383,13 +605,14 @@ func _make_side_column(parent: Control, title: String, accent_color: Color) -> D
 
 func _build_palette_section(parent: VBoxContainer) -> void:
 	# 顶部：紧凑分段标签 + 右侧上下文工具槽
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 6)
-	parent.add_child(bar)
+	_palette_bar = BoxContainer.new()
+	_palette_bar.vertical = false
+	_palette_bar.add_theme_constant_override("separation", 6)
+	parent.add_child(_palette_bar)
 
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 4)
-	bar.add_child(tabs)
+	_tabs_row = HBoxContainer.new()
+	_tabs_row.add_theme_constant_override("separation", 4)
+	_palette_bar.add_child(_tabs_row)
 
 	for spec in TAB_SPECS:
 		var btn := Button.new()
@@ -398,95 +621,117 @@ func _build_palette_section(parent: VBoxContainer) -> void:
 		btn.theme_type_variation = &"PKDossierChip"
 		IconButton.apply_with_text(btn, StringName(spec.icon), String(spec.label), IconButton.SMALL)
 		btn.pressed.connect(_select_tab.bind(String(spec.id)))
-		tabs.add_child(btn)
+		_tabs_row.add_child(btn)
 		_tab_buttons[String(spec.id)] = btn
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(spacer)
+	_palette_bar_spacer = Control.new()
+	_palette_bar_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_palette_bar.add_child(_palette_bar_spacer)
 
-	_palette_context_box = HBoxContainer.new()
-	_palette_context_box.add_theme_constant_override("separation", 6)
-	bar.add_child(_palette_context_box)
+	_palette_context_box = HFlowContainer.new()
+	_palette_context_box.add_theme_constant_override("h_separation", 6)
+	_palette_context_box.add_theme_constant_override("v_separation", 4)
+	_palette_bar.add_child(_palette_context_box)
 
 	# 筹码库内容容器
-	var frame := PanelContainer.new()
-	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	frame.add_theme_stylebox_override("panel", _make_well_style(Color(0.955, 0.915, 0.81, 0.55), 6))
-	parent.add_child(frame)
+	_palette_frame = PanelContainer.new()
+	_palette_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_palette_frame.add_theme_stylebox_override("panel", _make_well_style(Color(0.955, 0.915, 0.81, 0.55), 6))
+	parent.add_child(_palette_frame)
 
-	var pad := MarginContainer.new()
-	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pad.add_theme_constant_override("margin_left", 10)
-	pad.add_theme_constant_override("margin_right", 10)
-	pad.add_theme_constant_override("margin_top", 10)
-	pad.add_theme_constant_override("margin_bottom", 10)
-	frame.add_child(pad)
+	_palette_pad = MarginContainer.new()
+	_palette_pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_palette_pad.add_theme_constant_override("margin_left", 10)
+	_palette_pad.add_theme_constant_override("margin_right", 10)
+	_palette_pad.add_theme_constant_override("margin_top", 10)
+	_palette_pad.add_theme_constant_override("margin_bottom", 10)
+	_palette_frame.add_child(_palette_pad)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	pad.add_child(scroll)
+	_palette_scroll = ScrollContainer.new()
+	_palette_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_palette_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_palette_pad.add_child(_palette_scroll)
 
 	_palette_box = VBoxContainer.new()
 	_palette_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_palette_box.add_theme_constant_override("separation", 8)
-	scroll.add_child(_palette_box)
+	_palette_scroll.add_child(_palette_box)
 
 
 func _build_footer(parent: VBoxContainer) -> void:
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 14)
-	parent.add_child(footer)
+	_footer_box = BoxContainer.new()
+	_footer_box.vertical = false
+	_footer_box.add_theme_constant_override("separation", 14)
+	parent.add_child(_footer_box)
 
 	# 左侧：可视化成交天平与极简读数
 	var meter_col := VBoxContainer.new()
 	meter_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meter_col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meter_col.add_theme_constant_override("separation", 5)
-	footer.add_child(meter_col)
+	_footer_box.add_child(meter_col)
 
-	var top_readout := HBoxContainer.new()
-	top_readout.add_theme_constant_override("separation", 8)
-	meter_col.add_child(top_readout)
+	_top_readout = BoxContainer.new()
+	_top_readout.vertical = false
+	_top_readout.add_theme_constant_override("separation", 8)
+	meter_col.add_child(_top_readout)
+
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 8)
+	status_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_readout.add_child(status_row)
 
 	_eval_status_label = Label.new()
 	_eval_status_label.theme_type_variation = &"PKDossierBody"
 	_eval_status_label.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 	_eval_status_label.add_theme_font_size_override("font_size", 15)
-	top_readout.add_child(_eval_status_label)
+	_eval_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_eval_status_label.clip_text = true
+	status_row.add_child(_eval_status_label)
 
 	var delta_pair := _make_pill()
 	_eval_delta_pill = delta_pair.panel
 	_eval_delta_label = delta_pair.label
 	_eval_delta_pill.visible = false
-	top_readout.add_child(_eval_delta_pill)
+	status_row.add_child(_eval_delta_pill)
 
-	var meter_spacer := Control.new()
-	meter_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_readout.add_child(meter_spacer)
+	_meter_spacer = Control.new()
+	_meter_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_readout.add_child(_meter_spacer)
+
+	var nums_row := HBoxContainer.new()
+	nums_row.add_theme_constant_override("separation", 8)
+	_top_readout.add_child(nums_row)
 
 	_eval_numbers_label = Label.new()
 	_eval_numbers_label.theme_type_variation = &"PKDossierCaption"
 	_eval_numbers_label.add_theme_font_override("font", UITokens.dossier_font("numeral"))
 	_eval_numbers_label.add_theme_font_size_override("font_size", 13)
-	top_readout.add_child(_eval_numbers_label)
+	nums_row.add_child(_eval_numbers_label)
 
 	_eval_ratio_label = Label.new()
 	_eval_ratio_label.theme_type_variation = &"PKDossierCaption"
 	_eval_ratio_label.add_theme_font_size_override("font_size", 13)
-	top_readout.add_child(_eval_ratio_label)
+	nums_row.add_child(_eval_ratio_label)
 
 	_meter_bar = _TradeMeterBar.new()
 	_meter_bar.custom_minimum_size = Vector2(0, 8)
 	_meter_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	meter_col.add_child(_meter_bar)
 
-	# 右侧：操作按钮
-	var actions := HBoxContainer.new()
-	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	actions.add_theme_constant_override("separation", 8)
-	footer.add_child(actions)
+	# 右侧：操作按钮（桌面单行，窄屏/竖屏自动换行）
+	_footer_actions_inline = HBoxContainer.new()
+	_footer_actions_inline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_footer_actions_inline.add_theme_constant_override("separation", 8)
+	_footer_box.add_child(_footer_actions_inline)
+
+	_footer_actions_wrap = HFlowContainer.new()
+	_footer_actions_wrap.visible = false
+	_footer_actions_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_footer_actions_wrap.alignment = FlowContainer.ALIGNMENT_END
+	_footer_actions_wrap.add_theme_constant_override("h_separation", 8)
+	_footer_actions_wrap.add_theme_constant_override("v_separation", 6)
+	_footer_box.add_child(_footer_actions_wrap)
 
 	_balance_button = Button.new()
 	_balance_button.text = "补足配平"
@@ -494,7 +739,7 @@ func _build_footer(parent: VBoxContainer) -> void:
 	_balance_button.theme_type_variation = &"PKSlipButton"
 	UIAnimation.bind_tactile_button(_balance_button)
 	_balance_button.pressed.connect(_apply_balance_cash)
-	actions.add_child(_balance_button)
+	_footer_actions_inline.add_child(_balance_button)
 
 	_clear_button = Button.new()
 	_clear_button.text = "清空"
@@ -505,7 +750,7 @@ func _build_footer(parent: VBoxContainer) -> void:
 		_items.clear()
 		_refresh_trade()
 		_rebuild_palette())
-	actions.add_child(_clear_button)
+	_footer_actions_inline.add_child(_clear_button)
 
 	_submit_button = Button.new()
 	_submit_button.custom_minimum_size = Vector2(118, 36)
@@ -513,7 +758,7 @@ func _build_footer(parent: VBoxContainer) -> void:
 	IconButton.apply_with_text(_submit_button, &"country.diplomacy", "发送提议", IconButton.SMALL, "递交双边交易提议")
 	UIAnimation.bind_tactile_button(_submit_button)
 	_submit_button.pressed.connect(_on_submit_pressed)
-	actions.add_child(_submit_button)
+	_footer_actions_inline.add_child(_submit_button)
 
 
 func _populate_header() -> void:
@@ -599,8 +844,10 @@ func _build_cash_palette() -> void:
 	pill_row.add_child(treasury_pill.label)
 	_palette_context_box.add_child(treasury_pill.panel)
 
-	var grid := HBoxContainer.new()
-	grid.add_theme_constant_override("separation", 12)
+	var grid := GridContainer.new()
+	grid.columns = 1 if (_compact_layout or _card_size.x < 850.0) else 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 8)
 	_palette_box.add_child(grid)
 
 	for pair in [[0, "我方支付", UITokens.DOSSIER_BRASS], [1, "要求对方", UITokens.DOSSIER_SLATE]]:
@@ -633,26 +880,41 @@ func _build_cash_palette() -> void:
 			pair[2] if cur > 0 else UITokens.DOSSIER_INK_MUTED)
 		head.add_child(amount_lbl)
 
-		var btn_row := HBoxContainer.new()
-		btn_row.add_theme_constant_override("separation", 5)
-		col.add_child(btn_row)
-
-		for delta in [50, 200, 1000, 5000]:
-			var btn := Button.new()
-			btn.text = "+%d" % delta
-			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn.custom_minimum_size = Vector2(0, 30)
-			btn.theme_type_variation = &"PKSlipButton"
-			btn.pressed.connect(_add_cash.bind(side, int(delta)))
-			btn_row.add_child(btn)
-
 		var zero_btn := Button.new()
-		zero_btn.custom_minimum_size = Vector2(30, 30)
+		zero_btn.custom_minimum_size = Vector2(30, 32 if TouchUI.is_touch() else 30)
 		zero_btn.theme_type_variation = &"PKIconButton"
 		zero_btn.disabled = cur <= 0
 		IconButton.apply(zero_btn, &"action.reset", IconButton.SMALL, "归零")
 		zero_btn.pressed.connect(_clear_cash)
-		btn_row.add_child(zero_btn)
+
+		if _ultra_narrow:
+			head.add_child(zero_btn)
+			var btn_grid := GridContainer.new()
+			btn_grid.columns = 2
+			btn_grid.add_theme_constant_override("h_separation", 6)
+			btn_grid.add_theme_constant_override("v_separation", 5)
+			col.add_child(btn_grid)
+			for delta in [50, 200, 1000, 5000]:
+				var btn := Button.new()
+				btn.text = "+%d" % delta
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.custom_minimum_size = Vector2(0, 34 if TouchUI.is_touch() else 32)
+				btn.theme_type_variation = &"PKSlipButton"
+				btn.pressed.connect(_add_cash.bind(side, int(delta)))
+				btn_grid.add_child(btn)
+		else:
+			var btn_row := HBoxContainer.new()
+			btn_row.add_theme_constant_override("separation", 5)
+			col.add_child(btn_row)
+			for delta in [50, 200, 1000, 5000]:
+				var btn := Button.new()
+				btn.text = "+%d" % delta
+				btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				btn.custom_minimum_size = Vector2(0, 32 if TouchUI.is_touch() else 30)
+				btn.theme_type_variation = &"PKSlipButton"
+				btn.pressed.connect(_add_cash.bind(side, int(delta)))
+				btn_row.add_child(btn)
+			btn_row.add_child(zero_btn)
 
 
 func _build_cells_palette() -> void:
@@ -718,9 +980,9 @@ func _build_cells_palette() -> void:
 				_rebuild_palette())
 			filter_row.add_child(dbtn)
 
-	# 2 列地块网格
+	# 地块网格：桌面 2 列，窄屏/竖屏 1 列
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _compact_layout else 2
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	_palette_box.add_child(grid)
@@ -788,7 +1050,7 @@ func _build_cells_palette() -> void:
 func _build_treaties_palette() -> void:
 	var dip: Dictionary = _sheet.get("diplomacy", {})
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _compact_layout else 2
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 6)
 	_palette_box.add_child(grid)
@@ -819,6 +1081,7 @@ func _build_treaties_palette() -> void:
 
 		var lbl := Label.new()
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lbl.theme_type_variation = &"PKDossierBody"
 		lbl.add_theme_font_size_override("font_size", 14)
 		lbl.text = String(spec.label)
@@ -839,8 +1102,10 @@ func _build_treaties_palette() -> void:
 
 func _build_policy_palette() -> void:
 	var dip: Dictionary = _sheet.get("diplomacy", {})
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 12)
+	var cols := GridContainer.new()
+	cols.columns = 1 if _compact_layout else 2
+	cols.add_theme_constant_override("h_separation", 12)
+	cols.add_theme_constant_override("v_separation", 8)
 	_palette_box.add_child(cols)
 
 	var groups := [
@@ -893,6 +1158,7 @@ func _build_policy_palette() -> void:
 
 			var lbl := Label.new()
 			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			lbl.theme_type_variation = &"PKDossierBody"
 			lbl.add_theme_font_size_override("font_size", 14)
 			lbl.text = String(p.label)

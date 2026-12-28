@@ -9,11 +9,12 @@ func _run_ui() -> void:
 	root.size = Vector2i(1280, 720)
 	var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
 	var runtime := _configured_world(compiled, 4020, true, false,
-		{"funds": 20000000000, "fixed_demand": true, "block_comfort": true})
+		{"funds": 20000000000, "fixed_demand": true, "full_grade": true, "no_luxury": true})
 	_run_cycle(runtime, 0)
 	var snapshot: Dictionary = runtime.get_population_cell_snapshot(0)
 	var explained: Dictionary = runtime.explain_cohort_satisfaction(snapshot.handles[0])
 	var dims: PackedInt32Array = explained.dim_values_q16
+	_expect("fully supplied households without luxury demand reach 小康", int(explained.living_standard_level) == 4)
 	var vm := CellInspectorViewModel.new()
 	var rows: Array = vm._satisfaction_dimension_rows(dims, 8, 0, int(explained.worst_dimension_id))
 	var values: PackedFloat32Array = vm._cohort_satisfaction_dims_float(dims, 8, 0)
@@ -29,7 +30,7 @@ func _run_ui() -> void:
 	_expect("inapplicable population does not dilute dimension averages", averages[2] > 0.999)
 	var row := {
 		"population": "400 人", "population_raw": 400, "employed_raw": 0,
-		"wealth": "人均 5000", "living_level": int(explained.living_standard_level), "living_standard": "温饱",
+		"wealth": "人均 5000", "living_level": int(explained.living_standard_level), "living_standard": "小康",
 		"satisfaction": "%.1f%%" % (float(explained.composite_q16) * 100.0 / 65536.0),
 		"satisfaction_float": float(explained.composite_q16) / 65536.0,
 		"satisfaction_rows": rows, "satisfaction_dims_float": values,

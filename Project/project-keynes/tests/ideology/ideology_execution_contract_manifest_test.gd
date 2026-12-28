@@ -586,7 +586,8 @@ func _slot(slots: Array, slot_id: String) -> Dictionary:
 func _write_slot(manifest: Array, pkid: PackedByteArray) -> Dictionary:
 	var header := {
 		"country_name": "execution contract fixture",
-		"difficulty": WorldDifficulty.DEFAULT, "market_scope": 0,
+		"difficulty": WorldDifficulty.DEFAULT,
+		"market_scope": WorldDifficulty.preset(WorldDifficulty.DEFAULT).market_scope,
 		"day": 1,
 		"seed": 7,
 		"width": 8,

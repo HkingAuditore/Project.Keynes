@@ -81,10 +81,11 @@ func _run_valid_ack_flow(compiled: Dictionary) -> void:
 
 	var save_worker := _start_paused_save_worker(ext, 1, "valid")
 	var pending_save: Dictionary = ext.request_runtime_save(9101)
-	_expect("pending peer intent blocks runtime save",
+	_expect("pending peer intent blocks runtime save before checkpoint capture",
 		not bool(pending_save.get("ok", true))
+		and not bool(pending_save.get("pending", true))
 		and String(pending_save.get("code", "")) ==
-			"country_checkpoint_peer_pending")
+			"country_worker_save_barrier")
 	_stop_save_worker(ext, save_worker)
 
 	var wrong_session := _result_for(intent, RESULT_READY)
@@ -250,10 +251,11 @@ func _run_rejection_retry_flow(compiled: Dictionary) -> void:
 
 	var save_worker := _start_paused_save_worker(ext, 1, "rejection")
 	var rejected_save: Dictionary = ext.request_runtime_save(9102)
-	_expect("rejected peer retry barrier blocks runtime save",
+	_expect("rejected peer retry barrier blocks runtime save before checkpoint capture",
 		not bool(rejected_save.get("ok", true))
+		and not bool(rejected_save.get("pending", true))
 		and String(rejected_save.get("code", "")) ==
-			"country_checkpoint_peer_rejected_retry_pending")
+			"country_worker_save_barrier")
 	_stop_save_worker(ext, save_worker)
 
 	var service: Dictionary = ext.run_country_slice({"day_index": 1})

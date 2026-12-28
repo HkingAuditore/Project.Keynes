@@ -51,6 +51,65 @@ void pod_claim_newly_owned_cell_for_country(
     state.cell_district_override.assign(overrides.begin(), overrides.end());
 }
 
+void pod_claim_uncovered_cells_for_country(
+        pk::RuntimeCountryPodSnapshot &state,
+        const pk::RuntimeCountryPodCatalog &catalog,
+        int32_t slot) {
+    if (slot < 0 || slot >= static_cast<int32_t>(state.country_count)) return;
+    std::vector<pk::AdminDistrictSpec> specs;
+    for (const auto &district : state.admin_districts) {
+        if (district.country_slot == slot) {
+            specs.push_back(
+                pk::AdminDistrictSpec{district.district_id, district.center_cell});
+        }
+    }
+    if (specs.empty()) return;
+    std::sort(specs.begin(), specs.end(),
+              [](const pk::AdminDistrictSpec &a, const pk::AdminDistrictSpec &b) {
+                  return a.district_id < b.district_id;
+              });
+
+    pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
+                                           state.cell_district_override.end());
+    const pk::AdminDistrictManualReleaseMap manual_releases(
+        state.cell_admin_manual_release.begin(),
+        state.cell_admin_manual_release.end());
+    pk::claim_uncovered_cells_for_country(
+        pod_district_topology(catalog, static_cast<int32_t>(state.cell_count)),
+        state.cell_country_slot,
+        slot,
+        pod_country_water_capability(state, catalog, slot),
+        pod_country_district_radius(state, catalog, slot),
+        specs,
+        overrides,
+        manual_releases);
+    state.cell_district_override.assign(overrides.begin(), overrides.end());
+}
+
+void pod_prune_manual_releases_for_slot(
+        pk::RuntimeCountryPodSnapshot &state, int32_t slot) {
+    std::vector<int32_t> seats;
+    seats.reserve(state.admin_districts.size());
+    for (const auto &district : state.admin_districts) {
+        if (district.country_slot == slot && district.center_cell >= 0) {
+            seats.push_back(district.center_cell);
+        }
+    }
+    std::sort(seats.begin(), seats.end());
+    auto &rows = state.cell_admin_manual_release;
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const auto &entry) {
+        if (entry.second != slot) return false;
+        const int32_t cell = entry.first;
+        if (cell < 0 || cell >= static_cast<int32_t>(state.cell_count)) return true;
+        if (!state.is_water.empty() &&
+            state.is_water[static_cast<size_t>(cell)] != 0u) {
+            return true;
+        }
+        if (state.cell_country_slot[static_cast<size_t>(cell)] != slot) return true;
+        return std::binary_search(seats.begin(), seats.end(), cell);
+    }), rows.end());
+}
+
 // Everything the manual-assignment commands need to judge one country's
 // boundary: the topology, the district seats and the target seat's reach mask.
 struct PodAssignmentContext {
@@ -155,6 +214,7 @@ void pod_recompute_country_districts(pk::RuntimeCountryPodSnapshot &state,
 
     std::sort(state.admin_districts.begin(), state.admin_districts.end(),
               [](const auto &a, const auto &b) { return a.district_id < b.district_id; });
+    pod_prune_manual_releases_for_slot(state, slot);
 
     pk::AdminDistrictTopology topo = pod_district_topology(catalog, cell_count);
 
@@ -170,19 +230,24 @@ void pod_recompute_country_districts(pk::RuntimeCountryPodSnapshot &state,
 
     const uint8_t water_cap = pod_country_water_capability(state, catalog, slot);
     const int32_t radius = pod_country_district_radius(state, catalog, slot);
+    const int32_t retention_radius =
+        pod_country_district_member_retention_radius(state, catalog, slot);
     pk::AdminDistrictOverrideMap overrides(state.cell_district_override.begin(),
                                            state.cell_district_override.end());
+    const pk::AdminDistrictManualReleaseMap manual_releases(
+        state.cell_admin_manual_release.begin(),
+        state.cell_admin_manual_release.end());
     if (created_capital_did > 0 && topo.valid()) {
         pk::claim_uncovered_cells_for_district(
             topo, state.cell_country_slot, slot, water_cap, radius, specs,
-            created_capital_did, overrides);
+            created_capital_did, overrides, manual_releases);
     }
     pk::solve_country_admin_districts_with_overrides(
         topo,
         state.cell_country_slot,
         slot,
         water_cap,
-        radius,
+        retention_radius,
         specs,
         overrides,
         state.cell_district_id,

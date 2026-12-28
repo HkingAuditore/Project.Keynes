@@ -221,6 +221,7 @@ static func live_patch_revision(owner: CellInspectorViewModel, cell: HexCell, cu
 			or economy_segment in ["population", "market", "buildings"]) else -1
 	# fog 参与哈希：视野状态一变，页签集合也变，面板必须整体重建而不是打补丁。
 	var common_state := [
+		owner._map.ecology_day if tab_id == "geography" and owner._map != null else -1,
 		fog,
 		idx,
 		owner._Geography_delegate._terrain(owner, cell, idx),

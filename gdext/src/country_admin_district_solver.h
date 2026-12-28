@@ -112,9 +112,15 @@ void compute_district_reach_mask(
 
 using AdminDistrictOverrideMap = std::map<int32_t, int32_t>;
 
+// Explicit player request for a district-independent cell. The value is the
+// country slot that owns the cell, so a later transfer or return to the same
+// country cannot revive stale release intent.
+using AdminDistrictManualReleaseMap = std::map<int32_t, int32_t>;
+
 // Claims uncovered own land cells within `district_id`'s seat reach into
 // `io_overrides`. Never steals cells already assigned to another valid district
-// of `country_slot`, and removes the district's own seat from `io_overrides`.
+// or explicitly released by the player, and removes the district's own seat
+// from `io_overrides`.
 void claim_uncovered_cells_for_district(
     const AdminDistrictTopology &topology,
     const std::vector<int32_t> &cell_country_slot,
@@ -123,11 +129,12 @@ void claim_uncovered_cells_for_district(
     int32_t radius_cost,
     const std::vector<AdminDistrictSpec> &country_districts,
     int32_t district_id,
-    AdminDistrictOverrideMap &io_overrides);
+    AdminDistrictOverrideMap &io_overrides,
+    const AdminDistrictManualReleaseMap &manual_releases);
 
 // Claims uncovered own land cells for all districts of `country_slot` using
-// shortest-cost reach (used for initial country bootstrap / legacy migration).
-// Never steals cells already assigned to another valid district.
+// shortest-cost reach. Never steals cells already assigned to another valid
+// district or explicitly released by the player.
 void claim_uncovered_cells_for_country(
     const AdminDistrictTopology &topology,
     const std::vector<int32_t> &cell_country_slot,
@@ -135,7 +142,8 @@ void claim_uncovered_cells_for_country(
     uint8_t water_capability,
     int32_t radius_cost,
     const std::vector<AdminDistrictSpec> &country_districts,
-    AdminDistrictOverrideMap &io_overrides);
+    AdminDistrictOverrideMap &io_overrides,
+    const AdminDistrictManualReleaseMap &manual_releases);
 
 // Assigns one newly owned land cell to the nearest district whose seat can
 // reach it, using the same shortest-path and district-id tie rules as the
@@ -209,10 +217,13 @@ AdminAssignmentVerdict admin_district_check_assignment(
     int32_t cell,
     int32_t district_id) noexcept;
 
-// Validates removing `cell` from its district so it becomes independent (-1).
-// Returns CENTER_PROTECTED for seats and NOOP when the cell is already independent.
+// Validates making `cell` independent (-1). A non-seat own land cell that is
+// currently independent is accepted once so the explicit intent can be stored;
+// repeat requests return NOOP.
 AdminAssignmentVerdict admin_district_check_release(
+    const AdminDistrictTopology &topology,
     const AdminDistrictOverrideMap &overrides,
+    const AdminDistrictManualReleaseMap &manual_releases,
     const std::vector<int32_t> &cell_country_slot,
     int32_t country_slot,
     const std::vector<AdminDistrictSpec> &country_districts,

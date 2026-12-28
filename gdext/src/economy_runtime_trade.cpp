@@ -1,3 +1,5 @@
+#include "economy_trade_profile.h"
+#include "economy_trade_local_routes.h"
 #include "economy_runtime_trade_includes.inc"
 #include "terrain_movement_cost.h"
 #include <map>
@@ -204,6 +206,9 @@ bool NativeEconomyRuntime::capture_trade_topology(
     const uint64_t resolved_generation = resumes_saved_plan
         ? _trade_topology.topology_generation
         : std::max<uint64_t>(_trade_topology.topology_generation + 1, generation);
+    if (!resumes_saved_plan) reset_trade_search(_trade_plan, _trade_topology, market_store(),
+        neighbors, edge_cost, passable, water_class, river, cost_scale,
+        decode_route_cache_cost, ROUTE_CACHE_COST_MASK);
     _trade_topology.neighbors.swap(neighbors);
     _trade_topology.passable.swap(passable);
     _trade_topology.enter_cost.swap(enter_cost);
@@ -219,7 +224,6 @@ bool NativeEconomyRuntime::capture_trade_topology(
     _trade_topology.cost_scale = cost_scale;
     _trade_topology.ready = true;
     build_water_transport_graphs();
-    if (!resumes_saved_plan) _trade_plan.clear_transient();
     return true;
 }
 
@@ -475,6 +479,9 @@ bool NativeEconomyRuntime::refresh_canal_topology(
         _trade_topology.canal_water.swap(water);
         return true;
     }
+    reset_trade_search(_trade_plan, _trade_topology, market_store(), _trade_topology.neighbors,
+        costs, _trade_topology.passable, _trade_topology.water_class, _trade_topology.has_river,
+        cost_scale, decode_route_cache_cost, ROUTE_CACHE_COST_MASK);
     _trade_topology.canal_edge_mask.swap(mask);
     _trade_topology.canal_water.swap(water);
     _trade_topology.edge_cost.swap(costs);
@@ -493,7 +500,6 @@ bool NativeEconomyRuntime::refresh_canal_topology(
     ++_trade_topology_content_change_count;
     ++_trade_plan_reset_count;
     _trade_last_plan_reset_reason = "canal_topology_changed";
-    _trade_plan.clear_transient();
     return true;
 }
 

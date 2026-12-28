@@ -50,6 +50,7 @@ func _set_profile(touch: bool, sz: Vector2i) -> void:
 				"layout": "fill",
 				"safe_area": null,
 			})
+	root.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	root.content_scale_size = Vector2i.ZERO
 	root.content_scale_factor = 1.0
 	root.size = sz

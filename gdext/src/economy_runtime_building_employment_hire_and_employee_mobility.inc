@@ -248,6 +248,7 @@
             int32_t profession = -1;
             int64_t disposable_income = 0;
             int64_t mobile = 0;
+            int64_t demand = 0;
         };
         thread_local std::vector<EmployeeRoleOpportunity> employee_sources;
         thread_local std::vector<EmployeeRoleOpportunity> employee_targets;
@@ -275,9 +276,12 @@
                                 _building_role_living_cost.size())
                         ? std::max<int64_t>(
                             0, _building_role_living_cost[fill_index]) : 0;
+                    const int64_t role_demand = planned_role_demand(
+                        group, role, fill_index);
                     const EmployeeRoleOpportunity opportunity{
                         group_index, fill_index, role.profession_id,
-                        saturating_sub(net, living, _saturation_count), 0};
+                        saturating_sub(net, living, _saturation_count), 0,
+                        role_demand};
                     // Military v1: soldiers never transfer OUT voluntarily.
                     const bool role_is_state_service =
                         profession_is_state_service_only(role.profession_id);
@@ -290,9 +294,7 @@
                         if (source.mobile > 0)
                             employee_sources.push_back(source);
                     }
-                    const int64_t target = planned_role_demand(
-                        group, role, fill_index);
-                    if (_building_employee_filled[fill_index] < target)
+                    if (_building_employee_filled[fill_index] < role_demand)
                         employee_targets.push_back(opportunity);
                 }
             }
@@ -346,14 +348,32 @@
                         transition_hurdle_q16(source.profession,
                             target.profession), target_group,
                         target.fill_index);
-                    if (improvement < effective_hurdle) {
+                    const bool both_positive =
+                        source.disposable_income > 0 &&
+                        target.disposable_income > 0;
+                    if (both_positive) {
+                        if (!proportional_equilibrium_allows(
+                                _building_employee_filled[source.fill_index],
+                                source.demand, source.disposable_income,
+                                _building_employee_filled[target.fill_index],
+                                target_demand, target.disposable_income,
+                                effective_hurdle)) {
+                            ++_building_employee_job_hurdle_rejections;
+                            continue;
+                        }
+                    } else if (improvement < effective_hurdle) {
                         ++_building_employee_job_hurdle_rejections;
                         continue;
                     }
-                    const int64_t max_batch =
-                        (target_vacancy_q16 >= Q16_ONE / 2 &&
-                         improvement >= saturating_mul(effective_hurdle, 2, _saturation_count))
-                        ? 4 : 1;
+                    if (source.group != target.group &&
+                        owner_mobility_cooldown_active(source.group, target.group)) {
+                        continue;
+                    }
+                    const int64_t max_batch = both_positive
+                        ? 1
+                        : ((target_vacancy_q16 >= Q16_ONE / 2 &&
+                            improvement >= saturating_mul(effective_hurdle, 2, _saturation_count))
+                           ? 2 : 1);
                     int64_t move_count = std::min({
                         source.mobile,
                         _building_employee_filled[source.fill_index],
@@ -427,6 +447,9 @@
                     _building_employee_filled.write_scalar(target.fill_index, saturating_add(
                             _building_employee_filled[target.fill_index], move_count,
                             _saturation_count), market_mutation_sink());
+                    if (source.group != target.group) {
+                        record_owner_mobility_cooldown(source.group, target.group);
+                    }
                     _building_employee_job_reallocations = saturating_add(
                         _building_employee_job_reallocations,
                         move_count, _saturation_count);

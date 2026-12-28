@@ -41,17 +41,26 @@ static func _tier_color(index: int) -> Color:
 
 func _draw() -> void:
 	var w := size.x
+	if w <= 1.0:
+		return
 	var tier_label := TIER_NAMES[_level] if _level >= 0 and _level < TIER_NAMES.size() else "待评估"
-	_text(Vector2(0.0, 13.0), "生活水平阶梯 · %s" % tier_label, 12,
+	var right_raw := "人均存款 %s" % _wealth_text
+	var right_budget := maxf(48.0, w * 0.48)
+	var right_text := _fit_text(right_raw, 12, right_budget, "sans_strong")
+	var right_w := _text_width(right_text, 12, "sans_strong")
+	var left_budget := maxf(40.0, w - right_w - 10.0)
+	var left_text := _fit_text("生活水平阶梯 · %s" % tier_label, 12, left_budget, "sans_strong")
+	_text(Vector2(0.0, 13.0), left_text, 12,
 		UITokens.DOSSIER_INK_SOFT, "sans_strong")
-	_text(Vector2(0.0, 13.0), "人均存款 %s" % _wealth_text, 12,
-		UITokens.DOSSIER_INK, "sans_strong", HORIZONTAL_ALIGNMENT_RIGHT, w)
+	_text(Vector2(w - right_w, 13.0), right_text, 12,
+		UITokens.DOSSIER_INK, "sans_strong", HORIZONTAL_ALIGNMENT_LEFT, -1.0)
 
 	var count := TIER_NAMES.size()
 	var gap := 3.0
-	var seg_w := maxf(18.0, (w - gap * float(count - 1)) / float(count))
+	var seg_w := maxf(0.0, (w - gap * float(count - 1)) / float(count))
 	var top := 20.0
 	var seg_h := 26.0
+	var label_size := 11 if seg_w >= 28.0 else 10
 	for i in range(count):
 		var x := float(i) * (seg_w + gap)
 		var rect := Rect2(Vector2(x, top), Vector2(seg_w, seg_h))
@@ -72,7 +81,7 @@ func _draw() -> void:
 		var text_color := UITokens.DOSSIER_PAPER if is_active \
 			else (UITokens.DOSSIER_INK if is_passed else UITokens.DOSSIER_INK_MUTED)
 		var font_kind := "sans_strong" if is_active else "sans"
-		var label := TIER_NAMES[i]
-		var tw := _text_width(label, 11, font_kind)
+		var label := _fit_text(TIER_NAMES[i], label_size, maxf(0.0, seg_w - 2.0), font_kind)
+		var tw := _text_width(label, label_size, font_kind)
 		_text(Vector2(x + maxf(1.0, (seg_w - tw) * 0.5), top + 17.0),
-			label, 11, text_color, font_kind)
+			label, label_size, text_color, font_kind)

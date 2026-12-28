@@ -38,6 +38,9 @@ struct RuntimeCountryPodPlan {
     // asset transaction has its own prepare/commit/complete lifecycle and
     // must not be coerced into a generic peer ACK.
     std::vector<RuntimeEconomyAssetRequest> economy_requests;
+    // Frozen at plan admission so an ACK-activated era change can still be
+    // reconciled once, at commit, without reading a newer Modifier view.
+    std::vector<double> frozen_district_radius_bonuses;
     // Era milestones whose completed bit this plan sets. They are notified to
     // the era-reward planner only after the plan commits and never gate it.
     std::vector<RuntimeCountryPodMilestoneActivation> activated_milestones;
@@ -90,7 +93,8 @@ public:
     bool plan_day(int64_t day, uint64_t input_generation,
                   RuntimeCountryPodPlan &plan, std::string &error,
                   const std::vector<RuntimeCountryCommand> *observations = nullptr,
-                  const std::vector<double> &district_bonuses = {});
+                  const std::vector<double> &district_bonuses = {},
+                  const std::vector<double> &district_radius_bonuses = {});
     bool commit_day(RuntimeCountryPodPlan &plan,
                     const std::vector<RuntimeDomainAck> &acks,
                     std::string &error);

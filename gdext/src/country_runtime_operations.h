@@ -67,15 +67,22 @@
     void rebuild_cell_csr();
     int32_t country_district_limit(int32_t slot) const;
     int32_t country_district_radius_cost(int32_t slot) const;
+    int32_t country_district_member_retention_radius(int32_t slot) const;
+    void reset_country_district_radius_bonus_freeze();
+    double country_district_radius_bonus_for_slot(int32_t slot) const;
+    void refresh_country_district_radii_effective();
     uint8_t country_water_capability(int32_t slot) const;
     int32_t ensure_capital_district_for_slot(int32_t slot);
     void prune_invalid_districts_for_slot(int32_t slot);
+    void prune_admin_district_manual_releases_for_slot(int32_t slot);
     void recompute_country_districts(int32_t slot);
+    int32_t reconcile_country_district_radii();
     // Solves one country's districts against a staged view (owners, districts and
     // locks as they stand inside a command batch) without touching committed
     // state. `locks` is pruned in place, exactly like the committed recompute.
     void solve_staged_country_districts(
         int32_t slot, const std::vector<int32_t> &owners,
+        uint8_t water_capability, int32_t member_retention_radius,
         const std::vector<AdminDistrict> &districts,
         AdminDistrictOverrideMap &locks,
         std::vector<AdminDistrictSpec> &specs,

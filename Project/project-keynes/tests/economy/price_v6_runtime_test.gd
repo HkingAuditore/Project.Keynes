@@ -50,7 +50,7 @@ func _guard_world(catalog: Dictionary, period: int, money: int, cells: int = 1, 
 		"population": PackedInt64Array(), "funds": PackedInt64Array()}
 	for cell in range(cells):
 		packet.cell_indices.append(cell)
-		packet.signature_ids.append((catalog.signature_keys as PackedStringArray).find("worker|default"))
+		packet.signature_ids.append((catalog.signature_keys as PackedStringArray).find("industrial_worker|default"))
 		packet.population.append(100)
 		packet.funds.append(money)
 	_expect("guard population bootstraps", bool(ext.bootstrap_economy(packet, {}).get("ok", false)))
@@ -157,12 +157,12 @@ func _test_substitute_credit(source: Dictionary) -> void:
 	var goods: PackedStringArray = catalog.good_ids
 	var amounts := {}
 	for good in range(goods.size()):
-		if goods[good] != "game_meat" and int(catalog.good_storage_modes[good]) == 0:
+		if goods[good] != "meat" and int(catalog.good_storage_modes[good]) == 0:
 			amounts[goods[good]] = 100000000000
 	ext.submit_economy_commands(_stock_commands(0, goods, amounts, 0))
 	for day in range(36): _run_price_day(ext, day)
 	var snapshot: Dictionary = ext.get_market_cell_snapshot(0)
-	_expect("fulfilled substitutes leave missing game meat without ceiling state",
-		_good_value(snapshot, "price_ceiling_confirmation_days", "game_meat") == 0 and
-		_good_value(snapshot, "price_target_ceiling", "game_meat") ==
-		_good_value(snapshot, "price_base_ceiling", "game_meat"))
+	_expect("fulfilled substitutes leave missing meat without ceiling state",
+		_good_value(snapshot, "price_ceiling_confirmation_days", "meat") == 0 and
+		_good_value(snapshot, "price_target_ceiling", "meat") ==
+		_good_value(snapshot, "price_base_ceiling", "meat"))

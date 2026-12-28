@@ -16,6 +16,14 @@ bool RuntimeCountryPodAuthority::commit_rejected_day(
     // closes, but the generation does not advance and the pending technology
     // remains blocked until a later-day retry gets a new request identity.
     RuntimeCountryPodSnapshot next = plan.next_state;
+    bool district_radii_changed = false;
+    if (!finalize_country_pod_district_radii(
+            next, _catalog, plan, district_radii_changed, error)) {
+        return false;
+    }
+    if (district_radii_changed) {
+        plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+    }
     next.committed_day = plan.header.day;
     if (advance_generation &&
         (plan.header.dirty_families != 0 || !plan.commands.empty())) {

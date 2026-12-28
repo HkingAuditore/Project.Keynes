@@ -259,6 +259,10 @@ var _lat_lut_baked: bool = false
 var terrain_arr:            PackedByteArray = PackedByteArray()
 var published_biome_history := PackedByteArray()
 var published_vegetation_history := PackedByteArray()
+var ecology_day := 0
+var _ecology_year := 365
+var _ecology_period := 30
+var _ecology_rows: Array = []
 var _season_history_missing_warning_keys: Dictionary = {}
 var landform_arr:           PackedByteArray = PackedByteArray()
 var vegetation_arr:         PackedByteArray = PackedByteArray()
@@ -519,6 +523,39 @@ func has_soa() -> bool:
 func soa_size() -> int:
 	return _cell_array.size()
 
+func apply_ecology_display(applied: Dictionary) -> void:
+	# 发布的世界日历比后台提交编号多一天。
+	var today := int(applied.get("committed_day", applied.get("day", -1))) + 1
+	if today < ecology_day:
+		_ecology_rows.clear()
+	ecology_day = today
+	if not applied.has("ecology_samples"):
+		return
+	_ecology_year = int(applied.ecology_year)
+	_ecology_period = int(applied.ecology_period)
+	for row in applied.ecology_samples:
+		if _ecology_rows.is_empty() or row.day > _ecology_rows.back().day:
+			_ecology_rows.append(row)
+	var excess := _ecology_rows.size() - int(applied.ecology_capacity)
+	if excess > 0:
+		_ecology_rows = _ecology_rows.slice(excess)
+
+
+func ecology_history_for(cell: HexCell) -> Dictionary:
+	var days := PackedInt64Array()
+	var vegetation := PackedByteArray()
+	var vitality := PackedFloat32Array()
+	var idx := cell.index
+	for row in _ecology_rows:
+		if idx < 0 or idx >= row.vegetation.size() or idx >= row.vitality.size():
+			continue
+		days.append(int(row.day) + 1)
+		vegetation.append(row.vegetation[idx])
+		vitality.append(float(row.vitality[idx]) / 255.0)
+	return {"days": days, "vegetation": vegetation, "vitality": vitality,
+		"current_day": ecology_day, "days_per_year": _ecology_year, "sample_period": _ecology_period}
+
+
 func season_history_for(cell: HexCell, vegetation: bool) -> PackedByteArray:
 	var history := published_vegetation_history if vegetation else published_biome_history
 	var start := cell.index * HexCell.HISTORY_LEN
@@ -539,6 +576,8 @@ func season_history_for(cell: HexCell, vegetation: bool) -> PackedByteArray:
 ## 首个完整季节轮次提交后会替换这些数组，但首帧也必须有有效的不可变发布。
 ## 用生成后的地形轴填充两份历史，避免首帧 UI 和气候消费者读到空缓冲。
 func initialize_published_season_history_from_cells() -> void:
+	_ecology_rows.clear()
+	ecology_day = 0
 	var n := _cell_array.size() if _indices_built else _cells.size()
 	var total := n * HexCell.HISTORY_LEN
 	published_biome_history.resize(total)

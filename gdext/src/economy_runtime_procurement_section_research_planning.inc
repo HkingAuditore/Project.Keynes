@@ -338,6 +338,13 @@ bool NativeEconomyRuntime::advance_country_research_procurement(
                 population_store().funds[merchant], share, _saturation_count), market_mutation_sink());
             population_store().epoch_income.write_scalar(merchant, saturating_add(
                 population_store().epoch_income[merchant], share, _saturation_count), market_mutation_sink());
+            const int32_t merchant_page = merchant / COHORT_PAGE_SIZE;
+            const int32_t merchant_cell = (merchant >= 0 &&
+                merchant_page < static_cast<int32_t>(population_store().page_cell.size()))
+                ? population_store().page_cell[merchant_page] : continuation.market;
+            trace_record_cashflow(merchant_cell,
+                population_store().handle_for_slot(merchant),
+                CASHFLOW_MERCHANT_BUSINESS, share, 0);
             // Sync peer yields one merchant per slice; Host peer must finish
             // the whole credit in the same advance as Country commit.
             if (!continuation.host_peer)

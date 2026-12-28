@@ -25,6 +25,8 @@ constexpr int32_t kBaseBudget = 42;
 constexpr int32_t kMilitaryBaseBudget = 24;
 constexpr int32_t kMaxViewHeight = 32;
 constexpr int32_t kBlurIterations = 2;
+constexpr uint8_t kSpeciesSight = 1;
+constexpr uint8_t kStaticSurvey = 2;
 
 } // namespace
 
@@ -245,6 +247,8 @@ Dictionary DCWorldExt::configure_vision_research(const Dictionary &config) {
             out["reason"] = "vision_research_input_shape_invalid";
             return out;
         }
+        // 读档只补查当前看见的生物，静态勘察由原存档延续。
+        if (restored) std::fill(state->eligibility.begin(), state->eligibility.end(), kStaticSurvey);
         work.compute();
         if (!work.ok) {
             out["reason"] = "vision_research_compute_failed";
@@ -253,7 +257,18 @@ Dictionary DCWorldExt::configure_vision_research(const Dictionary &config) {
         work.day = int64_t(config["world_day"]);
         work.revision = 1;
         work.fog_enabled = state->fog_enabled;
-        if (!static_cast<bool>(config.get("restored", false)) && !work.observations.empty()) {
+        state->restoring = restored;
+        // 起点预览已有的信号由国家初始化。正式视野新增的物种交给执行器。
+        const auto &bio = state->bit_to_signal;
+        work.observations.erase(std::remove_if(work.observations.begin(), work.observations.end(),
+            [&](uint64_t key) {
+                const int32_t signal = int32_t(key >> 32u);
+                if (std::find(bio.begin(), bio.end(), signal) == bio.end()) return false;
+                if (restored || !country_api::has_research_signal(*country, state->player_slot, signal))
+                    state->initial_species.push_back(key);
+                return true;
+            }), work.observations.end());
+        if (!restored && !work.observations.empty()) {
             Dictionary observations;
             unpack_observations(work.observations, observations);
             auto *writer = static_cast<NativeCountryRuntime *>(_country_runtime);
@@ -371,12 +386,17 @@ void VisionResearchWork::compute() noexcept {
                 previous_explored[cell] != explored[size_t(cell)] ||
                 (previous_fog.size() == n && previous_fog[cell] != fog[size_t(cell)]))
                 dirty.push_back(cell);
-            const uint8_t eligible = uint8_t(player_slot >= 0 && (
-                owners[cell] == player_slot || (remote && visible[size_t(cell)] != 0)));
-            if (eligible != 0 && state->eligibility[size_t(cell)] == 0) {
+            // 生物按实际视野采样。静态资源仍需领土或远程勘察能力。
+            const bool in_sight = player_slot >= 0 && visible[size_t(cell)] != 0;
+            const bool survey = player_slot >= 0 && (owners[cell] == player_slot || (remote && in_sight));
+            const uint8_t eligible = (in_sight ? kSpeciesSight : 0) | (survey ? kStaticSurvey : 0);
+            const uint8_t gained = eligible & ~state->eligibility[size_t(cell)];
+            if (gained & kStaticSurvey) {
                 for (int32_t edge = offsets[cell]; edge < offsets[cell + 1]; ++edge)
                     append_observation((uint64_t(uint32_t(signal_ids[edge])) << 32u) |
                                        uint32_t(cell), observations);
+            }
+            if (gained & kSpeciesSight) {
                 uint32_t bits = static_cast<uint32_t>(occupancy[cell]);
                 while (bits != 0u) {
                     const int32_t bit = lowest_bit_index(bits);
@@ -469,6 +489,10 @@ bool NativeSimulationHost::restore_vision_seed(std::vector<uint8_t> &explored,
 }
 
 void NativeSimulationHost::attach_vision(std::shared_ptr<VisionResearchState> vision) {
+    if (!vision->restoring && !vision->initial_species.empty()) {
+        submit_vision_observations(vision->player_handle, vision->frame->day + 1, vision->initial_species);
+        vision->initial_species.clear();
+    }
     _executor_vision = std::move(vision);
     // Seed before the first execution. Subsequent frames are part of the same
     // immutable publication as their day, so a reader cannot observe one alone.
@@ -571,7 +595,7 @@ bool NativeSimulationHost::submit_species_observations(
     for (size_t i = 0; i < cells.size(); ++i) {
         const int32_t cell = cells[i];
         const int32_t signal = signals[i];
-        if (cell >= 0 && cell < vision.cell_count && signal >= 0 && vision.eligibility[cell] != 0)
+        if (cell >= 0 && cell < vision.cell_count && signal >= 0 && (vision.eligibility[cell] & kSpeciesSight) != 0)
             observations.push_back((uint64_t(uint32_t(signal)) << 32u) | uint32_t(cell));
     }
     if (!submit_vision_observations(vision.player_handle, day + 1, observations))
@@ -613,6 +637,17 @@ const char *NativeSimulationHost::stage_vision(DayExecution &day) {
     const auto &previous = *vision.frame;
     std::vector<uint8_t> explored;
     std::vector<uint64_t> visited_species;
+    // 已存的次日发现命令此时已经执行，避免读档重复提交或改变命令序号。
+    if (!vision.initial_species.empty() && slot >= 0 && uint32_t(slot) < country->country_count) {
+        for (const uint64_t key : vision.initial_species) {
+            const uint32_t signal = uint32_t(key >> 32u);
+            if (signal >= country->research_signal_count) continue;
+            const size_t word = size_t(slot) * country->research_signal_words + signal / 64;
+            if ((country->country_research_signals[word] & (uint64_t{1} << (signal % 64))) == 0)
+                visited_species.push_back(key);
+        }
+        vision.initial_species.clear();
+    }
     if (_executor_military && slot >= 0) {
         const auto trail = _executor_military->take_vision_trail(slot);
         tail.military_trail_cells = static_cast<int32_t>(trail.size());
@@ -692,7 +727,7 @@ Dictionary DCWorldExt::filter_bio_research_observations(
         const int32_t cell = cells[i];
         const int32_t signal = signals[i];
         if (cell < 0 || cell >= state->cell_count || signal < 0 ||
-            state->eligibility[size_t(cell)] == 0)
+            (state->eligibility[size_t(cell)] & kSpeciesSight) == 0)
             continue;
         observations.push_back((uint64_t(uint32_t(signal)) << 32u) | uint32_t(cell));
     }

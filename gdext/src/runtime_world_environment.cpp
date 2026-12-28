@@ -208,6 +208,8 @@ const char *RuntimeWorldEnvironment::State::refresh_season(RuntimeEnvironmentSna
     auto view = season ? std::make_shared<RuntimeSeasonView>(*season)
                        : std::make_shared<RuntimeSeasonView>();
     view->day = input.day;
+    view->days_per_year = days_per_year;
+    view->sample_period = period;
     const size_t count = input.cell_count;
     const size_t span = RuntimeSeasonView::HISTORY_LENGTH;
     const bool first_history = view->biome_history.empty();
@@ -407,6 +409,25 @@ const uint8_t *RuntimeWorldEnvironment::water_terrain_lookup() const {
     return _state->water_lut.ptr();
 }
 
+void RuntimeWorldEnvironment::sample_ecology(const RuntimeClimateStore &climate) {
+    auto &season = _state->season;
+    if (!season || season->day != climate.committed_day ||
+            (!season->ecology.empty() && season->ecology.back()->day >= season->day) ||
+            climate.vegetation.size() != climate.cell_count ||
+            climate.vegetation_vitality.size() != climate.cell_count) return;
+    auto sample = std::make_shared<EcologySample>();
+    sample->day = season->day;
+    sample->vegetation = climate.vegetation;
+    sample->vitality.reserve(climate.cell_count);
+    for (float value : climate.vegetation_vitality)
+        sample->vitality.push_back(static_cast<uint8_t>(std::lround(std::clamp(value, 0.f, 1.f) * 255.f)));
+    auto next = std::make_shared<RuntimeSeasonView>(*season);
+    auto &rows = next->ecology;
+    if (rows.size() == next->ecology_capacity()) rows.erase(rows.begin());
+    rows.push_back(std::move(sample));
+    season = std::move(next);
+}
+
 std::shared_ptr<const RuntimeSeasonView> RuntimeWorldEnvironment::season_view(int64_t day) const {
     const auto &state = *_state;
     return state.season && state.season->day <= day ? state.season : state.previous_season;
@@ -416,11 +437,19 @@ std::vector<uint8_t> RuntimeWorldEnvironment::capture_season_history(int64_t day
     const auto view = season_view(day);
     if (!view) return {};
     CheckpointWriter out;
-    out.bytes.reserve(sizeof(int64_t) + 1 + view->biome_history.size() + view->vegetation_history.size());
+    const auto cells = view->vegetation_history.size() / RuntimeSeasonView::HISTORY_LENGTH;
+    out.bytes.reserve(32 + 2 * view->vegetation_history.size() + view->ecology.size() * (8 + 2 * cells));
     out.field(view->day);
-    out.field(static_cast<uint8_t>(view->history_next));
+    out.field(static_cast<uint8_t>(0x80 | view->history_next));
     out.bytes.insert(out.bytes.end(), view->biome_history.begin(), view->biome_history.end());
     out.bytes.insert(out.bytes.end(), view->vegetation_history.begin(), view->vegetation_history.end());
+    // 游标高位标识带 ECO1 的季节段，防止截断记录被当作旧档。
+    out.fields(uint32_t{0x314f4345}, static_cast<uint32_t>(cells), view->days_per_year, view->sample_period);
+    out.rows(view->ecology, [](CheckpointWriter &writer, const auto &row) {
+        writer.field(row->day);
+        writer.bytes.insert(writer.bytes.end(), row->vegetation.begin(), row->vegetation.end());
+        writer.bytes.insert(writer.bytes.end(), row->vitality.begin(), row->vitality.end());
+    });
     return std::move(out.bytes);
 }
 
@@ -431,13 +460,36 @@ bool RuntimeWorldEnvironment::restore_season_history(const std::vector<uint8_t> 
     CheckpointReader in{bytes.data(), bytes.size()};
     auto view = std::make_shared<RuntimeSeasonView>();
     uint8_t cursor = 0;
-    if (!in.field(view->day) || !in.field(cursor) || in.size - in.cursor != lane * 2 ||
-            view->day < 0 || view->day > day || cursor >= RuntimeSeasonView::HISTORY_LENGTH)
+    if (!in.field(view->day) || !in.field(cursor) || in.size - in.cursor < lane * 2 ||
+            view->day < 0 || view->day > day || (cursor & 0x7f) >= RuntimeSeasonView::HISTORY_LENGTH)
         return false;
     const auto begin = bytes.begin() + in.cursor;
-    view->history_next = cursor;
+    view->history_next = cursor & 0x7f;
     view->biome_history.assign(begin, begin + lane);
-    view->vegetation_history.assign(begin + lane, bytes.end());
+    view->vegetation_history.assign(begin + lane, begin + 2 * lane);
+    view->days_per_year = state.days_per_year;
+    view->sample_period = state.period;
+    in.cursor += lane * 2;
+    if (cursor & 0x80) {
+        uint32_t tag, count, samples;
+        int year, period;
+        if (!in.field(tag) || tag != 0x314f4345 || !in.field(count) || count != cells ||
+                !in.field(year) || year != state.days_per_year || !in.field(period) || period != state.period ||
+                !in.field(samples) || samples > view->ecology_capacity() ||
+                in.size - in.cursor != samples * (sizeof(int64_t) + 2 * cells)) return false;
+        for (uint32_t i = 0; i < samples; ++i) {
+            auto row = std::make_shared<EcologySample>();
+            if (!in.field(row->day) || row->day <= 1 || row->day > view->day ||
+                    (row->day - 1) % period != 0 || (i && row->day <= view->ecology.back()->day)) return false;
+            const auto start = bytes.begin() + in.cursor;
+            row->vegetation.assign(start, start + cells);
+            row->vitality.assign(start + cells, start + cells * 2);
+            in.cursor += cells * 2;
+            view->ecology.push_back(std::move(row));
+        }
+        if (samples && view->ecology.back()->day != view->day) return false;
+    }
+    if (in.cursor != in.size) return false;
     view->landform = state.opening.landform;
     view->base_landform = state.opening.military_base_landform;
     view->base_moisture = state.opening.cell_base_moisture;

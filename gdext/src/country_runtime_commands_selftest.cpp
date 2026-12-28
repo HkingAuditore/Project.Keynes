@@ -57,6 +57,16 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
             error = "country_investment_conflict_accepted";
             return false;
         }
+        const size_t v22_tail_bytes =
+            3u * sizeof(uint64_t) +
+            fixture._cell_admin_manual_release.size() * 2u * sizeof(int32_t) +
+            fixture._country_district_radii.size() * sizeof(int32_t) +
+            fixture._country_processed_district_radii.size() * sizeof(int32_t);
+        if (bytes.size() < v22_tail_bytes + 4u) {
+            error = "country_investment_legacy_fixture_truncated";
+            return false;
+        }
+        bytes.erase(bytes.end() - 4 - v22_tail_bytes, bytes.end() - 4);
         bytes[4] = 20;
         if (!fixture.decode_save(bytes, error)) return false;
         if (fixture._countries.political_regime_id[slot] != _political_regime_index.at("subsidized_construction") ||
@@ -97,6 +107,8 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
         zeros.resize(2);
         zeros.fill(0);
         legacy._cell_country_slot[released] = NEUTRAL_SLOT;
+        legacy._cell_admin_manual_release.clear();
+        legacy._country_processed_district_radii.clear();
         legacy.rebuild_cell_csr();
         legacy.capture_district_topology(neighbors, zeros, zeros, zeros, zeros);
         const uint64_t clean_hash = legacy.compute_state_hash();
@@ -112,10 +124,21 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
             error = "country_protocol_modern_release_invalid_hash_accepted";
             return false;
         }
-        static_assert(CountryApi::SCHEMA_VERSION == 21, "Review legacy PKCN fixture layout");
+        static_assert(CountryApi::SCHEMA_VERSION == 22, "Review legacy PKCN fixture layout");
         auto &payload = old.canonical_pkcn;
         const size_t decree_bytes = legacy._admin_districts.size() * 2;
-        if (payload.size() < 12 + decree_bytes || old.country_schema_version != 21) return false;
+        const size_t v22_tail_bytes =
+            3u * sizeof(uint64_t) +
+            legacy._cell_admin_manual_release.size() * 2u * sizeof(int32_t) +
+            legacy._country_district_radii.size() * sizeof(int32_t) +
+            legacy._country_processed_district_radii.size() * sizeof(int32_t);
+        if (payload.size() < v22_tail_bytes + 4u + decree_bytes + 12u ||
+            old.country_schema_version != 22) {
+            error = "country_protocol_legacy_fixture_truncated";
+            return false;
+        }
+        payload.erase(
+            payload.end() - 4 - v22_tail_bytes, payload.end() - 4);
         payload.erase(payload.end() - 4 - decree_bytes, payload.end() - 4);
         // v19 added a slot count and law indices after each country row.
         size_t cursor = 2 * 4 + 4 * 8 + 9 * 4; // PKCN fixed header

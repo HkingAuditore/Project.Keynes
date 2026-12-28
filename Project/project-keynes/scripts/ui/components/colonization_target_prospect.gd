@@ -195,7 +195,7 @@ static func bind_controls(host) -> void:
 	if host._state.prospect_icon != null:
 		host._state.prospect_icon.set_semantic(&"system.target", UITokens.DOSSIER_VERDIGRIS)
 	if host._state.resource_lens_button != null:
-		IconButton.apply(host._state.resource_lens_button, &"hud.overlay.resources", IconButton.SMALL, "切换地图资源透镜（快捷键 Y）")
+		IconButton.apply(host._state.resource_lens_button, &"hud.overlay.resources", IconButton.SMALL, "切换地图资源透镜（快捷键 Y）", true)
 		host._state.resource_lens_button.custom_minimum_size = Vector2(32.0, 32.0)
 		host._state.resource_lens_button.theme_type_variation = &"PKIconButton"
 		if not host._state.resource_lens_button.toggled.is_connected(host._on_resource_lens_toggled):

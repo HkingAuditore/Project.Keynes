@@ -6,9 +6,10 @@
 script = ExtResource("1")
 id = &"radio_equipment"
 display_name = "通信与广播设备"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"radio_equipment"
 substitution_category_ids = PackedStringArray("radio_equipment")
 technology_tags = PackedStringArray("tech.electronic_control")
 default_price = 65000
 reference_max_price = 3250000
+transit_loss_factor_q16 = 81920

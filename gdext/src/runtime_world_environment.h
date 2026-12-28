@@ -22,7 +22,18 @@ struct RuntimeClimateCalendar {
     double anomaly = 0.0;
 };
 
+struct EcologySample {
+    int64_t day = 0;
+    std::vector<uint8_t> vegetation, vitality;
+};
+
 struct RuntimeSeasonView {
+    // 批次按日期排列，复制视图时共享历史列。
+    std::vector<std::shared_ptr<const EcologySample>> ecology;
+    int days_per_year = 365, sample_period = 30;
+    size_t ecology_capacity() const {
+        return (2LL * days_per_year + sample_period - 1) / sample_period + 1;
+    }
     static constexpr size_t HISTORY_LENGTH = 8;
     int64_t day = -1;
     std::vector<float> base_moisture;
@@ -43,6 +54,7 @@ public:
         const ModifierRuntime *modifiers, const NativeEconomyRuntime *economy,
         bool annual_report, const char *&error);
 
+    void sample_ecology(const RuntimeClimateStore &climate);
     std::shared_ptr<const RuntimeSeasonView> season_view(int64_t day) const;
     std::vector<uint8_t> capture_season_history(int64_t day) const;
     bool restore_season_history(const std::vector<uint8_t> &bytes, int64_t day);

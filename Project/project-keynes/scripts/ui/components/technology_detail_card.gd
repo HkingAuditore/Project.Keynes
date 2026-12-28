@@ -23,9 +23,13 @@ var _state_label: Label
 var _summary: Label
 var _chips: TechnologyFactSheet
 var _gauge: TechnologyProgressBlock
-var _condition_title: Label
-var _conditions: InsightList
-var _effect_title: Label
+var _condition_title: Button
+signal subject_requested(kind: String, id: String, source: Button)
+
+var subjects := {}
+var _shown := -2
+var _conditions: VBoxContainer
+var _effect_title: Button
 var _effects: InsightList
 var _snowball_title: Label
 var _snowball_list: InsightList
@@ -35,7 +39,7 @@ var _body: VBoxContainer
 var _detail_block: VBoxContainer
 var _prerequisite_title: Label
 var _prerequisites: VBoxContainer
-var _hard_successor_title: Label
+var _hard_successor_title: Button
 var _hard_successors: VBoxContainer
 var _branch_successor_title: Label
 var _branch_successors: VBoxContainer
@@ -58,16 +62,16 @@ func _ready() -> void:
 	_summary = get_node_or_null("%Summary") as Label
 	_chips = get_node_or_null("%Chips") as TechnologyFactSheet
 	_gauge = get_node_or_null("%Gauge") as TechnologyProgressBlock
-	_condition_title = get_node_or_null("%ConditionTitle") as Label
-	_conditions = get_node_or_null("%Conditions") as InsightList
-	_effect_title = get_node_or_null("%EffectTitle") as Label
+	_condition_title = get_node_or_null("%ConditionTitle") as Button
+	_conditions = get_node_or_null("%Conditions") as VBoxContainer
+	_effect_title = get_node_or_null("%EffectTitle") as Button
 	_effects = get_node_or_null("%Effects") as InsightList
 	_snowball_title = get_node_or_null("%SnowballTitle") as Label
 	_snowball_list = get_node_or_null("%SnowballList") as InsightList
 	_territory_button = get_node_or_null("%TerritoryMatchButton") as Button
 	_prerequisite_title = get_node_or_null("%PrerequisiteTitle") as Label
 	_prerequisites = get_node_or_null("%Prerequisites") as VBoxContainer
-	_hard_successor_title = get_node_or_null("%HardSuccessorTitle") as Label
+	_hard_successor_title = get_node_or_null("%HardSuccessorTitle") as Button
 	_hard_successors = get_node_or_null("%HardSuccessors") as VBoxContainer
 	_branch_successor_title = get_node_or_null("%BranchSuccessorTitle") as Label
 	_branch_successors = get_node_or_null("%BranchSuccessors") as VBoxContainer
@@ -89,6 +93,13 @@ func _ready() -> void:
 		return
 	_header_icon.set_semantic(&"country.technology", UITokens.DOSSIER_UMBER)
 	_action.pressed.connect(_on_action_pressed)
+	for title in [_effect_title, _condition_title, _hard_successor_title]:
+		title.theme_type_variation = &"PKDossierSection"
+		title.add_theme_font_size_override("font_size", 17)
+		for color in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+			title.add_theme_color_override(color, UITokens.DOSSIER_UMBER)
+		title.toggled.connect(_apply_folds)
+	_conditions.subject_requested.connect(subject_requested.emit)
 	_conditions.item_activated.connect(_on_condition_item_activated)
 	if _territory_button != null:
 		_territory_button.pressed.connect(_on_territory_pressed)
@@ -105,6 +116,7 @@ func _on_condition_item_activated(item: Dictionary) -> void:
 func show_empty() -> void:
 	if _body == null:
 		_ready()
+	_shown = -2
 	_index = -1
 	_state = 0
 	_submitted = false
@@ -118,7 +130,7 @@ func show_empty() -> void:
 	_action.visible = false
 
 
-func show_unknown(condition_items: Array = [], state: int = 0) -> void:
+func show_unknown(condition_items: Array = [], state: int = 0, node_index: int = -1) -> void:
 	if _body == null:
 		_ready()
 	_index = -1
@@ -137,7 +149,13 @@ func show_unknown(condition_items: Array = [], state: int = 0) -> void:
 	_condition_title.text = "发现与研究条件"
 	_condition_title.visible = not condition_items.is_empty()
 	_conditions.visible = not condition_items.is_empty()
-	_conditions.set_items(condition_items)
+	var changed := _shown != node_index
+	_shown = node_index
+	_conditions.set_items(condition_items, subjects, changed)
+	if changed:
+		_scroll.scroll_vertical = 0
+		_condition_title.set_pressed_no_signal(true)
+	_apply_folds()
 	_action.visible = false
 
 
@@ -166,7 +184,8 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	var saved_scroll := Vector2i.ZERO
 	if _scroll != null:
 		saved_scroll = Vector2i(_scroll.scroll_horizontal, _scroll.scroll_vertical)
-	var selection_changed := _index != index
+	var selection_changed := _shown != index
+	_shown = index
 	_index = index
 	_state = state
 	_accent = accent
@@ -193,7 +212,7 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	_condition_title.text = "应用条件" if is_application else "研究条件"
 	_condition_title.visible = not condition_items.is_empty()
 	_conditions.visible = not condition_items.is_empty()
-	_conditions.set_items(condition_items)
+	_conditions.set_items(condition_items, subjects, selection_changed)
 	# 效果排在详情栏最前面：它是玩家「点不点这个科技」的唯一依据，研究条件、
 	# 前置科技、后继与应用都退到它下面。最上面那行合并摘要负责一眼扫完，下面
 	# 逐条列表负责看清每一项——两者是同一批结构化数据的两种写法，所以数字必须
@@ -212,8 +231,10 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	if _snowball_title != null and _snowball_list != null:
 		_snowball_title.visible = not snowball_items.is_empty()
 		_snowball_list.visible = not snowball_items.is_empty()
+		_snowball_list.set_meta("has_items", not snowball_items.is_empty())
 		_snowball_list.set_items(snowball_items)
 	_apply_territory_match(relations.get("territory_match", {}))
+	_territory_button.set_meta("has_match", _territory_button.visible)
 	var prerequisites: Array = relations.get("prerequisites", [])
 	if is_application:
 		_prerequisite_title.text = "应用所需科技"
@@ -222,8 +243,6 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	_prerequisite_title.visible = not prerequisites.is_empty()
 	_fill_relation_rows(_prerequisites, prerequisites)
 	var hard_successors: Array = relations.get("hard_successors", [])
-	_hard_successor_title.text = "完成后可解锁"
-	_hard_successor_title.visible = not hard_successors.is_empty()
 	_fill_relation_rows(_hard_successors, hard_successors)
 	var branch_successors: Array = relations.get("branch_successors", [])
 	_branch_successor_title.visible = not branch_successors.is_empty()
@@ -235,9 +254,43 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 		_action.visible = false
 	else:
 		_apply_action(state)
+	_effect_title.visible = not effect_items.is_empty() or not snowball_items.is_empty() or _territory_button.visible
+	_condition_title.visible = not condition_items.is_empty() or not prerequisites.is_empty()
+	_hard_successor_title.visible = not hard_successors.is_empty() or not branch_successors.is_empty() or not applications.is_empty()
+	_hard_successor_title.text = "后续科技与应用"
+	if selection_changed:
+		_effect_title.set_pressed_no_signal(state >= 2)
+		_condition_title.set_pressed_no_signal(state < 2)
+		_hard_successor_title.set_pressed_no_signal(state >= 5)
+	_apply_folds()
 	_restore_scroll.call_deferred(Vector2i.ZERO if selection_changed else saved_scroll)
 	if selection_changed and not UIAnimation.reduced_motion():
 		UIAnimation.crossfade(_detail_block, UITokens.ANIM_MED)
+
+
+func refresh_conditions(items: Array) -> void:
+	_conditions.set_items(items, subjects, false)
+
+
+func _apply_folds(_pressed := false) -> void:
+	for title in [_condition_title, _effect_title, _hard_successor_title]:
+		if title.visible:
+			title.text = title.text.get_slice("  ·  ", 0) + ("  ·  收起" if title.button_pressed else "  ·  展开")
+	_conditions.visible = _condition_title.visible and _condition_title.button_pressed
+	if _index < 0:
+		return
+	_effects.visible = _effect_title.button_pressed and _effect_title.visible
+	_snowball_list.visible = _effect_title.button_pressed and _snowball_list.get_meta("has_items", false)
+	_snowball_title.visible = _snowball_list.visible
+	_territory_button.visible = _effect_title.button_pressed and _territory_button.get_meta("has_match", false)
+	_prerequisites.visible = _conditions.visible and _prerequisites.get_child_count() > 0
+	_prerequisite_title.visible = _prerequisites.visible
+	var opened := _hard_successor_title.visible and _hard_successor_title.button_pressed
+	_hard_successors.visible = opened and _hard_successors.get_child_count() > 0
+	_branch_successors.visible = opened and _branch_successors.get_child_count() > 0
+	_branch_successor_title.visible = _branch_successors.visible
+	_applications.visible = opened and _applications.get_child_count() > 0
+	_application_title.visible = _applications.visible
 
 
 # Daily ticks take this path: gauge value, state text and the action button only.

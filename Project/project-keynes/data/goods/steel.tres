@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"steel"
 display_name = "钢材"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"ferrous_stock"
 substitution_category_ids = PackedStringArray("ferrous_stock", "structural_metal", "industrial_construction")
 technology_tags = PackedStringArray("industry.metals", "tech.coke_smelting", "tech.electrification")
@@ -14,3 +14,4 @@ default_price = 36000
 reference_max_price = 1800000
 price_adjust_q16 = 1434
 demand_price_elasticity_q16 = 45875
+transit_loss_factor_q16 = 32768

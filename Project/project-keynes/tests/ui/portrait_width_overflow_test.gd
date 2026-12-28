@@ -261,6 +261,10 @@ func _test_tax_paint_and_district_bars() -> void:
 		await _settle(3)
 		_expect("DistrictPlanningBar(%dx%d) locked state fits inside viewport" % [int(vp.x), int(vp.y)],
 			_inside_width(plan_bar, vp.x), _rect_info(plan_bar))
+		var plan_independent := plan_bar.find_child(
+			"BtnKeepIndependent", true, false) as Button
+		_expect("DistrictPlanningBar(%dx%d) reuses action scene without keep-independent" % [int(vp.x), int(vp.y)],
+			plan_independent != null and not plan_independent.visible)
 
 		var bound_bar := DistrictBoundaryBarScript.new()
 		modal_layer.add_child(bound_bar)
@@ -270,10 +274,16 @@ func _test_tax_paint_and_district_bars() -> void:
 			"can_confirm": true,
 			"danger": false,
 			"confirm_text": "确认划界(14 格)",
+			"independent_mode": true,
 		})
 		await _settle(3)
 		_expect("DistrictBoundaryBar(%dx%d) selected state fits inside viewport" % [int(vp.x), int(vp.y)],
 			_inside_width(bound_bar, vp.x), _rect_info(bound_bar))
+		var bound_independent := bound_bar.find_child(
+			"BtnKeepIndependent", true, false) as Button
+		_expect("DistrictBoundaryBar(%dx%d) shows the pressed keep-independent mode" % [int(vp.x), int(vp.y)],
+			bound_independent != null and bound_independent.visible
+			and bound_independent.button_pressed)
 
 		host.queue_free()
 		await _settle(2)

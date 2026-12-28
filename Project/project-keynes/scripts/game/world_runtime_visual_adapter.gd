@@ -3,6 +3,7 @@ extends RefCounted
 ## Passive visual/vision adapter. Host owns state and signals.
 
 const MapCameraConvexBoundsScript = preload("res://scripts/rendering/map_camera_convex_bounds.gd")
+const COUNTRY_STATE_DIRTY_BIT := 1 << 1
 
 func _bind_renderer_and_camera(host, safe_area: Rect2) -> void:
 	if host._current_map == null or host._world_data == null:
@@ -193,9 +194,15 @@ func _connect_country_committed(host) -> void:
 func _on_country_committed(host, report: Dictionary) -> void:
 	if host._player_country_slot < 0:
 		host._player_country_slot = _resolve_player_country_slot(host)
-	if int(report.get("changed_cells", 0)) > 0:
+	var changed_cells := int(report.get("changed_cells", 0))
+	if changed_cells > 0:
 		host._country_visual_refresh_pending = true
 		host._country_visual_refresh_reason = "country_territory_committed"
+	elif changed_cells == 0 and (int(report.get("changed_countries", 0)) > 0 \
+			or (int(report.get("dirty_families", 0)) & COUNTRY_STATE_DIRTY_BIT) != 0):
+		var overlay_request: Dictionary = host.map_overlay_diagnostics().get("request", {})
+		if int(overlay_request.get("mode", 0)) == OverlayMode.MODE.ADMIN_DISTRICTS:
+			host.mark_map_overlay_dirty(&"country_committed")
 
 
 func _on_research_signal_discovered(host, event: Dictionary) -> void:

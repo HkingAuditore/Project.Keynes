@@ -30,6 +30,35 @@ void country_core_refresh_country_districts_for_tech(
     RuntimeCountryPodSnapshot &state,
     const RuntimeCountryPodCatalog &catalog, int32_t slot);
 
+// Materializes the day's frozen effective radius. This does not advance the
+// processed baseline or touch district membership, so commands and research
+// can use one consistent radius before the end-of-day reconcile.
+bool country_core_update_country_district_radii(
+    RuntimeCountryPodSnapshot &state,
+    const RuntimeCountryPodCatalog &catalog,
+    const std::vector<double> &radius_bonuses,
+    std::string &error);
+
+struct CountryDistrictRadiusReconcile {
+    bool processed_changed = false;
+    bool active_processed_changed = false;
+    bool baseline_changed = false;
+    std::vector<int32_t> grown_slots;
+};
+
+// Compares the materialized effective radius with the previously processed
+// baseline. A legacy baseline is installed without claiming; only a strict
+// increase for an active country is returned in grown_slots.
+CountryDistrictRadiusReconcile
+country_core_reconcile_country_district_radii(
+    RuntimeCountryPodSnapshot &state,
+    const RuntimeCountryPodCatalog &catalog);
+
+void country_core_claim_country_district_radius_growth(
+    RuntimeCountryPodSnapshot &state,
+    const RuntimeCountryPodCatalog &catalog,
+    const std::vector<int32_t> &grown_slots);
+
 // Keeps the sorted POD research index aligned with commands that create work.
 void country_core_mark_research_active(
     RuntimeCountryPodSnapshot &state, int32_t slot);

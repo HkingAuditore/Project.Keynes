@@ -319,7 +319,7 @@ func _run() -> int:
 			return 4
 		country_cells = _country_cells_for_handles(actual_map, country, country_handles)
 		if trade_scenario:
-			var scenario_result := _submit_trade_scenario(
+			var scenario_result := await _submit_trade_scenario(
 				actual_map, economy, country_handles, country_cells)
 			if not bool(scenario_result.get("ok", false)):
 				push_error("[headless-perf] trade scenario setup failed: %s" %
@@ -589,7 +589,10 @@ func _run() -> int:
 		publication_path = publications.stop_and_export()
 	var rows := int(csv_check.rows)
 	var tariff_totals := _tariff_totals(country, country_handles)
-	var trade_totals := _trade_totals(economy, country_handles)
+	var trade_totals := await _trade_totals(economy, country_handles, last_measured_day if trade_scenario and not fatal else -1)
+	if trade_totals.has("reason"):
+		push_error("[headless-perf] trade history unavailable: %s" % trade_totals.reason)
+		fatal = true
 	var runtime_report_end := _runtime_report_snapshot(generator)
 	var climate_diag: Dictionary = host.climate_authority_diagnostics() \
 		if host.has_method("climate_authority_diagnostics") else {}
@@ -1030,6 +1033,15 @@ func _submit_trade_scenario(map: MapData, economy, handles: PackedInt64Array,
 		return {"ok": false, "reason": "meat_good_missing"}
 	var destination_population: Dictionary = economy.population_cell_snapshot(
 		destination_cell)
+	# 首次读取会向后台订阅。开局仍暂停，等这份已提交快照发布后再封装第 1 日命令。
+	var deadline := Time.get_ticks_usec() + 60000000
+	while destination_population.get("read_view_pending", false):
+		if Time.get_ticks_usec() >= deadline:
+			return {"ok": false, "reason": "trade_scenario_population_view_pending"}
+		await process_frame
+		destination_population = economy.population_cell_snapshot(destination_cell)
+	if not destination_population.get("ok", false):
+		return destination_population
 	var cohort_handles: PackedInt64Array = destination_population.get(
 		"handles", PackedInt64Array())
 	var merchant_flags: PackedByteArray = destination_population.get(
@@ -1075,7 +1087,7 @@ func _submit_trade_scenario(map: MapData, economy, handles: PackedInt64Array,
 			"i64_0": 500_000_000,
 		},
 	]
-	return economy.submit(commands)
+	return economy.queue_gm_commands(commands)
 
 
 func _connected_trade_pair(map: MapData, cells: PackedInt32Array) -> PackedInt32Array:
@@ -1128,14 +1140,23 @@ func _tariff_totals(country, handles: PackedInt64Array) -> Dictionary:
 	return {"collected": collected, "subsidy_paid": subsidy_paid}
 
 
-func _trade_totals(economy, handles: PackedInt64Array) -> Dictionary:
+func _trade_totals(economy, handles: PackedInt64Array, required_day: int) -> Dictionary:
 	var directed_orders := 0
 	var directed_base := 0
 	if economy == null:
 		return {"orders": 0, "base": 0}
+	var deadline := Time.get_ticks_usec() + 60000000
 	for handle in handles:
 		var partners: Dictionary = economy.country_trade_snapshot(
 			int(handle), "partners", 0, 64)
+		while required_day >= 0 and (partners.get("read_view_pending", false) or
+				int(partners.get("read_view_day", required_day)) < required_day):
+			if Time.get_ticks_usec() >= deadline:
+				return {"reason": "trade_history_pending"}
+			await process_frame
+			partners = economy.country_trade_snapshot(int(handle), "partners", 0, 64)
+		if required_day >= 0 and not partners.get("ok", false):
+			return {"reason": partners.get("reason", "trade_history_missing")}
 		var orders: PackedInt64Array = partners.get(
 			"cumulative_order_count", PackedInt64Array())
 		var imports: PackedInt64Array = partners.get(

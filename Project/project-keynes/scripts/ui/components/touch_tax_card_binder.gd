@@ -9,7 +9,8 @@ const TouchTapGuardScript = preload("res://scripts/ui/components/touch_tap_guard
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
 const SHEET_SCENE_PATH := "res://scenes/ui/touch_tax_sheet.tscn"
 
-const TOUCH_CARD_SIZE := Vector2(310.0, 72.0)
+const TOUCH_CARD_SIZE := Vector2(260.0, 72.0)
+const TOUCH_CARD_SIZE_MULTI := Vector2(320.0, 72.0)
 const DRAG_TOLERANCE := 14.0
 const KIND_NAMES := {
 	"income": "所得税",
@@ -31,13 +32,18 @@ static func bind_card(workspace: Control, key: String, card: Dictionary) -> void
 	var panel := card.get("control") as PanelContainer
 	if panel == null:
 		return
-	panel.custom_minimum_size = TOUCH_CARD_SIZE
+	var kinds: Array = card.get("kinds", [])
+	panel.custom_minimum_size = TOUCH_CARD_SIZE_MULTI if kinds.size() > 1 else TOUCH_CARD_SIZE
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var lanes_box := panel.get_node_or_null("Body/Lanes") as Control
 	if lanes_box != null:
 		lanes_box.visible = false
 	var sub := card.get("sub") as Label
 	if sub != null:
 		sub.visible = true
+		# Godot 4 中同时启用 AUTOWRAP_WORD_SMART 与 OVERRUN_TRIM_ELLIPSIS（.tscn 预设）
+		# 且未限定 max_lines_visible 时，Label 高度会塌缩为 1px、visible_lines=0。
+		sub.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var existing_hit := panel.get_node_or_null("TouchTaxCardHit") as Control
 	if existing_hit != null:
@@ -120,6 +126,8 @@ static func sync_card(_workspace: Control, card: Dictionary) -> void:
 	var kinds: Array = card.get("kinds", [])
 	var spins: Dictionary = card.get("spins", {})
 	var modes: Dictionary = card.get("assessment_modes", {})
+	var rates: Dictionary = card.get("rates", {})
+	var effective_rates: Dictionary = card.get("effective_rates", {})
 	var overridden: Dictionary = card.get("overridden", {})
 	var pendings: Dictionary = card.get("pendings", {})
 	var is_default := bool(card.get("is_default", false))
@@ -137,16 +145,29 @@ static func sync_card(_workspace: Control, card: Dictionary) -> void:
 		if has_ovr:
 			any_override = true
 		var p_ctl := pendings.get(kind) as Control
-		if p_ctl != null and p_ctl.visible:
+		var is_pending := p_ctl != null and p_ctl.visible
+		if is_pending:
 			any_pending = true
+		var eff_suffix := ""
+		if not is_default and not is_pending and mode == 0 and effective_rates.has(kind):
+			var base_bp := int(rates.get(kind, effective_rates[kind]))
+			var eff_bp := int(effective_rates[kind])
+			if eff_bp != base_bp:
+				eff_suffix = "（修正后 %s）" % TaxLaneEditor._format_value(eff_bp, 0)
 		if kinds.size() > 1:
-			parts.append("%s %s%s" % [String(KIND_NAMES.get(kind, kind)), shown,
-				"*" if has_ovr and not is_default else ""])
+			parts.append("%s %s%s%s" % [String(KIND_NAMES.get(kind, kind)), shown,
+				"*" if has_ovr and not is_default else "", eff_suffix])
+		elif is_default:
+			parts.append(shown)
+		elif has_ovr:
+			parts.append("覆写 %s%s" % [shown, eff_suffix])
 		else:
-			parts.append(shown if (has_ovr or is_default) else ("默认 %s" % shown))
+			parts.append("默认 %s%s" % [shown, eff_suffix])
 	var summary := "  ·  ".join(parts)
 	if any_pending:
 		summary = "%s  ·  待生效" % summary if not summary.is_empty() else "待生效"
+	sub.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.text = summary
 	sub.visible = true
 	sub.add_theme_color_override("font_color",

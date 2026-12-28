@@ -1,7 +1,8 @@
 bool RuntimeCountryPodAuthority::plan_day(
         int64_t day, uint64_t input_generation, RuntimeCountryPodPlan &plan,
         std::string &error, const std::vector<RuntimeCountryCommand> *observations,
-        const std::vector<double> &district_bonuses) {
+        const std::vector<double> &district_bonuses,
+        const std::vector<double> &district_radius_bonuses) {
     error.clear();
     plan = RuntimeCountryPodPlan{};
     if (!_bootstrapped) {
@@ -44,6 +45,16 @@ bool RuntimeCountryPodAuthority::plan_day(
         }
         if (refresh_district_limits(plan.next_state, _catalog, district_bonuses))
             plan.header.dirty_families |= RUNTIME_DIRTY_COUNTRY_STATE;
+    }
+    if (!district_radius_bonuses.empty() &&
+        district_radius_bonuses.size() != _state.country_count) {
+        error = "country_district_radius_bonus_shape_mismatch";
+        return false;
+    }
+    plan.frozen_district_radius_bonuses = district_radius_bonuses;
+    if (!country_core_update_country_district_radii(
+            plan.next_state, _catalog, district_radius_bonuses, error)) {
+        return false;
     }
     plan.header.work_units = plan.commands.size();
     for (auto it = plan.commands.begin(); it != plan.commands.end();) {

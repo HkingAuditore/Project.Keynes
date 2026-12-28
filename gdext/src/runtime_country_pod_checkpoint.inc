@@ -24,7 +24,8 @@ static bool country_checkpoint_columns(State &s, Visit visit) {
            visit(s.country_district_radii);
 }
 
-static bool read_country_administration(Reader &r, RuntimeCountryPodSnapshot &s) {
+static bool read_country_administration(
+        Reader &r, RuntimeCountryPodSnapshot &s, uint32_t abi) {
     uint32_t n = 0;
     if (!country_checkpoint_columns(s, [&](auto &column) {
             return r.vector(column, uint32_t((r.size - r.cursor) / sizeof(column[0])));
@@ -58,9 +59,35 @@ static bool read_country_administration(Reader &r, RuntimeCountryPodSnapshot &s)
         if (!r.i32(cell) || cell <= previous || uint32_t(cell) >= s.cell_count || !r.i32(id) || id < 1) return false;
         previous = cell;
     }
-    return r.i64(s.admin_cash_spent_total) && s.admin_cash_spent_total >= 0 && r.u64(s.district_topology_hash) &&
-        (s.cell_district_id.empty() || s.cell_district_id.size() == s.cell_count) &&
-        (s.capital_cell.empty() || s.capital_cell.size() == s.country_count);
+    if (!r.i64(s.admin_cash_spent_total) || s.admin_cash_spent_total < 0 ||
+        !r.u64(s.district_topology_hash) ||
+        (!s.cell_district_id.empty() && s.cell_district_id.size() != s.cell_count) ||
+        (!s.capital_cell.empty() && s.capital_cell.size() != s.country_count)) {
+        return false;
+    }
+    if (abi >= 4u) {
+        uint32_t release_count = 0;
+        if (!r.u32(release_count) || release_count > s.cell_count ||
+            release_count > (r.size - r.cursor) / 8u) {
+            return false;
+        }
+        s.cell_admin_manual_release.resize(release_count);
+        int32_t previous = -1;
+        for (auto &[cell, country_slot] : s.cell_admin_manual_release) {
+            if (!r.i32(cell) || cell <= previous || uint32_t(cell) >= s.cell_count ||
+                !r.i32(country_slot) || country_slot < 0 ||
+                uint32_t(country_slot) >= s.country_count ||
+                static_cast<size_t>(country_slot) >= s.country_active.size() ||
+                s.country_active[static_cast<size_t>(country_slot)] == 0) {
+                return false;
+            }
+            previous = cell;
+        }
+        if (!r.vector(s.country_district_processed_radii, s.country_count)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 bool RuntimeCountryPodAuthority::encode_save(
@@ -158,6 +185,12 @@ bool RuntimeCountryPodAuthority::encode_save(
     for (auto [cell, id] : _state.cell_district_override) { append_i32(payload, cell); append_i32(payload, id); }
     append_i64(payload, _state.admin_cash_spent_total);
     append_u64(payload, _state.district_topology_hash);
+    append_u32(payload, uint32_t(_state.cell_admin_manual_release.size()));
+    for (auto [cell, country_slot] : _state.cell_admin_manual_release) {
+        append_i32(payload, cell);
+        append_i32(payload, country_slot);
+    }
+    append_vector(payload, _state.country_district_processed_radii);
     append_u32(payload, static_cast<uint32_t>(_pending.size()));
     for (const RuntimeCountryCommand &command : _pending) append_command(payload, command);
     out.payload = std::move(payload);
@@ -178,8 +211,9 @@ bool RuntimeCountryPodAuthority::restore_save(
         const RuntimeCountryPodCatalog &catalog, std::string &error) {
     error.clear();
     if (!validate_catalog(catalog, error)) return false;
+    const uint32_t section_abi = section.descriptor.version;
     if (section.descriptor.domain != static_cast<uint16_t>(RuntimeDomainId::COUNTRY) ||
-        section.descriptor.version != COUNTRY_SECTION_ABI ||
+        section_abi < COUNTRY_SECTION_ABI_MIN || section_abi > COUNTRY_SECTION_ABI ||
         section.descriptor.payload_size != section.payload.size() ||
         section.descriptor.checksum != checksum(section.payload.data(), section.payload.size())) {
         error = "country_section_checksum_or_abi_mismatch";
@@ -193,7 +227,7 @@ bool RuntimeCountryPodAuthority::restore_save(
     int64_t committed_day = -1, last_research_day = -1;
     uint8_t bootstrapped = 0, active_index_valid = 0;
     if (!reader.u32(marker) || marker != COUNTRY_SECTION_MARKER ||
-        !reader.u32(abi) || abi != COUNTRY_SECTION_ABI ||
+        !reader.u32(abi) ||
         !reader.u64(session_epoch) || !reader.u64(catalog_hash) ||
         !reader.i64(committed_day) || !reader.i64(last_research_day) ||
         !reader.u64(generation) || !reader.u64(state_hash) ||
@@ -205,7 +239,7 @@ bool RuntimeCountryPodAuthority::restore_save(
         error = "country_section_payload_truncated";
         return false;
     }
-    if (catalog_hash != catalog.catalog_hash ||
+    if (abi != section_abi || catalog_hash != catalog.catalog_hash ||
         session_epoch == 0 || generation == 0 || committed_day < -1 ||
         last_research_day > committed_day || bootstrapped == 0 ||
         cell_count == 0 || country_count == 0 ||
@@ -298,7 +332,8 @@ bool RuntimeCountryPodAuthority::restore_save(
     }
     uint32_t administration = 0;
     if (reader.peek_u32(administration) && administration == 0x314d4441u &&
-        (!reader.u32(administration) || !read_country_administration(reader, restored))) {
+        (!reader.u32(administration) ||
+         !read_country_administration(reader, restored, abi))) {
         error = "country_section_administration_invalid";
         return false;
     }

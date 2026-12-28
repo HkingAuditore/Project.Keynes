@@ -378,14 +378,17 @@ func _apply_inner() -> void:
 		_total_scale = _base_stretch * factor
 		window.content_scale_factor = factor
 	else:
-		# 桌面 / PC-Web：拉伸关闭。PC-Web 解锁原生 HiDPI（DPR≤2.0）后，canvas 按物理像素
-		# 分配；同步按 DPR 抬高 _device_scale，并夹住逻辑画布不低于对应方向基准。
-		var fit_cap := maxf(1.0, minf(float(win.x) / ref_w, float(win.y) / ref_h))
-		_device_scale = clampf(minf(web_dpr, fit_cap), 1.0, 4.0) if web_dpr > 1.0 else 1.0
-		_total_scale = _device_scale * user
-		_base_stretch = 1.0
-		window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
-		window.content_scale_factor = _total_scale
+		# 桌面 / PC-Web：统一启用 CANVAS_ITEMS + EXPAND（基准 1600×960 / 竖屏 960×1600），
+		# 任意 720p/1080p/2K/4K/带鱼屏或 HiDPI 窗口均按 base_stretch = min(w/ref_w, h/ref_h)
+		# 自动矢量等比缩放，用户「界面缩放」百分比（80/100/125/150%）作为其上的独立倍率。
+		# HiDPI 物理像素已包含在 win 尺寸中，不再叠加 web_dpr 避免双重缩放。
+		_device_scale = 1.0
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		window.content_scale_size = ref_size
+		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		_base_stretch = maxf(minf(float(win.x) / ref_w, float(win.y) / ref_h), 0.01)
+		_total_scale = _base_stretch * user
+		window.content_scale_factor = user
 	var keep_logical := _is_touch and not _is_portrait and _layout_mode == "fit"
 	var logical_w := ref_size.x if keep_logical \
 		else int(float(win.x) / maxf(_total_scale, 0.01))

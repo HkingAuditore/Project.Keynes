@@ -266,7 +266,7 @@ func _draw_segment_legend(w: float, top_y: float, segments: Array) -> void:
 		var lbl := _fit_text(String(seg.get("label", "")), 11, max_lbl_w)
 		_text(Vector2(lx + 12.0, ly + 12.0), lbl, 11, UITokens.DOSSIER_INK_MUTED)
 		var value_x := lx + 12.0 + _text_width(lbl + " ", 11)
-		_text(Vector2(value_x, ly + 12.0), _fit_text(val_text, 11, maxf(20.0, w - value_x - 4.0)),
+		_text(Vector2(value_x, ly + 12.0), _fit_text(val_text, 11, maxf(20.0, w - value_x - 4.0), "sans_strong"),
 			11, UITokens.DOSSIER_INK, "sans_strong")
 		lx += item_w
 
@@ -332,7 +332,7 @@ func _draw() -> void:
 		var value_color = UITokens.DOSSIER_INK_MUTED if is_disabled \
 			else row.get("text_color", UITokens.DOSSIER_INK)
 		_text(Vector2(bar_right + 8.0, baseline), _fit_text(String(row.get("text", "")), 12,
-			value_width), 12, value_color, "sans_strong",
+			value_width, "sans_strong"), 12, value_color, "sans_strong",
 			HORIZONTAL_ALIGNMENT_RIGHT, value_width)
 		if _row_shows_legend(row):
 			_draw_segment_legend(w, top + row_height - 2.0, segments)

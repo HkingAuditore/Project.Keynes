@@ -240,6 +240,39 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "p0_stale_cost_anchor_blocked_derived_shadow_anchor";
         return false;
     }
+    if (p0_unsupplied.derived_q16 <= 0) {
+        error = "p0_derived_pressure_should_build_toward_shadow_value";
+        return false;
+    }
+    // P0b: once price is above both default and shadow value, zero real
+    // demand/supply/shortage must stop shadow demand from compounding and
+    // permit the lane to revert instead of rising forever.
+    rt->market_store().price.write_scalar(0, 800000);
+    rt->_market_signals.cost_anchor_price = {0};
+    rt->_epoch_cost_anchor_price = {0};
+    const auto p0_over_value = rt->price_pressure(0, 0, 0, 0, 0, 0, sat);
+    if (p0_over_value.derived_q16 != 0 ||
+        p0_over_value.inventory_target != 0 ||
+        p0_over_value.idle_q16 >= 0 ||
+        p0_over_value.total_q16 > 0) {
+        error = "p0_shadow_only_overprice_kept_rising";
+        return false;
+    }
+    // P0c: a missing shadow anchor must fall back to the default price as the
+    // cap instead of reopening unbounded shadow-only inflation.
+    rt->_epoch_derived_anchor_price = {0};
+    rt->market_store().price.write_scalar(0, 4100);
+    const auto p0_over_default = rt->price_pressure(0, 0, 0, 0, 0, 0, sat);
+    if (p0_over_default.derived_q16 != 0 ||
+        p0_over_default.idle_q16 >= 0 ||
+        p0_over_default.total_q16 > 0) {
+        error = "p0_shadow_only_without_anchor_kept_rising";
+        return false;
+    }
+    rt->_epoch_derived_anchor_price = {700000};
+    rt->market_store().price.write_scalar(0, 41557);
+    rt->_market_signals.cost_anchor_price = {2822};
+    rt->_epoch_cost_anchor_price = {2822};
     // Control: when stock > 0, positive cost anchor keeps shadow anchor gated.
     const auto p0_stocked = rt->price_pressure(0, 0, 0, 1000, 0, 0, sat);
     if (p0_stocked.adjustment_anchor_price != 4000) {

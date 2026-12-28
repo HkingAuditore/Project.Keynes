@@ -4,12 +4,24 @@
         // 2. When free district slots exist and remaining uncovered territory
         //    outside all existing seats reaches threshold, place a new seat.
         if (!first && static_cast<size_t>(obs.slot + 1) < state.territory_offsets.size()) {
+            const auto is_manually_released = [&](int32_t cell) {
+                const auto found = std::lower_bound(
+                    state.cell_admin_manual_release.begin(),
+                    state.cell_admin_manual_release.end(), cell,
+                    [](const std::pair<int32_t, int32_t> &entry,
+                       int32_t value) {
+                        return entry.first < value;
+                    });
+                return found != state.cell_admin_manual_release.end() &&
+                       found->first == cell;
+            };
             const int32_t begin = state.territory_offsets[static_cast<size_t>(obs.slot)];
             const int32_t end = state.territory_offsets[static_cast<size_t>(obs.slot + 1)];
             bool has_uncovered = false;
             for (int32_t ei = begin; ei < end && ei < static_cast<int32_t>(state.territory_cells.size()); ++ei) {
                 const int32_t c = state.territory_cells[static_cast<size_t>(ei)];
                 if (c < 0 || c >= static_cast<int32_t>(state.cell_count)) continue;
+                if (is_manually_released(c)) continue;
                 if (c >= static_cast<int32_t>(state.cell_district_id.size()) ||
                     state.cell_district_id[static_cast<size_t>(c)] <= 0) {
                     has_uncovered = true;
@@ -50,6 +62,7 @@
                          ++ei) {
                         const int32_t c = state.territory_cells[static_cast<size_t>(ei)];
                         if (c < 0 || c >= static_cast<int32_t>(state.cell_count)) continue;
+                        if (is_manually_released(c)) continue;
                         if (c < static_cast<int32_t>(state.cell_district_id.size()) &&
                             state.cell_district_id[static_cast<size_t>(c)] > 0) {
                             continue;
@@ -99,6 +112,7 @@
                     for (int32_t ei = begin; ei < end && ei < static_cast<int32_t>(state.territory_cells.size()); ++ei) {
                         const int32_t c = state.territory_cells[static_cast<size_t>(ei)];
                         if (c < 0 || c >= static_cast<int32_t>(state.cell_count)) continue;
+                        if (is_manually_released(c)) continue;
                         if (is_covered(c)) continue;
                         ++uncovered_count;
                         int64_t score = (c < static_cast<int32_t>(cell_pop.size()))

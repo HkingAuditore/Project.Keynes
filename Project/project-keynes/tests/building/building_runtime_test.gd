@@ -62,6 +62,7 @@ func _run() -> void:
 	profile.investment_review_days = 10
 	if OS.get_cmdline_user_args().has("--supply-chain-only"):
 		_test_unbuilt_multilevel_input_chain(catalog, profile)
+		_test_soft_input_shadow_requires_real_demand(catalog, profile)
 		var scalar_chain := _test_empty_tool_substitute_chain(catalog, profile, false)
 		var worker_chain := _test_empty_tool_substitute_chain(catalog, profile, true)
 		_expect("cold-start chain has identical daily scalar/worker hashes",
@@ -75,6 +76,8 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--employment-only"):
 		_test_high_margin_employee_vacancy_attracts_owner(catalog, profile)
+		_test_dual_sector_labor_equilibrium_and_last_owner_protection(catalog, profile)
+		_test_unemployed_sublinear_vacancy_sharing(catalog, profile)
 		print("employment failures=%d" % failures)
 		return
 	if OS.get_cmdline_user_args().has("--research-only"):
@@ -107,6 +110,7 @@ func _run() -> void:
 	_test_input_shortage_propagates_to_upstream(catalog, profile)
 	_test_leontief_derived_demand_cold_start(catalog, profile)
 	_test_unbuilt_multilevel_input_chain(catalog, profile)
+	_test_soft_input_shadow_requires_real_demand(catalog, profile)
 	var scalar_chain := _test_empty_tool_substitute_chain(catalog, profile, false)
 	var worker_chain := _test_empty_tool_substitute_chain(catalog, profile, true)
 	_expect("cold-start chain has identical daily scalar/worker hashes",
@@ -128,6 +132,8 @@ func _run() -> void:
 	_test_owner_income_reallocation_prefers_unemployed(catalog, profile)
 	_test_understaffed_owners_do_not_raid_each_other(catalog, profile)
 	_test_understaffed_labor_flows_to_higher_opportunity(catalog, profile)
+	_test_dual_sector_labor_equilibrium_and_last_owner_protection(catalog, profile)
+	_test_unemployed_sublinear_vacancy_sharing(catalog, profile)
 	_test_unemployment_subsidy_is_reservation_income(catalog, profile)
 	_test_endogenous_owner_investment(catalog, profile)
 	_test_endogenous_owner_investment(catalog, profile, true)
@@ -1302,6 +1308,191 @@ func _test_high_margin_employee_vacancy_attracts_owner(
 		int((buildings.last_output as PackedInt64Array)[gold_group]) > 0 and
 		int(report.get("gold_money_issued", 0)) > 0)
 	_expect("owner-to-employee mobility conserves every ledger",
+		int(report.get("population_error", 1)) == 0 and
+		int(report.get("money_error", 1)) == 0 and
+		int(report.get("goods_error", 1)) == 0)
+
+
+func _test_dual_sector_labor_equilibrium_and_last_owner_protection(
+		source_catalog: Dictionary, source_profile: Dictionary) -> void:
+	var catalog := source_catalog.duplicate(true)
+	var profile := source_profile.duplicate(true)
+	profile.starvation_death_rate_q32 = 0
+	profile.resource_safe_harvest_q16 = 0
+	profile.investment_max_growth_share_q16 = 0
+	var building_ids: PackedStringArray = catalog.building_type_ids
+	var farm_id := building_ids.find("terrace_farm")
+	var tailor_id := building_ids.find("tailor_shop")
+	var signatures: PackedStringArray = catalog.signature_keys
+	var farmer_sig := signatures.find("subsistence_farmer|default")
+	var ag_worker_sig := signatures.find("agricultural_worker|default")
+	var artisan_sig := signatures.find("artisan|default")
+	var apprentice_sig := signatures.find("apprentice|default")
+	var merchant_sig := signatures.find("merchant|default")
+	var goods: PackedStringArray = catalog.good_ids
+	var potatoes_good := goods.find("potatoes")
+	var clothing_good := goods.find("clothing")
+	var cloth_good := goods.find("cloth")
+	var tools_good := goods.find("tools")
+	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
+	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
+	# Make agriculture substantially more profitable than manufacturing to stress
+	# both last-owner protection on the 1-owner tailor shop and proportional
+	# employee coexistence across farmer <-> worker sectors.
+	prices[potatoes_good] = 500000
+	max_prices[potatoes_good] = 500000
+	prices[clothing_good] = 200000
+	max_prices[clothing_good] = 200000
+	prices[cloth_good] = 100
+	max_prices[cloth_good] = 100
+	prices[tools_good] = 100
+	max_prices[tools_good] = 100
+	catalog.good_default_price = prices
+	catalog.good_reference_max_price = max_prices
+	# Scale output quantities to match the 18-person test market so both sectors
+	# stay continuously demanded and profitable across all 30 days.
+	var out_offsets: PackedInt32Array = catalog.building_output_offsets
+	var out_quantities: PackedInt64Array = catalog.building_output_quantities.duplicate()
+	out_quantities[int(out_offsets[farm_id])] = 3000
+	out_quantities[int(out_offsets[tailor_id])] = 3000
+	catalog.building_output_quantities = out_quantities
+	_block_construction_except(catalog, PackedInt32Array(), _luxury_blocking_good(catalog))
+	var ext := _new_ext(catalog)
+	_expect("dual-sector equilibrium country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 9511))
+	_expect("dual-sector equilibrium runtime configures",
+		bool(ext.configure_economy(catalog, profile, 1, 9511).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "arable_land", 1000000000.0)
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(100000000)
+	stock[potatoes_good] = 0
+	stock[clothing_good] = 0
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0]),
+		"signature_ids": PackedInt32Array([
+			farmer_sig, ag_worker_sig, artisan_sig, apprentice_sig, merchant_sig]),
+		"population": PackedInt64Array([4, 6, 1, 6, 1]),
+		"funds": PackedInt64Array([
+			100000000, 10000000, 100000000, 10000000, 1000000000]),
+	}, {
+		"stock": stock,
+		"price": prices,
+		"building_cells": PackedInt32Array([0, 0]),
+		"building_type_ids": PackedInt32Array([farm_id, tailor_id]),
+		"building_owner_signature_ids": PackedInt32Array([farmer_sig, artisan_sig]),
+		"building_counts": PackedInt64Array([2, 1]),
+	})
+	_expect("dual-sector equilibrium fixture bootstraps", bool(boot.get("ok", false)))
+	if not bool(boot.get("ok", false)):
+		return
+	var report := {}
+	var tailor_owner_preserved := true
+	var both_sectors_active := true
+	for day in range(30):
+		report = _run_day(ext, day)
+		if day % 5 == 4:
+			var snap: Dictionary = ext.get_building_cell_snapshot(0)
+			var g_types: PackedInt32Array = snap.group_type_ids
+			var g_owners: PackedInt64Array = snap.filled_owner
+			var emp_offsets: PackedInt32Array = snap.employee_fill_offsets
+			var emp_filled: PackedInt64Array = snap.employee_filled
+			var farm_g := g_types.find(farm_id)
+			var tailor_g := g_types.find(tailor_id)
+			if tailor_g < 0 or farm_g < 0:
+				tailor_owner_preserved = false
+				both_sectors_active = false
+				break
+			if int(g_owners[tailor_g]) < 1:
+				tailor_owner_preserved = false
+			var farm_emp := int(emp_filled[int(emp_offsets[farm_g])])
+			var tailor_emp := int(emp_filled[int(emp_offsets[tailor_g])])
+			if farm_emp <= 0 or tailor_emp <= 0:
+				both_sectors_active = false
+	_expect("profitable manufacturing keeps its last owner while employing workers",
+		tailor_owner_preserved)
+	_expect("agriculture and manufacturing coexist without draining either sector",
+		both_sectors_active)
+	_expect("dual-sector equilibrium conserves every ledger",
+		int(report.get("population_error", 1)) == 0 and
+		int(report.get("money_error", 1)) == 0 and
+		int(report.get("goods_error", 1)) == 0)
+
+
+func _test_unemployed_sublinear_vacancy_sharing(
+		source_catalog: Dictionary, source_profile: Dictionary) -> void:
+	var catalog := source_catalog.duplicate(true)
+	var profile := source_profile.duplicate(true)
+	profile.starvation_death_rate_q32 = 0
+	profile.resource_safe_harvest_q16 = 0
+	profile.investment_max_growth_share_q16 = 0
+	profile.employment_mobility_daily_q16 = 65536
+	var building_ids: PackedStringArray = catalog.building_type_ids
+	var farm_id := building_ids.find("terrace_farm")
+	var tailor_id := building_ids.find("tailor_shop")
+	var signatures: PackedStringArray = catalog.signature_keys
+	var farmer_sig := signatures.find("subsistence_farmer|default")
+	var artisan_sig := signatures.find("artisan|default")
+	var unemployed_sig := signatures.find("unemployed|default")
+	var merchant_sig := signatures.find("merchant|default")
+	var goods: PackedStringArray = catalog.good_ids
+	var potatoes_good := goods.find("potatoes")
+	var clothing_good := goods.find("clothing")
+	var cloth_good := goods.find("cloth")
+	var tools_good := goods.find("tools")
+	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
+	var max_prices: PackedInt32Array = catalog.good_reference_max_price.duplicate()
+	prices[potatoes_good] = 300000
+	max_prices[potatoes_good] = 300000
+	prices[clothing_good] = 300000
+	max_prices[clothing_good] = 300000
+	prices[cloth_good] = 100
+	max_prices[cloth_good] = 100
+	prices[tools_good] = 100
+	max_prices[tools_good] = 100
+	catalog.good_default_price = prices
+	catalog.good_reference_max_price = max_prices
+	var ext := _new_ext(catalog)
+	_expect("sublinear vacancy sharing country bootstraps",
+		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 9512))
+	_expect("sublinear vacancy sharing runtime configures",
+		bool(ext.configure_economy(catalog, profile, 1, 9512).get("ok", false)))
+	_seed_resource_reserve(ext, catalog, "arable_land", 1000000000.0)
+	var stock := PackedInt64Array()
+	stock.resize(goods.size())
+	stock.fill(100000000)
+	stock[potatoes_good] = 0
+	stock[clothing_good] = 0
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0, 0, 0]),
+		"signature_ids": PackedInt32Array([
+			farmer_sig, artisan_sig, unemployed_sig, merchant_sig]),
+		"population": PackedInt64Array([20, 1, 12, 1]),
+		"funds": PackedInt64Array([
+			100000000, 100000000, 10000000, 1000000000]),
+	}, {
+		"stock": stock,
+		"price": prices,
+		"building_cells": PackedInt32Array([0, 0]),
+		"building_type_ids": PackedInt32Array([farm_id, tailor_id]),
+		"building_owner_signature_ids": PackedInt32Array([farmer_sig, artisan_sig]),
+		"building_counts": PackedInt64Array([10, 1]),
+	})
+	_expect("sublinear vacancy sharing fixture bootstraps", bool(boot.get("ok", false)))
+	if not bool(boot.get("ok", false)):
+		return
+	var report := _run_day(ext, 0)
+	var snap: Dictionary = ext.get_building_cell_snapshot(0)
+	var g_types: PackedInt32Array = snap.group_type_ids
+	var emp_offsets: PackedInt32Array = snap.employee_fill_offsets
+	var emp_filled: PackedInt64Array = snap.employee_filled
+	var farm_g := g_types.find(farm_id)
+	var tailor_g := g_types.find(tailor_id)
+	var farm_emp := int(emp_filled[int(emp_offsets[farm_g])]) if farm_g >= 0 else 0
+	var tailor_emp := int(emp_filled[int(emp_offsets[tailor_g])]) if tailor_g >= 0 else 0
+	_expect("large new agriculture vacancy shares unemployed pool with manufacturing",
+		farm_emp > 0 and tailor_emp >= 2)
+	_expect("sublinear vacancy sharing conserves every ledger",
 		int(report.get("population_error", 1)) == 0 and
 		int(report.get("money_error", 1)) == 0 and
 		int(report.get("goods_error", 1)) == 0)
@@ -5306,7 +5497,8 @@ func _test_leontief_derived_demand_cold_start(source_catalog: Dictionary,
 		int(final_report.get("derived_business_demand_lanes", 0)) >= 0 and
 		final_report.has("derived_business_demand_weight_q16"))
 
-func _supply_chain_catalog(source_catalog: Dictionary, single_tool: bool) -> Dictionary:
+func _supply_chain_catalog(source_catalog: Dictionary, single_tool: bool,
+		hard_tools: bool = true) -> Dictionary:
 	var catalog := source_catalog.duplicate(true)
 	var ids: PackedStringArray = catalog.building_type_ids
 	var goods: PackedStringArray = catalog.good_ids
@@ -5317,6 +5509,11 @@ func _supply_chain_catalog(source_catalog: Dictionary, single_tool: bool) -> Dic
 		for stable_id in ["gathering_ground", "stone_collector"]:
 			_pin_building_input_candidates(catalog, ids.find(stable_id),
 				goods.find("chipped_stone_tools"))
+	# The cold-start shadow-chain regressions exercise hard-input Leontief
+	# conduction. Optional tools keep their authored soft semantics in the
+	# dedicated soft-input negative control below.
+	if hard_tools:
+		_set_building_input_required_q16(catalog, ids.find("gathering_ground"), 65536)
 	return catalog
 
 
@@ -5433,6 +5630,57 @@ func _test_unbuilt_multilevel_input_chain(source_catalog: Dictionary,
 			continuation_ok = continuation_ok and \
 				ext.get_economy_state_hash() == restored.get_economy_state_hash()
 	_expect("restored upstream chain retains twelve daily full hashes", continuation_ok)
+
+
+func _test_soft_input_shadow_requires_real_demand(source_catalog: Dictionary,
+		source_profile: Dictionary) -> void:
+	var catalog := _supply_chain_catalog(source_catalog, true, false)
+	var profile := _supply_chain_profile(source_profile, false)
+	var ext := _new_ext(catalog)
+	_expect("soft-input shadow control country configures",
+		CountryTestHelper.configure_all_technologies(ext, catalog, 1, 209))
+	_expect("soft-input shadow control economy configures",
+		bool(ext.configure_economy(catalog, profile, 1, 209).get("ok", false)))
+	var signatures: PackedStringArray = catalog.signature_keys
+	_expect("soft-input shadow control bootstraps", bool(ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([
+			signatures.find("forager|default"), signatures.find("merchant|default")]),
+		"population": PackedInt64Array([39, 1]),
+		"funds": PackedInt64Array([23400000, 600000]),
+	}, {"stock": _supply_chain_stock(catalog, 1)}).get("ok", false)))
+	var goods: PackedStringArray = catalog.good_ids
+	var tools: int = goods.find("chipped_stone_tools")
+	var default_tool_price := int(catalog.good_default_price[tools])
+	var derived_tools_seen := false
+	var derived_raw_stone_seen := false
+	var business_tools_seen := false
+	var tool_price_above_default := false
+	var ledgers_ok := true
+	for day in range(4):
+		var report := _supply_chain_day(ext, day)
+		ledgers_ok = ledgers_ok and bool(report.get("done", false)) \
+			and not bool(report.get("fatal", false)) \
+			and int(report.get("population_error", 1)) == 0 \
+			and int(report.get("money_error", 1)) == 0 \
+			and int(report.get("goods_error", 1)) == 0
+		var market: Dictionary = ext.get_market_cell_snapshot(0)
+		derived_tools_seen = derived_tools_seen or \
+			_good_value(market, "derived_business_demand",
+				"chipped_stone_tools") > 0
+		derived_raw_stone_seen = derived_raw_stone_seen or \
+			_good_value(market, "derived_business_demand", "raw_stone") > 0
+		business_tools_seen = business_tools_seen or \
+			_good_value(market, "business_demand_ema",
+				"chipped_stone_tools") > 0
+		tool_price_above_default = tool_price_above_default or \
+			_good_value(market, "price", "chipped_stone_tools") > default_tool_price
+	_expect("optional tools create no shadow demand without a real buyer",
+		not derived_tools_seen and not derived_raw_stone_seen and
+		not business_tools_seen)
+	_expect("unused optional tools stay at their default price anchor",
+		not tool_price_above_default)
+	_expect("soft-input shadow control conserves every ledger", ledgers_ok)
 
 
 func _test_empty_tool_substitute_chain(source_catalog: Dictionary,
@@ -6490,6 +6738,9 @@ func _ensure_building_input(catalog: Dictionary, type_id: int, good_id: int,
 	catalog.building_input_quantities = _insert_packed_i64(quantities, insert_at, quantity)
 	catalog.building_input_required_q16 = _insert_packed_i32(
 		required, insert_at, required_q16)
+	var bonuses: PackedInt32Array = catalog.get("building_input_bonus_q16", PackedInt32Array())
+	if not bonuses.is_empty():
+		catalog.building_input_bonus_q16 = _insert_packed_i32(bonuses, insert_at, 0)
 	var categories: PackedStringArray = catalog.get(
 		"building_input_category_ids", PackedStringArray())
 	if categories.size() >= insert_at:

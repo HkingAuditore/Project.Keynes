@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"beverages"
 display_name = "酒饮"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("liquid_volatile")
 category_id = &"beverages"
 substitution_category_ids = PackedStringArray("beverages")
 technology_tags = PackedStringArray("industry.food", "tech.corporate_management", "tech.fermentation")
@@ -15,3 +15,4 @@ reference_max_price = 800000
 price_adjust_q16 = 717
 demand_price_elasticity_q16 = 22938
 inventory_target_ratio_q16 = 43691
+transit_loss_factor_q16 = 81920

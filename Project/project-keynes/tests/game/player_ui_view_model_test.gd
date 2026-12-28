@@ -843,6 +843,11 @@ func _initialize() -> void:
 				or not _find_by_id(cloth.get("detail_rows", []),
 					"trade_inbound").is_empty():
 			failures.append("trade-disabled good still showed inbound cargo")
+		var imported_supply: Dictionary = CellInspectorViewModel.good_dossier_model(plants)
+		var imported_supply_bar: Dictionary = imported_supply.get("supply_demand_bar", {})
+		if absf(float(imported_supply_bar.get("right_value", 0.0)) - 1.5) > 1e-4 \
+				or not String(imported_supply_bar.get("right_text", "")).contains("1.5"):
+			failures.append("goods dossier market supply did not include delivered import flow")
 	var trade_insight: Dictionary = _find_by_id(
 		trade_market.get("insights", []), "market_trade_in_transit")
 	var trade_net_card: Dictionary = _find_by_id(
@@ -851,6 +856,38 @@ func _initialize() -> void:
 			or String(trade_net_card.get("subtitle", "")) != "" \
 			or (trade_market.get("metrics", []) as Array).size() != 2:
 		failures.append("market trade summary cards did not stay curated")
+	var aggregated_market: Dictionary = view_model._market_category({
+		"ok": true,
+		"market_id": 0,
+		"good_ids": PackedStringArray(["gathered_plants"]),
+		"good_technology_available": PackedByteArray([1]),
+		"good_trade_enabled": PackedByteArray([1]),
+		"stock": PackedInt64Array([0]),
+		"price": PackedInt32Array([10000]),
+		"demand_ema": PackedInt64Array([8000]),
+		"business_demand_ema": PackedInt64Array([0]),
+		"offered_supply_ema": PackedInt64Array([0]),
+		"trade_import_ema": PackedInt64Array([0]),
+		"trade_inbound": PackedInt64Array([0]),
+		"trade_outbound": PackedInt64Array([0]),
+		"market_offered_supply_ema": PackedInt64Array([5000]),
+		"market_trade_import_ema": PackedInt64Array([2500]),
+		"market_trade_export_ema": PackedInt64Array([0]),
+		"market_trade_inbound": PackedInt64Array([6000]),
+		"market_trade_outbound": PackedInt64Array([0]),
+		"market_trade_next_arrival_day": 5,
+		"cost_anchor_price": PackedInt32Array([0]),
+		"shortage_q16": PackedInt32Array([0]),
+	})
+	var aggregated_rows: Array = aggregated_market.get("market_rows", [])
+	var aggregated_row: Dictionary = aggregated_rows[0] if aggregated_rows.size() == 1 else {}
+	var aggregated_dossier: Dictionary = CellInspectorViewModel.good_dossier_model(aggregated_row)
+	var aggregated_bar: Dictionary = aggregated_dossier.get("supply_demand_bar", {})
+	if absf(float(aggregated_row.get("supply_float", 0.0)) - 5.0) > 1e-4 \
+			or absf(float(aggregated_row.get("import_flow_float", 0.0)) - 2.5) > 1e-4 \
+			or absf(float(aggregated_row.get("inbound_float", 0.0)) - 6.0) > 1e-4 \
+			or absf(float(aggregated_bar.get("right_value", 0.0)) - 7.5) > 1e-4:
+		failures.append("goods dossier did not prefer whole-market supply and trade flow")
 
 	var daily_cache := {}
 	var first_delta: float = view_model._sample_daily_delta(daily_cache, "0:wheat_grain", 10.0, 4)

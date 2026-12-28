@@ -47,11 +47,7 @@ static func sync_view_scale_compensation(camera) -> void:
 	if settings == null or not settings.has_method("ui_scaling"):
 		return
 	var scaling = settings.call("ui_scaling")
-	if scaling == null or not scaling.has_method("is_touch_profile"):
-		return
-	if not bool(scaling.call("is_touch_profile")):
-		return
-	if not scaling.has_method("total_scale"):
+	if scaling == null or not scaling.has_method("total_scale"):
 		return
 	var total_scale := float(scaling.call("total_scale"))
 	if total_scale > 0.01:

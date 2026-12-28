@@ -652,9 +652,9 @@ func _development_model(country_handle: int, research: Dictionary) -> Dictionary
 				var definition: Dictionary = definitions[metric_index]
 				progress_by_signal[String(definition.get("signal_id", ""))] = {
 					"metric_id": metric_index,
-					"current_value": int(values[cursor]) if cursor < values.size() else 0,
+					"current_value": int(values[cursor]) if cursor < values.size() else -1,
 					"qualifier_threshold": int(qualifiers[cursor]) if cursor < qualifiers.size() else int(definition.get("qualifier_threshold", 0)),
-					"consecutive_days": int(consecutive[cursor]) if cursor < consecutive.size() else 0,
+					"consecutive_days": int(consecutive[cursor]) if cursor < consecutive.size() else -1,
 					"target_days": int(target_days[cursor]) if cursor < target_days.size() else int(definition.get("duration_days", 1)),
 					"completed": int(completed[cursor]) if cursor < completed.size() else 0,
 				}

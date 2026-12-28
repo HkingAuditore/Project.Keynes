@@ -27,6 +27,7 @@ const DevelopmentAchievementCatalogScript = preload(
 # reading zones. Compact screens turn the side zones into mutually exclusive
 # drawers so the technology graph never collapses into an unreadable sliver.
 
+signal subject_requested(kind: String, id: String, source: Button)
 signal policy_submitted()
 signal target_cells_requested(cells: PackedInt32Array)
 

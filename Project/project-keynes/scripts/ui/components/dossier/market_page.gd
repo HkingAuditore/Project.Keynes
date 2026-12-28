@@ -10,6 +10,8 @@ const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const PRICE_CAPACITY := 120
 
 var _selected := ""
+var _technology_subject := ""
+var _subject: Resource
 var _mobile_subtab := "supply"
 var _has_market_cells := true
 var _price_history: Dictionary = {}
@@ -88,7 +90,18 @@ func _sync_mobile_subtabs() -> void:
 	_trade.visible = not show_supply
 
 
+func clear_technology_focus() -> void:
+	_technology_subject = ""
+	_subject = null
+
+
 func focus_item(item) -> void:
+	_technology_subject = String(item.get("technology_subject", "")) if item is Dictionary else ""
+	_subject = _subject_profile("res://data/goods", _technology_subject)
+	if not _technology_subject.is_empty():
+		_mobile_subtab = "supply"
+		_sync_mobile_subtabs()
+		return
 	_mobile_subtab = "supply"
 	_sync_mobile_subtabs()
 	_selected = String(item)
@@ -118,6 +131,23 @@ func _refresh_market(vm: EconomyDossierViewModel, filter = null) -> void:
 		_show_empty(_empty, _grid, String(model.get("reason", "")))
 		return
 	var cells: Array = model.cells
+	if not _technology_subject.is_empty():
+		_selected = _technology_subject
+		if not cells.any(func(cell): return String(cell.id) == _technology_subject):
+			if _subject != null:
+				_has_market_cells = true
+				_count_label.text = "物资资料"
+				_empty.hide()
+				_grid.hide()
+				_refresh_detail({"id": _technology_subject, "name": _subject.display_name, "catalog_only": true})
+				_sync_mobile_subtabs()
+				return
+			_has_market_cells = false
+			_count_label.text = "未找到目标物资"
+			_refresh_detail({})
+			_show_empty(_empty, _grid, "当前范围暂无该商品的公开数据")
+			return
+		clear_technology_focus()
 	_has_market_cells = not cells.is_empty()
 	_show_empty(_empty, _grid, "")
 	_sample_prices(vm, cells)
@@ -182,6 +212,9 @@ func _sample_prices(vm: EconomyDossierViewModel, cells: Array) -> void:
 
 
 func _refresh_detail(cell: Dictionary) -> void:
+	var catalog_only := bool(cell.get("catalog_only", false))
+	for control in [_supply_bar, _stats, _trade_bar, _price_card, $Body/Detail/DetailBox/SupplyKicker, $Body/Detail/DetailBox/TradeKicker]:
+		control.visible = not catalog_only and not cell.is_empty()
 	if cell.is_empty():
 		_selected_cell = {}
 		_detail_title.text = "未选择物资"
@@ -193,6 +226,9 @@ func _refresh_detail(cell: Dictionary) -> void:
 	_detail_title.text = String(cell.name)
 	if _btn_good_chain != null:
 		_btn_good_chain.visible = not String(cell.get("id", "")).is_empty()
+	if catalog_only:
+		_detail_meta.text = "暂无市场记录，可查看产业链了解生产方式。"
+		return
 	var group_name := EconomyDossierViewModel.good_group_name(String(cell.group))
 	_detail_meta.text = "%s · %d 个市场，其中 %d 个短缺" % [group_name, int(cell.market_cells),
 		int(cell.shortage_cells)]
@@ -237,6 +273,9 @@ func _on_good_chain_pressed() -> void:
 	var good_id := String(_selected_cell.get("id", "")).strip_edges()
 	if good_id.is_empty():
 		return
+	if _selected_cell.get("catalog_only", false):
+		good_chain_requested.emit(good_id, {})
+		return
 	var shortage := float(_selected_cell.get("shortage", 0.0))
 	var days := float(_selected_cell.get("days_of_stock", 0.0))
 	var status_text := _status_text(_selected_cell)
@@ -248,6 +287,7 @@ func _on_good_chain_pressed() -> void:
 
 
 func _on_cell_selected(id: String) -> void:
+	clear_technology_focus()
 	_selected = id
 	navigate_requested.emit(chapter_id, {})
 

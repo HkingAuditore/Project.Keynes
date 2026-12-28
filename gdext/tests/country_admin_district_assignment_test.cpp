@@ -51,7 +51,8 @@ struct Fixture {
 
     void claim_all(int32_t radius) {
         claim_uncovered_cells_for_country(
-            topo, owners, 0, water_cap, radius, districts, overrides);
+            topo, owners, 0, water_cap, radius, districts, overrides,
+            AdminDistrictManualReleaseMap{});
     }
     void solve(int32_t radius) {
         solve_country_admin_districts_with_overrides(
@@ -112,7 +113,8 @@ void test_new_seat_claims_uncovered_without_stealing() {
     // Must absorb uncovered cells 4..7, and MUST NOT steal cells 1..3 from d1.
     f.districts.push_back({2, 4});
     claim_uncovered_cells_for_district(
-        f.topo, f.owners, 0, f.water_cap, 35, f.districts, 2, f.overrides);
+        f.topo, f.owners, 0, f.water_cap, 35, f.districts, 2, f.overrides,
+        AdminDistrictManualReleaseMap{});
     f.solve(35);
     for (int32_t c = 0; c <= 3; ++c) CHECK(f.cell_district[c] == 1);
     for (int32_t c = 4; c <= 7; ++c) CHECK(f.cell_district[c] == 2);
@@ -298,20 +300,36 @@ void test_release_check() {
     Fixture f;
     f.claim_all(65);
     f.solve(65);
+    AdminDistrictManualReleaseMap releases;
     // Non-seat member can be released to independent (-1).
-    CHECK(admin_district_check_release(f.overrides, f.owners, 0, f.districts, 5) ==
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 5) ==
           AdminAssignmentVerdict::OK);
     // Seats are protected.
-    CHECK(admin_district_check_release(f.overrides, f.owners, 0, f.districts, 0) ==
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 0) ==
           AdminAssignmentVerdict::CENTER_PROTECTED);
-    // Already-independent cell is NOOP.
+    // First release of an independent cell records its intent.
     f.overrides.erase(5);
-    CHECK(admin_district_check_release(f.overrides, f.owners, 0, f.districts, 5) ==
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 5) ==
+          AdminAssignmentVerdict::OK);
+    releases[5] = 0;
+    // Repeating the explicit release is a NOOP.
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 5) ==
           AdminAssignmentVerdict::NOOP);
-    CHECK(admin_district_check_release(f.overrides, f.owners, 0, f.districts, -1) ==
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, -1) ==
           AdminAssignmentVerdict::CELL_INVALID);
     f.owners[6] = 4;
-    CHECK(admin_district_check_release(f.overrides, f.owners, 0, f.districts, 6) ==
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 6) ==
+          AdminAssignmentVerdict::CELL_INVALID);
+    f.owners[6] = 0;
+    f.topo.is_land[6] = 0;
+    CHECK(admin_district_check_release(
+              f.topo, f.overrides, releases, f.owners, 0, f.districts, 6) ==
           AdminAssignmentVerdict::CELL_INVALID);
 }
 

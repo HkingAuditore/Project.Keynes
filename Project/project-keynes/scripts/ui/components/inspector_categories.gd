@@ -65,6 +65,12 @@ static func _build_category_block(panel, host: Control, data: Dictionary) -> voi
 	if not charts.is_empty():
 		for raw in charts:
 			var chart: Dictionary = raw
+			if chart.get("id") == "ecology_history":
+				var ecology := preload("res://scripts/ui/components/dossier/ecology_history_chart.gd").new()
+				host.add_child(ecology)
+				ecology.set_model(chart)
+				panel._chart_controls[chart.id] = ecology
+				continue
 			var spark := ChartAdapter.make_sparkline(
 				String(chart.get("title", "")),
 				chart.get("values", []),

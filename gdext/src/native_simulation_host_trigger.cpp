@@ -61,15 +61,20 @@ void NativeSimulationHost::forward_committed_events_to_trigger(int64_t day) {
         return;
     }
     // An invalid ingest fails the whole Trigger day, so rows outside the
-    // catalog are skipped here. The per-day cap stays under the command queue
-    // and pending-event capacities; the rest carries over to the next day.
-    constexpr uint32_t MAX_FORWARD_PER_DAY = 2048u;
+    // catalog are skipped here. Keep the per-day cap below both the Trigger
+    // command queue (leaving headroom for ACKs/control commands) and
+    // max_pending_events so 60+ countries' daily development facts do not
+    // outrun Trigger and get evicted from the Events ring.
     const RuntimeTriggerPodCatalog &catalog = _domain_authority_runner.trigger_catalog();
+    const uint32_t max_forward_per_day = std::min<uint32_t>(
+        RUNTIME_COMMAND_QUEUE_CAPACITY > 64u ? RUNTIME_COMMAND_QUEUE_CAPACITY - 64u
+                                             : RUNTIME_COMMAND_QUEUE_CAPACITY,
+        static_cast<uint32_t>(std::max<int32_t>(1, catalog.max_pending_events)));
     uint32_t forwarded = 0;
     const auto events_view = _events_authority.copy_committed_view(_trigger_forwarded_event_id);
     assert(_events_authority.observe_trigger_view(events_view));
     for (const RuntimeEventsRecord &record : events_view.events) {
-        if (forwarded >= MAX_FORWARD_PER_DAY) break;
+        if (forwarded >= max_forward_per_day) break;
         if (record.source < 0 || record.source >= catalog.source_count ||
             record.type < 0 || record.type >= catalog.event_type_span) {
             _trigger_forwarded_event_id = record.event_id;

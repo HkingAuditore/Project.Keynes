@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"leather"
 display_name = "皮革"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("soft_goods")
 category_id = &"leather"
 substitution_category_ids = PackedStringArray("leather")
 technology_tags = PackedStringArray("industry.textile", "tech.factory_system", "tech.hide_tanning")

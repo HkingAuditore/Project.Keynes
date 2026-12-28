@@ -10,9 +10,9 @@ const InlinePolicy = preload("res://scripts/ui/components/dossier/dossier_inline
 const COLUMNS := [
 	{"id": "name", "label": "建筑", "kind": "text", "expand": true, "min_width": 128.0},
 	{"id": "units", "label": "数量", "kind": "number", "width": 56.0},
-	{"id": "utilization", "label": "利用率", "kind": "bar", "width": 100.0},
-	{"id": "margin", "label": "利润率", "kind": "diverging", "width": 108.0},
-	{"id": "revenue", "label": "座均营收/日", "short_label": "座均营收", "kind": "money", "width": 94.0,
+	{"id": "utilization", "label": "利用率", "kind": "bar", "width": 104.0},
+	{"id": "margin", "label": "利润率", "kind": "diverging", "width": 112.0},
+	{"id": "revenue", "label": "座均营收/日", "short_label": "座均营收", "kind": "money", "width": 102.0,
 		"tooltip": "平均每座建筑每日营收"},
 	{"id": "mix", "label": "营收去向", "kind": "stacked", "width": 116.0, "optional": true,
 		"sortable": false, "tooltip": "原料 / 工资 / 维护与税 / 利润"},
@@ -25,6 +25,8 @@ const MIX_COLORS := [Color(0.55, 0.47, 0.36), UITokens.FAMILY_GREEN, UITokens.FA
 	UITokens.FAMILY_BRASS]
 
 var _selected := -1
+var _technology_subject := ""
+var _subject: Resource
 var _mobile_subtab := "operations"
 var _has_built_rows := true
 var _player_controller = null
@@ -128,7 +130,18 @@ func _sync_mobile_subtabs() -> void:
 	_invest.visible = not show_ops
 
 
+func clear_technology_focus() -> void:
+	_technology_subject = ""
+	_subject = null
+
+
 func focus_item(item) -> void:
+	_technology_subject = String(item.get("technology_subject", "")) if item is Dictionary else ""
+	_subject = _subject_profile(EconomyCatalog.BUILDING_DIR, _technology_subject)
+	if not _technology_subject.is_empty():
+		_mobile_subtab = "operations"
+		_sync_mobile_subtabs()
+		return
 	# 合并章：建筑 id 是整数，投资风向的卡点类别是字符串，按类型分流。
 	if item is String and _invest != null:
 		_mobile_subtab = "investment"
@@ -172,6 +185,42 @@ func _refresh_industry(vm: EconomyDossierViewModel, filter = null) -> void:
 		return
 	var source: Array = model.rows
 	var built: Array = source.filter(func(r): return float(r.units) > 0.0 or float(r.pending) > 0.0)
+	if not _technology_subject.is_empty():
+		var found := false
+		for row in source:
+			if String(row.stable_id) == _technology_subject:
+				_selected = int(row.id)
+				if not built.has(row):
+					built.append(row)
+				found = true
+				break
+		if not found and _subject != null:
+			_refresh_detail({})
+			_selected_row = {"stable_id": _technology_subject, "catalog_only": true}
+			_detail_title.text = _subject.display_name
+			_detail_meta.text = "暂无经营记录"
+			_detail_grid.visible = true
+			_detail_grid.get_node("MixColumn").hide()
+			_detail_grid.get_node("AdviceColumn").hide()
+			var products := PackedStringArray()
+			for good_id in _subject.output_good_ids:
+				products.append(TechnologyEffectText.NetworkPresentation.content_effect_name({"kind": "good", "id": good_id}))
+			if not products.is_empty():
+				_detail_meta.text += " · 产出 " + "、".join(products)
+			_has_built_rows = true
+			_count_label.text = "建筑资料"
+			_table.set_rows([])
+			_empty.hide()
+			_sync_mobile_subtabs()
+			return
+		if not found:
+			_has_built_rows = false
+			_count_label.text = "未找到目标建筑"
+			_refresh_detail({})
+			_table.set_rows([])
+			_empty.visible = true
+			_empty.text = "当前范围暂无该建筑的公开数据"
+			return
 	_has_built_rows = not built.is_empty()
 	_empty.visible = not _has_built_rows
 	if not _has_built_rows:
@@ -237,6 +286,8 @@ func _mix_segments(row: Dictionary) -> Array:
 
 
 func _refresh_detail(row: Dictionary) -> void:
+	_detail_grid.get_node("MixColumn").show()
+	_detail_grid.get_node("AdviceColumn").show()
 	if row.is_empty():
 		_selected_row = {}
 		_detail_grid.visible = false
@@ -405,6 +456,7 @@ static func diagnose(row: Dictionary) -> PackedStringArray:
 
 
 func _on_row_selected(id) -> void:
+	clear_technology_focus()
 	_selected = int(id)
 	navigate_requested.emit(chapter_id, {})
 

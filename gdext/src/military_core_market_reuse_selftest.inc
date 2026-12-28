@@ -30,6 +30,39 @@ bool test_market_reuse_consumers(const MilitaryTerrainInput &t, std::string &rep
     ST_CHECK(reference.init(t, 2026111505, catalog) && reused.init(t, 2026111505, catalog),
              "market reuse consumer fixtures");
     const int32_t home = cell_at(5, 5), occupied = cell_at(24, 12);
+    // A building may need repairs before the first soldier or training order.
+    // Without a reset Economy neither reads nor retires these forecasts.
+    {
+        Sim buildings;
+        ST_CHECK(buildings.init(t, 2026111506, catalog), "maintenance-only fixture");
+        auto &core = buildings.core;
+        auto &digest = buildings.dg;
+        std::fill(digest.market_sellable.begin(), digest.market_sellable.end(), 0);
+        core.cell_state(home, true)->barracks_count[0] = 1;
+        for (int day = 1; day <= 4; ++day) {
+            if (day == 3) {
+                const auto saved = core.encode();
+                core._maint_forecast.clear();
+                ST_CHECK(core.restore(saved.data(), saved.size(), buildings.error),
+                         "restore persisted maintenance before last demolition");
+                core.cell_state(home, true)->barracks_count[0] = 0;
+            }
+            digest.day = core._last_day = day;
+            std::vector<MilitaryIntent> batch;
+            core.run_maintenance(digest, batch);
+            core.run_procurement(digest, batch);
+            int resets = 0, rows = 0;
+            for (const auto &intent : batch) {
+                if (intent.kind != MILITARY_INTENT_PROCUREMENT_DEMAND) continue;
+                if (intent.cell == -1) { ++resets; continue; }
+                ST_CHECK(resets == 1 && intent.cell == home && intent.good == 0 && intent.count > 0,
+                         "maintenance-only shortage follows one reset and names the actual SKU");
+                ++rows;
+            }
+            ST_CHECK(resets == (day <= 3 ? 1 : 0) && rows == (day <= 2 ? 1 : 0),
+                     "daily replacement, one empty snapshot on demolition, then idle");
+        }
+    }
     for (Sim *sim : {&reference, &reused}) {
         auto &core = sim->core;
         auto &digest = sim->dg;

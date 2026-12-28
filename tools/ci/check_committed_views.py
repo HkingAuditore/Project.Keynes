@@ -43,21 +43,30 @@ def country_ai_violations(code):
     errors = []
     if re.search(r"\bcountry_ai_digest\b", code):
         errors.append("Country AI bypasses Economy committed view")
-    if "copy_country_ai_economy_view" not in code or "economy_view.observe(_country_ai_economy_view_version)" not in code:
+    if "copy_country_ai_economy_view" not in code or not re.search(
+        r"\bassert\s*\([^;]*\beconomy_view\s*\.\s*observe\s*\(\s*_country_ai_economy_view_version\s*\)",
+        code,
+    ):
         errors.append("Country AI missing generation/day assertion")
     return errors
 
 def annual_country_violations(code):
     errors=[]
     if re.search(r"\b(?:country_asset_snapshot|_country_snapshot|_country_pod_authority)\b", code): errors.append("annual report bypasses Country view")
-    if "copy_annual_country_view" not in code or "country_view.observe(_annual_country_view_version)" not in code: errors.append("annual Country view missing assertion")
+    if "copy_annual_country_view" not in code or not re.search(
+        r"\bassert\s*\([^;]*\bcountry_view\s*\.\s*observe\s*\(\s*_annual_country_view_version\s*\)",
+        code,
+    ): errors.append("annual Country view missing assertion")
     return errors
 
 def lineage_opinion_violations(code):
     errors = []
     if re.search(r"\b(?:country_class_opinion_snapshot|_class_opinion_buffers|_class_opinion_committed_buffer)\b", code):
         errors.append("Family metrics bypass Economy committed opinion")
-    if "copy_lineage_opinion_view" not in code or "view.observe(_lineage_opinion_view_version)" not in code:
+    if "copy_lineage_opinion_view" not in code or not re.search(
+        r"\bassert\s*\([^;]*\bview\s*\.\s*observe\s*\(\s*_lineage_opinion_view_version\s*\)",
+        code,
+    ):
         errors.append("Family opinion missing generation/day assertion")
     return errors
 

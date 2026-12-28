@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"modern_tanks"
 display_name = "装甲战车"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"armored_vehicles"
 substitution_category_ids = PackedStringArray("armored_vehicles")
 technology_tags = PackedStringArray("tech.military.armored_warfare")
@@ -15,3 +15,4 @@ default_price = 780000
 reference_max_price = 39000000
 price_adjust_q16 = 1638
 demand_price_elasticity_q16 = 39322
+transit_loss_factor_q16 = 49152

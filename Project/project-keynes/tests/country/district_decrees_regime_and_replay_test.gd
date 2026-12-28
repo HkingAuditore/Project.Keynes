@@ -119,21 +119,21 @@ func _test_district_decree_gate_and_pkcn_v20_roundtrip() -> void:
 	_expect("population_decree == 1 (pull) after day 2", int(d2.get("population_decree", -1)) == 1)
 	_expect("industry_decree_sector == 2 (manufacturing) after day 2", int(d2.get("industry_decree_sector", -1)) == 2)
 
-	# Save and reload PKCN v20 to verify persistence.
+	# Save and reload the current PKCN schema to verify persistence.
 	var save_begin: Dictionary = ext.begin_country_save(1048576)
-	_expect("PKCN v20 save begins", bool(save_begin.get("ok", false)) and int(save_begin.get("schema_version", 0)) == 20)
+	_expect("PKCN v22 save begins", bool(save_begin.get("ok", false)) and int(save_begin.get("schema_version", 0)) == 22)
 	var bytes: PackedByteArray = ext.read_country_save_chunk(1048576)
 	ext.end_country_save()
-	_expect("PKCN v20 save emits bytes", bytes.size() > 0)
+	_expect("PKCN v22 save emits bytes", bytes.size() > 0)
 
 	var ext2: Object = ClassDB.instantiate("DCWorldExt")
 	ext2.create_entities(2)
 	ext2.configure_country(catalog, {"country_runtime_mode": "ACTIVE"}, 2, 919)
 	var load_begin: Dictionary = ext2.begin_country_restore()
-	_expect("PKCN v20 restore begins", bool(load_begin.get("ok", false)))
+	_expect("PKCN v22 restore begins", bool(load_begin.get("ok", false)))
 	ext2.feed_country_restore_chunk(bytes)
 	var load_done: Dictionary = ext2.end_country_restore()
-	_expect("PKCN v20 restore succeeds (%s)" % String(load_done.get("reason", "")), bool(load_done.get("ok", false)))
+	_expect("PKCN v22 restore succeeds (%s)" % String(load_done.get("reason", "")), bool(load_done.get("ok", false)))
 	var snap_reloaded: Dictionary = ext2.get_country_districts_snapshot(handle)
 	var dr: Dictionary = (snap_reloaded.get("districts", []) as Array)[0]
 	_expect("reloaded population_decree == 1", int(dr.get("population_decree", -1)) == 1)

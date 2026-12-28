@@ -1,3 +1,5 @@
+#include "economy_trade_inbound.h"
+#include "economy_trade_profile.h"
 #include "economy_runtime.h"
 #include "economy_runtime_trade_contact.h"
 #include "economy_trade_order_slots.h"
@@ -166,11 +168,14 @@ void NativeEconomyRuntime::rebuild_trade_arrival_buckets() {
     trade_orders_store().arrival_bucket_orders.clear();
     std::vector<int32_t> order_indices(static_cast<size_t>(trade_orders_store().size()));
     std::iota(order_indices.begin(), order_indices.end(), 0);
-    std::stable_sort(order_indices.begin(), order_indices.end(), [&](int32_t a, int32_t b) {
+    const auto earlier = [&](int32_t a, int32_t b) {
         if (trade_orders_store().arrival_days[a] != trade_orders_store().arrival_days[b])
             return trade_orders_store().arrival_days[a] < trade_orders_store().arrival_days[b];
         return trade_orders_store().ids[a] < trade_orders_store().ids[b];
-    });
+    };
+    // New orders already have ascending ids and the same arrival day.
+    if (!std::is_sorted(order_indices.begin(), order_indices.end(), earlier))
+        std::stable_sort(order_indices.begin(), order_indices.end(), earlier);
     int64_t current_day = std::numeric_limits<int64_t>::min();
     for (const int32_t order : order_indices) {
         const int64_t day = trade_orders_store().arrival_days[order];
@@ -191,6 +196,14 @@ void NativeEconomyRuntime::rebuild_trade_arrival_buckets() {
 
 void NativeEconomyRuntime::compact_trade_orders(const std::vector<uint8_t> &remove) {
     if (remove.size() != trade_orders_store().ids.size()) return;
+    if (std::all_of(remove.begin(), remove.end(), [](uint8_t v) { return v != 0; })) {
+        auto &orders = trade_orders_store();
+        const int64_t next_id = orders.next_id;
+        orders.clear();
+        orders.next_id = next_id;
+        orders.arrival_buckets_dirty = false;
+        return;
+    }
     TradeOrderStore next;
     next.clear();
     next.next_id = trade_orders_store().next_id;
@@ -493,7 +506,10 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     auto &plan = _trade_plan;
     plan.working_candidates.clear();
     plan.ready_candidates.clear();
+    trade_profile.start();
     match_trade_lanes();
+    trade_profile.lap(trade_profile.quotes);
+    const auto open_orders = trade_orders_store().ids.size();
     plan.deferred_subsidy_candidates.clear();
     _trade_plan_candidates_finalized_slice = static_cast<int64_t>(plan.ready_candidates.size());
     if (!plan.ready_candidates.empty()) {
@@ -528,6 +544,7 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
                     rows.begin() + std::min(start + 2 * width, rows.size()), priority);
         }
     }
+    trade_profile.lap(trade_profile.sorting);
     std::vector<int64_t> country_capacity(static_cast<size_t>(
         std::max(0, _epoch_country_count)), 0);
     for (int32_t country = 0; country < _epoch_country_count; ++country) {
@@ -683,7 +700,11 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
         _trade_plan.ready_candidates.size()),
         std::max(0, _trade_max_orders.get() - trade_orders_store().size())));
     merchant_funds_touched.reserve(accepted.capacity());
+    TradeInbound incoming;
+    if (!plan.ready_candidates.empty() && open_orders)
+        incoming.build(trade_orders_store(), market_store().cell_to_market);
 #include "economy_runtime_trade_settlement_section_candidate_feasibility.inc"
+    trade_profile.lap(trade_profile.arbitration);
     sort_dirty_country_trade_display_indices();
     _trade_plan.ready_candidates.clear();
     std::sort(merchant_funds_touched.begin(), merchant_funds_touched.end());
@@ -693,7 +714,12 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
         if (cell >= 0 && cell < _cell_count.get())
             stage_cell_summary(cell, build_cell_summary(cell));
     }
+    const auto finish_profile = [&] {
+        trade_profile.finish(_sample_day, _trade_active_keys.size(), open_orders,
+            _trade_plan_candidates_finalized_slice, accepted.size());
+    };
     if (_trade_runtime_mode.get() != 2 || accepted.empty()) {
+        finish_profile();
         _trade_dispatch_ms += elapsed_ms(started);
         return true;
     }
@@ -702,6 +728,7 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     // Same-day instant settlement: deliver cargo (net of transit loss),
     // credit sellers, release escrow, and keep _publish_accum in sync.
     if (!settle_due_trade_orders(error, true)) return false;
+    finish_profile();
     _trade_dispatch_ms += elapsed_ms(started);
     return true;
 }

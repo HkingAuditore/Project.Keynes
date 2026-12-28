@@ -43,6 +43,7 @@ func _run() -> void:
 
 	_test_price_spread_arbitrage_imports_above_normal_stock_horizon(compiled, catalog)
 	_test_high_price_non_survival_shortage_breaks_deadlock(compiled, catalog)
+	_test_latent_soft_input_high_price_arbitrage(compiled, catalog)
 	_test_unused_good_high_price_refuses_arbitrage(compiled, catalog)
 
 
@@ -223,6 +224,105 @@ func _test_high_price_non_survival_shortage_breaks_deadlock(
 	_expect("cell 1 receives salt inventory from trade",
 		max_cell1_salt_stock > 0)
 	_expect("salt deadlock fix preserves exact goods and money conservation",
+		int(last_report.get("goods_error", 1)) == 0 and
+		int(last_report.get("money_error", 1)) == 0)
+
+
+func _test_latent_soft_input_high_price_arbitrage(
+		compiled: Dictionary, catalog: Dictionary) -> void:
+	var goods: PackedStringArray = compiled.good_ids
+	var tools := goods.find("chipped_stone_tools")
+	var building_ids: PackedStringArray = compiled.building_type_ids
+	var hunting_camp := building_ids.find("stone_age_hunting_camp")
+	_expect("latent-soft-input fixture has tools and a hunting camp",
+		tools >= 0 and hunting_camp >= 0)
+	if tools < 0 or hunting_camp < 0:
+		return
+
+	var n := 2
+	var ext := _setup_line_world(compiled, catalog, n, 7805)
+	var signatures: PackedStringArray = catalog.signature_keys
+	var merchant := signatures.find("merchant|default")
+	var forager := signatures.find("forager|default")
+	var stock := PackedInt64Array()
+	stock.resize(goods.size() * n)
+	stock.fill(0)
+	var prices := PackedInt32Array()
+	prices.resize(goods.size() * n)
+	var default_prices: PackedInt32Array = compiled.good_default_price
+	var staples := goods.find("prepared_staples")
+	var clothing := goods.find("clothing")
+	for c in range(n):
+		for g in range(goods.size()):
+			prices[c * goods.size() + g] = int(default_prices[g])
+		if staples >= 0:
+			stock[c * goods.size() + staples] = 5000000
+		if clothing >= 0:
+			stock[c * goods.size() + clothing] = 5000000
+	stock[0 * goods.size() + tools] = 2000000
+	prices[0 * goods.size() + tools] = maxi(1, int(default_prices[tools]) / 8)
+	# Give the destination a cheaper stocked substitute so startup selection
+	# prefers it over the high-priced stone-tool candidate. The latter must
+	# still be discovered as a valid soft-input candidate for arbitrage.
+	var substitute_tools := goods.find("copper_tools")
+	if substitute_tools >= 0:
+		stock[1 * goods.size() + substitute_tools] = 512
+		prices[1 * goods.size() + substitute_tools] = maxi(
+			1, int(default_prices[substitute_tools]) / 8)
+	# Zero stock, no household/business/realized demand, but a productive
+	# installed consumer with a soft-tool recipe at a prohibitive local price.
+	stock[1 * goods.size() + tools] = 0
+	prices[1 * goods.size() + tools] = int(default_prices[tools]) * 40
+
+	var resource_ids: PackedStringArray = catalog.building_resource_ids
+	var reserve_slots: PackedStringArray = catalog.building_resource_reserve_slots
+	var wild_game := resource_ids.find("wild_game")
+	if wild_game >= 0 and wild_game < reserve_slots.size():
+		ext.write_f32_range(
+			ext.component_id(StringName(reserve_slots[wild_game])),
+			1, PackedFloat32Array([1000000000.0]))
+
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1, 1]),
+		"signature_ids": PackedInt32Array([merchant, merchant, forager]),
+		"population": PackedInt64Array([100, 100, 20]),
+		"funds": PackedInt64Array([500000000, 500000000, 100000000]),
+	}, {
+		"stock": stock,
+		"price": prices,
+		"building_cells": PackedInt32Array([1]),
+		"building_type_ids": PackedInt32Array([hunting_camp]),
+		"building_owner_signature_ids": PackedInt32Array([forager]),
+		"building_counts": PackedInt64Array([4]),
+	})
+	_expect("latent-soft-input fixture bootstraps", bool(boot.get("ok", false)))
+	if not bool(boot.get("ok", false)):
+		return
+
+	var last_report: Dictionary = {}
+	var orders_total := 0
+	var saw_zero_real_demand := false
+	var max_target_stock := 0
+	for day in range(20):
+		last_report = _advance_day(ext, day)
+		var snap1: Dictionary = ext.get_market_cell_snapshot(1)
+		var demand := int((snap1.demand_ema as PackedInt64Array)[tools])
+		var business := int((snap1.business_demand_ema as PackedInt64Array)[tools])
+		var realized := int((snap1.realized_withdrawal_ema as PackedInt64Array)[tools])
+		if demand == 0 and business == 0 and realized == 0:
+			saw_zero_real_demand = true
+		max_target_stock = maxi(max_target_stock,
+			int((snap1.stock as PackedInt64Array)[tools]))
+		var orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 64, tools)
+		var imported_ema := int((snap1.trade_import_ema as PackedInt64Array)[tools])
+		orders_total = maxi(orders_total,
+			maxi(int(orders.get("total", 0)), imported_ema))
+
+	_expect("latent tools arbitrage starts with zero real demand",
+		saw_zero_real_demand)
+	_expect("installed soft-input use opens an arbitrage import signal",
+		orders_total > 0 and max_target_stock > 0)
+	_expect("latent tools arbitrage preserves exact goods and money conservation",
 		int(last_report.get("goods_error", 1)) == 0 and
 		int(last_report.get("money_error", 1)) == 0)
 

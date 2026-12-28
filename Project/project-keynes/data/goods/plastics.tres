@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"plastics"
 display_name = "塑料"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"plastics"
 substitution_category_ids = PackedStringArray("plastics")
 technology_tags = PackedStringArray("industry.chemicals", "tech.plastics_engineering")
@@ -14,3 +14,4 @@ default_price = 30000
 reference_max_price = 1500000
 price_adjust_q16 = 1638
 demand_price_elasticity_q16 = 52429
+transit_loss_factor_q16 = 32768

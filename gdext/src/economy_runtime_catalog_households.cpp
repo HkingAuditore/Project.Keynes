@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <numeric>
+#include <unordered_map>
 #include <unordered_set>
 
 #include <godot_cpp/variant/packed_byte_array.hpp>
@@ -275,6 +276,12 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
 	const std::vector<int32_t> good_trade_enabled = packed_i32(catalog, "good_trade_enabled");
 	_good_transport_load_per_unit_q16 = packed_i32(
 		catalog, "good_transport_load_per_unit_q16");
+	_good_transit_loss_factor_q16 = packed_i32(
+		catalog, "good_transit_loss_factor_q16");
+	const std::vector<int32_t> good_semantic_tag_offsets = packed_i32(
+		catalog, "good_semantic_tag_offsets");
+	const std::vector<std::string> good_semantic_tags = packed_strings(
+		catalog, "good_semantic_tags");
 	_good_category_ids = packed_strings(catalog, "good_category_ids");
     _good_is_essential.assign(_good_category_ids.size(), 0);
     for (size_t good = 0; good < _good_category_ids.size(); ++good) {
@@ -373,6 +380,13 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
         error = "good_transport_load_size_mismatch";
         return false;
     }
+    if (_good_transit_loss_factor_q16.empty())
+        _good_transit_loss_factor_q16.assign(goods, Q16_ONE);
+    if (_good_transit_loss_factor_q16.size() != goods) {
+        error = "good_transit_loss_factor_size_mismatch";
+        return false;
+    }
+#include "economy_runtime_catalog_good_loss_tags.inc"
     if (!compile_technology_tags(_good_technology_tag_offsets, _good_technology_tags,
             goods, _good_technology_offsets, _good_required_technologies,
             "good_technology_catalog_invalid")) return false;
@@ -399,7 +413,9 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
 			_good_storage_modes[i] > 1 || _good_monetary_issue_values[i] < 0 ||
 			(_good_storage_modes[i] == 1 && _good_ids[i] != "electricity") ||
 			(_good_monetary_issue_values[i] > 0 && _good_ids[i] != "gold") ||
-			_good_transport_load_per_unit_q16[i] <= 0) {
+			_good_transport_load_per_unit_q16[i] <= 0 ||
+			_good_transit_loss_factor_q16[i] < 0 ||
+			_good_transit_loss_factor_q16[i] > Q16_ONE * 8) {
             error = "good_parameter_out_of_range";
             return false;
         }

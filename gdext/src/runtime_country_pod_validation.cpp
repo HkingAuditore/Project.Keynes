@@ -34,7 +34,15 @@ bool RuntimeCountryPodAdapter::validate_snapshot(
         snapshot.territory_count.size() != countries ||
         snapshot.country_cash.size() != countries ||
         snapshot.cell_country_slot.size() != cells ||
-        (!snapshot.is_water.empty() && snapshot.is_water.size() != cells)) {
+        (!snapshot.is_water.empty() && snapshot.is_water.size() != cells) ||
+        (!snapshot.cell_district_id.empty() &&
+         snapshot.cell_district_id.size() != cells) ||
+        (!snapshot.country_district_limits.empty() &&
+         snapshot.country_district_limits.size() != countries) ||
+        (!snapshot.country_district_radii.empty() &&
+         snapshot.country_district_radii.size() != countries) ||
+        (!snapshot.country_district_processed_radii.empty() &&
+         snapshot.country_district_processed_radii.size() != countries)) {
         error = "country_pod_snapshot_shape_mismatch";
         return false;
     }
@@ -130,6 +138,78 @@ bool RuntimeCountryPodAdapter::validate_snapshot(
             error = "country_pod_water_owned";
             return false;
         }
+    }
+    for (size_t slot = 0; slot < countries; ++slot) {
+        if (!snapshot.country_district_limits.empty() &&
+            (snapshot.country_district_limits[slot] < 1 ||
+             snapshot.country_district_limits[slot] > 32)) {
+            error = "country_pod_district_limit_invalid";
+            return false;
+        }
+        if (!snapshot.country_district_radii.empty() &&
+            (snapshot.country_district_radii[slot] < 10 ||
+             snapshot.country_district_radii[slot] > 1000)) {
+            error = "country_pod_district_radius_invalid";
+            return false;
+        }
+        if (!snapshot.country_district_processed_radii.empty() &&
+            (snapshot.country_district_processed_radii[slot] < 10 ||
+             snapshot.country_district_processed_radii[slot] > 1000)) {
+            error = "country_pod_district_processed_radius_invalid";
+            return false;
+        }
+    }
+    if (!snapshot.country_district_processed_radii.empty() &&
+        snapshot.country_district_radii.empty()) {
+        error = "country_pod_district_radius_state_incomplete";
+        return false;
+    }
+    std::vector<uint8_t> district_seat(cells, 0u);
+    for (const auto &district : snapshot.admin_districts) {
+        if (district.district_id <= 0 || district.country_slot < 0 ||
+            uint32_t(district.country_slot) >= countries ||
+            snapshot.country_active[static_cast<size_t>(district.country_slot)] == 0 ||
+            district.center_cell < 0 ||
+            uint32_t(district.center_cell) >= cells ||
+            snapshot.cell_country_slot[static_cast<size_t>(district.center_cell)] !=
+                district.country_slot ||
+            (!snapshot.is_water.empty() &&
+             snapshot.is_water[static_cast<size_t>(district.center_cell)] != 0)) {
+            error = "country_pod_admin_district_invalid";
+            return false;
+        }
+        district_seat[static_cast<size_t>(district.center_cell)] = 1u;
+    }
+    std::vector<uint8_t> district_override(cells, 0u);
+    int32_t previous_override_cell = -1;
+    for (const auto &[cell, district_id] :
+         snapshot.cell_district_override) {
+        if (cell <= previous_override_cell || cell < 0 ||
+            uint32_t(cell) >= cells || district_id <= 0) {
+            error = "country_pod_district_override_invalid";
+            return false;
+        }
+        previous_override_cell = cell;
+        district_override[static_cast<size_t>(cell)] = 1u;
+    }
+    int32_t previous_release_cell = -1;
+    for (const auto &[cell, country_slot] :
+         snapshot.cell_admin_manual_release) {
+        if (cell <= previous_release_cell || cell < 0 ||
+            uint32_t(cell) >= cells || country_slot < 0 ||
+            uint32_t(country_slot) >= countries ||
+            snapshot.country_active[static_cast<size_t>(country_slot)] == 0 ||
+            snapshot.cell_country_slot[static_cast<size_t>(cell)] != country_slot ||
+            (!snapshot.is_water.empty() &&
+             snapshot.is_water[static_cast<size_t>(cell)] != 0) ||
+            district_seat[static_cast<size_t>(cell)] != 0 ||
+            district_override[static_cast<size_t>(cell)] != 0 ||
+            (!snapshot.cell_district_id.empty() &&
+             snapshot.cell_district_id[static_cast<size_t>(cell)] != -1)) {
+            error = "country_pod_admin_manual_release_invalid";
+            return false;
+        }
+        previous_release_cell = cell;
     }
     std::vector<int32_t> territory_seen(cells, -1);
     for (size_t slot = 0; slot < countries; ++slot) {

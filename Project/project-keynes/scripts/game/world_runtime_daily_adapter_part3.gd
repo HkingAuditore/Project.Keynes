@@ -4,7 +4,10 @@ extends RefCounted
 const EconomyDisplay = preload("res://scripts/economy/economy_facade_display.gd")
 
 func _apply_season_display(map: MapData, applied: Dictionary) -> bool:
-	if not applied.has("season_day") or map == null:
+	if map == null:
+		return false
+	map.apply_ecology_display(applied)
+	if not applied.has("season_day"):
 		return false
 	map.published_biome_history = applied.biome_history
 	map.published_vegetation_history = applied.vegetation_history

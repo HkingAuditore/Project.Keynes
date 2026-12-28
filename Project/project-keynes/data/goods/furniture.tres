@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"furniture"
 display_name = "家具"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("manufactured_durable")
 category_id = &"furniture"
 substitution_category_ids = PackedStringArray("furniture")
 technology_tags = PackedStringArray("industry.forestry", "tech.guild_organization", "tech.managerial_hierarchy")
@@ -14,3 +14,4 @@ default_price = 18000
 reference_max_price = 900000
 price_adjust_q16 = 1536
 demand_price_elasticity_q16 = 49152
+transit_loss_factor_q16 = 55706

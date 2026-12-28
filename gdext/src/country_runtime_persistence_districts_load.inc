@@ -74,6 +74,9 @@
     // validated against the districts read above; nothing is installed until the
     // whole save has decoded.
     AdminDistrictOverrideMap saved_overrides;
+    AdminDistrictManualReleaseMap saved_manual_releases;
+    std::vector<int32_t> saved_effective_radii;
+    std::vector<int32_t> saved_processed_radii;
     int64_t saved_admin_cash_spent = 0;
     if (version >= 18) {
         uint64_t override_count = 0;
@@ -117,6 +120,84 @@
             }
             d.population_decree = pop_decree;
             d.industry_decree_sector = ind_decree;
+        }
+    }
+    if (version >= 22) {
+        uint64_t release_count = 0;
+        if (!read_le(bytes, cursor, release_count) ||
+            release_count >
+                static_cast<uint64_t>(std::max<int32_t>(0, _cell_count))) {
+            error = "country_save_admin_release_header_invalid";
+            return false;
+        }
+        std::vector<int32_t> seats;
+        seats.reserve(saved_districts.size());
+        for (const AdminDistrict &d : saved_districts)
+            seats.push_back(d.center_cell);
+        std::sort(seats.begin(), seats.end());
+        int32_t previous_cell = -1;
+        for (uint64_t i = 0; i < release_count; ++i) {
+            int32_t cell = -1;
+            int32_t owner = -1;
+            if (!read_le(bytes, cursor, cell) || !read_le(bytes, cursor, owner)) {
+                error = "country_save_admin_release_entry_invalid";
+                return false;
+            }
+            const bool valid_owner =
+                owner >= 0 && owner < country_count &&
+                countries.active[static_cast<size_t>(owner)] != 0;
+            const bool reserved_seat =
+                std::binary_search(seats.begin(), seats.end(), cell);
+            if (cell <= previous_cell || cell < 0 || cell >= _cell_count ||
+                !valid_owner || owners[static_cast<size_t>(cell)] != owner ||
+                cell_water_or_unknown(cell) || reserved_seat ||
+                saved_overrides.find(cell) != saved_overrides.end()) {
+                error = "country_save_admin_release_entry_invalid";
+                return false;
+            }
+            previous_cell = cell;
+            saved_manual_releases.emplace_hint(
+                saved_manual_releases.end(), cell, owner);
+        }
+        if (!read_vector(bytes, cursor, saved_effective_radii,
+                         static_cast<uint64_t>(country_count))) {
+            error = "country_save_effective_radius_header_invalid";
+            return false;
+        }
+        if (!saved_effective_radii.empty() &&
+            saved_effective_radii.size() !=
+                static_cast<size_t>(country_count)) {
+            error = "country_save_effective_radius_shape_invalid";
+            return false;
+        }
+        for (const int32_t radius : saved_effective_radii) {
+            if (radius < 10 || radius > 1000) {
+                error = "country_save_effective_radius_entry_invalid";
+                return false;
+            }
+        }
+        if (!read_vector(bytes, cursor, saved_processed_radii,
+                         static_cast<uint64_t>(country_count))) {
+            error = "country_save_processed_radius_header_invalid";
+            return false;
+        }
+        if (!saved_processed_radii.empty() &&
+            saved_processed_radii.size() !=
+                static_cast<size_t>(country_count)) {
+            error = "country_save_processed_radius_shape_invalid";
+            return false;
+        }
+        for (const int32_t radius : saved_processed_radii) {
+            if (radius < 10 || radius > 1000) {
+                error = "country_save_processed_radius_entry_invalid";
+                return false;
+            }
+        }
+        if ((!saved_manual_releases.empty() ||
+             !saved_processed_radii.empty()) &&
+            saved_effective_radii.empty()) {
+            error = "country_save_effective_radius_missing";
+            return false;
         }
     }
     for (const Command &command : commands) {

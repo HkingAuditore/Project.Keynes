@@ -39,6 +39,7 @@ func _run() -> void:
 	_test_class_weight_differentiation(compiled)
 	_test_stone_era_desire(compiled)
 	_test_realized_consumption(compiled)
+	_test_affluent_and_luxury_living_standards(compiled)
 	_test_explain_and_attractiveness(compiled)
 	_test_save_round_trip(compiled)
 
@@ -134,7 +135,7 @@ func _test_dimensions_and_gate(compiled: Dictionary) -> void:
 func _test_class_weight_differentiation(compiled: Dictionary) -> void:
 	# Jobless households and merchants share a market but retain distinct
 	# profession weights; zero luxury weight must not hide the diagnostic score.
-	var ext := _configured_world(compiled, 4002, true, true)
+	var ext := _configured_world(compiled, 4002, true, true, {"signature": "unemployed|default", "no_luxury": true})
 	if ext == null:
 		return
 	for cycle in range(6):
@@ -228,9 +229,9 @@ func _test_stone_era_desire(compiled: Dictionary) -> void:
 
 func _test_realized_consumption(compiled: Dictionary) -> void:
 	var rich := _configured_world(compiled, 4010, true, false,
-		{"funds": 20000000000, "fixed_demand": true})
+		{"no_luxury": true, "full_grade": true, "funds": 20000000000, "fixed_demand": true})
 	var scarce := _configured_world(compiled, 4010, true, false,
-		{"funds": 20000000000, "fixed_demand": true, "block_comfort": true})
+		{"no_luxury": true, "full_grade": true, "funds": 20000000000, "fixed_demand": true, "block_comfort": true})
 	for ext in [rich, scarce]:
 		var report := _run_cycle(ext, 0)
 		_expect("realized-consumption settlement conserves ledgers",
@@ -242,6 +243,8 @@ func _test_realized_consumption(compiled: Dictionary) -> void:
 	var good: Dictionary = rich.explain_cohort_satisfaction(rich_snap.handles[0])
 	var bad: Dictionary = scarce.explain_cohort_satisfaction(scarce_snap.handles[0])
 	var gd: PackedInt32Array = good.dim_values_q16
+	_expect("no luxury demand caps otherwise fully supplied households at level 4",
+		int(good.living_standard_level) == 4)
 	var bd: PackedInt32Array = bad.dim_values_q16
 	_expect("abundant comfort goods satisfy the reference consumption target",
 		gd[SAT_DIM_COMFORT] >= 65534)
@@ -304,10 +307,52 @@ func _test_realized_consumption(compiled: Dictionary) -> void:
 		expensive_dims[SAT_DIM_COMFORT] < 65535)
 
 	var worker := _configured_world(compiled, 4010, true, false,
-		{"funds": 20000000000, "fixed_demand": true, "profile": {"worker_enabled": true}})
+		{"no_luxury": true, "full_grade": true, "funds": 20000000000, "fixed_demand": true, "profile": {"worker_enabled": true}})
 	_run_cycle(worker, 0)
 	_expect("scalar and worker settlement preserve identical economy state hashes",
 		int(rich.get_economy_state_hash()) == int(worker.get_economy_state_hash()))
+
+
+func _test_affluent_and_luxury_living_standards(compiled: Dictionary) -> void:
+	var blocked := _configured_world(compiled, 4020, true, false,
+		{"funds": 20000000000, "signature": "merchant|default", "block_luxury": true})
+	var affluent := _configured_world(compiled, 4020, true, false,
+		{"funds": 20000000000, "signature": "merchant|default"})
+	var luxurious := _configured_world(compiled, 4020, true, false,
+		{"full_grade": true, "funds": 20000000000, "signature": "merchant|default"})
+	var modest := _configured_world(compiled, 4020, true, false,
+		{"funds": 20000000, "signature": "merchant|default"})
+	if blocked == null or affluent == null or luxurious == null or modest == null:
+		return
+	for ext in [blocked, affluent, luxurious, modest]:
+		var report := _run_cycle(ext, 0)
+		_expect("affluent/luxury settlement conserves ledgers",
+			bool(report.get("done", false)) and not bool(report.get("fatal", false)) and
+			int(report.get("money_error", 1)) == 0 and int(report.get("goods_error", 1)) == 0)
+	var blocked_explain: Dictionary = blocked.explain_cohort_satisfaction(
+		blocked.get_population_cell_snapshot(0).handles[0])
+	var luxurious_explain: Dictionary = luxurious.explain_cohort_satisfaction(
+		luxurious.get_population_cell_snapshot(0).handles[0])
+	var modest_explain: Dictionary = modest.explain_cohort_satisfaction(
+		modest.get_population_cell_snapshot(0).handles[0])
+	var affluent_explain: Dictionary = affluent.explain_cohort_satisfaction(
+		affluent.get_population_cell_snapshot(0).handles[0])
+	_expect("zero fulfillment of applicable luxury caps stocked households at level 3",
+		int(blocked_explain.dim_values_q16[SAT_DIM_COMFORT]) >= 49152 and
+		int(blocked_explain.dim_values_q16[SAT_DIM_LUXURY]) == 0 and
+		int(blocked_explain.living_standard_level) == 3)
+	_expect("ordinary merchant goods meet affluent thresholds but basic quality limits luxury",
+		int(affluent_explain.dim_values_q16[SAT_DIM_BASIC]) >= 58982 and
+		int(affluent_explain.dim_values_q16[SAT_DIM_BASIC]) < 62259 and
+		int(affluent_explain.dim_values_q16[SAT_DIM_LUXURY]) >= 26214 and
+		int(affluent_explain.living_standard_level) == 5)
+	_expect("fully stocked top quality goods reach luxury (level 6)",
+		int(luxurious_explain.dim_values_q16[SAT_DIM_COMFORT]) >= 58982 and
+		int(luxurious_explain.dim_values_q16[SAT_DIM_LUXURY]) >= 52429 and
+		int(luxurious_explain.living_standard_level) == 6)
+	_expect("wealth quality substitution lifts affluent comfort above modest-wealth comfort",
+		int(affluent_explain.dim_values_q16[SAT_DIM_COMFORT]) >
+			int(modest_explain.dim_values_q16[SAT_DIM_COMFORT]))
 
 
 func _test_explain_and_attractiveness(compiled: Dictionary) -> void:
@@ -418,6 +463,18 @@ func _configured_world(compiled: Dictionary, seed: int, stocked: bool,
 	var ext := _new_ext(1)
 	var catalog := compiled.duplicate(true)
 	catalog.erase("ok")
+	# Explicitly model a plan without luxury demand even when all authored plans include it.
+	if bool(tuning.get("no_luxury", false)):
+		var signature: int = catalog.signature_keys.find(tuning.get("signature", "subsistence_farmer|default"))
+		var plan: int = catalog.signature_plan_ids[signature]
+		for entry in range(catalog.plan_need_offsets[plan], catalog.plan_need_offsets[plan + 1]):
+			if catalog.need_satisfaction_tiers[catalog.need_stable_ids[entry]] == SAT_DIM_LUXURY:
+				catalog.need_base_qty_per_person[entry] = 0
+	if bool(tuning.get("full_grade", false)):
+		catalog.variant_satisfaction_grade_q16.fill(Q16_ONE)
+	if bool(tuning.get("full_grade", false)) or bool(tuning.get("block_comfort", false)) \
+			or bool(tuning.get("block_luxury", false)):
+		catalog.variant_bonus_ratio_q16.fill(0)
 	if bool(tuning.get("fixed_demand", false)):
 		for key in ["need_wealth_min_q16", "need_wealth_max_q16"]:
 			var values: PackedInt32Array = catalog[key].duplicate()
@@ -483,17 +540,21 @@ func _configured_world(compiled: Dictionary, seed: int, stocked: bool,
 	var stock := PackedInt64Array()
 	stock.resize((catalog.good_ids as PackedStringArray).size())
 	stock.fill(1000000000000 if stocked else 0)
-	if bool(tuning.get("block_comfort", false)) or bool(tuning.get("block_basic", false)) or bool(tuning.get("block_luxury", false)):
-		var blocked := {"spices": true, "salt": true, "furniture": true, "leather_goods": true,
-			"pottery": true, "glassware": true, "metal_housewares": true,
-			"horses": true, "automobiles": true, "beverages": true, "computers": true}
-		if bool(tuning.get("block_basic", false)):
-			blocked = {"soap": true, "detergent": true}
-		if bool(tuning.get("block_luxury", false)):
-			blocked = {"beverages": true, "fine_clothing": true, "fine_furniture": true, "jewelry": true, "fur": true}
-		for g in range((catalog.good_ids as PackedStringArray).size()):
-			if blocked.has(String(catalog.good_ids[g])):
-				stock[g] = 0
+	for tier in [SAT_DIM_COMFORT, SAT_DIM_LUXURY]:
+		var key := "block_comfort" if tier == SAT_DIM_COMFORT else "block_luxury"
+		if not bool(tuning.get(key, false)):
+			continue
+		for entry in range(catalog.need_stable_ids.size()):
+			if catalog.need_satisfaction_tiers[catalog.need_stable_ids[entry]] != tier:
+				continue
+			for variant in range(catalog.need_variant_offsets[entry], catalog.need_variant_offsets[entry + 1]):
+				for component in range(catalog.variant_component_offsets[variant], catalog.variant_component_offsets[variant + 1]):
+					stock[catalog.component_good_ids[component]] = 0
+	if bool(tuning.get("block_basic", false)):
+		for good in ["soap", "detergent"]:
+			var index: int = catalog.good_ids.find(good)
+			if index >= 0:
+				stock[index] = 0
 	var prices: PackedInt32Array = catalog.good_default_price.duplicate()
 	for good in range(prices.size()):
 		prices[good] *= int(tuning.get("price_multiplier", 1))

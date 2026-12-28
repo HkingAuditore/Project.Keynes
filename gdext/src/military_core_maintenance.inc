@@ -178,6 +178,7 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
     const int32_t cells = _terrain.cell_count;
     if (cells <= 0) return;
     const auto started = std::chrono::steady_clock::now();
+    const bool had_maintenance = !_maint_rows.empty();
     rebuild_maintenance_rows(digest);
     // The verdict these rows publish for the fort / war-college effects is
     // derived, so it is cleared before the rows fill it in again.
@@ -351,6 +352,15 @@ void MilitaryCore::run_maintenance(const MilitaryWorldDigest &digest,
     for (size_t slot = 0; slot < _policies.size(); ++slot)
         _policies[slot].maintenance_planned_today = 0;
     _maint_forecast.clear();
+    // Economy retains the latest complete forecast until its replacement.
+    // A building-only country may never have a lot or a training order. Use
+    // yesterday's persisted rows to also retire the last demolished object.
+    if (had_maintenance || !_maint_rows.empty()) {
+        MilitaryIntent reset;
+        reset.kind = MILITARY_INTENT_PROCUREMENT_DEMAND;
+        reset.cell = -1;
+        _maint_forecast.push_back(reset);
+    }
     _maint_buy_state.assign(_maint_rows.size(), 0);
     _maint_cover_x1000.assign(_maint_rows.size(), std::numeric_limits<int64_t>::max());
     // Refill order (design S4-3): the objects closest to running dry are served

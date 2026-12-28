@@ -41,6 +41,9 @@ var _boards_grid: GridContainer
 var _cheap_rows: Array = []
 var _pricey_rows: Array = []
 var _category_option: OptionButton
+var _toolbar: BoxContainer
+var _toolbar_hint: Label
+var _sort_row: HBoxContainer
 var _sort_buttons: Dictionary = {}
 var _table_header_grid: GridContainer
 var _table_header_right: Control
@@ -58,6 +61,15 @@ func set_compact(compact: bool) -> void:
 	if _compact == compact:
 		return
 	_compact = compact
+	if _toolbar != null:
+		_toolbar.vertical = _compact
+		_toolbar.add_theme_constant_override("separation", 6)
+	if _sort_row != null:
+		_sort_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact else Control.SIZE_FILL
+	for id in _sort_buttons:
+		var btn := _sort_buttons[id] as Button
+		btn.custom_minimum_size = Vector2(0 if _compact else 58, 30)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact else Control.SIZE_FILL
 	if _boards_grid != null:
 		_boards_grid.columns = 1 if _compact else 2
 	if _bilateral_grid != null:
@@ -170,26 +182,39 @@ func _build_ui() -> void:
 	rule.seed_value = 43
 	_content_box.add_child(rule)
 
-	var toolbar := HBoxContainer.new()
-	toolbar.add_theme_constant_override("separation", 6)
-	_content_box.add_child(toolbar)
+	_toolbar = BoxContainer.new()
+	_toolbar.vertical = _compact
+	_toolbar.add_theme_constant_override("separation", 6)
+	_content_box.add_child(_toolbar)
+
+	var top_filter := HBoxContainer.new()
+	top_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_filter.add_theme_constant_override("separation", 6)
+	_toolbar.add_child(top_filter)
 
 	_category_option = OptionButton.new()
 	_category_option.custom_minimum_size = Vector2(118, 30)
 	_category_option.theme_type_variation = &"PKSlipButton"
 	_category_option.item_selected.connect(_on_category_selected)
-	toolbar.add_child(_category_option)
+	top_filter.add_child(_category_option)
 
-	var hint := Label.new()
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.theme_type_variation = &"PKDossierCaption"
-	hint.text = "点击物资可单独调进出口税"
-	hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	toolbar.add_child(hint)
+	_toolbar_hint = Label.new()
+	_toolbar_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toolbar_hint.theme_type_variation = &"PKDossierCaption"
+	_toolbar_hint.text = "点击物资可单独调进出口税"
+	_toolbar_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_toolbar_hint.clip_text = true
+	top_filter.add_child(_toolbar_hint)
+
+	_sort_row = HBoxContainer.new()
+	_sort_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact else Control.SIZE_FILL
+	_sort_row.add_theme_constant_override("separation", 4)
+	_toolbar.add_child(_sort_row)
 
 	for spec in SORTS:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(58, 30)
+		btn.custom_minimum_size = Vector2(0 if _compact else 58, 30)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _compact else Control.SIZE_FILL
 		btn.toggle_mode = true
 		btn.theme_type_variation = &"PKDossierChip"
 		btn.text = String(spec.label)
@@ -197,7 +222,7 @@ func _build_ui() -> void:
 		btn.set_pressed_no_signal(sid == _sort)
 		btn.pressed.connect(set_sort.bind(sid))
 		_sort_buttons[sid] = btn
-		toolbar.add_child(btn)
+		_sort_row.add_child(btn)
 
 	_table_header_grid = GridContainer.new()
 	_table_header_grid.columns = 1 if _compact else 2

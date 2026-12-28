@@ -88,3 +88,54 @@ static func apply_rail_density(panel, compact_rail: bool) -> void:
 	var rail_close := panel.get_node_or_null("%RailClose") as Control
 	if rail_close != null:
 		rail_close.visible = compact_rail
+
+
+static func bind_workspace_routes(panel, close_button: Button) -> void:
+	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
+	close_button.pressed.connect(panel.close_from_player)
+	var compact_close := panel.get_node("%CompactClose") as Button
+	IconButton.apply(compact_close, &"action.close", IconButton.SMALL, "关闭国家事务")
+	compact_close.pressed.connect(panel.close_from_player)
+	UIAnimation.bind_tactile_button(compact_close)
+	for dock_path in ["%DockMapButton", "%DesktopDockMapButton"]:
+		var dock_btn := panel.get_node_or_null(dock_path) as Button
+		if dock_btn != null:
+			dock_btn.pressed.connect(panel.dock_from_player)
+			UIAnimation.bind_tactile_button(dock_btn)
+	for restore_path in ["%RestoreFullButton", "%DesktopRestoreFullButton"]:
+		var restore_btn := panel.get_node_or_null(restore_path) as Button
+		if restore_btn != null:
+			restore_btn.pressed.connect(panel.undock_from_player)
+			UIAnimation.bind_tactile_button(restore_btn)
+	var rail_close := panel.get_node_or_null("%RailClose") as Button
+	if rail_close != null:
+		IconButton.apply_with_text(rail_close, &"action.close", "返回", IconButton.SMALL, "返回地图")
+		rail_close.add_theme_color_override("font_color", Color("#3a2414"))
+		rail_close.add_theme_color_override("font_hover_color", Color("#3a2414"))
+		rail_close.add_theme_color_override("font_pressed_color", Color("#fff0c8"))
+		rail_close.pressed.connect(panel.close_from_player)
+		UIAnimation.bind_tactile_button(rail_close)
+	if not panel._mobile_nav.resized.is_connected(panel._sync_mobile_nav_width):
+		panel._mobile_nav.resized.connect(panel._sync_mobile_nav_width)
+	panel._economy_dossier.locate_cell_requested.connect(func(cell): panel.locate_cell_requested.emit(cell))
+	if panel._economy_dossier.has_signal("target_cells_requested"):
+		panel._economy_dossier.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
+			panel.target_cells_requested.emit(cells))
+	if panel._economy_dossier.has_signal("district_hover_focus_changed"):
+		panel._economy_dossier.district_hover_focus_changed.connect(func(did: int) -> void:
+			panel.district_hover_focus_changed.emit(did))
+	if panel._economy_dossier.has_signal("chapter_changed"):
+		panel._economy_dossier.chapter_changed.connect(func(_ch: String) -> void:
+			panel._sync_docked_chrome()
+			panel.spatial_context_changed.emit())
+	panel._technology_return.bind_panel(panel)
+	if panel._technology_workspace.has_signal("target_cells_requested"):
+		panel._technology_workspace.connect("target_cells_requested", func(cells: PackedInt32Array) -> void:
+			panel.target_cells_requested.emit(cells))
+	if panel._economy_dossier.has_signal("open_district_tax_requested"):
+		panel._economy_dossier.open_district_tax_requested.connect(func(did: int) -> void:
+			panel.focus_economy_district_tax(did))
+	if panel._economy_dossier.has_signal("inspect_district_requested"):
+		panel._economy_dossier.inspect_district_requested.connect(func(did: int) -> void:
+			panel.section_selected.emit("politics")
+			panel.focus_politics_chapter("districts", did))

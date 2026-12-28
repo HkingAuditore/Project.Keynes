@@ -274,7 +274,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 20 && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
+    if (version != SCHEMA_VERSION && version != 21 && version != 20 && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
         version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
@@ -652,6 +652,10 @@ bool NativeCountryRuntime::decode_save_in_place(
     // Older (< 18) saves lack membership records and fall back to initial
     // uncovered-cell claiming once on restore.
     _cell_district_override = std::move(saved_overrides);
+    _cell_admin_manual_release = std::move(saved_manual_releases);
+    _country_district_radii = std::move(saved_effective_radii);
+    _country_processed_district_radii = std::move(saved_processed_radii);
+    reset_country_district_radius_bonus_freeze();
     _admin_cash_spent_total = saved_admin_cash_spent;
     _district_initial_claim_done = (version >= 18);
     _state_hash_cache_valid = false;
@@ -674,7 +678,8 @@ bool NativeCountryRuntime::decode_save_in_place(
             claim_uncovered_cells_for_country(
                 _district_topology, _cell_country_slot, s,
                 country_water_capability(s), country_district_radius_cost(s),
-                specs, _cell_district_override);
+                specs, _cell_district_override,
+                _cell_admin_manual_release);
         }
         _district_initial_claim_done = true;
     }

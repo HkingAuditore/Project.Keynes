@@ -245,6 +245,13 @@
         int64_t wealth_ratio_q16,
         const std::array<int32_t, HOUSEHOLD_WEALTH_ANCHOR_COUNT> &lut,
         int64_t &sat);
+    // Affluent households (wealth_ratio > 1.0x) shift comfort and luxury
+    // variant shares away from lower-grade substitutes toward the highest-grade
+    // active variant, preventing cheap legacy variants from dragging down avg_grade.
+    void apply_wealth_quality_substitution(
+        const Need &need, int64_t wealth_ratio_q16,
+        std::array<int64_t, MAX_VARIANTS_PER_NEED> &cohort_variant_scores,
+        int64_t &score_sum, int64_t &sat) const;
     // 1 + Σ(factor − 1), then the same floor the building commit uses.
     // Shared by the commit path and the cell-sector overview query.
     static int32_t combine_additive_output_q16(const double *factors, int32_t count);

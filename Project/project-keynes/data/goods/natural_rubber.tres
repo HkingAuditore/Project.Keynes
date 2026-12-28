@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"natural_rubber"
 display_name = "橡胶"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("staple_bulk")
 category_id = &"elastomer"
 substitution_category_ids = PackedStringArray("elastomer")
 technology_tags = PackedStringArray("industry.primary", "tech.commodity_crop_management", "tech.rubber_working", "tech.synthetic_materials")

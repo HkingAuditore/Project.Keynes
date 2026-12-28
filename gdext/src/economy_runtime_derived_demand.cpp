@@ -448,8 +448,8 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                 const int64_t stored_demand = index >= 0 && index <
                         static_cast<int64_t>(market_store().demand_ema.size())
                     ? std::max<int64_t>(0, market_store().demand_ema[index]) : 0;
-                const int64_t preview_deficit = household_demand > stored_demand
-                    ? household_demand - stored_demand : household_demand;
+                const int64_t preview_deficit = std::max<int64_t>(
+                    0, household_demand - stored_demand);
                 const int32_t signal = market_signal_index(cell, good);
                 const int64_t substitute_supply = signal >= 0
                     ? std::max<int64_t>(0, _market_signals.offered_supply_ema[signal]) : 0;
@@ -547,6 +547,10 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                         _building_inputs[type.input_begin + edge];
                     ++out.edges;
                     if (input.required_q16 <= 0) continue;
+                    // Optional inputs only become demand after production has
+                    // shown a real purchase policy. Expanding every soft edge
+                    // would manufacture upstream scarcity without a buyer.
+                    if (input.required_q16 < Q16_ONE) continue;
                     int64_t physical = edge < static_cast<int32_t>(
                             producer_plan.input_quantities.size())
                         ? producer_plan.input_quantities[edge] : 0;
@@ -585,12 +589,31 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                     // 原料链可以回到工具等祖先商品；已展开的节点不能再次
                     // 形成需求，否则工具→燧石→工具会自我放大。
                     if (visit_stamp[derived_input_good] == visit) continue;
-                    int64_t derived = mul_div_sat(
+                    const int64_t derived_full = mul_div_sat(
                         entry.needed, physical, output_qty, sat);
-                    derived = mul_div_sat(derived,
+                    const int64_t required_quantity = mul_div_sat(derived_full,
                         std::clamp<int64_t>(input.required_q16, 0, Q16_ONE),
                         Q16_ONE, sat);
-                    if (derived <= 0) continue;
+                    if (required_quantity <= 0) continue;
+                    const int64_t elapsed_days = std::max<int64_t>(
+                        1, cell_elapsed_days(cell));
+                    const int64_t required_period = saturating_mul(
+                        required_quantity, elapsed_days, sat);
+                    const int32_t input_signal =
+                        market_signal_index(cell, derived_input_good);
+                    const int64_t stock = std::max<int64_t>(0,
+                        market_store().stock[market_store().index(
+                            market, derived_input_good)]);
+                    const int64_t supply = input_signal >= 0
+                        ? std::max<int64_t>(0,
+                            _market_signals.offered_supply_ema[input_signal]) : 0;
+                    const int64_t available = saturating_add(stock,
+                        saturating_mul(supply, elapsed_days, sat), sat);
+                    if (available >= required_period) continue;
+                    const int64_t missing_period = saturating_sub(
+                        required_period, available, sat);
+                    const int64_t derived = (missing_period - 1) /
+                        elapsed_days + 1;
                     out.goods.push_back(derived_input_good);
                     out.quantities.push_back(derived);
                     // Leontief shadow value: the downstream output price scaled
@@ -607,7 +630,7 @@ void NativeEconomyRuntime::refresh_derived_business_demand() {
                             const int64_t downstream_price = std::max<int64_t>(
                                 1, market_store().price[downstream_index]);
                             shadow_anchor = mul_div_sat(
-                                downstream_price, derived,
+                                downstream_price, derived_full,
                                 std::max<int64_t>(1, entry.needed), sat);
                             shadow_anchor = mul_div_sat(
                                 shadow_anchor,

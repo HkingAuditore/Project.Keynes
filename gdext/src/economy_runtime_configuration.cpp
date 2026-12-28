@@ -212,6 +212,22 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
             ? modifier_api::stat_id_for_key(*_modifier_runtime,
                 "country.trade.good." + good_id + ".speed_factor") : -1);
     }
+    _country_trade_loss_stat_id = _modifier_runtime != nullptr
+        ? modifier_api::stat_id_for_key(*_modifier_runtime, "country.trade.loss_factor") : -1;
+    _country_good_trade_loss_stat_ids.clear();
+    _country_good_trade_loss_stat_ids.reserve(_good_ids.size());
+    for (const std::string &good_id : _good_ids) {
+        _country_good_trade_loss_stat_ids.push_back(_modifier_runtime != nullptr
+            ? modifier_api::stat_id_for_key(*_modifier_runtime,
+                "country.trade.good." + good_id + ".loss_factor") : -1);
+    }
+    _country_trade_loss_tag_stat_ids.clear();
+    _country_trade_loss_tag_stat_ids.reserve(_good_loss_tag_ids.size());
+    for (const std::string &tag : _good_loss_tag_ids) {
+        _country_trade_loss_tag_stat_ids.push_back(_modifier_runtime != nullptr
+            ? modifier_api::stat_id_for_key(*_modifier_runtime,
+                "country.trade.loss_tag." + tag + "_factor") : -1);
+    }
     _country_resource_use_stat_ids.clear();
     _country_resource_generation_stat_ids.clear();
     for (const std::string &resource_id : _resource_ids) {

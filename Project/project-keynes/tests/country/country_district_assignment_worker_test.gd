@@ -312,6 +312,19 @@ func _run_era_advance_limit_test(compiled: Dictionary, kingdom_idx: int) -> void
 	_ext.set_runtime_clock(true, 1000.0)
 	_pump(16)
 
+	_expect("era test capital starts with cell 1", _did(1) == cap_did)
+	_expect("era test cell 1 release is queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT,
+		"cell": 1,
+	}]))
+	var released_before_growth := _pump_until(240, func() -> bool: return _did(1) == -1)
+	_expect("era test cell 1 starts independent", released_before_growth)
+	_expect("era test cell 2 preemptive independent intent queued", _submit(country, handle, [{
+		"opcode": CountryFacadeScript.Opcode.CLEAR_CELL_DISTRICT_ASSIGNMENT,
+		"cell": 2,
+	}]))
+	_pump(40)
+
 	# In Era 0 (limit = 1), adding a second district must be refused.
 	_expect("era 0 add queued", _submit(country, handle, [
 		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
@@ -319,13 +332,20 @@ func _run_era_advance_limit_test(compiled: Dictionary, kingdom_idx: int) -> void
 	_expect("era 0 worker refuses second district", _did(4) == -1 or _did(4) == cap_did)
 
 	# Grant era-advancing technology on the live worker, then add district again.
+	var cash_before_growth := _cash(handle)
 	_expect("era milestone grant queued", _submit(country, handle, [
 		{"opcode": CountryFacadeScript.Opcode.GRANT_TECHNOLOGY, "technology": kingdom_idx}]))
 	var limit_raised := _pump_until(240, func() -> bool:
 		_service_peer_pipeline()
-		return int(_ext.get_country_districts_snapshot(handle).get("district_limit", 0)) >= 3
+		return int(_ext.get_country_districts_snapshot(handle).get("district_limit", 0)) >= 3 \
+			and _did(3) == cap_did
 	)
-	_expect("era milestone raises worker district_limit", limit_raised)
+	_expect("era milestone raises worker district_limit and expands coverage", limit_raised)
+	_expect("automatic growth claims cell 3", _did(3) == cap_did)
+	_expect("automatic growth does not reabsorb the released cell 1", _did(1) == -1)
+	_expect("automatic growth respects preemptive independent cell 2", _did(2) == -1)
+	_expect("automatic growth stops at the new radius", _did(4) == -1)
+	_expect("automatic growth does not charge the treasury", _cash(handle) == cash_before_growth)
 	_expect("post-era add queued", _submit(country, handle, [
 		{"opcode": CountryFacadeScript.Opcode.ADD_ADMIN_DISTRICT, "cell": 4}]))
 	var east_made := _pump_until(240, func() -> bool:

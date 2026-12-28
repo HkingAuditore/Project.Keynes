@@ -213,6 +213,6 @@ func _draw() -> void:
 			_money_text(Vector2(value_x, ly + 13.0), val_text, 11,
 				UITokens.DOSSIER_INK, "sans_strong")
 		else:
-			_text(Vector2(value_x, ly + 13.0), _fit_text(val_text, 11, maxf(20.0, w - value_x)), 11,
+			_text(Vector2(value_x, ly + 13.0), _fit_text(val_text, 11, maxf(20.0, w - value_x), "sans_strong"), 11,
 				UITokens.DOSSIER_INK, "sans_strong")
 		lx += item_width

@@ -51,6 +51,11 @@ static func _apply_category_block_patch(
 		controls._market_list.update_rows(data.get("market_rows", []))
 	for raw in data.get("charts", []):
 		var chart: Dictionary = raw
+		if chart.get("id") == "ecology_history":
+			var ecology = controls._chart_controls.get(chart.id)
+			if is_instance_valid(ecology):
+				ecology.set_model(chart)
+			continue
 		var spark := controls._chart_controls.get(String(chart.get("id", ""))) as SparklineChart
 		if spark != null:
 			spark.set_data(

@@ -454,19 +454,6 @@ func _adapter_float(host, method: String, idx: int, fallback: float) -> float:
 
 
 
-func _history_values(host, cell: HexCell) -> Array:
-	var h = host
-	var values = []
-	var hist: PackedByteArray = _season_history(host, cell)
-	for raw in hist:
-		values.append(float(raw))
-	if values.size() < 2:
-		values.append(float(cell.vegetation))
-		values.append(float(cell.vegetation))
-	return host._Geography_delegate._densify_series(host, values, 9)
-
-
-
 func _temperature_chart(host, chart_id: String, title: String, idx: int, current_temp: float) -> Dictionary:
 	var h = host
 	return {
@@ -606,12 +593,11 @@ func _cover_intensity_band(host, v: float) -> String:
 
 
 
-func _stress_band(host, v: float) -> String:
-	var h = host
-	if v < 0.20: return "低"
-	if v < 0.50: return "中"
-	if v < 0.75: return "高"
-	return "极高"
+func _stress_band(_host, v: float) -> String:
+	if v < 0.20: return "轻度"
+	if v < 0.50: return "中度"
+	if v < 0.75: return "重度"
+	return "极度"
 
 
 ## 资源丰度 5 档。侧栏与悬停卡共用；返回 1..5 供密度点阵直接使用。
@@ -627,41 +613,6 @@ static func resource_density_level(v: float) -> int:
 
 static func resource_density_band(v: float) -> String:
 	return ["贫乏", "稀少", "可采", "富集", "丰饶"][resource_density_level(v) - 1]
-
-
-
-func _history_badges(host, cell: HexCell) -> Array:
-	var h = host
-	var badges = []
-	var hist: PackedByteArray = _season_history(host, cell)
-	var start = maxi(hist.size() - 6, 0)
-	for i in range(start, hist.size()):
-		badges.append({"text": VegetationType.name_cn(int(hist[i])), "accent": UITokens.ECO})
-	return badges
-
-
-func _season_history(host, cell: HexCell) -> PackedByteArray:
-	var map: MapData = host._map
-	if map == null:
-		return cell.biome_history if cell.vegetation_history.is_empty() else cell.vegetation_history
-	var vegetation := map.season_history_for(cell, true)
-	return map.season_history_for(cell, false) if vegetation.is_empty() else vegetation
-
-
-func _densify_series(host, source: Array, target_count: int) -> Array:
-	var h = host
-	if source.size() <= 1 or target_count <= source.size():
-		return source
-	var result = []
-	for i in range(target_count):
-		var t = float(i) / float(target_count - 1)
-		var pos = t * float(source.size() - 1)
-		var left = int(floor(pos))
-		var right = mini(left + 1, source.size() - 1)
-		var a = float(source[left])
-		var b = float(source[right])
-		result.append(lerpf(a, b, pos - float(left)))
-	return result
 
 
 

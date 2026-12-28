@@ -1,6 +1,12 @@
+struct NativeEconomyRuntime::TradeLaneResult {
+    TradeCandidate candidate;
+    int32_t reason = TRADE_SIGNAL_DIAG_NONE;
+    bool clipped = false, relief = false, rejected_profit = false, accepted = false;
+};
+
 bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
         const TradeSignal &destination, int32_t route_cost, uint8_t route_flags,
-        int32_t src_portal, int32_t dst_portal) {
+        int32_t src_portal, int32_t dst_portal, TradeLaneResult &result) const {
     const int32_t source_market = source.market;
     const int32_t eff_src = (src_portal >= 0 && src_portal < _cell_count.get())
         ? src_portal : source.cell;
@@ -14,9 +20,7 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
     if (dest_market == source_market) return false;
     if (!trade_vision_allows_pair(eff_src, eff_dst) &&
         (national_market() || !trade_vision_allows_pair(source.cell, destination.cell))) {
-        ++_trade_rejected_vision;
-        record_trade_signal_attempt(
-            destination.cell, source.good, TRADE_SIGNAL_DIAG_ROUTE);
+        result.reason = TRADE_SIGNAL_DIAG_ROUTE;
         return false;
     }
     int64_t sat = 0;
@@ -89,34 +93,27 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
         profitable_trade_quantity(eff_src, eff_dst, source.good,
             probe_qty, true, unit_source, unit_destination, unit_profit,
             unit_margin, sat, delivery_efficiency_q16);
-        if (unit_destination <= unit_source) {
-            ++_trade_rejected_no_spread;
-            record_trade_signal_attempt(destination.cell, source.good,
-                TRADE_SIGNAL_DIAG_NO_SPREAD);
-        } else {
-            ++_trade_rejected_margin;
-            record_trade_signal_attempt(destination.cell, source.good,
-                TRADE_SIGNAL_DIAG_MARGIN);
-        }
-        ++_trade_rejected_profit;
+        result.reason = unit_destination <= unit_source
+            ? TRADE_SIGNAL_DIAG_NO_SPREAD : TRADE_SIGNAL_DIAG_MARGIN;
+        result.rejected_profit = true;
         return false;
     }
-    if (quantity < requested_quantity) ++_trade_quantity_profit_clips;
+    result.clipped = quantity < requested_quantity;
     const int64_t load = mul_div_sat(quantity,
         _good_transport_load_per_unit_q16[source.good], GOODS_SCALE, sat);
     const int64_t capacity = saturating_mul(
         load, trade_capacity_route_cost(route_cost), sat);
     if (capacity <= 0) {
-        ++_trade_rejected_profit;
+        result.rejected_profit = true;
         return false;
     }
-    if (relief_route) ++_trade_relief_candidates;
+    result.relief = relief_route;
     const TradeQuote line_quote = make_trade_quote(
         eff_src, eff_dst, source.good, quantity,
         source_price, destination_price, relief_route, sat,
         delivery_efficiency_q16);
     if (line_quote.delivered_quantity <= 0) {
-        ++_trade_rejected_profit;
+        result.rejected_profit = true;
         return false;
     }
     int64_t density_profit = line_quote.combined_profit;
@@ -125,7 +122,7 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
             goods_cost(quantity, std::max<int64_t>(1, source_price), sat),
             std::max<int64_t>(1, relief_q16), Q16_ONE, sat));
     }
-    TradeCandidate candidate;
+    auto &candidate = result.candidate;
     candidate.source = eff_src;
     candidate.destination = eff_dst;
     candidate.source_market = source_market;
@@ -175,7 +172,5 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
         candidate.flags |= TRADE_LINE_EXPORT_TAX;
     candidate.flags |= static_cast<uint8_t>(
         route_flags & (TRADE_LINE_WATER_ROUTE | TRADE_LINE_MARITIME_ROUTE));
-    _trade_plan.ready_candidates.push_back(candidate);
-    ++_trade_candidates_generated;
     return true;
 }

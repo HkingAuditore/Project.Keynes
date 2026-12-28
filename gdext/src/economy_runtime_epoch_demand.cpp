@@ -157,6 +157,12 @@ void NativeEconomyRuntime::refresh_epoch_research_demand() {
             allocated = next_allocated;
         });
     }
+    const bool research_trade_enabled =
+        research_good < static_cast<int32_t>(_good_trade_enabled.size()) &&
+        research_good < static_cast<int32_t>(_good_storage_modes.size()) &&
+        _good_trade_enabled[static_cast<size_t>(research_good)] != 0 &&
+        _good_storage_modes[static_cast<size_t>(research_good)] == 0;
+    const size_t active_keys_before = _trade_active_keys.size();
     visit_populated_cell([&](int32_t cell) {
         if (cell >= static_cast<int32_t>(_epoch_research_demand_by_cell.size()))
             return;
@@ -167,7 +173,15 @@ void NativeEconomyRuntime::refresh_epoch_research_demand() {
             _epoch_research_demand_by_market[static_cast<size_t>(market)],
             _epoch_research_demand_by_cell[static_cast<size_t>(cell)],
             _saturation_count);
+        if (research_trade_enabled)
+            add_trade_active_key(market, research_good);
     });
+    if (_trade_active_keys.size() != active_keys_before) {
+        std::sort(_trade_active_keys.begin(), _trade_active_keys.end());
+        _trade_active_keys.erase(
+            std::unique(_trade_active_keys.begin(), _trade_active_keys.end()),
+            _trade_active_keys.end());
+    }
 }
 
 void NativeEconomyRuntime::refresh_epoch_bullion_quota() {

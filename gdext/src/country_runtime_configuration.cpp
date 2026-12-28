@@ -128,7 +128,7 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
             static_cast<int32_t>(CAP_TREASURY_CONSTRUCTION),
         };
         authored_regime_req_techs = {
-            "tech.private_investment_charter",
+            "tech.private_building_rights",
             "tech.free_migration_charter",
             "",
             "",
@@ -519,6 +519,10 @@ Dictionary NativeCountryRuntime::configure(const Dictionary &catalog,
     _next_admin_district_id = 1;
     _admin_districts.clear();
     _cell_district_override.clear();
+    _cell_admin_manual_release.clear();
+    _country_district_radii.clear();
+    _country_processed_district_radii.clear();
+    reset_country_district_radius_bonus_freeze();
     _admin_cash_spent_total = 0;
     _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);
     _district_topology_hash = 0;

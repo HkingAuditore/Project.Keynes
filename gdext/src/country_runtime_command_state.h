@@ -113,6 +113,12 @@
         int32_t first_cell = -1;
     };
 
+    struct RejectedAdminCommand {
+        size_t command_index = 0;
+        Command command;
+        std::string reason;
+    };
+
     struct CommandBatchState {
         bool active = false;
         int64_t day = -1;
@@ -144,6 +150,7 @@
         std::vector<AdminDistrict> admin_districts;
         int32_t next_admin_district_id = 1;
         AdminDistrictOverrideMap cell_district_override;
+        AdminDistrictManualReleaseMap cell_admin_manual_release;
         int64_t admin_cash_spent_total = 0;
         std::unordered_map<int32_t, CellTaxPolicy> district_tax_updates;
         std::vector<uint8_t> district_dirty_countries;
@@ -166,6 +173,7 @@
         bool direct_unique_territory = false;
         std::vector<Event> events;
         std::vector<Command> commands;
+        std::vector<RejectedAdminCommand> rejected_admin_commands;
         std::vector<uint8_t> changed_countries;
         // (slot, quantity) consumed by CONSUME_TREASURY_GOODS in this batch.
         std::vector<std::pair<int32_t, int64_t>> treasury_consumed;

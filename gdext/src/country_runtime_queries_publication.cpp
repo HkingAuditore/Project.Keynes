@@ -237,10 +237,15 @@ bool NativeCountryRuntime::export_pod_snapshot(
     out.cell_district_id = _cell_district_id;
     out.cell_district_override.assign(_cell_district_override.begin(),
                                       _cell_district_override.end());
+    out.cell_admin_manual_release.assign(
+        _cell_admin_manual_release.begin(),
+        _cell_admin_manual_release.end());
     out.admin_cash_spent_total = _admin_cash_spent_total;
     out.district_topology_hash = _district_topology_hash;
     out.country_district_limits.resize(out.country_count, 1);
     out.country_district_radii.resize(out.country_count, kAdminDistrictDefaultRadiusCost);
+    out.country_district_processed_radii =
+        _country_processed_district_radii;
     for (uint32_t slot = 0; slot < out.country_count; ++slot) {
         out.country_district_limits[slot] = country_district_limit(static_cast<int32_t>(slot));
         out.country_district_radii[slot] = country_district_radius_cost(static_cast<int32_t>(slot));
@@ -264,7 +269,9 @@ bool NativeCountryRuntime::export_pod_snapshot(
         out.research_signal_cell_offsets.size() !=
             static_cast<size_t>(out.country_count) + 1u ||
         out.territory_offsets.size() != static_cast<size_t>(out.country_count) + 1u ||
-        out.territory_offsets.back() != static_cast<int32_t>(out.territory_cells.size())) {
+        out.territory_offsets.back() != static_cast<int32_t>(out.territory_cells.size()) ||
+        (!out.country_district_processed_radii.empty() &&
+         out.country_district_processed_radii.size() != out.country_count)) {
         error = "country_pod_snapshot_shape_mismatch";
         out = RuntimeCountryPodSnapshot{};
         return false;
@@ -447,7 +454,11 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
         repaired.research_signal_evidence_offsets.size() == country_count + 1 &&
         repaired.cell_country_slot.size() == cell_count &&
         repaired.cell_tax_policy_ids.size() == cell_count &&
-        repaired.territory_offsets.size() == country_count + 1;
+        repaired.territory_offsets.size() == country_count + 1 &&
+        (repaired.country_district_processed_radii.empty() ||
+         repaired.country_district_processed_radii.size() == country_count) &&
+        (repaired.country_district_radii.empty() ||
+         repaired.country_district_radii.size() == country_count);
     if (!shape_ok) {
         static int s_shape_left = 12;
         if (s_shape_left-- > 0) {
@@ -639,6 +650,14 @@ bool NativeCountryRuntime::apply_committed_read_snapshot(
     _cell_district_override.clear();
     for (const auto &lock : repaired.cell_district_override)
         _cell_district_override.emplace_hint(_cell_district_override.end(), lock.first, lock.second);
+    _cell_admin_manual_release.clear();
+    for (const auto &entry : repaired.cell_admin_manual_release)
+        _cell_admin_manual_release.emplace_hint(
+            _cell_admin_manual_release.end(), entry.first, entry.second);
+    _country_district_radii = repaired.country_district_radii;
+    _country_processed_district_radii =
+        repaired.country_district_processed_radii;
+    reset_country_district_radius_bonus_freeze();
     _admin_cash_spent_total = repaired.admin_cash_spent_total;
     if (_cell_district_id.size() != static_cast<size_t>(_cell_count)) {
         _cell_district_id.assign(static_cast<size_t>(_cell_count), -1);

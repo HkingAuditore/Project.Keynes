@@ -110,16 +110,24 @@ func _run() -> void:
 	_check(int(native.diagnostics().get("ui_voices", 0)) > 0, "a transition/one-shot voice is playing")
 	var explore_stream: AudioStream = native.music.stream
 	var explore_position: float = native.music.get_playback_position()
-	_check(native.set_music_state(3), "war track starts")
+	_check(native.set_music_state(2), "tension track starts immediately")
+	var tension_track: AudioStreamPlayer = native.music
+	_check(tension_track.stream.resource_path.ends_with("_state_tension.ogg") and tension_track.stream.loop,
+		"tension track is active and loops while the state persists")
+	_check(native.set_music_state(3), "war track preempts a playing tension track")
 	var war_track: AudioStreamPlayer = native.music
-	_check(not war_track.stream.loop, "state tracks play once")
-	_check(native.set_music_state(0), "exploration request accepted during war track")
-	_check(native.music == war_track, "a state update leaves the current track playing")
+	_check(native.music == war_track and war_track.stream.resource_path.ends_with("_state_war.ogg"),
+		"war track takes over immediately")
+	_check(war_track.stream.loop, "war track loops while the war persists")
+	var war_position: float = war_track.get_playback_position()
+	_check(native.set_music_state(3), "repeated war state request is accepted")
 	await get_tree().create_timer(0.2).timeout
-	war_track.seek(war_track.stream.get_length() - 0.1)
-	await get_tree().create_timer(0.4).timeout
-	_check(native.music.stream == explore_stream and native.music.playing,
-		"natural completion returns to the exploration playlist")
+	_check(native.music == war_track and war_track.get_playback_position() > war_position,
+		"repeated war request neither restarts nor stops the looping track")
+	_check(native.set_music_state(0), "exploration request preempts the war track")
+	await get_tree().create_timer(0.1).timeout
+	_check(native.music.stream == explore_stream and native.music.playing and native.music.stream.loop,
+		"war end returns immediately to the looping exploration playlist")
 	_check(native.music.get_playback_position() >= explore_position,
 		"exploration resumes without restarting the playlist")
 

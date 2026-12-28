@@ -44,7 +44,6 @@ var _music_loader: Node = null
 var _pending_suite := -1
 var _active_era := -1
 var _music_state := 0
-var _requested_music_state := 0
 var _explore_position := 0.0
 var _ambience_players: Dictionary = {}
 var _ambience_panners: Dictionary = {}
@@ -62,10 +61,8 @@ var _lifecycle_paused := false
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	music = _player("Music")
-	music.finished.connect(_on_music_finished.bind(music))
 	music.volume_db = _linear_to_volume_db(_music_volume)
 	_music_xfade = _player("MusicXfade")
-	_music_xfade.finished.connect(_on_music_finished.bind(_music_xfade))
 	_music_xfade.volume_db = _linear_to_volume_db(0.0)
 	for index in MAX_VOICES:
 		var voice_bus := StringName("PK_SfxVoice_%d" % index)
@@ -203,24 +200,13 @@ func set_music_state(state: int) -> bool:
 	if _active_era < 0:
 		return false
 	var target := clampi(state, 0, STATE_SUFFIXES.size() - 1) if state != 4 else 1
-	if target == _requested_music_state:
+	if target == _music_state:
 		return true
 	if target != 0 and _state_stream(target) == null:
 		return false
-	_requested_music_state = target
-	if _music_state != 0 or target == 0:
-		return true
-	_explore_position = music.get_playback_position()
+	if _music_state == 0:
+		_explore_position = music.get_playback_position()
 	return _play_state_track(target)
-
-
-func _on_music_finished(player: AudioStreamPlayer) -> void:
-	if player != music or _active_era < 0 or _music_state == 0:
-		return
-	# Repeated writes for a sustained state must not replay the same score.
-	var next := 0 if _requested_music_state == _music_state else _requested_music_state
-	if not _play_state_track(next):
-		_play_state_track(0)
 
 
 func _state_stream(state: int) -> AudioStreamOggVorbis:
@@ -231,7 +217,7 @@ func _play_state_track(target: int) -> bool:
 	var stream := _state_stream(target)
 	if stream == null:
 		return false
-	stream.loop = target == 0
+	stream.loop = true
 	stream.loop_offset = 0.0
 	var start := _explore_position if target == 0 else 0.0
 	if _music_xfade_tween != null and is_instance_valid(_music_xfade_tween):
@@ -439,7 +425,6 @@ func stop_music() -> void:
 	_pending_suite = -1
 	_active_era = -1
 	_music_state = 0
-	_requested_music_state = 0
 	_explore_position = 0.0
 	_active_era = -1
 	_pending_suite = -1

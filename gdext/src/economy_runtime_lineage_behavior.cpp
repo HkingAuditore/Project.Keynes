@@ -473,9 +473,19 @@ int32_t NativeEconomyRuntime::family_consumption_factor_q16(
     const int32_t country = cell >= 0 && cell < static_cast<int32_t>(
             _epoch_cell_country.size()) ? _epoch_cell_country[cell] : -1;
     if (country >= 0 && country < static_cast<int32_t>(
-            _epoch_country_household_consumption_factor_q16.size()))
-        factor = mul_div_sat(factor,
-            _epoch_country_household_consumption_factor_q16[country], Q16_ONE, sat);
+            _epoch_country_household_consumption_factor_q16.size())) {
+        const bool is_survival_food = need_id >= 0 &&
+            need_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+            _survival_food_need_mask[need_id] != 0;
+        int32_t country_factor = _epoch_country_household_consumption_factor_q16[country];
+        // Global household consumption growth (tech/lifestyle/credit) expands
+        // non-survival goods and services, never inflating physiological
+        // survival food rations above 1.0x (prevents late-game post-war famine
+        // spikes while still honoring explicit rationing below 1.0x).
+        if (is_survival_food && country_factor > Q16_ONE)
+            country_factor = Q16_ONE;
+        factor = mul_div_sat(factor, country_factor, Q16_ONE, sat);
+    }
     if (country >= 0 && need_id >= 0 &&
         need_id < static_cast<int32_t>(_need_ids.size())) {
         const size_t country_need_index =

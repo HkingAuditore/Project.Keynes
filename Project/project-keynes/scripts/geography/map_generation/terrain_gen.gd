@@ -638,6 +638,7 @@ func _generate_static_research_signals(map: MapData) -> void:
 		"width": map.width,
 		"height": map.height,
 		"seed": _generator._last_seed,
+		"terrain": map.terrain_arr,
 		"generation_vegetation": map.vegetation_arr,
 		"landform": map.landform_arr,
 		"has_river": map.has_river_arr,

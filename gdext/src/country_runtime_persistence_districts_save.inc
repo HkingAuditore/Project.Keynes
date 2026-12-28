@@ -36,3 +36,16 @@
         append_le<int8_t>(out, d.population_decree);
         append_le<int8_t>(out, d.industry_decree_sector);
     }
+
+    // PKCN v22: cells explicitly released as independent, sorted by cell, the
+    // materialized effective radius that day, and the last radius processed
+    // per country. An empty processed vector means a legacy baseline still has
+    // to be established without claiming.
+    append_le<uint64_t>(
+        out, static_cast<uint64_t>(_cell_admin_manual_release.size()));
+    for (const auto &entry : _cell_admin_manual_release) {
+        append_le<int32_t>(out, entry.first);
+        append_le<int32_t>(out, entry.second);
+    }
+    append_vector(out, _country_district_radii);
+    append_vector(out, _country_processed_district_radii);

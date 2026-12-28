@@ -77,7 +77,7 @@ const ROUTE_VALUE_NAMES_ZH := {
 	"mechanized": "机械化", "minerals": "矿产", "modeling": "建模", "network": "网络",
 	"nuclear": "核能", "observation": "观察", "oil": "石油", "oral": "口述传承",
 	"pasture": "牧场", "phosphate": "磷矿", "planning": "规划", "plants": "野生植物",
-	"precision": "精准", "printing": "印刷", "rail": "铁路", "rare_earth": "稀土",
+	"preservation": "保鲜", "precision": "精准", "printing": "印刷", "rail": "铁路", "rare_earth": "稀土",
 	"records": "记录", "rice": "水稻", "river": "河流", "saltpeter": "硝石",
 	"settlement": "聚落", "state": "国家治理", "steam": "蒸汽", "steppe": "草原",
 	"stone": "石材", "storage": "储藏", "sulfur": "硫", "survey": "测绘",

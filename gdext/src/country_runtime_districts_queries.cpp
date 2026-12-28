@@ -1,4 +1,5 @@
 #include "country_runtime.h"
+#include "country_district_policy.h"
 #include "country_runtime_internal.h"
 #include "country_host_port.h"
 
@@ -57,8 +58,21 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         : country_district_limit(slot);
     const int32_t computed_radius = country_district_radius_cost(slot);
     const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
-        ? std::max(computed_radius, worker->country_district_radii[static_cast<size_t>(slot)])
+        ? worker->country_district_radii[static_cast<size_t>(slot)]
         : computed_radius;
+    const int32_t processed_radius = worker
+        ? (slot < static_cast<int32_t>(
+               worker->country_district_processed_radii.size())
+               ? worker->country_district_processed_radii[
+                     static_cast<size_t>(slot)]
+               : 0)
+        : (slot < static_cast<int32_t>(
+               _country_processed_district_radii.size())
+               ? _country_processed_district_radii[
+                     static_cast<size_t>(slot)]
+               : 0);
+    const int32_t retention_radius =
+        district_member_retention_radius(radius, processed_radius);
     const int32_t capital = (slot >= 0 && slot < static_cast<int32_t>(capitals.size()))
         ? capitals[static_cast<size_t>(slot)] : -1;
 
@@ -133,17 +147,22 @@ Dictionary NativeCountryRuntime::preview_admin_district(
     // - move seat: preserves existing members, pruning only out-of-reach / disconnected
     // - remove seat: releases that district's members to independent (-1)
     AdminDistrictOverrideMap preview_locks;
+    AdminDistrictManualReleaseMap manual_releases;
     if (worker) {
         for (const auto &lock : worker->cell_district_override)
             preview_locks.emplace_hint(preview_locks.end(), lock.first, lock.second);
+        for (const auto &entry : worker->cell_admin_manual_release)
+            manual_releases.emplace_hint(
+                manual_releases.end(), entry.first, entry.second);
     } else {
         preview_locks = _cell_district_override;
+        manual_releases = _cell_admin_manual_release;
     }
     const uint8_t water_cap = country_water_capability(slot);
     if (moving_district_id <= 0 && !already_center) {
         claim_uncovered_cells_for_district(
             _district_topology, owners, slot, water_cap, radius, specs,
-            preview_id, preview_locks);
+            preview_id, preview_locks, manual_releases);
     } else if (moving_district_id > 0 && !removing && moving_found) {
         preview_locks.erase(candidate_center_cell);
         if (moving_old_center >= 0 && moving_old_center != candidate_center_cell) {
@@ -155,7 +174,7 @@ Dictionary NativeCountryRuntime::preview_admin_district(
         owners,
         slot,
         water_cap,
-        radius,
+        retention_radius,
         specs,
         preview_locks,
         simulated,
@@ -300,6 +319,7 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
 
     std::vector<AdminDistrict> districts;
     AdminDistrictOverrideMap locks;
+    AdminDistrictManualReleaseMap manual_releases;
     if (worker) {
         for (const auto &d : worker->admin_districts) {
             AdminDistrict copy;
@@ -311,14 +331,32 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
         for (const auto &lock : worker->cell_district_override) {
             locks.emplace_hint(locks.end(), lock.first, lock.second);
         }
+        for (const auto &release : worker->cell_admin_manual_release) {
+            manual_releases.emplace_hint(
+                manual_releases.end(), release.first, release.second);
+        }
     } else {
         districts = _admin_districts;
         locks = _cell_district_override;
+        manual_releases = _cell_admin_manual_release;
     }
     const int32_t computed_radius = country_district_radius_cost(slot);
     const int32_t radius = (worker && slot < static_cast<int32_t>(worker->country_district_radii.size()))
-        ? std::max(computed_radius, worker->country_district_radii[static_cast<size_t>(slot)])
+        ? worker->country_district_radii[static_cast<size_t>(slot)]
         : computed_radius;
+    const int32_t processed_radius = worker
+        ? (slot < static_cast<int32_t>(
+               worker->country_district_processed_radii.size())
+               ? worker->country_district_processed_radii[
+                     static_cast<size_t>(slot)]
+               : 0)
+        : (slot < static_cast<int32_t>(
+               _country_processed_district_radii.size())
+               ? _country_processed_district_radii[
+                     static_cast<size_t>(slot)]
+               : 0);
+    const int32_t retention_radius =
+        district_member_retention_radius(radius, processed_radius);
 
     std::vector<AdminDistrictSpec> specs;
     int32_t target_center = -1;
@@ -351,7 +389,7 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
     const auto solve = [&]() {
         solve_country_admin_districts_with_overrides(
             _district_topology, owners, slot, water_cap,
-            radius, specs, locks, effective, &solved);
+            retention_radius, specs, locks, effective, &solved);
     };
     solve();
     const AdminDistrictOverrideMap locks_before = locks;
@@ -370,12 +408,15 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
     for (int64_t i = 0; i < release_cells.size(); ++i) {
         const int32_t cell = release_cells[i];
         const AdminAssignmentVerdict verdict =
-            admin_district_check_release(locks, owners, slot, specs, cell);
+            admin_district_check_release(
+                _district_topology, locks, manual_releases, owners, slot,
+                specs, cell);
         if (verdict != AdminAssignmentVerdict::OK) {
             reject(cell, "release", verdict);
             continue;
         }
         locks.erase(cell);
+        manual_releases[cell] = slot;
         accepted_release.append(cell);
         solve();
     }
@@ -389,6 +430,7 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
             continue;
         }
         locks[cell] = district_id;
+        manual_releases.erase(cell);
         accepted_assign.append(cell);
         solve();
     }
@@ -407,6 +449,7 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
     PackedInt32Array changed_cells;
     PackedInt32Array changed_district_ids;
     PackedInt32Array legal_frontier;
+    PackedInt32Array legal_release_cells;
     PackedInt32Array governed_cells;
     const bool full_view = pending_cells.is_empty() && release_cells.is_empty();
     for (int32_t c = 0; c < _cell_count; ++c) {
@@ -425,6 +468,11 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
                 legal_frontier.append(c);
             }
         }
+        if (admin_district_check_release(
+                _district_topology, locks, manual_releases, owners, slot,
+                specs, c) == AdminAssignmentVerdict::OK) {
+            legal_release_cells.append(c);
+        }
     }
 
     PackedInt32Array locked_cells;
@@ -435,6 +483,10 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
             locked_cells.append(lock.first);
             locked_district_ids.append(lock.second);
         }
+    }
+    PackedInt32Array manual_release_cells;
+    for (const auto &entry : manual_releases) {
+        if (entry.second == slot) manual_release_cells.append(entry.first);
     }
 
     const int64_t change_count = accepted_assign.size() + accepted_release.size();
@@ -451,6 +503,8 @@ Dictionary NativeCountryRuntime::preview_cell_assignment(
     out["changed_cells"] = changed_cells;
     out["changed_district_ids"] = changed_district_ids;
     out["legal_frontier"] = legal_frontier;
+    out["legal_release_cells"] = legal_release_cells;
+    out["manual_release_cells"] = manual_release_cells;
     out["locked_cells"] = locked_cells;
     out["locked_district_ids"] = locked_district_ids;
     if (full_view) out["governed_cells"] = governed_cells;
@@ -631,9 +685,18 @@ Dictionary NativeCountryRuntime::get_world_district_overlay_snapshot() const {
     } else {
         for (const auto &lock : _cell_district_override) locked_arr.append(lock.first);
     }
+    PackedInt32Array manual_release_arr;
+    if (worker) {
+        for (const auto &release : worker->cell_admin_manual_release)
+            manual_release_arr.append(release.first);
+    } else {
+        for (const auto &release : _cell_admin_manual_release)
+            manual_release_arr.append(release.first);
+    }
 
     out["ok"] = true;
     out["locked_cells"] = locked_arr;
+    out["manual_release_cells"] = manual_release_arr;
     out["cell_district_id"] = cell_district_arr;
     out["cell_owner_slot"] = cell_owner_arr;
     out["country_capital_cells"] = capital_arr;

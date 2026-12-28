@@ -52,7 +52,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 	var biz_demand = float(row.get("business_demand_float",
 		_parse_leading_float(detail_map.get("business_demand", detail_map.get("产业需求", "0")), 0.0)))
 	var total_demand = hh_demand + biz_demand
-	var supply_units = float(row.get("supply_float",
+	var local_supply_units = float(row.get("supply_float",
 		_parse_leading_float(detail_map.get("supply", detail_map.get("供给", "0")), 0.0)))
 	var shortage_ratio = float(row.get("shortage_float",
 		_parse_leading_float(detail_map.get("shortage", detail_map.get("短缺", "0")), 0.0) / 100.0))
@@ -69,6 +69,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		_parse_leading_float(detail_map.get("trade_import_flow", detail_map.get("进口均量", "0")), 0.0)))
 	var export_flow_units = float(row.get("export_flow_float",
 		_parse_leading_float(detail_map.get("trade_export_flow", detail_map.get("出口均量", "0")), 0.0)))
+	var supply_units = local_supply_units + import_flow_units
 
 	var price_tone = "risk" if price_index >= 1.35 else ("warn" if price_index >= 1.15 else "")
 	var price_index_caption = "贴近成本锚"
@@ -200,7 +201,7 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(supply_units / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
 			"text": "%s/日" % UITokens.format_compact_number_cn(supply_units, 2),
 			"color": UITokens.DOSSIER_VERDIGRIS,
-			"tooltip": "市场成员建筑提供的日常供给",
+			"tooltip": "市场成员建筑提供的日常供给，加上从外地市场到达的日均进口",
 		},
 	]
 

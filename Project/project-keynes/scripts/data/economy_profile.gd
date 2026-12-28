@@ -210,26 +210,23 @@ extends Resource
 	13107, 26214, 39322, 52429,
 ])
 @export_range(0, 65536, 1) var wage_ema_alpha_q16: int = 8192
-## Daily fraction of a cohort that may reconsider employment (13107/65536 ≈ 20%).
+## Daily fraction of a cohort that may reconsider employment (3932/65536 ≈ 6%).
 ## The native employment pass compounds this over the locked market period, so
 ## changing N does not create a one-period migration shock.
-@export_range(0, 65536, 1) var employment_mobility_daily_q16: int = 13107
+@export_range(0, 65536, 1) var employment_mobility_daily_q16: int = 3932
 ## Extra hurdle multiplier (Q16) when both source and target start understaffed
-## and the source still has positive opportunity income. Default 1× (neutral):
-## mobility income now prefers the previous settled cashflow, and
-## improvement_q16 already divides by |current_disposable|, so low-income owners
-## leave easily while high-income owners face a naturally high bar. Raise this
-## (and the cooldown below) to restore the historical thrash damping.
-@export_range(65536, 262144, 1) var employment_understaffed_reallocation_hurdle_mult_q16: int = 65536
+## and the source still has positive opportunity income. Default 2× keeps
+## opportunity-gradient flow while damping understaffed↔understaffed thrashing.
+@export_range(65536, 262144, 1) var employment_understaffed_reallocation_hurdle_mult_q16: int = 131072
 ## Reverse-move cooldown (simulation days) for an understaffed↔understaffed
 ## owner pair. Default 1 day is effectively neutral; the 30-day lock is kept
 ## available as a profile switch.
 @export_range(1, 365, 1) var employment_understaffed_mobility_cooldown_days: int = 1
 ## Linear choice temperature used when splitting a cohort across acceptable
 ## vacancies. Higher values soften winner-takes-all hiring.
-@export_range(1, 65536, 1) var employment_choice_temperature_q16: int = 6554
-@export_range(0, 65536, 1) var wage_max_rise_q16_per_day: int = 1311
-@export_range(0, 65536, 1) var wage_max_fall_q16_per_day: int = 1311
+@export_range(1, 65536, 1) var employment_choice_temperature_q16: int = 32768
+@export_range(0, 65536, 1) var wage_max_rise_q16_per_day: int = 2621
+@export_range(0, 65536, 1) var wage_max_fall_q16_per_day: int = 2621
 ## Damping: the living-cost wage floor is capped at each building's per-employee
 ## expected revenue times this ratio (Q16, 65536 = 1.0). Keeps a rational employer
 ## from being forced to pay wages far above what its revenue can support. 0 disables.
@@ -277,7 +274,8 @@ extends Resource
 @export_range(16, 1048576, 16) var trade_max_candidates: int = 8192
 @export_range(16, 1048576, 16) var trade_max_orders: int = 4096
 @export_range(0, 65536, 1) var trade_flow_ema_alpha_q16: int = 8192
-@export_range(1, 65536, 1) var trade_max_stock_share_q16: int = 32768
+## Q16 share of one source market's opening stock offered per trading day.
+@export_range(1, 65536, 1) var trade_max_stock_share_q16: int = 6554
 @export_range(1, 365, 1) var trade_export_floor_days: int = 5
 @export_range(0, 65536, 1) var trade_export_inventory_fraction_q16: int = 32768
 @export_range(0, 65536, 1) var trade_import_fill_fraction_q16: int = 49152

@@ -204,7 +204,14 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 	var prices: PackedInt32Array = snapshot.get("price", PackedInt32Array())
 	var demand_ema: PackedInt64Array = snapshot.get("demand_ema", PackedInt64Array())
 	var business_demand_ema: PackedInt64Array = snapshot.get("business_demand_ema", PackedInt64Array())
-	var offered_supply_ema: PackedInt64Array = snapshot.get("offered_supply_ema", PackedInt64Array())
+	var market_scoped := snapshot.has("market_offered_supply_ema") \
+		and snapshot.has("market_trade_import_ema") \
+		and snapshot.has("market_trade_export_ema") \
+		and snapshot.has("market_trade_inbound") \
+		and snapshot.has("market_trade_outbound") \
+		and snapshot.has("market_trade_next_arrival_day")
+	var offered_supply_ema: PackedInt64Array = snapshot.get(
+		"market_offered_supply_ema" if market_scoped else "offered_supply_ema", PackedInt64Array())
 	var cost_anchor: PackedInt32Array = snapshot.get("cost_anchor_price", PackedInt32Array())
 	var reference_ceiling: PackedInt32Array = snapshot.get("price_reference_ceiling", PackedInt32Array())
 	var base_ceiling: PackedInt32Array = snapshot.get("price_base_ceiling", PackedInt32Array())
@@ -217,13 +224,13 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 	var trade_enabled: PackedByteArray = snapshot.get(
 		"good_trade_enabled", PackedByteArray())
 	var trade_inbound: PackedInt64Array = snapshot.get(
-		"trade_inbound", PackedInt64Array())
+		"market_trade_inbound" if market_scoped else "trade_inbound", PackedInt64Array())
 	var trade_outbound: PackedInt64Array = snapshot.get(
-		"trade_outbound", PackedInt64Array())
+		"market_trade_outbound" if market_scoped else "trade_outbound", PackedInt64Array())
 	var trade_import_ema: PackedInt64Array = snapshot.get(
-		"trade_import_ema", PackedInt64Array())
+		"market_trade_import_ema" if market_scoped else "trade_import_ema", PackedInt64Array())
 	var trade_export_ema: PackedInt64Array = snapshot.get(
-		"trade_export_ema", PackedInt64Array())
+		"market_trade_export_ema" if market_scoped else "trade_export_ema", PackedInt64Array())
 	var enforce_technology = technology_available.size() == good_ids.size()
 	var scope := int(snapshot.get("market_scope", -1))
 	var national := scope == WorldDifficulty.MarketScope.NATIONAL
@@ -350,7 +357,8 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 	var trade_net = int(snapshot.get("merchant_trade_sale_cash", 0)) \
 		- int(snapshot.get("merchant_trade_purchase_cash", 0))
 	var arrival_days = host._Construction_delegate._trade_arrival_days(host,
-		int(snapshot.get("trade_next_arrival_day", -1)), sample_day)
+		int(snapshot.get("market_trade_next_arrival_day" if market_scoped
+			else "trade_next_arrival_day", -1)), sample_day)
 	var market_insights = []
 	if in_transit_kinds > 0:
 		market_insights.append({

@@ -66,7 +66,7 @@ func _draw() -> void:
 	var width := _text_width(text, 15, "serif")
 	_text(Vector2(center.x - width * 0.5, center.y + 6.0), text, 15, UITokens.DOSSIER_INK, "serif")
 	var label_y := center.y + radius + 20.0
-	_text(Vector2(0.0, label_y), _fit_text(label, 14, size.x - 4.0), 14, UITokens.DOSSIER_INK,
+	_text(Vector2(0.0, label_y), _fit_text(label, 14, size.x - 4.0, "sans_strong"), 14, UITokens.DOSSIER_INK,
 		"sans_strong", HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_text(Vector2(0.0, label_y + 18.0), _fit_text(caption, 14, size.x - 4.0), 14,
 		UITokens.DOSSIER_INK_MUTED, "sans", HORIZONTAL_ALIGNMENT_CENTER, size.x)

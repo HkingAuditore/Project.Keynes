@@ -250,7 +250,7 @@ static func reset_selected_district_tax(owner: EconomyWorkspace) -> void:
 		owner._pending.clear()
 		owner._set_status("")
 	else:
-		owner._set_status(String(res.get("reason", "重置区划税率失败")))
+		owner._set_status(String(res.get("message", res.get("reason", "重置区划税率失败"))), true)
 
 
 

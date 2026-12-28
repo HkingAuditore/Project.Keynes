@@ -6,7 +6,7 @@
 script = ExtResource("1")
 id = &"explosives"
 display_name = "炸药"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("liquid_volatile")
 category_id = &"explosives"
 substitution_category_ids = PackedStringArray("explosives")
 technology_tags = PackedStringArray("industry.chemicals", "tech.gunpowder_weapons", "tech.industrial_chemistry")
@@ -14,3 +14,4 @@ default_price = 30000
 reference_max_price = 1500000
 price_adjust_q16 = 1638
 demand_price_elasticity_q16 = 52429
+transit_loss_factor_q16 = 81920

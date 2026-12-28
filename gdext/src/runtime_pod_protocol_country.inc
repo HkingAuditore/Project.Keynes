@@ -174,12 +174,18 @@ struct RuntimeCountryPodSnapshot {
     // Manual cell assignment (PKCN v18): sorted (cell, district_id) pairs and the
     // cumulative administrative cash spend.
     std::vector<std::pair<int32_t, int32_t>> cell_district_override;
+    // Explicit independent-cell intent (PKCN v22): sorted (cell, country_slot)
+    // pairs. Automatic radius growth skips these cells.
+    std::vector<std::pair<int32_t, int32_t>> cell_admin_manual_release;
     int64_t admin_cash_spent_total = 0;
     uint64_t district_topology_hash = 0;
     // Per-country effective administrative district limits and movement-cost radius,
     // captured at the main-thread boundary (era baseline + Modifier bonuses).
     std::vector<int32_t> country_district_limits;
     std::vector<int32_t> country_district_radii;
+    // Last radius whose growth was processed for auto-claiming (PKCN v22).
+    // Empty means a legacy/initial baseline still has to be established.
+    std::vector<int32_t> country_district_processed_radii;
     std::vector<uint8_t> is_water;
 };
 

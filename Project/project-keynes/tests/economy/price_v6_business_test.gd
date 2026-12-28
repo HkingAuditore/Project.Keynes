@@ -23,9 +23,10 @@ func _case(source: Dictionary, scenario: String) -> void:
 	var hunting := (catalog.building_type_ids as PackedStringArray).find("stone_age_hunting_camp")
 	var ore := (catalog.good_ids as PackedStringArray).find("copper_ore")
 	_ensure_building_input(catalog, hunting, ore, 10, 65536)
-	var missing_ore := (catalog.good_ids as PackedStringArray).find("lead_ore")
+	var missing_ore := (catalog.good_ids as PackedStringArray).find("iron_ore")
 	if scenario == "complement":
-		_ensure_building_input(catalog, hunting, missing_ore, 10, 65536, true)
+		_expect("complementary iron ore input exists", missing_ore >= 0 and
+			_ensure_building_input(catalog, hunting, missing_ore, 10, 65536, true) >= 0)
 	_clear_building_climate(catalog, hunting)
 	_set_building_first_output_quantity(catalog, hunting, 100000)
 	var profile: Dictionary = load("res://data/economy/default_economy.tres").to_native_profile()
@@ -40,16 +41,20 @@ func _case(source: Dictionary, scenario: String) -> void:
 	profile.trade_runtime_mode = "OFF"
 	var ext := _new_ext(catalog)
 	_expect(scenario + " country bootstraps", CountryTestHelper.configure_all_technologies(ext, catalog, 1, 4911))
-	_expect(scenario + " configures", bool(ext.configure_economy(catalog, profile, 1, 4911).get("ok", false)))
+	var configured: Dictionary = ext.configure_economy(catalog, profile, 1, 4911)
+	_expect(scenario + " configures " + str(configured.get("reason", "")), bool(configured.get("ok", false)))
+	if not configured.get("ok", false):
+		printerr(configured)
+		return
 	_seed_resource_reserve(ext, catalog, "wild_game", 0.0 if scenario == "no_resource" else 1000000000.0)
 	var sigs: PackedStringArray = catalog.signature_keys
-	var hunter := sigs.find("hunter|default")
+	var forager := sigs.find("forager|default")
 	var merchant := sigs.find("merchant|default")
 	var packet := {"cell_indices": PackedInt32Array([0]), "signature_ids": PackedInt32Array([merchant]),
 		"population": PackedInt64Array([1]), "funds": PackedInt64Array([0 if scenario == "cashless" else 1000000000000])}
 	if scenario != "no_owner":
 		packet.cell_indices.append(0)
-		packet.signature_ids.append(hunter)
+		packet.signature_ids.append(forager)
 		packet.population.append(2)
 		packet.funds.append(0 if scenario == "cashless" else 1000000000000)
 	var stock := PackedInt64Array()
@@ -58,7 +63,7 @@ func _case(source: Dictionary, scenario: String) -> void:
 	_expect(scenario + " settlement bootstraps", bool(ext.bootstrap_economy(packet, {
 		"stock": stock,
 		"building_cells": PackedInt32Array([0]), "building_type_ids": PackedInt32Array([hunting]),
-		"building_owner_signature_ids": PackedInt32Array([hunter]), "building_counts": PackedInt64Array([1]),
+		"building_owner_signature_ids": PackedInt32Array([forager]), "building_counts": PackedInt64Array([1]),
 	}).get("ok", false)))
 	var clean := true
 	var max_desired_ore := 0

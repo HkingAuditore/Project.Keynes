@@ -30,6 +30,9 @@ struct VisionResearchState {
     std::vector<int32_t> signal_ids;
     std::vector<int32_t> bit_to_signal = std::vector<int32_t>(32, -1);
     std::vector<uint8_t> eligibility;
+    // Derived from the initial view. Saved commands take precedence on restore.
+    std::vector<uint64_t> initial_species;
+    bool restoring = false;
     std::vector<int32_t> owners;
     std::vector<int32_t> military_sources;
     std::vector<uint8_t> all_visible;

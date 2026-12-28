@@ -185,7 +185,7 @@ static func _ensure_card(owner: EconomyWorkspace, page: String, item_id: String,
 	owner._flow.add_child(panel)
 	var result := {"control": panel, "name": name_label, "sub": sub_label,
 		"spins": spins, "modes": modes, "resets": resets, "pendings": pendings,
-		"overridden": {}, "rates": {}, "assessment_modes": {}, "kinds": kinds,
+		"overridden": {}, "rates": {}, "effective_rates": {}, "assessment_modes": {}, "kinds": kinds,
 		"page": page, "item_id": item_id, "is_default": is_default,
 		"accent": accent}
 	owner._rows[key] = result
@@ -276,6 +276,9 @@ static func _update_card(owner: EconomyWorkspace, card: Dictionary, kind_data: D
 		((card.resets as Dictionary)[kind] as Button).visible = overridden
 		(card.overridden as Dictionary)[kind] = overridden
 		(card.rates as Dictionary)[kind] = base
+		var eff_map: Dictionary = card.get("effective_rates", {})
+		eff_map[kind] = effective if (visual_rate == base and mode == EconomyWorkspace.TAX_MODE_PERCENT_BP) else base
+		card["effective_rates"] = eff_map
 		if not bool(card.is_default) and (card.kinds as Array).size() == 1:
 			var sub := card.sub as Label
 			sub.visible = visual_rate == base and effective != base \

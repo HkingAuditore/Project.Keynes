@@ -6,9 +6,10 @@
 script = ExtResource("1")
 id = &"advanced_chips"
 display_name = "先进芯片"
-semantic_tags = PackedStringArray()
+semantic_tags = PackedStringArray("fragile")
 category_id = &"processor_component"
 substitution_category_ids = PackedStringArray("processor_component")
 technology_tags = PackedStringArray("tech.machine_learning")
 default_price = 110000
 reference_max_price = 5500000
+transit_loss_factor_q16 = 88474

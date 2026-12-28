@@ -89,6 +89,14 @@
         for (size_t cell = 0; cell < state.cell_country_slot.size(); ++cell) {
             if (state.cell_country_slot[cell] != victim) continue;
             state.cell_country_slot[cell] = annexer;
+            state.cell_admin_manual_release.erase(
+                std::remove_if(
+                    state.cell_admin_manual_release.begin(),
+                    state.cell_admin_manual_release.end(),
+                    [&](const std::pair<int32_t, int32_t> &entry) {
+                        return entry.first == static_cast<int32_t>(cell);
+                    }),
+                state.cell_admin_manual_release.end());
             if (cell < state.cell_tax_policy_ids.size())
                 state.cell_tax_policy_ids[cell] = 0;
             ++moved_cells;

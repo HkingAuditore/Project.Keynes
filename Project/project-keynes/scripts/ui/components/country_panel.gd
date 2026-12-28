@@ -65,6 +65,7 @@ var _nav_buttons: Dictionary = {}
 var section_locks := {}
 var _mobile_nav_buttons: Dictionary = {}
 var _technology_workspace: Control
+var _technology_return := preload("res://scripts/ui/components/technology_dossier_return.gd").new()
 var _economy_dossier: EconomyDossier
 var _economy_workspace: Control
 var _hinges: Control
@@ -139,53 +140,7 @@ func _ready() -> void:
 	_country_rename.bind_button(rename_button)
 	_country_rename.set_player_controller(_player_controller)
 	Navigation.setup(self)
-	IconButton.apply(close_button, &"action.close", IconButton.SMALL, "关闭国家事务")
-	close_button.pressed.connect(close_from_player)
-	var compact_close := get_node("%CompactClose") as Button
-	IconButton.apply(compact_close, &"action.close", IconButton.SMALL, "关闭国家事务")
-	compact_close.pressed.connect(close_from_player)
-	UIAnimation.bind_tactile_button(compact_close)
-	for dock_path in ["%DockMapButton", "%DesktopDockMapButton"]:
-		var dock_btn := get_node_or_null(dock_path) as Button
-		if dock_btn != null:
-			dock_btn.pressed.connect(dock_from_player)
-			UIAnimation.bind_tactile_button(dock_btn)
-	for restore_path in ["%RestoreFullButton", "%DesktopRestoreFullButton"]:
-		var restore_btn := get_node_or_null(restore_path) as Button
-		if restore_btn != null:
-			restore_btn.pressed.connect(undock_from_player)
-			UIAnimation.bind_tactile_button(restore_btn)
-	var rail_close := get_node_or_null("%RailClose") as Button
-	if rail_close != null:
-		IconButton.apply_with_text(rail_close, &"action.close", "返回", IconButton.SMALL, "返回地图")
-		rail_close.add_theme_color_override("font_color", Color("#3a2414"))
-		rail_close.add_theme_color_override("font_hover_color", Color("#3a2414"))
-		rail_close.add_theme_color_override("font_pressed_color", Color("#fff0c8"))
-		rail_close.pressed.connect(close_from_player)
-		UIAnimation.bind_tactile_button(rail_close)
-	if not _mobile_nav.resized.is_connected(_sync_mobile_nav_width):
-		_mobile_nav.resized.connect(_sync_mobile_nav_width)
-	_economy_dossier.locate_cell_requested.connect(func(cell): locate_cell_requested.emit(cell))
-	if _economy_dossier.has_signal("target_cells_requested"):
-		_economy_dossier.target_cells_requested.connect(func(cells: PackedInt32Array) -> void:
-			target_cells_requested.emit(cells))
-	if _economy_dossier.has_signal("district_hover_focus_changed"):
-		_economy_dossier.district_hover_focus_changed.connect(func(did: int) -> void:
-			district_hover_focus_changed.emit(did))
-	if _economy_dossier.has_signal("chapter_changed"):
-		_economy_dossier.chapter_changed.connect(func(_ch: String) -> void:
-			_sync_docked_chrome()
-			spatial_context_changed.emit())
-	if _technology_workspace.has_signal("target_cells_requested"):
-		_technology_workspace.connect("target_cells_requested", func(cells: PackedInt32Array) -> void:
-			target_cells_requested.emit(cells))
-	if _economy_dossier.has_signal("open_district_tax_requested"):
-		_economy_dossier.open_district_tax_requested.connect(func(did: int) -> void:
-			focus_economy_district_tax(did))
-	if _economy_dossier.has_signal("inspect_district_requested"):
-		_economy_dossier.inspect_district_requested.connect(func(did: int) -> void:
-			section_selected.emit("politics")
-			focus_politics_chapter("districts", did))
+	Navigation.bind_workspace_routes(self, close_button)
 	if _politics_workspace.has_signal("target_cells_requested"):
 		_politics_workspace.target_cells_requested.connect(
 			func(cells: PackedInt32Array): target_cells_requested.emit(cells))
@@ -266,6 +221,7 @@ func show_section(section_id: String, model: Dictionary) -> void:
 	if is_rally_picking() and _normalized_section(section_id) != "military":
 		_military_workspace.cancel_rally_pick()
 	_section_id = _normalized_section(section_id)
+	_technology_return.section_changed(_section_id)
 	_update_responsive_layout()
 	_apply_section()
 	if _required_ideology(section_id):
@@ -279,13 +235,21 @@ func show_section(section_id: String, model: Dictionary) -> void:
 		UIAnimation.crossfade(self, UITokens.ANIM_MED)
 
 
+func has_technology_origin() -> bool:
+	return _technology_return.back != null and _technology_return.back.visible
+
+
 func close_from_player() -> void:
+	if has_technology_origin() and not section_locks.has("technology"):
+		_request_section("technology")
+		return
 	if _section_id == "politics" and _player_controller != null:
 		_player_controller.dismiss_displayed_ideology_offer()
 	close_panel()
 
 
 func close_panel() -> void:
+	_technology_return.clear()
 	if is_rally_picking():
 		_military_workspace.cancel_rally_pick()
 	if _politics_workspace != null and _politics_workspace.has_method("set_district_planning_panel_hidden"):
@@ -315,6 +279,7 @@ func pop_mobile_subview() -> bool:
 
 
 func reset_for_world() -> void:
+	_technology_return.clear()
 	_docked = false
 	if is_rally_picking():
 		_military_workspace.cancel_rally_pick()
@@ -629,6 +594,7 @@ func _apply_section() -> void:
 		if _technology_workspace.has_method("set_player_controller"):
 			_technology_workspace.set_player_controller(_player_controller)
 		_technology_workspace.set_model(_model)
+		_technology_return.restore_if_needed(_technology_workspace)
 		# [touch-compact] 子面板类型可能换过（经济卷宗/科技工作区各自有自己的 compact
 		# 实现），这里统一按能力调用，避免 "Nonexistent function 'set_compact'" 刷屏。
 		if _technology_workspace.has_method("set_compact"):

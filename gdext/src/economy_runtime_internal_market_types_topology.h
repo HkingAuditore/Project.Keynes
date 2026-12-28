@@ -248,6 +248,12 @@
     };
     struct TradePlanStore {
         std::map<uint64_t, TradeLane> lanes;
+        // Derived only from connectivity and market portals. Never checkpoint
+        // or hash: a miss performs exactly the same component test again.
+        struct DisconnectedPair { int32_t source, destination; uint8_t cap; };
+        std::unordered_map<uint64_t, DisconnectedPair> disconnected;
+        uint64_t disconnected_owners = 0;
+        uint64_t disconnected_generation = 0;
         bool lanes_initialized = false;
         bool market_search = false;
         int64_t checked_today = 0, quoted_today = 0, merged_today = 0;
@@ -314,6 +320,7 @@
             dest_hit_stamp.clear();
             heap.clear();
             lanes.clear();
+            disconnected.clear();
             lanes_initialized = market_search = false;
             route_cache_keys.clear();
             route_cache_costs.clear();
