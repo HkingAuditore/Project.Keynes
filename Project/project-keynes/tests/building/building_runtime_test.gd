@@ -6653,10 +6653,15 @@ func _set_building_input_required_q16(catalog: Dictionary, type_id: int, require
 	if type_id + 1 >= offsets.size():
 		return
 	var required: PackedInt32Array = catalog.building_input_required_q16
+	var bonuses: PackedInt32Array = catalog.get("building_input_bonus_q16", PackedInt32Array())
 	for slot in range(int(offsets[type_id]), int(offsets[type_id + 1])):
 		if slot >= 0 and slot < required.size():
 			required[slot] = required_q16
+		if (required_q16 <= 0 or required_q16 >= 65536) and slot >= 0 and slot < bonuses.size():
+			bonuses[slot] = 0
 	catalog.building_input_required_q16 = required
+	if not bonuses.is_empty():
+		catalog.building_input_bonus_q16 = bonuses
 
 
 func _insert_packed_i32(values: PackedInt32Array, index: int, value: int) -> PackedInt32Array:
@@ -6719,6 +6724,11 @@ func _ensure_building_input(catalog: Dictionary, type_id: int, good_id: int,
 		catalog.building_input_good_ids = goods
 		catalog.building_input_quantities = quantities
 		catalog.building_input_required_q16 = required
+		var existing_bonuses: PackedInt32Array = catalog.get(
+			"building_input_bonus_q16", PackedInt32Array())
+		if (required_q16 <= 0 or required_q16 >= 65536) and slot < existing_bonuses.size():
+			existing_bonuses[slot] = 0
+			catalog.building_input_bonus_q16 = existing_bonuses
 		var candidate_offsets: PackedInt32Array = catalog.building_input_candidate_offsets
 		if slot + 1 < candidate_offsets.size():
 			var candidate_goods: PackedInt32Array = catalog.building_input_candidate_good_ids
@@ -6829,6 +6839,9 @@ func _strip_building_inputs(catalog: Dictionary, type_id: int) -> void:
 		catalog.building_input_quantities, begin, end)
 	catalog.building_input_required_q16 = _remove_packed_i32_range(
 		catalog.building_input_required_q16, begin, end)
+	if catalog.get("building_input_bonus_q16", PackedInt32Array()).size() >= end:
+		catalog.building_input_bonus_q16 = _remove_packed_i32_range(
+			catalog.building_input_bonus_q16, begin, end)
 	if catalog.get("building_input_category_ids", PackedStringArray()).size() >= end:
 		catalog.building_input_category_ids = _remove_packed_string_range(
 			catalog.building_input_category_ids, begin, end)

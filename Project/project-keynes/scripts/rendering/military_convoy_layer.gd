@@ -459,7 +459,7 @@ func _update_visibility() -> void:
 		_batch.visible = _has_shader and active and has_instances
 	if _shadow_batch != null:
 		_shadow_batch.visible = _batch != null and _batch.visible \
-			and _visual_quality >= 2 and not DCFeatureFlags.is_mobile_web()
+			and _visual_quality >= 2 and not DCFeatureFlags.is_limited_render_platform()
 	visible = _has_shader and active and (has_instances or not _route_arcs.is_empty())
 
 

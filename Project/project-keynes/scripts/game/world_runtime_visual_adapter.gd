@@ -66,7 +66,7 @@ func _bind_renderer_and_camera(host, safe_area: Rect2) -> void:
 	# ---- Military layers
 	# Created after the world/renderer bind, configured by PlayerGame on
 	# world_ready (map/camera/clock are all valid there).
-	if host.military_map_layers == null and not OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+	if host.military_map_layers == null and DisplayServer.get_name() != "headless":
 		var military_script = load("res://scripts/rendering/military_map_layers.gd") as Script
 		if military_script != null:
 			host.military_map_layers = Node2D.new()

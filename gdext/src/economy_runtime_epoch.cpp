@@ -645,6 +645,7 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         if (c.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
             c.opcode == COMMAND_MILITARY_PURCHASE_RECEIPT ||
             c.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT ||
+            c.opcode == COMMAND_MILITARY_DEVASTATION_RECEIPT ||
             c.effective_day > day_index) return false;
         _epoch_commands.push_back(c);
         return true;

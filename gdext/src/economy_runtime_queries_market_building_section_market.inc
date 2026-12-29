@@ -26,6 +26,8 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     PackedInt64Array business_demand_ema;
     PackedInt64Array colonization_pending_demand, colonization_demand_daily;
     PackedInt64Array military_demand_daily;
+    PackedInt64Array research_demand_daily;
+    PackedInt64Array procurement_demand_daily;
     PackedInt64Array derived_business_demand;
     PackedInt64Array desired_business_demand;
     PackedInt64Array funded_business_demand;
@@ -219,6 +221,8 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
         colonization_pending_demand.push_back(epoch_colonization_demand(cell_idx, g));
         military_demand_daily.push_back(epoch_military_demand_daily(cell_idx, g));
         colonization_demand_daily.push_back(epoch_colonization_demand_daily(cell_idx, g));
+        research_demand_daily.push_back(epoch_research_demand_daily_for_market(market, g));
+        procurement_demand_daily.push_back(epoch_procurement_demand_daily_for_market(market, g));
         const int64_t market_index = market_store().index(market, g);
         const int64_t retail_value = mul_div_sat(
             std::max<int64_t>(0, market_store().stock[market_index]),
@@ -399,6 +403,8 @@ Dictionary NativeEconomyRuntime::market_cell_snapshot(int32_t cell_idx) const {
     out["colonization_pending_demand"] = colonization_pending_demand;
     out["military_demand_daily"] = military_demand_daily;
     out["colonization_demand_daily"] = colonization_demand_daily;
+    out["research_demand_daily"] = research_demand_daily;
+    out["procurement_demand_daily"] = procurement_demand_daily;
     out["derived_business_demand"] = derived_business_demand;
     out["desired_business_demand"] = desired_business_demand;
     out["funded_business_demand"] = funded_business_demand;

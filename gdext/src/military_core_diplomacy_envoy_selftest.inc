@@ -467,5 +467,50 @@ bool test_diplomacy_ai(const MilitaryTerrainInput &t, std::string &report) {
     std::snprintf(line, sizeof(line), "diplomacy ai: 10 years, %d offers, %d treaties with the player, %d wars\n", offers,
                   signed_treaties, (int)sim.core.wars().size());
     report += line;
+    { // War desire avoids double-counting size deterrence; AI breaks stale hostile NAPs only after a year.
+        EnvoyCase c;
+        ST_CHECK(c.init(t, 9002), "war desire: harness");
+        auto w = c.sim.core;
+        DiplomacyAiView view;
+        view.adjacent = {0, 1, 0};
+        view.sighted = {0, 100, 0};
+        view.prize = {0, 5, 0};
+        view.total_pop = {1000, 1300, 1000};
+        view.total_cells = {10, 13, 10};
+        view.own_pop = 1000;
+        view.own_cells = 10;
+        view.strength = 150;
+        // 1.5x strength (+22), +5 prize, single size penalty (-4 for 1.3x), neutral/slightly cool opinion -> willing.
+        w.adjust_dynamic_opinion(c.h0, c.h1, -10);
+        ST_CHECK(w.war_desire(0, 1, view, w._last_digest) > 0,
+                 "war desire: 1.5x strength vs mildly larger rival crosses threshold");
+        // Strictly weaker than estimated enemy strength -> refused.
+        view.strength = 99;
+        ST_CHECK(w.war_desire(0, 1, view, w._last_digest) == 0,
+                 "war desire: weaker attacker is refused");
+        view.strength = 150;
+        // An enemy ally deters the same borderline attack (-15).
+        w.sign_treaty(DIPLO_TREATY_ALLIANCE, c.h1, c.h2, w.last_day());
+        ST_CHECK(w.war_desire(0, 1, view, w._last_digest) == 0,
+                 "war desire: enemy ally deters borderline attack");
+        w.ensure_diplo_treaty(c.h1, c.h2).alliance = 0;
+
+        // NAP break guard: refused inside 1 year, executed after 1 year when hostile.
+        w.sign_treaty(DIPLO_TREATY_NON_AGGRESSION, c.h0, c.h1, w.last_day());
+        w.adjust_dynamic_opinion(c.h0, c.h1, -80);
+        w.run_diplomacy_ai(0, c.h0, view, w._last_digest);
+        bool queued_break = false;
+        for (const auto &cmd : w._pending)
+            if (cmd.op == MCMD_DIPLOMACY_NON_AGGRESSION && cmd.country == c.h0 && cmd.other == c.h1 && cmd.count == 0)
+                queued_break = true;
+        ST_CHECK(!queued_break, "diplomacy ai: does not break a fresh NAP within a year");
+        w._pending.clear();
+        w._last_day += 365;
+        w.run_diplomacy_ai(0, c.h0, view, w._last_digest);
+        for (const auto &cmd : w._pending)
+            if (cmd.op == MCMD_DIPLOMACY_NON_AGGRESSION && cmd.country == c.h0 && cmd.other == c.h1 && cmd.count == 0)
+                queued_break = true;
+        ST_CHECK(queued_break, "diplomacy ai: breaks a hostile NAP once past the 1-year minimum");
+    }
     return true;
 }

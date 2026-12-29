@@ -331,15 +331,19 @@ func _audit(catalog: Dictionary) -> void:
 		placer_candidates.has("reed_bundle"))
 	var stone_hunting = load(
 		"res://data/economy/buildings/stone_age_hunting_camp.tres")
-	_expect("stone hunting uses a soft tool complement at half capacity floor",
+	_expect("stone hunting uses soft tool and early weapon complements",
 		stone_hunting != null and
-		stone_hunting.input_good_ids == PackedStringArray(["tools"]) and
-		stone_hunting.input_quantities_per_day.size() == 1 and
+		stone_hunting.input_good_ids == PackedStringArray(["tools", "stone_spears"]) and
+		stone_hunting.input_quantities_per_day.size() == 2 and
 		stone_hunting.input_quantities_per_day[0] > 0 and
-		stone_hunting.input_required_q16.size() == 1 and
+		stone_hunting.input_quantities_per_day[1] > 0 and
+		stone_hunting.input_required_q16.size() == 2 and
 		stone_hunting.input_required_q16[0] > 0 and
 		stone_hunting.input_required_q16[0] < 65536 and
-		stone_hunting.input_category_ids == PackedStringArray(["tools"]))
+		stone_hunting.input_required_q16[1] > 0 and
+		stone_hunting.input_required_q16[1] < 65536 and
+		stone_hunting.input_category_ids == PackedStringArray(["tools", ""]) and
+		stone_hunting.input_candidate_good_ids == PackedStringArray(["stone_spears", "bows"]))
 	var stone_collector = load("res://data/economy/buildings/stone_collector.tres")
 	var timber_collector = load("res://data/economy/buildings/timber_collector.tres")
 	var bronze_tools = load("res://data/economy/buildings/bronze_tool_workshop.tres")

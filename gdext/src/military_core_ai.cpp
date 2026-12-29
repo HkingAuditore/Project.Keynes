@@ -54,7 +54,8 @@ constexpr int32_t kBudgetAlertBp = 2500;
 constexpr int32_t kBudgetWarBp = 4000;
 constexpr int32_t kPopCapPeaceBp = 500;      // soldiers <= 5% of population in peace
 constexpr int32_t kPopCapWarBp = 1000;       // <= 10% at war
-constexpr int32_t kInvasionOddsBp = 5600;     // require a clear edge at the best border cell
+constexpr int32_t kPopFloorBp = 150;         // assumed standing floor: 1.5% of total population
+constexpr int32_t kInvasionOddsBp = 4400;    // require a viable breach at the best border cell
 constexpr int64_t kHomeGuardYears = 5;       // savings that must cover a home guard
 constexpr int32_t kMaxBuildsPerDecision = 2;
 constexpr size_t kMaxCorpsPerCountry = 8;
@@ -78,15 +79,16 @@ struct AiScratch {
     std::map<std::pair<int32_t, int32_t>, int64_t> seen;
     std::map<std::pair<int32_t, int32_t>, int64_t> border_people; // living next to our land
     // What `us` believes `them` can field: what it saw, what the towns along
-    // the border could raise, and a conservative floor from their known total
-    // population so an army held inland is not mistaken for an empty state.
+    // the border could raise, and a conservative standing-force floor (1.5% of
+    // total population) so an army held inland is not mistaken for an empty
+    // state without assuming every peaceful neighbour is at its 5% cap.
     int64_t estimate(int32_t us, int32_t them) const {
         const auto sighted = seen.find({us, them});
         const auto guessed = border_people.find({us, them});
         const int64_t raised = guessed == border_people.end() ? 0 : guessed->second;
         const int64_t potential = (them >= 0 && (size_t)them < pop_potential.size()) ? pop_potential[(size_t)them] : 0;
-        if (sighted == seen.end()) return std::max(raised * 13 / 10, potential);
-        return std::max({sighted->second, raised, potential * 7 / 10});
+        if (sighted == seen.end()) return std::max(raised * 12 / 10, potential);
+        return std::max({sighted->second, raised, potential / 2});
     }
     std::vector<uint8_t> adjacent;     // owner-based, cap * cap
     std::vector<std::array<int64_t, 6>> category_price;
@@ -219,7 +221,7 @@ void build_scratch(const MilitaryCore &core, const MilitaryWorldDigest &digest, 
             const int64_t people = s.owned_pop[(size_t)cslot];
             if (people <= 0) continue;
             s.pop_potential[(size_t)cslot] = mul_div(
-                mul_div(people, kPopCapPeaceBp, 10000) + 1,
+                mul_div(people, kPopFloorBp, 10000) + 1,
                 mul_div((int64_t)militia.attack_q16 + militia.defense_q16,
                         core.militia_scale_q16(cslot), MILITARY_Q16),
                 2 * (int64_t)MILITARY_Q16);

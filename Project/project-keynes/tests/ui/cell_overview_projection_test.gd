@@ -15,6 +15,7 @@ func _run() -> void:
 	_check_price_compare(failures)
 	_check_market_scope(failures)
 	_check_good_total_demand_bar(failures)
+	_check_good_procurement_demand(failures)
 	_check_trade_supply(failures)
 	_check_economy_split(failures)
 	await _check_segment_memory_and_focus(failures)
@@ -374,6 +375,29 @@ func _check_good_total_demand_bar(failures: PackedStringArray) -> void:
 	if chart._row_at(Vector2(20.0, chart.custom_minimum_size.y - 6.0)) != 1:
 		failures.append("point inside local_supply row should hit row 1")
 	chart.free()
+
+
+func _check_good_procurement_demand(failures: PackedStringArray) -> void:
+	var row := {
+		"household_demand_float": 0.0,
+		"business_demand_float": 0.0,
+		"procurement_demand_float": 22.35,
+		"supply_float": 22.35,
+	}
+	var detail: Dictionary = CellInspectorViewModel.good_dossier_model(row)
+	var kpis: Array = detail.get("kpis", [])
+	var balance_kpi: Dictionary = kpis[3] if kpis.size() > 3 else {}
+	if String(balance_kpi.get("text", "")) != "供需平衡":
+		failures.append("procurement-matched supply should report 供需平衡, got %s" % String(balance_kpi.get("text", "")))
+	var bars: Array = detail.get("demand_supply_bars", [])
+	var demand_row: Dictionary = bars[0] if not bars.is_empty() else {}
+	if absf(float((detail.get("supply_demand_bar", {}) as Dictionary).get("left_value", 0.0)) - 22.35) > 1e-4:
+		failures.append("supply_demand_bar must include government procurement demand")
+	var segs: Array = demand_row.get("segments", [])
+	if segs.size() != 3 or String((segs[2] as Dictionary).get("id", "")) != "procurement_demand":
+		failures.append("total_demand bar must include procurement_demand as the 3rd segment when positive")
+	if not String(demand_row.get("tooltip", "")).contains("国家采购"):
+		failures.append("total_demand tooltip must describe government procurement demand")
 
 
 func _check_trade_supply(failures: PackedStringArray) -> void:

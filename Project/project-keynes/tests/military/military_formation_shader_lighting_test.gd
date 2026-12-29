@@ -175,11 +175,12 @@ func _test_quality_and_clear(layer) -> void:
 
 	layer.set_visual_quality(2)
 	_expect_parameter_matches(layer, "visual_quality", 2)
-	if OS.has_feature("web"):
-		print("[SKIP] high-quality shadow visibility is disabled on Web")
-	else:
-		_expect(shadow.visible,
-			"high quality enables formation shadows on non-Web")
+	var expect_shadow := not DCFeatureFlags.is_limited_render_platform()
+	_expect(shadow.visible == expect_shadow,
+		"high quality %s formation shadows on %s platforms" % [
+			"enables" if expect_shadow else "disables",
+			"unrestricted" if expect_shadow else "limited render",
+		])
 
 	layer.set_visual_quality(1)
 	_expect_parameter_matches(layer, "visual_quality", 1)

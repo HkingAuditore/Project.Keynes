@@ -87,10 +87,12 @@ func _run() -> void:
 		construction == {"logs": 26783})
 	var inputs := _input_rows(catalog, hunting_camp)
 	var outputs := _output_quantities(catalog, hunting_camp)
-	_expect("hunting camp consumes its soft tools input",
-		inputs.size() == 1
+	_expect("hunting camp consumes its soft tools and early weapon inputs",
+		inputs.size() == 2
 		and _metric_equals(inputs.get("tools", {}), "quantity", 94)
-		and _metric_equals(inputs.get("tools", {}), "required_q16", 32768))
+		and _metric_equals(inputs.get("tools", {}), "required_q16", 32768)
+		and _metric_equals(inputs.get("stone_spears", {}), "quantity", 60)
+		and _metric_equals(inputs.get("stone_spears", {}), "required_q16", 16384))
 	_expect("hunting camp absorbs the former trapline yields",
 		int(outputs.get("meat", 0)) == 2250
 		and int(outputs.get("raw_hide", 0)) == 650

@@ -517,6 +517,7 @@ int32_t NativeEconomyRuntime::military_queued_commands_through(int64_t day) cons
     for (const Command &command : _pending_commands) {
         if (command.opcode != COMMAND_MILITARY_PROCUREMENT_DEMAND && command.opcode != COMMAND_MILITARY_PURCHASE_RECEIPT &&
             command.opcode != COMMAND_MILITARY_CONVERSION_RECEIPT &&
+            command.opcode != COMMAND_MILITARY_DEVASTATION_RECEIPT &&
             command.effective_day <= day) ++count;
     }
     return count;

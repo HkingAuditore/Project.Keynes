@@ -18,7 +18,7 @@ namespace {
 constexpr int64_t kPolicyGapDays = 365; // between voluntary changes of one policy
 constexpr int32_t kMaxAllies = 2;
 constexpr int32_t kMaxPartners = 3; // countries it holds any treaty with
-constexpr int32_t kWarThreshold = 40;
+constexpr int32_t kWarThreshold = 25;
 constexpr int32_t kEnvoyRange = 24; // cells between capitals an envoy will travel
 } // namespace
 
@@ -52,25 +52,30 @@ bool MilitaryCore::submit_ai(uint64_t handle, MilitaryCommand cmd) {
 int32_t MilitaryCore::war_desire(int32_t slot, int32_t target, const DiplomacyAiView &view,
                                  const MilitaryWorldDigest &digest) const {
     const int64_t theirs = (size_t)target < view.sighted.size() ? view.sighted[(size_t)target] : 0;
-    if (view.strength <= 0 || view.strength * 10 < theirs * 11) return 0;
+    if (view.strength <= 0 || view.strength < theirs) return 0;
     // An unseen garrison is not an absent one.
-    int32_t score = theirs <= 0 ? 15 : (int32_t)std::min<int64_t>(40, (view.strength - theirs) * 40 / theirs);
-    // Deterrence from the target's overall territory and population size.
+    int32_t score = theirs <= 0 ? 25 : (int32_t)std::min<int64_t>(45, (view.strength - theirs) * 45 / theirs);
+    // Single combined size deterrence (use the larger excess ratio of territory
+    // or population instead of double-counting both on top of `theirs`).
     const int64_t target_cells = (size_t)target < view.total_cells.size() ? view.total_cells[(size_t)target] : 0;
     const int64_t target_pop = (size_t)target < view.total_pop.size() ? view.total_pop[(size_t)target] : 0;
-    if (view.own_cells > 0 && target_cells > view.own_cells)
-        score -= (int32_t)std::min<int64_t>(35, (target_cells - view.own_cells) * 20 / view.own_cells);
-    if (view.own_pop > 0 && target_pop > view.own_pop)
-        score -= (int32_t)std::min<int64_t>(40, (target_pop - view.own_pop) * 25 / view.own_pop);
+    int32_t size_penalty = 0;
+    if (view.own_cells > 0 && target_cells * 10 > view.own_cells * 12)
+        size_penalty = std::max(size_penalty,
+            (int32_t)std::min<int64_t>(20, (target_cells - view.own_cells) * 15 / view.own_cells));
+    if (view.own_pop > 0 && target_pop * 10 > view.own_pop * 12)
+        size_penalty = std::max(size_penalty,
+            (int32_t)std::min<int64_t>(20, (target_pop - view.own_pop) * 15 / view.own_pop));
+    score -= size_penalty;
     score -= compute_opinion(slot, target, digest, &view.adjacent).total / 2;
     score += (size_t)target < view.prize.size() ? view.prize[(size_t)target] : 0;
     int32_t friends = 0;
     for (int32_t ally = 0; ally < (int32_t)_policy_handle.size(); ++ally)
         if (ally != slot && are_allies(ally, target) && !are_allies(ally, slot)) ++friends;
-    score -= std::min(40, friends * 20);
+    score -= std::min(30, friends * 15);
     const int64_t revenue = annual_revenue_q16(slot);
-    if (view.strained) score -= 30;
-    else if (last_country_cash(slot) < revenue / 4) score -= 15;
+    if (view.strained) score -= 25;
+    else if (last_country_cash(slot) < revenue / 4) score -= 10;
     return score >= kWarThreshold ? score : 0;
 }
 
@@ -134,11 +139,22 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
     // 1. Keep or close what already exists.
     for (const Relation &row : relations) {
         const auto *treaty = find_diplo_treaty(handle, row.handle);
-        if (nap_treaty_active(slot, row.slot, day) && row.ours > -10 &&
-            treaty->non_aggression_until - day <= DIPLOMACY_RENEWAL_DAYS &&
-            free_to_ask(row, DIPLO_TREATY_NON_AGGRESSION) && may_visit(row)) {
-            order(MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
-            return;
+        if (nap_treaty_active(slot, row.slot, day) && treaty->non_aggression_until >= 0) {
+            const int64_t nap_age = day - (treaty->non_aggression_until - DIPLOMACY_NON_AGGRESSION_DAYS);
+            const bool adjacent = (size_t)row.slot < view.adjacent.size() && view.adjacent[(size_t)row.slot];
+            const bool hostile = row.ours <= -30;
+            const bool greedy = adjacent && !view.strained && !view.at_war && row.ours <= -15 &&
+                                war_desire(slot, row.slot, view, digest) >= kWarThreshold + 10;
+            if (nap_age >= kPolicyGapDays && (hostile || greedy)) {
+                order(MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 0);
+                return;
+            }
+            if (row.ours >= 10 && (!adjacent || war_desire(slot, row.slot, view, digest) == 0) &&
+                treaty->non_aggression_until - day <= DIPLOMACY_RENEWAL_DAYS &&
+                free_to_ask(row, DIPLO_TREATY_NON_AGGRESSION) && may_visit(row)) {
+                order(MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
+                return;
+            }
         }
         if (has_trade_agreement(slot, row.slot, day) && row.ours > -10 &&
             treaty->trade_agreement_until - day <= DIPLOMACY_RENEWAL_DAYS &&
@@ -223,8 +239,8 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
             consider(row.ours + 28, MCMD_DIPLOMACY_DEFENSIVE_PACT, row.handle, 1);
         if (row.ours >= 20 && welcome(DIPLO_TREATY_TRADE_AGREEMENT))
             consider(row.ours + 12, MCMD_DIPLOMACY_TRADE_AGREEMENT, row.handle, 1);
-        if (!allied && row.ours + (wary ? 20 : 0) >= 5 && welcome(DIPLO_TREATY_NON_AGGRESSION))
-            consider(row.ours + (wary ? 40 : 15), MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
+        if (!allied && row.ours + (wary ? 15 : 0) >= 15 && welcome(DIPLO_TREATY_NON_AGGRESSION))
+            consider(row.ours + (wary ? 20 : 10), MCMD_DIPLOMACY_NON_AGGRESSION, row.handle, 1);
         if (!allied && row.ours >= 15 && welcome(DIPLO_TREATY_OPEN_BORDERS))
             consider(row.ours + 10, MCMD_DIPLOMACY_OPEN_BORDERS, row.handle, 1);
         // A gift is for a stronger neighbour that does not like us enough yet.

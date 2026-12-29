@@ -204,6 +204,8 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 	var prices: PackedInt32Array = snapshot.get("price", PackedInt32Array())
 	var demand_ema: PackedInt64Array = snapshot.get("demand_ema", PackedInt64Array())
 	var business_demand_ema: PackedInt64Array = snapshot.get("business_demand_ema", PackedInt64Array())
+	var procurement_demand_daily: PackedInt64Array = snapshot.get("procurement_demand_daily", PackedInt64Array())
+	var research_demand_daily: PackedInt64Array = snapshot.get("research_demand_daily", PackedInt64Array())
 	var market_scoped := snapshot.has("market_offered_supply_ema") \
 		and snapshot.has("market_trade_import_ema") \
 		and snapshot.has("market_trade_export_ema") \
@@ -258,7 +260,10 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 		var price_index = float(price_raw) / float(anchor_raw) if anchor_raw > 0 else 1.0
 		var hh_demand_units = float(demand_ema[i]) / 1000.0 if i < demand_ema.size() else 0.0
 		var biz_demand_units = float(business_demand_ema[i]) / 1000.0 if i < business_demand_ema.size() else 0.0
-		var total_demand_units = hh_demand_units + biz_demand_units
+		var procurement_demand_units = float(procurement_demand_daily[i]) / 1000.0 \
+			if i < procurement_demand_daily.size() \
+			else (float(research_demand_daily[i]) / 1000.0 if i < research_demand_daily.size() else 0.0)
+		var total_demand_units = hh_demand_units + biz_demand_units + procurement_demand_units
 		var supply_units = float(offered_supply_ema[i]) / 1000.0 if i < offered_supply_ema.size() else 0.0
 		var stock_daily = host._sample_daily_delta(host._market_prev_stock,
 			"%d:%s" % [market_id, stable_id], stock_units, sample_day)
@@ -298,6 +303,9 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			{"id": "price_index", "name": "价格倍率", "value": "%.2f 倍" % price_index if anchor_raw > 0 else "—"},
 			{"id": "shortage", "name": "短缺", "value": "%.1f%%" % shortage},
 		]
+		if procurement_demand_units > 0.0001:
+			detail_rows.insert(2, {"id": "procurement_demand", "name": "国家采购",
+				"value": UITokens.format_compact_number_cn(procurement_demand_units, 2)})
 		if inbound > 0:
 			detail_rows.append({"id": "trade_inbound", "name": "运入",
 				"value": h._Construction_delegate._goods_unit_text(h, inbound)})
@@ -330,6 +338,7 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			"price_index_float": price_index,
 			"household_demand_float": hh_demand_units,
 			"business_demand_float": biz_demand_units,
+			"procurement_demand_float": procurement_demand_units,
 			"supply_float": supply_units,
 			"shortage_float": shortage / 100.0,
 			"inbound_float": inbound_units,

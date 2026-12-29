@@ -889,6 +889,32 @@ func _initialize() -> void:
 			or absf(float(aggregated_bar.get("right_value", 0.0)) - 7.5) > 1e-4:
 		failures.append("goods dossier did not prefer whole-market supply and trade flow")
 
+	var procured_market: Dictionary = view_model._market_category({
+		"ok": true,
+		"market_id": 0,
+		"good_ids": PackedStringArray(["technology_points"]),
+		"good_technology_available": PackedByteArray([1]),
+		"good_trade_enabled": PackedByteArray([0]),
+		"stock": PackedInt64Array([0]),
+		"price": PackedInt32Array([114600]),
+		"demand_ema": PackedInt64Array([0]),
+		"business_demand_ema": PackedInt64Array([0]),
+		"procurement_demand_daily": PackedInt64Array([22350]),
+		"research_demand_daily": PackedInt64Array([22350]),
+		"offered_supply_ema": PackedInt64Array([22350]),
+		"cost_anchor_price": PackedInt32Array([26600]),
+		"shortage_q16": PackedInt32Array([0]),
+	})
+	var procured_rows: Array = procured_market.get("market_rows", [])
+	var procured_row: Dictionary = procured_rows[0] if procured_rows.size() == 1 else {}
+	var procured_dossier: Dictionary = CellInspectorViewModel.good_dossier_model(procured_row)
+	var procured_kpis: Array = procured_dossier.get("kpis", [])
+	var procured_balance: Dictionary = procured_kpis[3] if procured_kpis.size() > 3 else {}
+	if absf(float(procured_row.get("procurement_demand_float", 0.0)) - 22.35) > 1e-4 \
+			or _find_by_id(procured_row.get("detail_rows", []), "procurement_demand").is_empty() \
+			or String(procured_balance.get("text", "")) != "供需平衡":
+		failures.append("market projection did not fold procurement_demand_daily into goods dossier")
+
 	var daily_cache := {}
 	var first_delta: float = view_model._sample_daily_delta(daily_cache, "0:wheat_grain", 10.0, 4)
 	var same_day_delta: float = view_model._sample_daily_delta(daily_cache, "0:wheat_grain", 20.0, 4)

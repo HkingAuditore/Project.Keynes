@@ -291,8 +291,25 @@ bool NativeEconomyRuntime::advance_country_research_procurement(
                 return fail_fault("country_research_peer_market_apply_drift");
             audit_touch_market_lane(market_index);
             market_store().stock.write_scalar(market_index, market_store().stock[market_index] - (continuation.quantity), market_mutation_sink());
-            const int32_t signal = market_signal_index(
-                continuation.market, continuation.good);
+            // market_signal_index expects a cell index, not a market id.
+            // Resolve the market anchor (falling back to the first member cell
+            // that carries a signal row). Leave business_demand_ema untouched
+            // here because price_basis already adds
+            // epoch_procurement_demand_daily_for_market on top of it, and
+            // building_production_market_signals owns business_demand_ema.
+            const int32_t anchor_cell = market_anchor_cell(continuation.market);
+            int32_t signal = anchor_cell >= 0
+                ? market_signal_index(anchor_cell, continuation.good) : -1;
+            if (signal < 0 && continuation.market >= 0 &&
+                static_cast<size_t>(continuation.market + 1) <
+                    _market_cell_offsets.size()) {
+                for (int32_t k = _market_cell_offsets[continuation.market];
+                     k < _market_cell_offsets[continuation.market + 1]; ++k) {
+                    signal = market_signal_index(_market_cells[k],
+                                                 continuation.good);
+                    if (signal >= 0) break;
+                }
+            }
             if (signal >= 0) {
                 if (signal < static_cast<int32_t>(
                         _epoch_nonhousehold_withdrawals.size()))
@@ -307,9 +324,6 @@ bool NativeEconomyRuntime::advance_country_research_procurement(
                         0, Q16_ONE)) * std::max(1, _epoch_days.get()));
                 const int64_t addition = mul_div_sat(
                     daily, alpha, Q16_ONE, _saturation_count);
-                _market_signals.business_demand_ema.write_scalar(signal, saturating_add(
-                    _market_signals.business_demand_ema[signal], addition,
-                    _saturation_count), market_mutation_sink());
                 _market_signals.realized_withdrawal_ema.write_scalar(signal, saturating_add(
                     _market_signals.realized_withdrawal_ema[signal], addition,
                     _saturation_count), market_mutation_sink());

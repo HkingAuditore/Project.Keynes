@@ -51,7 +51,9 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 		_parse_leading_float(detail_map.get("household_demand", detail_map.get("居民需求", "0")), 0.0)))
 	var biz_demand = float(row.get("business_demand_float",
 		_parse_leading_float(detail_map.get("business_demand", detail_map.get("产业需求", "0")), 0.0)))
-	var total_demand = hh_demand + biz_demand
+	var procurement_demand = float(row.get("procurement_demand_float",
+		_parse_leading_float(detail_map.get("procurement_demand", detail_map.get("国家采购", "0")), 0.0)))
+	var total_demand = hh_demand + biz_demand + procurement_demand
 	var local_supply_units = float(row.get("supply_float",
 		_parse_leading_float(detail_map.get("supply", detail_map.get("供给", "0")), 0.0)))
 	var shortage_ratio = float(row.get("shortage_float",
@@ -164,9 +166,38 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 	var flow_peak = maxf(maxf(total_demand, supply_units), 0.001)
 	var hh_demand_text = "%s/日" % UITokens.format_compact_number_cn(hh_demand, 2)
 	var biz_demand_text = "%s/日" % UITokens.format_compact_number_cn(biz_demand, 2)
+	var procurement_demand_text = "%s/日" % UITokens.format_compact_number_cn(procurement_demand, 2)
 	var total_demand_text = "%s/日" % UITokens.format_compact_number_cn(total_demand, 2)
 	var hh_share_pct = (hh_demand / total_demand * 100.0) if total_demand > 0.0001 else 0.0
 	var biz_share_pct = (biz_demand / total_demand * 100.0) if total_demand > 0.0001 else 0.0
+	var procurement_share_pct = (procurement_demand / total_demand * 100.0) if total_demand > 0.0001 else 0.0
+	var demand_segments: Array = [
+		{
+			"id": "hh_demand",
+			"label": "居民需求",
+			"value": maxf(0.0, hh_demand),
+			"text": hh_demand_text,
+			"color": UITokens.DOSSIER_OXBLOOD,
+		},
+		{
+			"id": "biz_demand",
+			"label": "产业需求",
+			"value": maxf(0.0, biz_demand),
+			"text": biz_demand_text,
+			"color": UITokens.DOSSIER_BRASS,
+		},
+	]
+	var demand_tooltip = "所属市场每日总需求：%s\n居民需求：%s（%.0f%%）\n产业需求：%s（%.0f%%）" % [
+		total_demand_text, hh_demand_text, hh_share_pct, biz_demand_text, biz_share_pct]
+	if procurement_demand > 0.0001:
+		demand_segments.append({
+			"id": "procurement_demand",
+			"label": "国家采购",
+			"value": maxf(0.0, procurement_demand),
+			"text": procurement_demand_text,
+			"color": UITokens.DOSSIER_SLATE,
+		})
+		demand_tooltip += "\n国家采购：%s（%.0f%%）" % [procurement_demand_text, procurement_share_pct]
 	var demand_supply_bars = [
 		{
 			"id": "total_demand",
@@ -175,24 +206,8 @@ static func good_dossier_model(row: Dictionary) -> Dictionary:
 			"value": clampf(total_demand / flow_peak, 0.0, 1.0) if (total_demand > 0.0 or supply_units > 0.0) else 0.0,
 			"text": total_demand_text,
 			"color": UITokens.DOSSIER_OXBLOOD,
-			"segments": [
-				{
-					"id": "hh_demand",
-					"label": "居民需求",
-					"value": maxf(0.0, hh_demand),
-					"text": hh_demand_text,
-					"color": UITokens.DOSSIER_OXBLOOD,
-				},
-				{
-					"id": "biz_demand",
-					"label": "产业需求",
-					"value": maxf(0.0, biz_demand),
-					"text": biz_demand_text,
-					"color": UITokens.DOSSIER_BRASS,
-				},
-			],
-			"tooltip": "所属市场每日总需求：%s\n居民需求：%s（%.0f%%）\n产业需求：%s（%.0f%%）" % [
-				total_demand_text, hh_demand_text, hh_share_pct, biz_demand_text, biz_share_pct],
+			"segments": demand_segments,
+			"tooltip": demand_tooltip,
 		},
 		{
 			"id": "local_supply",

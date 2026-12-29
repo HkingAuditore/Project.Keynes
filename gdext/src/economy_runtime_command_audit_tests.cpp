@@ -190,6 +190,64 @@ bool EconomyTargetSelectorTests::run_personnel_receipts(std::string &error) {
                     prof_b.size() == 2 && prof_b[0] == 0 && prof_b[1] == 70,
                     "era_army_pop_country_b_mismatch")) return false;
     }
+    // War devastation receipts are persisted query rows inside _pending_commands.
+    // start_epoch must retain them (never pop them into _epoch_commands),
+    // military_queued_commands_through must not count them as executable work,
+    // and direct execution must still refuse them.
+    {
+        using E = NativeEconomyRuntime;
+        auto dev_fixture = std::make_unique<E>();
+        auto &rt = *dev_fixture;
+        rt._configured = true;
+        rt._bootstrapped = true;
+        rt._cell_count = 1;
+        rt._current_day = 3;
+        rt._last_committed_day = 3;
+        rt._sample_day = 3;
+        rt._environment_day = 4;
+        rt._environment_temperature_q16 = {0};
+        rt._cell_rain_event_q16.assign(1, 0);
+        rt._cell_hazard_today_mask.assign(1, 0);
+        rt._cell_dry_streak_days.assign(1, 0);
+        rt._cell_days_since_hazard.assign(1, 0);
+        rt._cell_previous_hazard_mask.assign(1, 0);
+        rt._merchant_primary_slot = {-1};
+        rt._market_cell_offsets = {0};
+        rt._committed_cells.resize(1);
+        rt.population_store().clear(1);
+        rt.market_store().clear();
+        rt.market_store().cell_to_market.assign(1, -1);
+
+        E::Command dev_cmd;
+        dev_cmd.opcode = E::COMMAND_MILITARY_WAR_DEVASTATION;
+        dev_cmd.sequence = 9001;
+        dev_cmd.effective_day = 3;
+        dev_cmd.i32_0 = 0;
+        dev_cmd.i64_0 = 0; // valid packed bp (0,0,0): emits terminal zero receipt
+        dev_cmd.i64_1 = 42;
+        if (!rt.apply_command(dev_cmd, error)) return false;
+
+        int64_t b = -1, c = -1, lc = -1, lg = -1;
+        if (!expect(rt.military_war_devastation_receipt(9001, b, c, lc, lg) &&
+                    b == 0 && c == 0 && lc == 0 && lg == 0,
+                    "devastation_receipt_missing_after_apply")) return false;
+        if (!expect(rt.military_queued_commands_through(4) == 0,
+                    "devastation_receipt_counted_as_queued_command")) return false;
+
+        if (!rt.finish_epoch_start_after_fiscal(4, error)) return false;
+        if (!expect(rt._epoch_commands.empty() && rt._pending_commands.size() == 2 &&
+                    rt.military_war_devastation_receipt(9001, b, c, lc, lg),
+                    "devastation_receipt_not_retained_across_epoch_begin")) return false;
+
+        E::Command receipt_cmd;
+        receipt_cmd.opcode = E::COMMAND_MILITARY_DEVASTATION_RECEIPT;
+        receipt_cmd.sequence = 9001;
+        receipt_cmd.effective_day = 4;
+        std::string refused;
+        if (!expect(!rt.apply_command(receipt_cmd, refused) &&
+                    refused == "military_devastation_receipt_not_executable",
+                    "devastation_receipt_execution_must_fail")) return false;
+    }
     return true;
 }
 
