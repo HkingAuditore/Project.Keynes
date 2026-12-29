@@ -514,12 +514,11 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
         const int64_t prior_climate_capacity_q16 = std::clamp<int64_t>(
             group.last_climate_capacity_q16, 0, Q16_ONE);
         prepare_group_climate_capacity(group, type);
-        if (type.kind == 2) {
-            // Service buildings (currently merchant posts) do not settle
-            // production inputs/outputs and therefore have no meaningful
-            // production profit margin. Keep them outside the producer loss,
-            // recovery and liquidation state machine, including old saves that
-            // captured a service in a suspended state.
+        if (type.kind == 2 && group.count <= 1) {
+            // Keep at least one service post per cell as the market anchor
+            // outside the loss/liquidation state machine. Oversupplied posts
+            // (count > 1) participate in commercial-pool loss checks so they
+            // can trim down toward equilibrium.
             group.operating_state = 0;
             group.severe_loss_cycles = 0;
             group.recovery_cycles = 0;

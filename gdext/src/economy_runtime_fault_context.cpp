@@ -12,7 +12,7 @@ using namespace godot;
 
 // Assertion identity for the reason the runtime last stopped on (R1-7).
 //
-// The ledger (docs/runtime/invariants.json) owns the definition; fault_taxonomy.h
+// The ledger (docs/systems/runtime/invariants.json) owns the definition; fault_taxonomy.h
 // holds the compile-time reason -> id pairs. An unregistered reason returns an
 // empty string on purpose: a fabricated id would silently group different stops
 // under one ledger entry.
@@ -30,7 +30,7 @@ String NativeEconomyRuntime::fatal_assert_id() const {
 
 Dictionary NativeEconomyRuntime::fatal_witness_report() const {
     // Typed witness for the ledger entry named by fatal_assert_id() (R1-8).
-    // Field names match docs/runtime/invariants.json and the C++ rows one to one;
+    // Field names match docs/systems/runtime/invariants.json and the C++ rows one to one;
     // the flat `investment_row` / `construction_row` objects are still emitted
     // unchanged because existing logs and fixtures read them.
     //

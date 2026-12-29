@@ -23,3 +23,17 @@ static func rank_for_player(candidates: Array[Dictionary], map: MapData) -> void
 		if not is_equal_approx(float(a.survival_score), float(b.survival_score)):
 			return float(a.survival_score) > float(b.survival_score)
 		return int(a.cell) < int(b.cell))
+
+
+# 保留原先的候选排序与生存校验，优先尝试河谷中段。
+static func prefer_valley(candidates: Array[Dictionary], map: MapData) -> Array[Dictionary]:
+	var valley: Array[Dictionary] = []
+	var others: Array[Dictionary] = []
+	for candidate in candidates:
+		var cell := map.cell_at(candidate.cell)
+		var in_center := absi(int(candidate.cell) % map.width - map.width / 2) <= 4
+		if in_center and cell.has_river and absf(cell.r - map.height * 0.45) < 4:
+			valley.append(candidate)
+		else:
+			others.append(candidate)
+	return valley + others

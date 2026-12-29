@@ -108,12 +108,42 @@ bool test_diplomacy_envoys(const MilitaryTerrainInput &t, std::string &report) {
             "gifts: a failed payment earns nothing and is reported once");
         c.pay(w, true);
         const auto rows = w.take_player_command_rejections();
-        ST_CHECK(gain == 18 && c.memory(w, c.h1, c.h0) == gain && rows.size() == 1 && rows[0].ok &&
+        ST_CHECK(gain == 15 && c.memory(w, c.h1, c.h0) == gain && rows.size() == 1 && rows[0].ok &&
             rows[0].caller_sequence == c.sequence, "gifts: goodwill arrives once, with the money");
         ST_CHECK(w.gift_gain(0, 1, cost, w.last_day()) == gain / 2 && w.gift_gain(0, 1, cost, w.last_day() + 365) == gain,
             "gifts: repeats inside a year halve");
         c.run(w, MCMD_DIPLOMACY_GIFT, c.h0, c.h1, 2); c.pay(w, true);
         ST_CHECK(w.gift_gain(0, 1, cost, w.last_day()) == gain / 4, "gifts: and halve again");
+        // Unequal incomes stay separated (9:1 ratio) and overpaying is capped at the receiver's annual income.
+        auto rich = base;
+        rich._country_annual_revenue[0] = 3270000 * MILITARY_MONEY_SCALE;
+        rich._country_annual_revenue[1] = 363000 * MILITARY_MONEY_SCALE;
+        const int32_t g0 = rich.gift_gain(0, 1, rich.gift_cost(0, 1, 0), rich.last_day());
+        const int32_t g1 = rich.gift_gain(0, 1, rich.gift_cost(0, 1, 1), rich.last_day());
+        const int32_t g2 = rich.gift_gain(0, 1, rich.gift_cost(0, 1, 2), rich.last_day());
+        ST_CHECK(g0 == 16 && g1 == 23 && g2 == 28 && g0 < g1 && g1 < g2,
+            "gifts: 9:1 income gap keeps all three tiers distinct");
+        auto giant = base;
+        giant._country_annual_revenue[0] = 5000000 * MILITARY_MONEY_SCALE;
+        giant._country_annual_revenue[1] = 100000 * MILITARY_MONEY_SCALE;
+        ST_CHECK(giant.gift_cost(0, 1, 0) == 50000 * MILITARY_MONEY_SCALE &&
+            giant.gift_cost(0, 1, 1) == 100000 * MILITARY_MONEY_SCALE &&
+            giant.gift_cost(0, 1, 2) == 100000 * MILITARY_MONEY_SCALE &&
+            giant.gift_gain(0, 1, giant.gift_cost(0, 1, 0), giant.last_day()) == 27 &&
+            giant.gift_gain(0, 1, giant.gift_cost(0, 1, 1), giant.last_day()) == 30 &&
+            giant.gift_gain(0, 1, giant.gift_cost(0, 1, 2), giant.last_day()) == 30,
+            "gifts: extreme income gap caps cost at receiver annual income");
+        auto unknown_rev = base;
+        unknown_rev._country_annual_revenue[1] = 0;
+        ST_CHECK(unknown_rev.gift_cost(0, 1, 2) == 8000 * MILITARY_MONEY_SCALE &&
+            unknown_rev.gift_gain(0, 1, unknown_rev.gift_cost(0, 1, 0), unknown_rev.last_day()) == 4 &&
+            unknown_rev.gift_gain(0, 1, unknown_rev.gift_cost(0, 1, 1), unknown_rev.last_day()) == 8 &&
+            unknown_rev.gift_gain(0, 1, unknown_rev.gift_cost(0, 1, 2), unknown_rev.last_day()) == 15,
+            "gifts: missing receiver income falls back to giver income");
+        auto tiny_rev = base;
+        tiny_rev._country_annual_revenue[1] = MILITARY_MONEY_SCALE / 2;
+        ST_CHECK(tiny_rev.gift_cost(0, 1, 0) == MILITARY_MONEY_SCALE,
+            "gifts: sub-unit positive receiver income still costs one whole unit");
         auto broke = base;
         broke._last_digest.country_cash[0] = cost - 1;
         c.run(broke, MCMD_DIPLOMACY_GIFT, c.h0, c.h1, 2, 0, true);

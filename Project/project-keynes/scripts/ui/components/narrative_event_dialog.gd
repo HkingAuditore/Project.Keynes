@@ -558,7 +558,7 @@ func present_offer(offer: Dictionary) -> void:
 	# 题头只留日历：第 N 年 · M 月 D 日。地名在标题里，地貌/气温不再上题头。
 	var date_text := _safe_string(offer, "date_text", "").strip_edges()
 	if date_text.is_empty():
-		date_text = "第 %d 日" % _safe_int(offer, "day", 1)
+		date_text = WorldClock.date_text_for_day(_safe_int(offer, "day", 1))
 	_kicker_label.text = date_text
 
 	for child in _tags_row.get_children():

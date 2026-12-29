@@ -699,7 +699,7 @@ if ($LASTEXITCODE) { throw 'capture failed' }
 
 ## 后续战略学习
 
-见[分层设计、轨迹字段和实验关卡](../../docs/architecture/country-ai-strategy.md)。当前分叉数据是监督预测样本，不是连续强化学习轨迹；不要把不同候选的终点串成一个国家的发展历史。
+见[分层设计、轨迹字段和实验关卡](../../docs/systems/ai/country-ai-strategy.md)。当前分叉数据是监督预测样本，不是连续强化学习轨迹；不要把不同候选的终点串成一个国家的发展历史。
 
 ## 家族事件冷恢复回归
 

@@ -521,7 +521,7 @@ func tooltip_for(cell: int, kind: int) -> String:
         var text := "%s\n%s阶层 · 综合满意度 %.0f%%" % [TITLES[kind],
             String(CLASS_NAMES.get(cls, cls)).trim_suffix("阶层"), 100.0 - severity * 100.0 / 65536.0]
         if day >= 0:
-            text += "\n截至：第 %d 天" % day
+            text += "\n截至：%s" % WorldClock.date_text_for_day(day)
         return text
     if row.is_empty():
         return ""

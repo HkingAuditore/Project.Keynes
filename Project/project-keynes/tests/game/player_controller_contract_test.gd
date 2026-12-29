@@ -110,9 +110,9 @@ func _run() -> void:
 			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
 				&"construction.demolish", demolish)) == expected and
 			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
-				&"military.state.build", military)) == expected)
-	_expect("military demolition stays single", _code(PlayerCommandValidationScript._validate_command_args(
-		null, null, Callable(), &"military.state.demolish", {"building": 0, "cell": 0, "count": 10})) == "invalid_args")
+				&"military.state.build", military)) == expected and
+			_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),
+				&"military.state.demolish", military)) == expected)
 	_expect("civil demolition requires a session and a published owner signature",
 		_code(controller.request_command(&"construction.demolish")) == "runtime_unavailable" and
 		_code(PlayerCommandValidationScript._validate_command_args(null, null, Callable(),

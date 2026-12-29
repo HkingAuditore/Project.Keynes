@@ -80,6 +80,7 @@
     // Removes proposals whose war, alliance or sender is gone.
     void withdraw_void_proposals(int64_t day);
     int64_t gift_cost(int32_t from_slot, int32_t tier) const;
+    int64_t gift_cost(int32_t from_slot, int32_t to_slot, int32_t tier) const;
     int32_t gift_gain(int32_t from_slot, int32_t to_slot, int64_t amount, int64_t day) const;
     const char *gift_block_reason(int32_t from_slot, int32_t to_slot, int64_t amount) const;
     bool treaty_renewable(int32_t a, int32_t b, uint8_t kind, int64_t day) const;

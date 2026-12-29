@@ -6,6 +6,7 @@
 
 namespace pk {
 namespace economy_api { bool military_personnel_receipt(const NativeEconomyRuntime &e, int64_t id, int32_t opcode, int64_t &heads) { return e.military_personnel_receipt(id, opcode, heads); } }
+namespace economy_api { bool military_war_devastation_receipt(const NativeEconomyRuntime &e, int64_t id, int64_t &b, int64_t &c, int64_t &lc, int64_t &lg) { return e.military_war_devastation_receipt(id, b, c, lc, lg); } }
 namespace economy_api { bool military_purchase_receipt(const NativeEconomyRuntime &e, int64_t s, int64_t &q, int64_t &c) { return e.military_purchase_receipt(s, q, c); } }
 namespace economy_api {
 

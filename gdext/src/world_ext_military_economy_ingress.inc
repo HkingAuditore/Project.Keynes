@@ -32,6 +32,7 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                 opcode == EconomyApi::COMMAND_MILITARY_PROCUREMENT_DEMAND ||
                 opcode == EconomyApi::COMMAND_MILITARY_PURCHASE ||
                 opcode == EconomyApi::COMMAND_MILITARY_PURCHASE_ACK ||
+                opcode == MECONOMY_WAR_DEVASTATION ||
                 opcode == MECONOMY_TRANSFER_TO_COHORT)
                 pod_rows.push_back(static_cast<int32_t>(i));
         }
@@ -196,6 +197,13 @@ bool NativeMilitaryRuntime::submit_military_economy_commands(
                     packet.payload0 = c.i64_0;        // MONEY_SCALE amount
                     packet.payload1 = c.i64_1;        // country handle
                     packet.target_country = -1;
+                    packet.target_cell = c.i32_0;
+                    break;
+                case MECONOMY_WAR_DEVASTATION:
+                    packet.payload0 = c.i64_0;                                   // packed bp
+                    packet.payload1 = c.i64_1;                                   // deterministic seed
+                    packet.payload2 = static_cast<int64_t>((static_cast<uint32_t>(c.i32_1) >> 28) & 0x7u); // tier 1..3
+                    packet.target_country = static_cast<int64_t>(static_cast<uint32_t>(c.i32_1) & 0x0FFFFFFFu); // war_id
                     packet.target_cell = c.i32_0;
                     break;
                 default:

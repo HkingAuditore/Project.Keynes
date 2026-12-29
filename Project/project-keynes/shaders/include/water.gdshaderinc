@@ -285,7 +285,7 @@ const float WATER_FLOW_PRESENCE_HI = 0.16;
 
 #include "res://shaders/include/water_lattice.gdshaderinc"
 
-#if defined(PK_WATER_ONLY) && !defined(PK_WEB_TEXTURE_BUDGET) && !defined(PK_QUALITY_LOW)
+#if defined(PK_WATER_ONLY) && !defined(PK_WEB_TEXTURE_BUDGET) && !defined(PK_MOBILE_ANY)
 #define PK_WATER_LATTICE
 uniform sampler2D water_ripple_lattice : filter_nearest, repeat_disable;
 #endif

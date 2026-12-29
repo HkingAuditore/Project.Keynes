@@ -44,7 +44,7 @@ void NativeMilitaryRuntime::queue_player_construction(MilitaryCommandBatch::Row 
     const auto country = static_cast<int64_t>(command.country);
     const godot::Dictionary queued = demolishing
         ? economy_api::queue_treasury_sponsored_demolish(*_economy_runtime, country,
-            command.cell, type, 1, command.effective_day, row.caller_sequence, false, true)
+            command.cell, type, command.count, command.effective_day, row.caller_sequence, false, true)
         : economy_api::queue_treasury_sponsored_build(*_economy_runtime, country,
             command.cell, type, command.effective_day, row.caller_sequence, false, true, command.count);
     if (!static_cast<bool>(queued.get("ok", false))) {

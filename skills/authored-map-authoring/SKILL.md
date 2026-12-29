@@ -15,7 +15,7 @@ description: >
 第一期不保证格子级命中「这里必须是森林」。
 
 权威短文：`Project.Keynes/tools/map_authoring/README.md`。
-管线说明：`Project.Keynes/docs/cpp-dots-runtime/authored-map-pipeline.md`。
+管线说明：`Project.Keynes/docs/systems/world/authored-map-pipeline.md`。
 合格样例：`Project.Keynes/tools/map_authoring/examples/two_continents.py`。
 
 开始前先读 README 和 `two_continents.py`，不要凭地球记忆直接赋 FOREST。

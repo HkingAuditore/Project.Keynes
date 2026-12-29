@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Save-side weather-frequency analysis for Project.Keynes.
 
-计划 `docs/plans/weather-precipitation-frequency-plan.md` W1-3 的交付物：
+计划 `docs/archive/plans/weather-precipitation-frequency-plan.md` W1-3 的交付物：
 从 `.pksv` 存档里解出 `CLM2` 气候段，算出与引擎侧探针
 `tests/world/weather_frequency_probe.gd` 同一组指标，用于离线复核。
 

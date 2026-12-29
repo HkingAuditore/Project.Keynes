@@ -68,7 +68,7 @@ PKFG v1 is not country authority, but it is ordered against it: fog restore foll
 re-solving visibility reads the restored territory. It persists only the monotonic `cell_explored`
 array; current visibility and `fog_k` are derived and are recomputed through
 `WorldRuntimeHost.refresh_country_visuals()`. Never fold exploration progress into PKCN. See
-`docs/cpp-dots-runtime/vision-fog-and-borders.md`.
+`docs/systems/world/vision-fog-and-borders.md`.
 
 ## Acceptance matrix
 

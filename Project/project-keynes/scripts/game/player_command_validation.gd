@@ -485,8 +485,7 @@ static func _validate_command_args(
 					or int(args.get("count", 0)) <= 0:
 				return _result(false, "invalid_args", "训练命令缺少地块、兵种或人数。")
 		COMMAND_MILITARY_STATE_BUILD, COMMAND_MILITARY_STATE_DEMOLISH:
-			if not args.get("count", 1) is int or args.get("count", 1) not in CONSTRUCTION_COUNTS \
-					or (id == COMMAND_MILITARY_STATE_DEMOLISH and args.get("count", 1) != 1):
+			if not args.get("count", 1) is int or args.get("count", 1) not in CONSTRUCTION_COUNTS:
 				return _result(false, "invalid_args", "建筑数量无效。")
 			if int(args.get("cell", -1)) < 0 or int(args.get("building", -1)) < 0:
 				return _result(false, "invalid_args", "官营建筑命令缺少地块或建筑。")

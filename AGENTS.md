@@ -28,7 +28,7 @@ Each rule says where it applies, why, and what enforces it. The full list of 33 
 
 ## Harness
 
-- 找模块的文件、接口、存档段、测试和 skill，先查 `docs/architecture/module-map.md`；功能专项约束写入 `docs/architecture/feature-guides.md`，带日期的现状与验证记录写入 `docs/architecture/feature-status.md`，不写进通用开发指南。
+- 全仓文档总入口在 `docs/README.md`（双主轴总-分结构：产品玩法总纲 `docs/design/README.md`，技术架构总纲 `docs/architecture/`，10 业务域技术规格 `docs/systems/<domain>/`）。找模块的文件、接口、存档段、测试和 skill，先查 `docs/architecture/module-map.md`；功能专项约束写入对应业务域的 `docs/systems/<domain>/constraints.md`（总索引在 `docs/architecture/feature-guides.md`，≤ 300 行）；带日期的活跃现状与验证记录写入 `docs/architecture/feature-status.md`（≤ 600 行，更早按月归档至 `docs/archive/status/YYYY-MM.md`）；活跃计划放 `docs/plans/`（前 15 行须含 `状态：` 头），验收完结后合入活文档并归档至 `docs/archive/plans/`；禁止向 `docs/` 根目录堆散文件或向已废弃目录新增文档，由 `tools/ci/check_docs_hygiene.py` 在本地与 CI 强制拦截。
 - 新增系统或功能前，阅读 `docs/architecture/design.md` 和 `docs/architecture/development-guide.md`，确定数据归属、模块依赖及接入位置。为后续扩展保留明确接口，并同步维护开发指南和实际迁移状态。
 - 架构迁移应先明确目标与模块契约，再接入既有功能并验证；区分目标设计、已实现部分与验证证据，不以拆文件或文档完成代替功能迁移完成。
 - 开始修改及推送 PR 前，先拉取上游并核对分支差异；有新改动时先同步，再完成本地验证。

@@ -25,6 +25,9 @@ constexpr int64_t kMobBaseHazardQ16 = 6554;      // 10% per epoch at full severi
 constexpr int64_t kMobMaxHazardQ16 = 3277;       // 5% cap
 constexpr int64_t kMobTauUpDays = 180;
 constexpr int64_t kMobTauDownDays = 35;
+constexpr int64_t kMobTraumaTauDays = 180;
+constexpr int64_t kMobDeescalateHysteresisQ16 = 3277; // 5% hysteresis below stage gate
+constexpr int64_t kMobDeescalateDelayDays = 10;
 constexpr int64_t kMobEmaTauDays = 12;
 constexpr int64_t kMobStageDelayDays[5] = {0, 14, 12, 10, 0};
 constexpr int64_t kMobStallDelayDays = 10;
@@ -221,6 +224,15 @@ void NativeEconomyRuntime::advance_cell_mobilization(
                     (kMobThetaLowQ16 - kMobThetaCriticalQ16);
             }
         }
+        int64_t trauma = row.trauma_q16;
+        if (trauma > 0) {
+            // Decay at least 1 Q16 unit per update so integer rounding never
+            // leaves a permanent nonzero tail.
+            const int64_t trauma_decay = std::max<int64_t>(
+                1, trauma * dt / kMobTraumaTauDays);
+            trauma = std::max<int64_t>(0, trauma - trauma_decay);
+            row.trauma_q16 = static_cast<uint16_t>(trauma);
+        }
         const int64_t floor = profession >= static_cast<int32_t>(
                 _profession_mobilization_floor_q16.size())
             ? 3277
@@ -229,7 +241,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
         int64_t capacity = floor +
             (kMobQ16 - floor) * grievance / kMobQ16 *
                 (49152 + 22938 * influence / kMobQ16) / kMobQ16;
-        capacity += row.trauma_q16 / 2;
+        capacity += trauma / 2;
         capacity = mob_clamp_q16(capacity);
 
         int64_t mobilization = row.mobilization_q16;
@@ -258,6 +270,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
             row.next_check_day = static_cast<int32_t>(
                 row.last_event_day + kMobStageDelayDays[stage]);
         }
+        bool escalated = false;
         if (stage == 0) {
             if (mobilization >= kMobStageGate[1] &&
                 day >= row.cooldown_until_day) {
@@ -283,6 +296,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
                     row.last_event_day = static_cast<int32_t>(day);
                     row.next_check_day =
                         static_cast<int32_t>(day + kMobStageDelayDays[1]);
+                    escalated = true;
                 }
             }
         } else if (day >= row.next_check_day && day >= row.cooldown_until_day) {
@@ -291,19 +305,38 @@ void NativeEconomyRuntime::advance_cell_mobilization(
                 ++stage;
                 row.last_event_day = static_cast<int32_t>(day);
                 row.next_check_day = static_cast<int32_t>(day + kMobStageDelayDays[stage]);
+                escalated = true;
             } else {
                 row.next_check_day = static_cast<int32_t>(day + kMobStallDelayDays);
+            }
+        }
+        // Natural de-escalation: once organization drops below the stage gate
+        // minus hysteresis (and grievance has cleared for stage 1 / stage 4),
+        // step down one stage at a time without waiting for a narrative offer
+        // or post-intervention cooldown. Pending independence stays locked.
+        if (!escalated && stage > 0 && (row.flags & 8) == 0) {
+            const bool deescalate_ready = row.last_event_day < 0 ||
+                day - row.last_event_day >= kMobDeescalateDelayDays;
+            const int64_t down_gate =
+                kMobStageGate[stage] - kMobDeescalateHysteresisQ16;
+            const bool sat_settled = (stage != 1 && stage != 4) ||
+                ema >= kMobThetaLowQ16;
+            if (deescalate_ready && mobilization <= down_gate && sat_settled) {
+                --stage;
+                row.last_event_day = static_cast<int32_t>(day);
+                row.next_check_day = stage > 0
+                    ? static_cast<int32_t>(day + kMobDeescalateDelayDays)
+                    : 0;
             }
         }
         // The capital is a political anchor: it can be blockaded and protested,
         // but it never becomes an independence event.
         if (is_capital && stage > 3) stage = 3;
-        // AI countries resolve their own stage transition immediately: no popup,
-        // just a deterministic repression/ignore decision. If that action changes
-        // the row it emits its own fact; otherwise the escalation below must
-        // still be published.
+        // AI countries resolve their own stage escalation immediately: no popup,
+        // just a deterministic repression/ignore decision. Natural de-escalation
+        // must not trigger repression.
         bool ai_resolved = false;
-        if (!is_player_country && stage != previous_stage) {
+        if (!is_player_country && stage > previous_stage) {
             row.stage = static_cast<uint8_t>(stage);
             row.mobilization_q16 = static_cast<uint16_t>(mobilization);
             const int32_t before_action_stage = row.stage;
@@ -347,8 +380,15 @@ void NativeEconomyRuntime::advance_cell_mobilization(
                 pending_independence);
             _staging_gameplay_facts.push_back(fact);
         }
-        // Dormant row cleanup: no chain and no measurable organization.
-        if (stage == 0 && row.mobilization_q16 <= kMobDormantMobQ16 &&
+        // Dormant row cleanup: no chain, no pending independence, not in
+        // cooldown, trauma faded, and organization settled near this
+        // profession's peacetime floor (which can exceed 1%, e.g. merchants 12%).
+        const int64_t dormant_mob =
+            std::max<int64_t>(kMobDormantMobQ16, floor + kMobDormantMobQ16);
+        if (stage == 0 && (row.flags & 8) == 0 &&
+            day >= row.cooldown_until_day &&
+            row.trauma_q16 == 0 &&
+            row.mobilization_q16 <= dormant_mob &&
             row.satisfaction_ema_q16 >= kMobThetaLowQ16) {
             _stratum_mobilization.erase_at(row_index, cell_count);
         }

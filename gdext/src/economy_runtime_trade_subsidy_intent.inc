@@ -11,7 +11,7 @@
                 auto intent_source_it = intent_source_remaining.find(intent_source_key);
                 if (intent_source_it == intent_source_remaining.end())
                     intent_source_it = intent_source_remaining.emplace(
-                        intent_source_key, source_it->second).first;
+                        intent_source_key, supply.remaining).first;
                 auto intent_destination_it = intent_destination_remaining.find(
                     intent_destination_key);
                 if (intent_destination_it == intent_destination_remaining.end())
@@ -23,7 +23,7 @@
                     intent_cash_it = intent_destination_cash_remaining.emplace(
                         destination_market, available_cash).first;
                 int64_t intent_quantity = 0;
-                TradeQuote intent_quote;
+                int32_t intent_price = 0;
                 int64_t intent_source_work = 0;
                 int64_t intent_destination_work = 0;
                 int64_t intent_low = 1;
@@ -40,16 +40,17 @@
                 while (intent_low <= intent_high) {
                     const int64_t mid = intent_low +
                         (intent_high - intent_low) / 2;
-                    TradeQuote quote;
-                    int64_t total_work = 0;
-                    quote_for_quantity(mid, quote, total_work);
-                    const bool capacity_ok =
-                        total_work > 0 && total_work <= intent_combined_cap;
+                    const int64_t total_work = mul_div_sat(mid, unit_work, GOODS_SCALE, sat);
+                    if (total_work <= 0 || total_work > intent_combined_cap) {
+                        intent_high = mid - 1;
+                        continue;
+                    }
+                    const auto quote = invoice_for_quantity(mid);
                     const bool cash_ok = quote.importer_outlay >= 0 &&
                         quote.importer_outlay <= intent_cash_it->second;
-                    if (capacity_ok && cash_ok) {
+                    if (cash_ok) {
                         intent_quantity = mid;
-                        intent_quote = quote;
+                        intent_price = quote.source_price;
                         split_market_work(total_work, intent_src_cap,
                             intent_dst_cap, intent_source_work,
                             intent_destination_work);
@@ -58,6 +59,8 @@
                         intent_high = mid - 1;
                     }
                 }
+                const TradeQuote intent_quote = intent_quantity > 0
+                    ? final_quote(intent_quantity, intent_price) : TradeQuote{};
                 if (intent_quantity > 0 && !quote_is_viable(intent_quote))
                     intent_quantity = 0;
                 const int64_t import_request = intent_quantity > 0

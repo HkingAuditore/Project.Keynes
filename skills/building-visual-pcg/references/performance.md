@@ -100,7 +100,7 @@ Run the focused catalog, native bridge, intelligence, and layer tests under
 builds, the art harness, and:
 
 ```powershell
-git diff --check -- .agents/skills/building-visual-pcg Project/project-keynes/scripts/rendering Project/project-keynes/shaders gdext/src/world_ext_building_visual.cpp gdext/src/building_visual_cache.h docs/cpp-dots-runtime/building-visual-runtime.md
+git diff --check -- .agents/skills/building-visual-pcg Project/project-keynes/scripts/rendering Project/project-keynes/shaders gdext/src/world_ext_building_visual.cpp gdext/src/building_visual_cache.h docs/systems/rendering/building-visual-runtime.md
 ```
 
 When economy-side social bands change, also run the headless perf skill for 50 days and

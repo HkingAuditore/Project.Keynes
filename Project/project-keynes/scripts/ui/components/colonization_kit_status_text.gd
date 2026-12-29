@@ -77,14 +77,14 @@ static func _procurement_status_text(controller, snap: Dictionary) -> String:
 	if bool(snap.get("kit_procurement_blocked_by_peer", false)):
 		return "等待另一支开拓队的国库采购完成"
 	if bool(snap.get("kit_procurement_pending", false)):
-		return "正在用国库采购%s（第 %d 日开始）" % [
+		return "正在用国库采购%s（%s开始）" % [
 			_good_name(controller, int(snap.get("kit_procurement_good_id", -1))),
-			int(snap.get("kit_procurement_started_day", -1))]
+			WorldClock.date_text_for_day(int(snap.get("kit_procurement_started_day", -1)))]
 	var reason := String(snap.get("kit_procurement_rejection", ""))
 	if reason.is_empty():
 		return ""
-	return "第 %d 日采购%s被拒：%s" % [
-		int(snap.get("kit_procurement_rejected_day", -1)),
+	return "%s采购%s被拒：%s" % [
+		WorldClock.date_text_for_day(int(snap.get("kit_procurement_rejected_day", -1))),
 		_good_name(controller, int(snap.get("kit_procurement_rejected_good_id", -1))),
 		_procurement_reason_text(reason)]
 

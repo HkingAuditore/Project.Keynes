@@ -171,7 +171,7 @@ static func _append_recipe_rows(host, rows: Array, snapshot: Dictionary, type_id
 		var bonus_q16 = PlacementCatalog.soft_input_marginal_bonus_q16(int(required[cursor]) if cursor < required.size() else 65536, int(bonuses[cursor]) if cursor < bonuses.size() else 0, soft_weight_sum) if is_optional else 0
 		var row_detail = "基础产量 %s 单位/栋/日" % h._goods_scaled(quantity) if kind == "output" and quantity > 0 else ("可选增产 +%d%%（满覆盖）" % int(round(float(bonus_q16) * 100.0 / 65536.0)) if is_optional and bonus_q16 > 0 else "")
 		rows.append({
-			"id": "%s_%d" % [kind, cursor],
+			"id": "%s_%d" % [kind, cursor], "good_id": stable_id,
 			"name": "%s · %s" % ["原材料" if kind == "input" else "产出", good_label],
 			"short_name": "%s · %s" % ["投入" if kind == "input" else "产出", short_good],
 			"candidates_detail": good_label if kind == "input" else "",

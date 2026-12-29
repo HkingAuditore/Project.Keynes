@@ -235,7 +235,7 @@ reachable substitute per residual group, subtract custody/in-flight goods and
 share a Country cash cap after fiscal/research budgeting. Do not credit sales,
 withdrawal EMA or real cargo from a forecast. One-shot balances normalize over
 inventory days and rebuild after cancellation/departure/restore. No new schema.
-See `docs/cpp-dots-runtime/family-colonization-runtime.md` and
+See `docs/systems/economy/family-colonization-runtime.md` and
 `tests/country/colonization_demand_runtime_test.gd`. Clear thread-local seed stamps at
 each propagation entry: runtime-local visit generations can collide across
 worlds in the same process.
@@ -251,7 +251,7 @@ development 5%; redistribute missing tiers inside consumption only. Savings alon
 uses cash purchasing power. Missing cost basis scores savings zero, never full.
 Composite is capped by both subsistence (10% slack) and applicable basic living
 (20% slack). Cohort living-standard display uses actual consumption. See
-`docs/cpp-dots-runtime/satisfaction-runtime.md`. No new persistent lane or save
+`docs/systems/economy/satisfaction-runtime.md`. No new persistent lane or save
 layout; updated need tiers change the content catalog hash.
 
 ## Worker replacement and unfinished epochs (2026-11-03)

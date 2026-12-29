@@ -1,83 +1,49 @@
 # Project.Keynes
 
-一个基于 Godot 4.6 的程序化六边形世界模拟。
+一个基于 **Godot 4.6** 与 **C++ GDExtension（`gdext/`）** 的程序化六边形世界经济与文明模拟游戏。
 
-## 当前进度
+- **前台（GDScript）**：负责界面展示、画面渲染、玩家输入转发与流程编排（`Project/project-keynes/`）。
+- **后台（C++ `dots_ext`）**：负责确定性逐日模拟——气候、经济、市场、贸易、税收、家族、科技、理念、军事、外交与国家 AI（`gdext/src/`）。
 
-| 模块 | 状态 |
-|---|---|
-| `geography` 地理与世界基础 | **v1 冻结** |
-| `weather` 天气模拟 | **Phase 0~3 v9d 完工**（待启动 Phase 4：日出金边/伪体积感） |
-| `economy` 经济 | **在建**（占位 + 边界设计） |
-| `civ` 文明 / `unit` 单位 / `events` 事件 | 未规划 |
+---
 
-## 模块布局
+## 文档总入口
 
-源码全部在 `Project/project-keynes/scripts/`：
+- **[文档总导航](docs/README.md)**：产品玩法线、技术架构线（按业务分域）、工程运维、活跃计划与历史归档的统一入口。
+- **[总玩法文档](docs/design/README.md)**：游戏定位、核心循环、11 时代演进与各系统玩法规则。
+- **[模拟内核架构](docs/architecture/README.md)**：目标架构、当前运行态、模块地图、边界约束与开发流程。
+- **[AI 协作宪章](AGENTS.md)**：核心不变式、静态守卫命令与交付门禁。
 
-```
-scripts/
-├── main.gd                   # 入口（main.tscn 挂）
-├── geography/                # 地图 / hex / 类型枚举 / 世界时钟
-│   └── MODULE.md             # 对外只读字段契约 + 公共 API
-├── weather/                  # 云场 / 锋面 / 风带 / 积雪
-│   └── MODULE.md             # Phase 调参 rationale + 调用约束
-├── economy/                  # 经济模块（待开工）
-│   └── MODULE.md             # 边界声明 + MVP 草案
-├── data/                     # *.tres 资源对应的 GDScript（profile + registry）
-├── rendering/                # MapBaker / HexRenderer / WeatherLayer / PhysicalCirculationSolver
-├── simulation/sus/           # Sliced Update Scheduler + Jobs
-└── ui/                       # 调试控制台 / 图例
+---
+
+## 快速开始
+
+### 1. 克隆仓库（含子模块）
+
+```bash
+git clone --recurse-submodules <repo-url>
 ```
 
-> **重要**：`data/`、`rendering/`、`simulation/`、`ui/` 路径被 `.tres` / `main.tscn` 硬绑，不要在 Godot 编辑器外移动它们。
+> `godot-cpp` 为必需子模块，未初始化会导致原生扩展无法编译。
 
-## 新增模块开工流程
+### 2. 编译原生扩展
 
-1. 在 `scripts/<module>/` 下建目录 + `MODULE.md`
-2. `MODULE.md` 必须写：作用范围、依赖出向、对外公共类、不要直接调的内部方法
-3. 实现时优先用 `class_name` 全局符号；只有 Godot 报"全局类未拾取"时才退回 `preload("res://scripts/<module>/...")`
-4. 注册到 `MapGenerator` 或 SUS 时，用单向 wire-up（构造期注入），避免循环依赖
+- **Windows**：先关闭 Godot，再运行 `gdext\rebuild.bat`
+- **macOS**：运行 `gdext/rebuild.sh`
 
-## 数据驱动
+完整工具链版本、Web / Android 导出与新设备一键检查清单见 **[从源码构建](docs/build-from-source.md)** 与 **[工程与运维手册](docs/guides/README.md)**。
 
-地形/植被/天气/世界预设全部是 `.tres`，见 `Project/project-keynes/data/README.md`。
+### 3. 运行项目
 
-## 项目级文档
+用 **Godot 4.6** 打开 `Project/project-keynes/`，主场景为 `scenes/main_menu.tscn`。
 
-长期生效、跨任务有效的开发指南，统一放在 `docs/` 目录：
+---
 
-- [`docs/architecture/current-state.md`](docs/architecture/current-state.md) ——
-  Hot-Loop 开发宪章。**新增或修改任何 ≥ 1k 元素的循环前必读**。
-  内含三条铁律、性能决策树、C++ / GDScript 双语 code pattern、
-  反模式黑名单、SIMD/线程化触发条件、当前 hot path 性能档案。
+## 本地验证
 
-> 临时性的、面向单个迁移/重构的设计文档放在 `.codebuddy/plan/<plan-name>/`，
-> 不进 `docs/`。
+- **静态架构守卫**：按 `.github/workflows/runtime-checks.yml` 中 `Static architecture guards` 运行 `python tools/ci/<guard>.py`。
+- **工厂单测**：`python -m unittest discover -s tools/factory/tests`
+- **运行时与存档回归**（需 Godot 与已编译扩展）：`python tools/ci/run_regression_checks.py --import --roundtrip`
+- **确定性与回放检查**：`python tools/ci/check_golden_determinism.py`、`python tools/ci/check_replay_matrix.py`
 
-## 历史决策
-
-- 天气系统 Phase 0~3 的多轮调参备忘见 `~/.workbuddy/memory/2026-05-*.md`
-- 早期重构计划在 `.codebuddy/plan/`
-
-## 跑起来
-
-打开 `Project/project-keynes/` 作为 Godot 4.6 项目，主场景 `scenes/main.tscn`。
-
-## 构建
-
-**新机器、换设备、或者要出安装包，先看 [`docs/build-from-source.md`](./docs/build-from-source.md)**，
-里面有各平台工具链版本、原生扩展编译命令、Web/Android 导出步骤和新机器检查清单。
-
-最短路径：
-
-```bat
-git clone --recurse-submodules <repo>   :: 子模块必须初始化，否则编不过
-gdext\rebuild.bat                       :: Windows 原生扩展（关掉 Godot 再跑）
-scripts/Build-Web.cmd                           :: Web 导出（需要 emsdk 4.0.20）
-```
-
-`WebBuild/`、`Build/` 是构建产物，**不进版本库**（pck 约 282 MB，超过 GitHub 单文件上限），
-已加入 `.gitignore`；发布走 CI：`.github/workflows/web-build.yml` 构建后上传 artifact，
-推 `v*` tag 时自动附加到 Release。
-
+> `WebBuild/`、`Build/`、`Exports/` 为本地构建产物，已加入 `.gitignore`，不进版本库；严禁启用 Git LFS，FMOD `.bank` 统一通过 `tools/audio/soundbank_release.py` 管理。

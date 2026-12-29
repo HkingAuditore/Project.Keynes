@@ -92,6 +92,8 @@ static func compile_native_columns() -> Dictionary:
 	var category_ids := PackedStringArray()
 	var substitution_category_offsets := PackedInt32Array([0])
 	var substitution_category_ids := PackedStringArray()
+	var substitution_category_quality_levels := PackedInt32Array()
+	var substitution_category_efficiency_q16 := PackedInt32Array()
 	var production_quality_levels := PackedInt32Array()
 	var production_efficiencies_q16 := PackedInt32Array()
 	var storage_modes := PackedInt32Array()
@@ -131,6 +133,24 @@ static func compile_native_columns() -> Dictionary:
 		normalized_categories.sort()
 		if quality_level < 0 or production_efficiency <= 0 or production_efficiency > 262144:
 			return {"ok": false, "reason": "invalid production substitute metadata: %s" % stable_id}
+		var role_quality_overrides: Dictionary = p.get("substitution_category_quality_levels") \
+			if p.get("substitution_category_quality_levels") is Dictionary else {}
+		var role_efficiency_overrides: Dictionary = p.get("substitution_category_efficiency_q16") \
+			if p.get("substitution_category_efficiency_q16") is Dictionary else {}
+		var normalized_role_quality := {}
+		for raw_role in role_quality_overrides.keys():
+			var role_key := String(raw_role).strip_edges()
+			var role_q := int(role_quality_overrides[raw_role])
+			if role_key == "" or not normalized_categories.has(role_key) or role_q < 0 or role_q > 1000:
+				return {"ok": false, "reason": "invalid good role quality override: %s (%s)" % [stable_id, role_key]}
+			normalized_role_quality[role_key] = role_q
+		var normalized_role_efficiency := {}
+		for raw_role in role_efficiency_overrides.keys():
+			var role_key := String(raw_role).strip_edges()
+			var role_eff := int(role_efficiency_overrides[raw_role])
+			if role_key == "" or not normalized_categories.has(role_key) or role_eff <= 0 or role_eff > 262144:
+				return {"ok": false, "reason": "invalid good role efficiency override: %s (%s)" % [stable_id, role_key]}
+			normalized_role_efficiency[role_key] = role_eff
 		if storage_mode == "cycle_flow" and stable_id != "electricity":
 			return {"ok": false, "reason": "only electricity may use cycle_flow: %s" % stable_id}
 		if issue_value < 0 or (issue_value > 0 and stable_id != "gold"):
@@ -138,6 +158,11 @@ static func compile_native_columns() -> Dictionary:
 		ids.append(stable_id)
 		category_ids.append(category_id)
 		substitution_category_ids.append_array(normalized_categories)
+		for normalized_category in normalized_categories:
+			substitution_category_quality_levels.append(
+				int(normalized_role_quality.get(normalized_category, quality_level)))
+			substitution_category_efficiency_q16.append(
+				int(normalized_role_efficiency.get(normalized_category, production_efficiency)))
 		substitution_category_offsets.append(substitution_category_ids.size())
 		production_quality_levels.append(quality_level)
 		production_efficiencies_q16.append(production_efficiency)
@@ -209,6 +234,8 @@ static func compile_native_columns() -> Dictionary:
 		"good_category_ids": category_ids,
 		"good_substitution_category_offsets": substitution_category_offsets,
 		"good_substitution_category_ids": substitution_category_ids,
+		"good_substitution_category_quality_levels": substitution_category_quality_levels,
+		"good_substitution_category_efficiency_q16": substitution_category_efficiency_q16,
 		"good_production_quality_levels": production_quality_levels,
 		"good_production_efficiency_q16": production_efficiencies_q16,
 		"good_storage_modes": storage_modes,

@@ -127,7 +127,7 @@ script = ExtResource("4_bars")
 [node name="TradeKicker" type="Label" parent="Body/Detail/DetailBox" unique_id=31880054]
 layout_mode = 2
 theme_type_variation = &"PKDossierKicker"
-text = "对外贸易"
+text = "市场流通"
 
 [node name="TradeBar" type="Control" parent="Body/Detail/DetailBox" unique_id=852304520]
 unique_name_in_owner = true

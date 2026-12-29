@@ -10,6 +10,7 @@ shortage_weight_q16 = 131072
 semantic_tags = PackedStringArray("perishable")
 category_id = &"gathered_plants"
 substitution_category_ids = PackedStringArray("gathered_plants", "primitive_lashing")
+substitution_category_efficiency_q16 = {"primitive_lashing": 49152}
 technology_tags = PackedStringArray("tech.gathering")
 default_price = 5000
 reference_max_price = 250000

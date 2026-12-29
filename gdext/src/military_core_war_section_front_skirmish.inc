@@ -14,7 +14,7 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
     // Pick highest-org living victor army on from_cell (if any) to step into target,
     // and compute mobile breakthrough momentum across victor's armies on from_cell.
     int32_t best = -1;
-    int64_t riders = 0, column = 0;
+    int64_t riders = 0, column = 0, siege_weighted = 0;
     if (from_cell >= 0 && (size_t)from_cell < _cell_head.size()) {
         for (int32_t slot = _cell_head[(size_t)from_cell]; slot >= 0; slot = _armies.next_in_cell[(size_t)slot]) {
             if (!_armies.active[(size_t)slot] || _armies.owner_slot[(size_t)slot] != victor_slot ||
@@ -23,17 +23,23 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
                 (_armies.organization_q16[(size_t)slot] == _armies.organization_q16[(size_t)best] &&
                  army_handle(slot) < army_handle(best))) best = slot;
             const int64_t mounted_q16 = gear_effect(slot).mobile_share_q16;
+            const int64_t gun_siege_q16 = gear_effect(slot).siege_q16;
             military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, slot, [&](int32_t i) {
                 const int32_t unit = _lots.unit_type[(size_t)i];
                 if (unit < 0 || (size_t)unit >= _catalog.units.size()) return;
-                column += _lots.count[(size_t)i];
-                if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += _lots.count[(size_t)i];
-                else riders += mil::mul_div(_lots.count[(size_t)i], mounted_q16, MILITARY_Q16);
+                const int64_t n = _lots.count[(size_t)i];
+                column += n;
+                if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += n;
+                else riders += mil::mul_div(n, mounted_q16, MILITARY_Q16);
+                siege_weighted += mil::mul_div(n, std::max<int64_t>(
+                    _catalog.units[(size_t)unit].fortification_ignore_q16, gun_siege_q16), 1);
             });
         }
     }
     if (best < 0) return false;
     momentum_out_q16 = column > 0 ? (int32_t)clamp64(mul_div(kFrontMomentumMaxQ16, riders, column), 0, kFrontMomentumMaxQ16) : 0;
+    const int32_t capture_siege_q16 = column > 0
+        ? int32_t(clamp64(siege_weighted / column, 0, MILITARY_Q16)) : 0;
 
     // Emit control transfer & update controller.
     MilitaryIntent control;
@@ -98,6 +104,10 @@ bool MilitaryCore::capture_front_target(MilitaryFront &front, int32_t victor_slo
     }
     refresh_contact_neighborhood(target);
     if (from_cell >= 0) refresh_contact_neighborhood(from_cell);
+    if (previous >= 0) {
+        emit_war_devastation(front.war, target, victor_slot, previous, 3, column,
+                             capture_siege_q16, mix_key(front.id, uint64_t(target)), digest, out);
+    }
     return true;
 }
 
@@ -200,6 +210,21 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
         };
         apply_side_loss(0, roll_heads(clash.contested[0], p1, slots[0], 0x46534b30ull, 25));
         apply_side_loss(1, roll_heads(clash.contested[1], p0, slots[1], 0x46534b31ull, 25));
+        // Daily skirmish devastation lands on the pushed defender target cell.
+        bool front_pitched_battle = false;
+        const int64_t front_heads = add_strength(clash.contested[0], clash.contested[1]);
+        const auto emit_front_devastation = [&](uint8_t tier, int32_t cell) {
+            if (cell < 0) return;
+            const int32_t att_side = (pushing[0] && !pushing[1]) ? 0 : (pushing[1] && !pushing[0]) ? 1
+                : (best_target[0] == cell ? 0 : 1);
+            const int32_t att_slot = slots[att_side];
+            const int32_t def_slot = slots[1 - att_side];
+            const auto &arm = clash.total[att_side];
+            const int32_t siege = arm.guns.heads > 0
+                ? int32_t(clamp64(arm.guns.siege / arm.guns.heads, 0, MILITARY_Q16)) : 0;
+            emit_war_devastation(front.war, cell, att_slot, def_slot, tier,
+                                 front_heads, siege, mix_key(front.id, uint64_t(cell)), digest, out);
+        };
 
         // Pitched battle buildup when both sides have real troops contesting.
         if (clash.battle_cell >= 0) {
@@ -257,7 +282,14 @@ void MilitaryCore::run_front_skirmishes(const MilitaryWorldDigest &digest, std::
                     event.value = att_wins ? loss1 : loss0;
                     push_event(event);
                 }
+                front_pitched_battle = true;
+                emit_front_devastation(2, width_cell);
             }
+        }
+        if (!front_pitched_battle && front_heads > 0) {
+            const int32_t skim_cell = clash.battle_cell >= 0 ? clash.battle_cell
+                : (pushing[0] && best_target[0] >= 0 ? best_target[0] : best_target[1]);
+            emit_front_devastation(1, skim_cell);
         }
 
     }

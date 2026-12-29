@@ -484,8 +484,9 @@ public:
     void retreat_or_annihilate(int32_t army, int32_t from_cell, int32_t victor,
                                const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
     int64_t defending_heads(int32_t army, int32_t cell) const;
-    void apply_casualties(int64_t losses, int32_t army_hint, int32_t fallback_cell,
-                          std::vector<MilitaryIntent> &out);
+    void apply_casualties(int64_t losses, int32_t army_hint, int32_t fallback_cell, std::vector<MilitaryIntent> &out);
+    void emit_war_devastation(int32_t war_id, int32_t cell, int32_t attacker, int32_t defender, uint8_t tier, int64_t heads, int32_t siege_q16, uint64_t key, const MilitaryWorldDigest &digest, std::vector<MilitaryIntent> &out);
+    void settle_war_devastation(const MilitaryIntentReceipt &r);
     void record_battle(int64_t day, int32_t cell, int32_t war_id, int32_t winner, int32_t loser,
                        int64_t winner_losses, int64_t loser_losses, int32_t score_gain_q16);
     void with_war_score(int32_t war_id, int32_t delta_q16);

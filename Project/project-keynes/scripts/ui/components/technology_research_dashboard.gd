@@ -253,7 +253,8 @@ static func _development_value_text(owner: TechnologyWorkspace, definition: Dict
 			if metric == M.TRADE_QUANTITY:
 				label = "累计贸易量"
 			elif metric == M.NATIONAL_OUTPUT:
-				label = "全国市场日均产量"
+				label = "全国建筑日均总产出"
+				unit = " 单位"
 			elif definition.subject_kind == TechnologyWorkspace.DevelopmentAchievementCatalogScript.SubjectKind.GOOD:
 				label = label.trim_suffix("实践") + "\n合计日均产量"
 			else:

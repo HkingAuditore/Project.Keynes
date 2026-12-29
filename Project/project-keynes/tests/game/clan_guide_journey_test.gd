@@ -21,7 +21,7 @@ func _click_button(button: BaseButton, label: String) -> bool:
 	root.push_input(move, true)
 	var hit := root.gui_get_hovered_control()
 	if not check(hit == button or (hit != null and button.is_ancestor_of(hit)),
-			label + " receives mouse input, hit " + str(hit)): return false
+			label + " receives mouse input, hit " + (str(hit.get_path()) if hit != null else "none")): return false
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = point
@@ -37,12 +37,13 @@ func launch_world(_flow: Node, config: NewGameConfig) -> bool:
 	var menu = (load("res://scenes/main_menu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	current_scene = menu
-	await process_frame
+	menu._diagnostics_panel.dismiss_modal()
+	await create_timer(0.5).timeout
 	if not await _click_button(menu.get_node("%NewGameButton"), "new campaign"): return false
 	await process_frame
 	var options: OptionButton = menu.get_node("%DifficultyOption")
 	check(options.item_count == WorldDifficulty.COUNT and options.selected == WorldDifficulty.DEFAULT,
-		"new campaign offers five levels, default normal")
+		"new campaign offers configured levels, default normal")
 	selected_level = config.base.difficulty
 	options.select(selected_level)
 	options.item_selected.emit(selected_level)
@@ -77,13 +78,15 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	while not ui.has_node("UIRoot/ModalLayer/ClanGuideBook") and Time.get_ticks_msec() < deadline:
 		await process_frame
 	var book = ui.get_node_or_null("UIRoot/ModalLayer/ClanGuideBook")
-	if not check(book != null and book.card.visible, "teaching invitation in a formal campaign"):
+	if not check(book != null and book.bookmark.visible and not book.card.visible and guide.mode == "manual", "campaign starts with collapsed handbook"):
 		return
 	while ui._loading_overlay.visible and Time.get_ticks_msec() < deadline:
 		await process_frame
-	await capture("guide-invitation")
-	book.page.get_child(-1).get_child(1).pressed.emit()
-	check(guide.mode == "off" and not book.card.visible and not book.bookmark.visible, "free play hides card and bookmark")
+	book.bookmark.pressed.emit()
+	check(book.card.visible and book.browsing, "open handbook")
+	await capture("guide-handbook")
+	book._collapse()
+	check(book.bookmark.visible and not book.card.visible, "collapse handbook")
 	for id in ["politics", "military", "diplomacy"]:
 		check(not player.panel_access.lock_reason(id).is_empty(), "free play preserves lock " + id)
 	book._set_mode("welcome")
@@ -174,6 +177,8 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		deadline = Time.get_ticks_msec() + 5000
 		while ui._loading_overlay.visible and Time.get_ticks_msec() < deadline:
 			await process_frame
+		check(guide.mode == "manual" and guide.collapsed, "ordinary reload opens in handbook mode")
+		book._set_mode("active")
 		check(guide.capture() == before and book.lesson.get("id") == "land", "restore full guide at expedition step")
 		check(not player.panel_access.lock_reason("politics").is_empty(), "in-flight save keeps politics locked")
 	await book._locate()
@@ -331,6 +336,15 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 	var front: Dictionary = player.preview_cell_assignment(colony.district_id, PackedInt32Array(), PackedInt32Array())
 	if not check(not front.get("legal_frontier", []).is_empty(), "legal frontier for boundary planning"): return
 	var pick: int = front.legal_frontier[0]
+	# 优先覆盖跨区调整。未划区的边界格只影响目标区。
+	for candidate in front.legal_frontier:
+		if economy.market_cell_snapshot(candidate).get("district_id", 0) == home.district_id:
+			pick = candidate
+			break
+	var affected := [int(colony.district_id)]
+	var source_district := int(economy.market_cell_snapshot(pick).get("district_id", 0))
+	if source_district > 0 and source_district != colony.district_id:
+		affected.append(source_district)
 	Planning.set_active(ui, true, -int(colony.district_id))
 	Planning.handle_map_cell(ui, pick)
 	for frame in 128:
@@ -340,7 +354,8 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 	var edit: Dictionary = ui._district_boundary_session.view
 	if not check(edit.get("accepted_assign_cells", []).has(pick) and edit.get("affordable", false)
 		and edit.get("impact", {}).get("population") == 12 and edit.impact.market_cells_changed == expected_changes
-		and edit.impact.districts.size() == 2 and edit.impact.families.is_empty(), "published boundary preview and cost"): return
+		and edit.impact.districts.size() == affected.size() and edit.impact.districts.all(func(row): return row.id in affected)
+		and edit.impact.families.is_empty(), "published boundary preview and cost"): return
 	await process_frame
 	var boundary_rect: Rect2 = ui._district_boundary_bar.get_global_rect()
 	check(root.get_visible_rect().encloses(boundary_rect) and boundary_rect.end.y <= root.get_visible_rect().end.y - 96,
@@ -396,7 +411,7 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 							await process_frame
 						if not check(not dialog._dealing and dialog._archive_surface.modulate.a == 1.0,
 							"fourth family fully revealed"): return
-						check(dialog._prompt.text.contains("首都直辖区") and dialog._prompt.text.contains("3/4"),
+						check(dialog._prompt.text.contains("直辖区") and dialog._prompt.text.contains("3/4"),
 							"fourth offer names the district and remaining place")
 						await capture("district-fourth-family")
 					else:
@@ -425,10 +440,10 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 	print("JOURNEY_MOVE ",plan)
 	if not check(plan.get("can_create", false) and plan.get("impact", {}).get("ok", false),
 			"published seat relocation preview"): return
-	check(plan.impact.market_cells_changed == expected_changes and plan.impact.population == 1
-		and plan.impact.get("covered_population", -1) == 10
-		and plan.impact.families.size() == 1 and plan.impact.districts.back().after == 0,
-		"moving the seat releases the last local family without creating another identity")
+	check(plan.changed_cells.is_empty() and plan.impact.market_cells_changed == 0
+		and plan.impact.population == 0 and plan.covered_cells.has(cell) and plan.covered_cells.has(pick)
+		and plan.impact.families.is_empty() and plan.impact.districts.is_empty(),
+		"moving the seat retains reachable members and their family")
 	Planning.set_active(ui, true, moving)
 	Planning.handle_map_cell(ui, pick)
 	await process_frame
@@ -450,10 +465,10 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 		seat = economy.market_cell_snapshot(pick)
 		colony = economy.market_cell_snapshot(cell)
 		if seat.get("ok", false) and colony.get("ok", false) and seat.read_view_day == colony.read_view_day \
-				and seat.district_id == moving and colony.district_id == home.district_id: break
+				and seat.district_id == moving and colony.district_id == moving: break
 		await process_frame
-	if not check(seat.get("district_id") == moving and seat.get("family_count") == 0
-		and colony.get("family_count") == 4 and (seat.market_id == colony.market_id) == (expected_changes == 0),
+	if not check(seat.get("district_id") == moving and seat.get("family_count") == 1
+		and colony.get("family_count") == 1 and seat.market_id == colony.market_id,
 		"relocation updates both actual family counts and the correct market scope"): return
 	ui._right_panel.admin_district_remove_requested.emit(moving, pick)
 	if not await _run_days(clock, player, 3): return
@@ -461,11 +476,12 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 		colony = economy.market_cell_snapshot(cell)
 		seat = economy.market_cell_snapshot(pick)
 		if seat.get("ok", false) and colony.get("ok", false) and seat.read_view_day == colony.read_view_day \
-				and seat.district_id == home.district_id: break
+				and seat.district_id <= 0 and colony.district_id <= 0: break
 		await process_frame
-	check(seat.get("district_id") == home.district_id and seat.get("market_id") == colony.get("market_id")
-		and colony.get("district_id") == home.district_id and colony.family_count == 4 and colony.family_remaining == 0,
-		"removing the seat reunites branches without double counting")
+	check(seat.get("district_id", 1) <= 0 and colony.get("district_id", 1) <= 0
+		and (seat.get("market_id") == colony.get("market_id")) == (expected_changes == 0)
+		and colony.get("family_founding_reason") == "no_district",
+		"disbanded district releases its members and applies market scope")
 	var saves := OS.get_environment("PK_SAVE_DIR").replace("\\", "/").simplify_path()
 	if not saves.is_absolute_path() or not saves.get_file().begins_with("journey-guide-"): return
 	if not await _reload_slot("manual_2"): return
@@ -479,9 +495,9 @@ func _district_journey(runtime: WorldRuntimeHost, ui: GameUIManager, player: Pla
 		colony = restored.market_cell_snapshot(cell)
 		if home.get("ok", false) and colony.get("ok", false) and home.read_view_day == colony.read_view_day: break
 		await process_frame
-	check(home.get("family_count") == 4 and colony.get("family_count") == 4 and home.market_scope == scope
-		and home.district_id == colony.district_id and home.market_id == colony.market_id
-		and home.family_remaining == 0 and not restored_player.family_founding_locked(), "restored merged district remains full")
+	check(home.get("family_count") == 4 and colony.get("district_id", 1) <= 0 and home.market_scope == scope
+		and home.district_id > 0 and (home.market_id == colony.market_id) == (expected_changes == 0)
+		and home.family_remaining == 0 and not restored_player.family_founding_locked(), "restored capital remains full after district removal")
 
 
 func _reload_expedition(saves: String) -> bool:

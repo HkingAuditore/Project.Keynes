@@ -76,7 +76,31 @@ func _initialize() -> void:
 		fresh.finish(lesson.id, true)
 	_check(fresh.current().is_empty(), "skip dispatch omits travel and settlement without a target")
 	_check(not fresh.completed.has("land"), "skip records no claim")
-	guide.restore({"version": 2})
+	guide.restore({"version": 1, "mode":"active", "completed":{"build":true}})
+	_check(not guide.dawn and guide.completed.has("build"), "legacy progress retained")
+	var campaign := Guide.new()
+	campaign.start_dawn()
+	campaign.collapsed = true
+	campaign.pending_build = 11
+	campaign.pending_dispatch = 18
+	campaign.pending_tax = {42:true}
+	campaign.evidence = {"diplomacy_sequence":35, "order":{"corps":7, "cell":418, "day":9}, "before_tax":{"实收":100}}
+	campaign.checkpoint = 3
+	var restored := Guide.new()
+	restored.restore(campaign.capture())
+	_check(restored.capture() == campaign.capture(), "v2 pending orders and baselines survive reload")
+	restored._dawn_result("diplomacy.open_borders", {"sequence":34, "ok":true})
+	_check(not restored.completed.has("peace"), "ignore unrelated receipt")
+	restored._dawn_result("diplomacy.open_borders", {"sequence":35, "ok":false, "code":"invalid_target"})
+	_check(not restored.completed.has("peace"), "invalid diplomacy must be retried")
+	_check(not restored.evidence.has("diplomacy_sequence"), "completed request cleared before retry")
+	restored.evidence.diplomacy_sequence = 36
+	restored._dawn_result("diplomacy.open_borders", {"sequence":36, "ok":false, "code":"opinion_too_low"})
+	_check(restored.completed.has("peace"), "legal proposal may be declined")
+	for id in Guide.Dawn.CONTENT:
+		var step := Guide.Dawn.lesson(id)
+		_check(step.body.length() <= 32 and step.action.length() <= 24, "concise instruction " + id)
+	guide.restore({"version": 99})
 	_check(guide.mode == "off", "unknown version")
 	player.free()
 	print("clan guide: %d failures" % failures)

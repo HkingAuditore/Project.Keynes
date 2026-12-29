@@ -143,6 +143,12 @@ NativeEconomyRuntime::advance_building_commit_chunk(
             {
                 const auto view = building_view(static_cast<size_t>(g));
                 if (view.count <= 0 || view.operating_state != 1) continue;
+                if (view.type_id >= 0 &&
+                    view.type_id < static_cast<int32_t>(_building_types.size()) &&
+                    _building_types[static_cast<size_t>(view.type_id)].kind == 2 &&
+                    view.count > 1) {
+                    continue;
+                }
             }
             auto group = building_at(static_cast<size_t>(g));
             group.operating_state = 0;

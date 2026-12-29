@@ -48,6 +48,9 @@ const CATEGORY_TO_GROUP := {
 	# 纺织与服饰
 	"raw_fiber_crop": "textile_apparel",
 	"spinnable_fiber": "textile_apparel",
+	"natural_spinnable_fiber": "textile_apparel",
+	"synthetic_fiber": "textile_apparel",
+	"cloth": "textile_apparel",
 	"rag_paper_fiber": "textile_apparel",
 	"clothing": "textile_apparel",
 	"fine_clothing": "textile_apparel",
@@ -133,6 +136,8 @@ const CATEGORY_TO_GROUP := {
 	"tools": "tools_machinery",
 	"machine_parts": "tools_machinery",
 	"prime_mover": "tools_machinery",
+	"engines": "tools_machinery",
+	"steam_engines": "tools_machinery",
 	"agricultural_machinery": "tools_machinery",
 	"industrial_machinery": "tools_machinery",
 	"reactor_components": "tools_machinery",

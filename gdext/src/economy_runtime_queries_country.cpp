@@ -795,6 +795,23 @@ Dictionary NativeEconomyRuntime::era_advancement_economy_summary(int64_t country
             type_filled[t] = saturating_add(type_filled[t], std::max<int64_t>(0, filled), sat);
         }
     }
+    for (int32_t row = 0; row < _army_personnel.size(); ++row) {
+        const size_t r = static_cast<size_t>(row);
+        if (_army_personnel.active[r] == 0) continue;
+        if (_army_personnel.country_handle[r] != static_cast<uint64_t>(country_handle)) continue;
+        const int64_t people = std::max<int64_t>(0, _army_personnel.population[r]);
+        if (people <= 0) continue;
+        total_pop = saturating_add(total_pop, people, sat);
+        int32_t prof = _army_personnel.profession_id[r];
+        if (prof < 0 || prof >= profession_count) {
+            const int32_t sig = _army_personnel.signature_id[r];
+            if (sig >= 0 && static_cast<size_t>(sig) < _signatures.size())
+                prof = _signatures[static_cast<size_t>(sig)].profession_id;
+        }
+        if (prof >= 0 && prof < profession_count)
+            profession_pop[static_cast<size_t>(prof)] = saturating_add(
+                profession_pop[static_cast<size_t>(prof)], people, sat);
+    }
     out["ok"] = true;
     out["population"] = total_pop;
     out["building_units"] = total_units;

@@ -91,6 +91,10 @@ func _layout() -> void:
 		row.custom_minimum_size.x = 210.0 if narrow else 0.0
 		if row is MarginContainer:
 			row.add_theme_constant_override("margin_left", 0 if narrow else 14)
+	_overview_bar.set_narrow(narrow)
+	_overview_card.set_narrow(narrow)
+	_card.set_narrow(narrow)
+	_opening.set_narrow(narrow)
 	_card.set_wide(not narrow and size.x > 1250.0)
 	_fit.call_deferred()
 

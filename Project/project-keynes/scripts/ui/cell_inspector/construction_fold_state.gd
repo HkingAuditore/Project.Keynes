@@ -1,16 +1,18 @@
 extends RefCounted
 
 
-## 主粮折叠的展开状态：档位卡展开出作物选项，作物选项展开出具体做法。
+## 主粮与产线/升级族折叠的展开状态。
 ## 只影响本页 rows 的生成，进度与报价仍按真实 type 走。
 var _construction_expanded_ranks: Dictionary = {}
 var _construction_expanded_crops: Dictionary = {}
+var _construction_expanded_chains: Dictionary = {}
 
 
 func snapshot() -> Dictionary:
 	return {
 		"ranks": _construction_expanded_ranks,
 		"crops": _construction_expanded_crops,
+		"chains": _construction_expanded_chains,
 	}
 
 
@@ -30,5 +32,14 @@ func toggle(action: Dictionary) -> bool:
 			_construction_expanded_crops.erase(key)
 		else:
 			_construction_expanded_crops[key] = true
+		return true
+	if kind == "toggle_chain":
+		var chain := String(action.get("chain", ""))
+		if chain.is_empty():
+			return false
+		if _construction_expanded_chains.has(chain):
+			_construction_expanded_chains.erase(chain)
+		else:
+			_construction_expanded_chains[chain] = true
 		return true
 	return false

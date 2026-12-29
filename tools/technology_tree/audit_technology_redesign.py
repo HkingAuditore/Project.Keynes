@@ -279,7 +279,7 @@ def main() -> int:
     parser.add_argument("--source", default="Project/project-keynes/data/technology/technology_network.json")
     parser.add_argument("--design", default="tools/technology_tree/technology_tree_redesign_v1.json")
     parser.add_argument("--report", default="tools/technology_tree/technology_tree_redesign_audit.json")
-    parser.add_argument("--markdown", default="docs/technology-tree-redesign-audit.md")
+    parser.add_argument("--markdown", default="docs/archive/validations/technology-tree-redesign-audit.md")
     args = parser.parse_args()
 
     source_path = Path(args.source)

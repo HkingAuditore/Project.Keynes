@@ -103,7 +103,7 @@ func set_narrow(narrow: bool) -> void:
 
 
 func _layout() -> void:
-	var narrow := _narrow or size.x < 760.0
+	var narrow := _narrow or (size.x > 0.0 and size.x < 760.0)
 	vertical = narrow
 	_list.vertical = not narrow
 	_list_area.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if narrow else ScrollContainer.SCROLL_MODE_DISABLED
@@ -113,8 +113,23 @@ func _layout() -> void:
 	add_theme_constant_override("separation", 10 if narrow else 18)
 	for row in _list.get_children():
 		row.custom_minimum_size.x = 210.0 if narrow else 0.0
+	_sheet.content_margin = Vector4(12, 12, 12, 10) if narrow else Vector4(22, 16, 22, 14)
+	_editor.set_narrow(narrow)
+	for line in _units.get_children():
+		_layout_unit_row(line, narrow)
 	_recent.visible = not narrow and size.x > 1250.0
 	fit_sheet.call_deferred()
+
+
+func _layout_unit_row(line: HBoxContainer, narrow: bool) -> void:
+	line.add_theme_constant_override("separation", 6 if narrow else 12)
+	var name_lbl: Label = line.get_meta("name_lbl")
+	name_lbl.custom_minimum_size.x = 76.0 if narrow else 140.0
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
+	var count_lbl: Label = line.get_meta("count")
+	count_lbl.custom_minimum_size.x = 96.0 if narrow else 150.0
+	var fill: Control = line.get_meta("fill")
+	fill.custom_minimum_size.x = 36.0 if narrow else 60.0
 
 
 func select(id: int) -> void:
@@ -297,7 +312,9 @@ func _make_unit(unit: int) -> Control:
 	var line := Kit.hbox(12)
 	line.custom_minimum_size.y = 38
 	line.add_child(MilitaryPaperStyle.sticker(String(_vm.unit_icon(unit)), 34))
-	line.add_child(Kit.column(Kit.new_label(_vm.unit_name(unit), Kit.BODY, Kit.INK, "strong"), 140))
+	var name_lbl := Kit.column(Kit.new_label(_vm.unit_name(unit), Kit.BODY, Kit.INK, "strong"), 140)
+	line.add_child(name_lbl)
+	line.set_meta("name_lbl", name_lbl)
 	var count := Kit.column(Kit.new_label("", Kit.BODY, Kit.INK), 150)
 	line.add_child(count)
 	line.set_meta("count", count)
@@ -305,6 +322,7 @@ func _make_unit(unit: int) -> Control:
 	line.add_child(fill)
 	line.set_meta("fill", fill)
 	line.add_child(Kit.new_label(Read.ROLES[_vm.class_of(unit)], Kit.BODY, Kit.MUTED))
+	_layout_unit_row(line, _narrow or (size.x > 0.0 and size.x < 760.0))
 	return line
 
 

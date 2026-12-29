@@ -83,7 +83,8 @@ func choose(title: String, rows: Array, source: Control, action: Callable) -> vo
 		if button.visible:
 			button.text = "%s　%s" % [rows[index].label, rows[index].note]
 			button.disabled = not bool(rows[index].enabled)
-			button.tooltip_text = "国库不足" if button.disabled else ""
+			var reason := String(rows[index].get("reason", ""))
+			button.tooltip_text = reason if not reason.is_empty() else ("国库不足" if button.disabled else "")
 	_open(source, action)
 
 

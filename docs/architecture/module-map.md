@@ -39,7 +39,7 @@
 | 拆分超限文件 | [development-guide.md](development-guide.md) 的“机械搬迁与拆分”，[source-module-splits.md](source-module-splits.md) | `tools/ci/check_size_ratchet.py`、`tools/ci/check_cpp_deps.py` |
 | 新增脚本接口 | `tools/ci/world_ext_binding_modules.json`（按定义文件确定模块）、`gdext/src/world_ext_bind_*.cpp`（每模块一个绑定文件）、`gdext/src/world_ext.h`（按模块分段声明）；入口 `gdext/src/world_ext_bind_methods.cpp` 只调用各模块 | `tools/ci/world_ext_bindings.py`、`tools/ci/check_world_ext_bindings.py`；Godot 方法列表比较 |
 | 检查或迁移脚本直接访问原生绑定 | `tools/ci/world_ext_binding_modules.json` 的 `script_dirs`、[feature-guides.md](feature-guides.md) 的“脚本原生访问边界”、`tools/ci/script_native_access_baseline.json` | `tools/ci/check_script_native_access.py --report`、`tools/ci/test_architecture_guards.py` |
-| 改 skill | `skills/` 下的源文件，见 [分发说明](../ai-skills.md) | `tools/ci/check_skill_mirrors.py`、`tools/ci/check_module_map.py` |
+| 改 skill | `skills/` 下的源文件，见 [分发说明](../guides/ai-skills.md) | `tools/ci/check_skill_mirrors.py`、`tools/ci/check_module_map.py` |
 
 全部静态护栏的命令和回归、黄金、回放的用法在 [development-guide.md](development-guide.md) 的“护栏与检查”。PR 上由 `.github/workflows/runtime-checks.yml` 的 `architecture-guards` 自动运行静态护栏。
 
@@ -96,7 +96,7 @@ INPUT_CAPTURE、GAMEPLAY_EFFECT、VISUAL、COMMIT 四个域由宿主自己实现
 
 军事日边界：`gdext/src/native_simulation_host_military.cpp` 的 `stage_military` → `world_ext_military_digest.cpp` 的 `run_day` → `native_simulation_host_military_receipts.cpp`（折回旧单）及 `world_ext_military_digest_section_intents.inc`（翻译新单）。移动后 `gdext/src/world_ext_vision.cpp` 取得部队源和探路轨迹，再由 `prepare_military_day` 准备观察国帧。续跑分层：`military_core_save.cpp`（PKMI v14）→ `world_ext_military_section_checkpoint.inc`（MILB v6）→ `NativeMilitaryRuntime::encode_checkpoint`（追加 MDJ1）。
 
-军事验收定位：[独立审查记录](../plans/military-v2/review.md) 与[场景清单](../plans/military-v2/checklist.md)分开维护。逐日调度看 `Project/project-keynes/tests/runtime/military_schedule_matrix_test.gd`；续跑看 `tools/ci/check_replay_matrix.py` 的 `--military`、`--military-annual`；战役分别看 `military_two_front_campaign_test.gd`（走廊）、`military_populated_campaign_test.gd`（聚落），不能用其中一条代替另一条。
+军事验收定位：[独立审查记录](../archive/plans/military-v2/review.md) 与[场景清单](../archive/plans/military-v2/checklist.md)分开维护。逐日调度看 `Project/project-keynes/tests/runtime/military_schedule_matrix_test.gd`；续跑看 `tools/ci/check_replay_matrix.py` 的 `--military`、`--military-annual`；战役分别看 `military_two_front_campaign_test.gd`（走廊）、`military_populated_campaign_test.gd`（聚落），不能用其中一条代替另一条。
 
 军事结算确认：`world_ext_military_economy_ingress.inc` → `runtime_economy_pod.cpp` / `runtime_economy_command_checkpoint.cpp` → `runtime_economy_ack_contract.h`。满队列与坏档：`economy_runtime_military_ack_pressure_test.inc` → `army_personnel_lane_admission_test.gd`。
 
@@ -114,7 +114,7 @@ AI 建设：`military_core_ai.cpp` → `military_core_section_day.inc` → `worl
 
 军团档案：`military_core_section_day.inc` 实收与过期，`military_core_front_journal.inc` 归队与损失，`military_core_corps.cpp::prepare_corps_quotes` 发布估时，`world_ext_military_section_country_views.inc` → `military_corps_page.gd`。PKMI v14 §27 `CRP2`；验证 `military_core_selftest_section_corps.inc`、`military_corps_personnel_test.gd`、`military_historical_quota_test.gd`、`military_workspace_screenshot.gd`。
 
-军事固定输入：旧版 `gdext/tests/military_m0_observer.inc` 与 `docs/plans/military-v2/m0-baseline.csv`，单线 `military_core_selftest_section_war_peace_save.inc`，双线 `military_core_two_front_selftest.inc`，交战和战损 `military_core_war_section_engagements.inc` / `military_core_war_section_occupation.inc` / `military_core_store.cpp`，小规模与分摊验证 `military_core_small_engagement_selftest.inc` / `military_core_loss_rounding_selftest.inc`。赔款计划 `military_core_war_section_peace_and_reparations.inc`、国家实收 `military_core_campaign.cpp`、PKMI §13 REP2、展示 `world_ext_military_campaign_views.inc` 与 `military_campaign_summary.gd`。
+军事固定输入：旧版 `gdext/tests/military_m0_observer.inc` 与 `docs/archive/plans/military-v2/m0-baseline.csv`，单线 `military_core_selftest_section_war_peace_save.inc`，双线 `military_core_two_front_selftest.inc`，交战和战损 `military_core_war_section_engagements.inc` / `military_core_war_section_occupation.inc` / `military_core_store.cpp`，小规模与分摊验证 `military_core_small_engagement_selftest.inc` / `military_core_loss_rounding_selftest.inc`。赔款计划 `military_core_war_section_peace_and_reparations.inc`、国家实收 `military_core_campaign.cpp`、PKMI §13 REP2、展示 `world_ext_military_campaign_views.inc` 与 `military_campaign_summary.gd`。
 
 战损及遗产：`runtime_economy_army_personnel_settlement.cpp`、`economy_runtime_fiscal_receipt_journal.cpp`（31 区分返驻与战损）；外层版本预检 `scripts/game/save_archive_contract.gd`。货物核账及余货复用：`military_core_save.cpp`、`military_core_procurement.inc`、`military_core_logistics.cpp`；验证 `military_core_supply_share_selftest.inc`、`military_core_procurement_selftest.inc`、`tests/military/military_maintenance_conservation_test.gd`。
 
@@ -167,7 +167,7 @@ Military 的 `military_core.cpp` 保留目录、生命周期、每日编排和�
 经济黄金诊断的字段散列由 `gdext/src/economy_golden.cpp` 统一实现：持每日边界锁后，经 `economy_api` 读取当前公式所有者的完整人口/市场列，未接管前不读部分镜像；纯 POD 场景沿用自己的状态。诊断读取不提交或修改模拟，字段顺序及日戳不变；覆盖用例为 `gdext/src/economy_golden_tests.cpp`。
 国家脚本命令的值打包归 `scripts/country/country_command_batch.gd`，CountryFacade 仍持有配置和提交入口；GM 日期与回执组装归 `world_runtime_gm_commands.gd`。
 
-高负载一致性入口为 `tools/ci/check_runtime_load_consistency.py`：正式周期用 `tests/runtime/runtime_load_daily_test.gd`，命令与存档用 `tests/runtime/committed_view_replay_test.gd`；检查器反例见 `tools/ci/test_runtime_load_consistency.py`。帧时钟过载恢复检查为 `tests/runtime/runtime_clock_overload_recovery_test.gd`。范围与设计方向见 `docs/plans/high-load-consistency.md`，实际验证见 feature-status。
+高负载一致性入口为 `tools/ci/check_runtime_load_consistency.py`：正式周期用 `tests/runtime/runtime_load_daily_test.gd`，命令与存档用 `tests/runtime/committed_view_replay_test.gd`；检查器反例见 `tools/ci/test_runtime_load_consistency.py`。帧时钟过载恢复检查为 `tests/runtime/runtime_clock_overload_recovery_test.gd`。范围与设计方向见 `docs/archive/plans/high-load-consistency.md`，实际验证见 feature-status。
 
 Climate ACTIVE 慢层刷新日期归 `scripts/simulation/systems/season_refresh_system.gd`，由 `scripts/simulation/climate/runtime_climate_capture.gd` 在输入采集前调用；继续边界复用 CLM2 和 `scripts/game/world_runtime_climate_restore.gd` 的已有日期。`tests/world/season_refresh_consumer_test.gd` 使用真实日期发布及植被输入构建检查同日抑制、提前输入和跨调用完成；`tests/world/season_refresh_schedule_test.gd` 覆盖冷重建、重复或遗漏调度观察及刷新前后的继续日期。
 资源视觉入口：`Project/project-keynes/scripts/rendering/resource_visual_layer.gd` 持有工作队列/预算/记忆；同目录 `resource_visual_geometry.gd`、`resource_visual_materials.gd`、`resource_visual_work_queue.gd` 分别处理实例、材质、变化调度。变化由 `MapData.resource_visual_inputs_changed` 接入，原生数组发布映射在 `gdext/src/resource_visual_publication.h`。验证见 `tests/economy/resource_visual_update_test.gd` 和 `resource_visual_perf_test.gd`。`MapData` 只读查询归 `Project/project-keynes/scripts/geography/map_data_queries.gd`，生物占领诊断汇总归 `Project/project-keynes/scripts/geography/map_generation/bio_occupancy_summary.gd`；物种出现保底（生成期逐级放宽播种输入）归同目录 `bio_occupancy_guarantee.gd`，契约见 [feature-guides.md](feature-guides.md) 的“物种出现保底”。
@@ -176,7 +176,7 @@ Climate ACTIVE 慢层刷新日期归 `scripts/simulation/systems/season_refresh_
 `rendering/resource_visual_chunk_inputs.gd`。像素对象表与数值列的发布归 `WorldData`，三处
 terrain baker 调用共用发布接口；这些数据仅供显示，不拥有模拟状态，也不增加存档字段。
 
-近景氛围：`rendering/ambient/living_world.gd` 负责视野预算、批次及共享光照，`ambient/building_anchors.gd` 在建筑上传时抽样，`shaders/ambient/living.gdshader` 驱动俯视动画；鱼群保留在资源层。见 [近景氛围](feature-guides.md#近景氛围)。
+近景氛围：`rendering/ambient/living_world.gd` 负责视野预算、批次及共享光照，`ambient/building_anchors.gd` 在建筑上传时抽样，`shaders/ambient/living.gdshader` 驱动俯视动画；鱼群保留在资源层。见 [近景氛围](../systems/rendering/constraints.md#近景氛围)。
 
 陆水覆盖形状由 `rendering/terrain_coverage_mesh.gd` 构建。整屏及局部浓雾裁剪由
 `rendering/renderer_fog_culling.gd` 在绘制前判断，读取随迷雾贴图发布的
@@ -201,9 +201,9 @@ terrain baker 调用共用发布接口；这些数据仅供显示，不拥有模
 `scripts/game/graphics_quality_settings.gd`。主菜单和暂停菜单共用
 `scenes/ui/graphics_quality_options.tscn`。应用到地图和显示层的入口在
 `scripts/rendering/renderer_graphics_settings.gd`，陆地和水面绘制尺寸归同目录的
-`terrain_render_scale.gd`。测试入口见[电脑和手机画质设置](feature-guides.md#电脑和手机画质设置)。
+`terrain_render_scale.gd`。测试入口见[电脑和手机画质设置](../systems/rendering/constraints.md#电脑和手机画质设置)。
 
-水面波纹、迷雾梯度和天气新旧值的数值纹理共用 `rendering/render_data_table.gd`。更新入口依次在 `renderer_shader_water.gd`、`fog_of_war_layer.gd`、`weather_layer.gd`。水波表的周期和待画区域由 `rendering/water_ripple_lattice.gd` 持有。地面读取、植被与建筑的着色入口见 [地图绘制中的共享计算](feature-guides.md#地图绘制中的共享计算)，数据校验见 `tests/rendering/render_data_tables_test.gd`。
+水面波纹、迷雾梯度和天气新旧值的数值纹理共用 `rendering/render_data_table.gd`。更新入口依次在 `renderer_shader_water.gd`、`fog_of_war_layer.gd`、`weather_layer.gd`。水波表的周期和待画区域由 `rendering/water_ripple_lattice.gd` 持有。地面读取、植被与建筑的着色入口见 [地图绘制中的共享计算](../systems/rendering/constraints.md#地图绘制中的共享计算)，数据校验见 `tests/rendering/render_data_tables_test.gd`。
 
 迷雾连续遮罩与天气视野门控共用 `shaders/include/cell_field_overlays.gdshaderinc` 的权重函数；
 真实 GPU 遮罩、混合视野格心与可选前后耗时对照见 `Project/project-keynes/tests/rendering/fog_continuous_mask_test.gd`。
@@ -223,7 +223,7 @@ terrain baker 调用共用发布接口；这些数据仅供显示，不拥有模
 
 反事实续算：`gdext/src/economy_runtime_persistence_event_subscriptions.inc`（家族事件订阅）、`gdext/src/economy_runtime_family_founding_persistence.cpp`（PKEC 76 §35）、`gdext/src/economy_authority_transfer.cpp`（重新绑定），回归 `Project/project-keynes/tests/family/family_event_subscription_restore_test.gd`。
 
-[长期战略路线与轨迹契约](country-ai-strategy.md)：分层边界、研究顺序及部署条件；非现行强化学习运行时。
+[长期战略路线与轨迹契约](../systems/ai/country-ai-strategy.md)：分层边界、研究顺序及部署条件；非现行强化学习运行时。
 
 国家 AI 补贴通道融合实验：`tools/country_ai_train/food_fusion.py` 匹配整包反事实、拟合读出及整数替换，`fusion_export.py` 独立输出 PKML，`fusion_cv.py` 按训练世界重拟合，`fusion_risk.py` 只诊断严重损失加权，`fusion_drift.py` 按与保持臂的费率关系定位排序反转，`test_accumulator.py` 检查 PKML 3，`paired_calibration.py` 对登记验证世界只读核对相对 RULES 的乐观误差，`tax_panel.py` 登记配对所得税分叉，`tax_audit.py` 复核同包三臂和观察项分解，`tax_signal.py` 重建浮点训练并分离权重量化与整数推理误差，`test_fusion.py` 覆盖数据隔离、通道及量化边界。
 
@@ -270,8 +270,8 @@ AI 无玩家命令对照：`tests/game/starter_settlement_soak_test.gd::_auto_ch
 
 ### 家族构筑（Economy 内部，非独立运行时）
 
-`gdext/src/economy_runtime_family_founding.cpp` 封存候选，`gdext/src/economy_runtime_lineage_build.cpp` 判定协作和投影视图，`gdext/src/economy_runtime_lineage_synergy.cpp` 处理事件，`gdext/src/economy_runtime_family_buff_policy.inc` 应用农业修正。通过 Economy API 的报价、分支查询和 `COUNTRY_FAMILY_REGISTRY` 发布。分支 `build.applied_keys` 经 `effect_api::applied` 读取与实例代数一致的已施加状态。全国入口 `family_registry.gd`，纸册表现 `family_register_book.gd`，插画生成 `tools/family/register_art.py`，状态差分 `family_registry_monitor.gd`，由 `family_pin_board.gd` 将同一已提交视图转发给地图。Godot 入口为 `Project/project-keynes/scripts/family/family_build_copy.gd`、`scripts/ui/components/family_founding_dialog.gd`、`family_pin_board.gd`、`family_plan_menu.gd` 和 `scripts/rendering/colonization_route_layer.gd`（后几项相对 Godot 工程）。验证入口与审计见 [家族构筑试玩记录](family-build-v1.md)。
-在途筹备持久化：`gdext/src/economy_runtime_expedition_codec.h`（主目录 PKEC 76，独立试玩版为 69）与 `native_simulation_host_journal.cpp`（D7T1 v3）。`tests/family/family_player_journey_test.gd` 可覆盖双派遣冷启动，`family_dense_trade_perf.gd` 覆盖多市场贸易，`tests/family/family_full_pool_test.gd` 以完整正式目录和玩家选项验证三条组合的实际触发。图形专项 `tests/family/family_campaign_test.gd` 与 `tests/family/family_second_founding_test.gd` 分别验证三年分支、自然第二次立族，存档前置见 [V1](family-build-v1.md)。分支人口发布见 `economy_runtime_queries_market_building_section_lineage.inc`，冷读入口 `colonization_map_workflow.gd`，分布层 `colonization_route_layer.gd` / `decision_marker_layer.gd`，区位信息按显示帧过滤见 `scripts/rendering/family_placement_visibility.gd` 和 `tests/family/family_planning_continuity_test.gd`。地图卡避让与可见内容分别见 `scripts/ui/components/cell_hover_layout.gd`、`cell_hover_view_model.gd`，回归 `tests/ui/cell_hover_card_test.gd`、`tests/ui/cell_hover_view_model_test.gd`。贸易对端缓存见 `scripts/ui/cell_inspector/market_projection.gd` 与 `tests/game/player_ui_view_model_test.gd`。
+`gdext/src/economy_runtime_family_founding.cpp` 封存候选，`gdext/src/economy_runtime_lineage_build.cpp` 判定协作和投影视图，`gdext/src/economy_runtime_lineage_synergy.cpp` 处理事件，`gdext/src/economy_runtime_family_buff_policy.inc` 应用农业修正。通过 Economy API 的报价、分支查询和 `COUNTRY_FAMILY_REGISTRY` 发布。分支 `build.applied_keys` 经 `effect_api::applied` 读取与实例代数一致的已施加状态。全国入口 `family_registry.gd`，纸册表现 `family_register_book.gd`，插画生成 `tools/family/register_art.py`，状态差分 `family_registry_monitor.gd`，由 `family_pin_board.gd` 将同一已提交视图转发给地图。Godot 入口为 `Project/project-keynes/scripts/family/family_build_copy.gd`、`scripts/ui/components/family_founding_dialog.gd`、`family_pin_board.gd`、`family_plan_menu.gd` 和 `scripts/rendering/colonization_route_layer.gd`（后几项相对 Godot 工程）。验证入口与审计见 [家族构筑试玩记录](../archive/validations/family-build-v1.md)。
+在途筹备持久化：`gdext/src/economy_runtime_expedition_codec.h`（主目录 PKEC 76，独立试玩版为 69）与 `native_simulation_host_journal.cpp`（D7T1 v3）。`tests/family/family_player_journey_test.gd` 可覆盖双派遣冷启动，`family_dense_trade_perf.gd` 覆盖多市场贸易，`tests/family/family_full_pool_test.gd` 以完整正式目录和玩家选项验证三条组合的实际触发。图形专项 `tests/family/family_campaign_test.gd` 与 `tests/family/family_second_founding_test.gd` 分别验证三年分支、自然第二次立族，存档前置见 [V1](../archive/validations/family-build-v1.md)。分支人口发布见 `economy_runtime_queries_market_building_section_lineage.inc`，冷读入口 `colonization_map_workflow.gd`，分布层 `colonization_route_layer.gd` / `decision_marker_layer.gd`，区位信息按显示帧过滤见 `scripts/rendering/family_placement_visibility.gd` 和 `tests/family/family_planning_continuity_test.gd`。地图卡避让与可见内容分别见 `scripts/ui/components/cell_hover_layout.gd`、`cell_hover_view_model.gd`，回归 `tests/ui/cell_hover_card_test.gd`、`tests/ui/cell_hover_view_model_test.gd`。贸易对端缓存见 `scripts/ui/cell_inspector/market_projection.gd` 与 `tests/game/player_ui_view_model_test.gd`。
 
 专项：`tests/family/family_build_continuation_test.gd` 测冷恢复与到期边界，`tests/family/family_reveal_perf.gd` 测独立揭幕舞台耗时。
 - 家族目录与场景：`tools/family/verify_scenarios.py`（复用 CI 的 `FAMILY_SCENARIOS` 与 `run_check`）、`tools/family/audit.py`、`tools/check_family_buff_balance.py`；`tests/family/family_{modifier_calibration,branch_base_rules,loom_shipments,market_recovery,rain_pulse,diaspora_settlement,claim_and_relocation}_test.gd`。
@@ -297,7 +297,7 @@ AI 无玩家命令对照：`tests/game/starter_settlement_soak_test.gd::_auto_ch
 
 国家 AI 性能驱动：`Project/project-keynes/tests/game/country_ai_perf.gd` 继承 `headless_perf_record.gd`；`tools/country_ai_train/benchmark.py` 绑定两者并检查年界，`compare_runs.py` 校验可比性，拒绝测试见 `test_train.py`。
 
-国家 AI 决策经验采集设计（尚未启用）：[玩家决策经验](country-ai-experience.md)。
+国家 AI 决策经验采集设计（尚未启用）：[玩家决策经验](../systems/ai/country-ai-experience.md)。
 
 国家 AI 编辑器试用：`project.godot` 的 `--country-ai-guarded` → `scripts/country/country_ai_facade.gd` → `data/country/guarded_tiny.pkml` → `world_ext_country_ai.cpp`、`country_ai_runtime.cpp`、`country_ai_model.h`、`country_ai_policy.inc`、`country_ai_core.cpp`。`world_ext_country_ai_self_test.cpp`、`tests/runtime/runtime_country_ai_test.gd`、`tools/country_ai_train/guarded_smoke.py` 及 `test_guarded_smoke.py` 检验安全否决、恢复和生效。`panel_order.py` 固定双模型顺序对照，`range_freeze.py` 登记异范围验证。
 

@@ -108,7 +108,7 @@ development 5%; redistribute missing tiers inside consumption only. Savings alon
 uses cash purchasing power. Missing cost basis scores savings zero, never full.
 Composite is capped by both subsistence (10% slack) and applicable basic living
 (20% slack). Cohort living-standard display uses actual consumption. See
-`docs/cpp-dots-runtime/satisfaction-runtime.md`. No new persistent lane or save
+`docs/systems/economy/satisfaction-runtime.md`. No new persistent lane or save
 layout; updated need tiers change the content catalog hash.
 
 ## New-world state reset (2026-11-10)

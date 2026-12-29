@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the runtime fault taxonomy in ``docs/runtime/invariants.json``.
+"""Check the runtime fault taxonomy in ``docs/systems/runtime/invariants.json``.
 
 Every failure-reason string a native runtime (``gdext/src/**/*.cpp``) can raise
 has to be registered in the invariant ledger before it ships.  An unregistered
@@ -34,7 +34,7 @@ Modes (combinable; ``--json`` replaces the human table):
                        entries are never modified.  Ids are allocated from the
                        lowest unused number of the inferred module.  Note it can
                        only ever write ``kind=unknown``: see "Known limits".
-  --write-doc          regenerate docs/runtime/invariants.md.  Output is
+  --write-doc          regenerate docs/systems/runtime/invariants.md.  Output is
                        deterministic (no timestamps, everything sorted), so
                        repeated runs are byte-identical.
   --check-cpp-ids      require every ``kind=="fatal"`` ledger reason to have an
@@ -109,8 +109,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LEDGER = "docs/runtime/invariants.json"
-DOC = "docs/runtime/invariants.md"
+LEDGER = "docs/systems/runtime/invariants.json"
+DOC = "docs/systems/runtime/invariants.md"
 SCAN_ROOT = "gdext/src"
 SCAN_SUFFIX = ".cpp"
 CPP_TABLE = "gdext/src/fault_taxonomy.h"
@@ -144,7 +144,7 @@ MODULE_KEYWORDS = (
     ("MODIFIER", ("modifier",)),
     ("FAMILY", ("family",)),
 )
-# Ledger field order (docs/plans/runtime-fault-infrastructure-plan.md §4.2).
+# Ledger field order (docs/archive/plans/runtime-fault-infrastructure-plan.md §4.2).
 FIELDS = (
     "id",
     "reason",
@@ -736,7 +736,7 @@ def render_doc(ledger: dict) -> str:
     lines = [
         "# Runtime invariant ledger",
         "",
-        "> Generated file. Do not edit by hand: edit `docs/runtime/invariants.json` and run",
+        "> Generated file. Do not edit by hand: edit `docs/systems/runtime/invariants.json` and run",
         "> `python tools/ci/check_fault_taxonomy.py --write-doc`.",
         f"> Schema `{SCHEMA}`, extracted from `{GENERATED_FROM}`.",
         "",
@@ -906,7 +906,7 @@ def check_cpp_ids(root: Path, entries: list) -> int:
 
 def parse_args(argv) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Cross-check gdext/src failure reasons against docs/runtime/invariants.json.",
+        description="Cross-check gdext/src failure reasons against docs/systems/runtime/invariants.json.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--root", type=Path, default=ROOT,
@@ -921,7 +921,7 @@ def parse_args(argv) -> argparse.Namespace:
     parser.add_argument("--bootstrap-missing", action="store_true",
                         help="register unregistered reasons as kind=unknown (append only)")
     parser.add_argument("--write-doc", action="store_true",
-                        help="regenerate docs/runtime/invariants.md")
+                        help="regenerate docs/systems/runtime/invariants.md")
     parser.add_argument("--check-cpp-ids", action="store_true",
                         help="verify kind=fatal entries have an assert_id in fault_taxonomy.h")
     parser.add_argument("--review", action="store_true",

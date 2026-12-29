@@ -283,7 +283,7 @@ func set_history(rows: Array, offset: int, has_more: bool) -> void:
 	_reader.set_history(rows, offset, has_more)
 
 
-## 让"跳章之后立刻可查"成立：一次性补齐全部章节。
+## 供完整长卷截图和检查使用。正常阅读和跳章由阅读器按需补建。
 func flush_build() -> void:
 	if _reader != null:
 		_reader.flush_build()

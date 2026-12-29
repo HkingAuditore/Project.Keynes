@@ -236,6 +236,7 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
             continue;
         }
         if (r.kind == MILITARY_INTENT_PROCURE_GOOD) { settle_purchase(r); continue; }
+        if (r.kind == MILITARY_INTENT_WAR_DEVASTATION) { settle_war_devastation(r); continue; }
         // Army personnel lane rows (contract §2.1). A row is bookkeeping only:
         // the heads were booked by Military when the intent was emitted and
         // Economy owns the lane. Whatever the outcome, the formation no longer has

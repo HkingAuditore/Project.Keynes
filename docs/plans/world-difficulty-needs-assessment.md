@@ -166,7 +166,7 @@ AI 侧今天只有三档，且**不进存档、靠环境变量覆盖**：`countr
 - 反过来，这也意味着**难度必须在 AI 目录编译前确定**，否则一个用普通编译、按简单玩的档会在 restore 时报
   `catalog_hash_mismatch`。世界难度要在 `map_country_initializer.gd:154` 调用
   `_configure_country_ai`（定义在 `:488`，内部走 `CountryAiFacade.configure`）之前就可用。
-- `docs/cpp-dots-runtime/country-ai-runtime.md` 的"模式与难度"一节要同步改成四档并写清"世界难度决定，不进环境变量"。
+- `docs/systems/ai/country-ai-runtime.md` 的"模式与难度"一节要同步改成四档并写清"世界难度决定，不进环境变量"。
 
 ## 4. 改动清单（文件级）
 
@@ -384,4 +384,4 @@ AI 侧今天只有三档，且**不进存档、靠环境变量覆盖**：`countr
    目前只证明了 1.5 倍能正常跑，没有证明 3 倍、6 倍的世界还能推进时代。
 4. 默认档改普通后，其余测试脚本的基线位移评估（§8 的 P4）：本机只跑了与本改动直接相关的四五个用例，
    全量 `run_regression_checks.py` 尚未跑。
-5. `docs/cpp-dots-runtime/country-ai-runtime.md` 的"模式与难度"一节仍写三档，需同步成四档。
+5. `docs/systems/ai/country-ai-runtime.md` 的"模式与难度"一节仍写三档，需同步成四档。

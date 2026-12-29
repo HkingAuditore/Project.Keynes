@@ -1,5 +1,10 @@
 # 俯视 360° 动漫斑驳 GPU Instanced 簇状插片草渲染方案
 
+> 状态：active
+> 关联域：rendering
+> 落地去向：完成后结论合入 `docs/systems/rendering/`
+
+
 设计方案 · 2026-12-18
 
 ---

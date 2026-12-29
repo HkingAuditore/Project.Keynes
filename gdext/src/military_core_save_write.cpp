@@ -394,7 +394,7 @@ std::vector<uint8_t> MilitaryCore::encode() const {
         w.i64(x.last_rejected_offer_day_b);
         w.i64(x.fully_occupied_since_a);
         w.i64(x.fully_occupied_since_b);
-        w.u8(5); // PKMI wars: side-specific strategy
+        w.u8(6); // PKMI v18 wars: war devastation & loot counters in account
         w.i32(x.archived_battle_q16); w.u8(x.strategy[0]); w.u8(x.strategy[1]);
         w.i32(x.archived_occupation_q16);
         w.i32(x.global_occupation_q16);

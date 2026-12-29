@@ -118,7 +118,7 @@ void fragment() { COLOR = vec4(mark, 0.0, 0.0, 1.0); }"""
 static func _check_variants(renderer: HexRenderer, check: Callable) -> void:
 	for variant in [
 		["desktop split", WATER_ONLY, "split", true],
-		["mobile medium", "#define MOBILE_QUALITY_MID\n" + WATER_ONLY, "split", true],
+		["mobile medium", "#define MOBILE_QUALITY_MID\n" + WATER_ONLY, "split", false],
 		["mobile low", "#define MOBILE_QUALITY_LOW\n" + WATER_ONLY, "split", false],
 		["Compatibility split", Water.PK_WEB_TEXTURE_BUDGET_DEFINE + WATER_ONLY, "split", false],
 		["Web compact", "", "web_min", false],

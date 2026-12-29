@@ -24,7 +24,9 @@ static func compile(context,
 		good_substitution_category_ids: PackedStringArray,
 		good_quality_levels: PackedInt32Array,
 		good_efficiencies_q16: PackedInt32Array,
-		profession_state_service_only: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+		profession_state_service_only: PackedInt32Array = PackedInt32Array(),
+		good_substitution_category_quality_levels: PackedInt32Array = PackedInt32Array(),
+		good_substitution_category_efficiency_q16: PackedInt32Array = PackedInt32Array()) -> Dictionary:
 	var progression_columns := BuildingPlacementScript.validate_building_progression_profiles(profiles)
 	if not bool(progression_columns.get("ok", false)):
 		return progression_columns
@@ -37,25 +39,15 @@ static func compile(context,
 			or good_substitution_category_offsets[0] != 0 \
 			or good_substitution_category_offsets[-1] != good_substitution_category_ids.size():
 		return {"ok": false, "reason": "good substitution category columns mismatch"}
-	var category_good_indices := {}
-	for good_idx in range(good_count):
-		if context != null:
-			await context.checkpoint("buildings")
-			if context.canceled:
-				return {"ok": false, "reason": "loading_canceled"}
-		var begin := int(good_substitution_category_offsets[good_idx])
-		var end := int(good_substitution_category_offsets[good_idx + 1])
-		if begin < 0 or end <= begin or end > good_substitution_category_ids.size():
-			return {"ok": false, "reason": "good substitution category offsets invalid"}
-		for category_edge in range(begin, end):
-			var category_id := String(good_substitution_category_ids[category_edge])
-			if category_id == "":
-				return {"ok": false, "reason": "empty good substitution category"}
-			if not category_good_indices.has(category_id):
-				category_good_indices[category_id] = PackedInt32Array()
-			var members: PackedInt32Array = category_good_indices[category_id]
-			members.append(good_idx)
-			category_good_indices[category_id] = members
+	var category_tables := BuildingPlacementScript.build_substitution_category_tables(
+		good_count, good_substitution_category_offsets, good_substitution_category_ids,
+		good_quality_levels, good_efficiencies_q16,
+		good_substitution_category_quality_levels, good_substitution_category_efficiency_q16)
+	if not bool(category_tables.get("ok", false)):
+		return category_tables
+	var category_good_indices: Dictionary = category_tables.indices
+	var category_good_qualities: Dictionary = category_tables.qualities
+	var category_good_efficiencies: Dictionary = category_tables.efficiencies
 	var resources: Array = ResourceRegistryScript.ordered().duplicate()
 	resources.sort_custom(func(a, b) -> bool: return String(a.id) < String(b.id))
 	var resource_ids := PackedStringArray()
@@ -427,7 +419,8 @@ static func compile(context,
 		var construction_candidate_error := BuildingPlacementScript._append_construction_candidates(
 			profile, good_index, category_good_indices, good_quality_levels,
 			good_efficiencies_q16, authored_candidate_offsets,
-			authored_candidate_goods, authored_candidate_efficiencies)
+			authored_candidate_goods, authored_candidate_efficiencies,
+			category_good_qualities, category_good_efficiencies)
 		if construction_candidate_error != "":
 			return {"ok": false, "reason": "%s: %s" % [construction_candidate_error, stable_id]}
 		if not authored_construction_goods.is_empty():
@@ -530,12 +523,10 @@ static func compile(context,
 				input_candidate_goods.append(int(good_index[String(profile.input_good_ids[input_idx])]))
 				input_candidate_efficiencies.append(Q16_ONE)
 			else:
-				var category_members: PackedInt32Array = category_good_indices.get(
-					category_id, PackedInt32Array())
-				for good_idx in category_members:
-					if int(good_quality_levels[good_idx]) >= min_level:
-						input_candidate_goods.append(good_idx)
-						input_candidate_efficiencies.append(int(good_efficiencies_q16[good_idx]))
+				BuildingPlacementScript.append_category_input_candidates(category_id, min_level,
+					category_good_indices, category_good_qualities, category_good_efficiencies,
+					good_quality_levels, good_efficiencies_q16, input_candidate_goods,
+					input_candidate_efficiencies)
 				if input_candidate_offsets[-1] == input_candidate_goods.size():
 					return {"ok": false, "reason": "building input category has no candidates: %s" % stable_id}
 			input_candidate_offsets.append(input_candidate_goods.size())

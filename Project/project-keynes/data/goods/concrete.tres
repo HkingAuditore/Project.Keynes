@@ -9,6 +9,7 @@ display_name = "混凝土"
 semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"concrete"
 substitution_category_ids = PackedStringArray("concrete", "industrial_construction")
+substitution_category_quality_levels = {"industrial_construction": 2}
 technology_tags = PackedStringArray("industry.construction", "tech.hydraulic_engineering")
 default_price = 22000
 reference_max_price = 1100000

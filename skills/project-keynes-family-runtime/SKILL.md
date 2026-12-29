@@ -14,12 +14,12 @@ changing country identity, migration, treasury, or restore ordering.
 
 Read the current source before editing:
 
-- Read `docs/cpp-dots-runtime/notable-family-runtime.md` completely for the authoritative model.
+- Read `docs/systems/economy/notable-family-runtime.md` completely for the authoritative model.
   Behavior preferences and FamilyEffect remain two pipes: conditions reuse Effect IR but freeze into
   CSR at `FAMILY_COMMIT`; conserved rewards are Economy opcodes, never Modifier stats.
-- Read `docs/cpp-dots-runtime/notable-person-runtime.md` completely when important people, names,
+- Read `docs/systems/economy/notable-person-runtime.md` completely when important people, names,
   jobs, wealth, demand, lifecycle, queries, or PKEC v41 are in scope.
-- Read `docs/cpp-dots-runtime/satisfaction-runtime.md` when branch `satisfaction_q16`, the
+- Read `docs/systems/economy/satisfaction-runtime.md` when branch `satisfaction_q16`, the
   promotion gate, or social-pressure events are in scope. Branch satisfaction is the
   population-weighted composite of member cohorts; it gates **promotion only** (a branch whose
   members live in the bottom pressure bands cannot rise) and never blocks decline. The
@@ -355,7 +355,7 @@ development 5%; redistribute missing tiers inside consumption only. Savings alon
 uses cash purchasing power. Missing cost basis scores savings zero, never full.
 Composite is capped by both subsistence (10% slack) and applicable basic living
 (20% slack). Cohort living-standard display uses actual consumption. See
-`docs/cpp-dots-runtime/satisfaction-runtime.md`. No new persistent lane or save
+`docs/systems/economy/satisfaction-runtime.md`. No new persistent lane or save
 layout; updated need tiers change the content catalog hash.
 
 ## Player-reviewed branch splits (2026-10-17)

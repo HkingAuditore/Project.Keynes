@@ -6,6 +6,7 @@ const ModifierFacadeScript = preload("res://scripts/modifier/modifier_facade.gd"
 const TriggerFacadeScript = preload("res://scripts/trigger/trigger_facade.gd")
 const CountryFacadeScript = preload("res://scripts/country/country_facade.gd")
 const EconomyFacadeScript = preload("res://scripts/economy/economy_facade.gd")
+const Dawn = preload("res://scripts/game/dawn_chapters.gd")
 const IdeologyFacadeScript = preload("res://scripts/ideology/ideology_facade.gd")
 const StarterSettlementBootstrapScript = preload("res://scripts/economy/starter_settlement_bootstrap.gd")
 const EconomyTestBootstrapScript = preload("res://scripts/economy/economy_test_bootstrap.gd")
@@ -160,6 +161,11 @@ func _setup_economy_runtime(map: MapData, cfg: MapConfig, scheduler_profile) -> 
 		_generator._economy_facade.native_catalog(), seed_value)
 	if bool(ideology_configured.get("ok", false)):
 		_generator._ideology_facade = ideology_facade
+		if Dawn.is_dawn(_generator._gameplay_start_context.get("config", {}).get("base", {})):
+			for handle in _gameplay_player_country_handles():
+				var grant: Dictionary = ideology_facade.grant_free_draw(handle, 1, 1, 1)
+				if not grant.get("ok", false):
+					push_error("[dawn] 立族理念抽取未能入队：%s" % grant)
 	else:
 		push_error("[ideology] configure failed: %s" % String(
 			ideology_configured.get("reason", "unknown")))
@@ -716,6 +722,14 @@ func _build_gameplay_country_packet() -> Dictionary:
 				continue
 			seen_technology[technology_index] = true
 			technology_indices.append(technology_index)
+		# 战役预设提供和平期可服役的征召兵，军团编组仍需战团组织。
+		if start.get("is_player", false) and Dawn.is_dawn(config.get("base", {})):
+			var conscription := (catalog.technology_ids as PackedStringArray).find("tech.military.conscription")
+			if conscription < 0:
+				return {}
+			if not seen_technology.has(conscription):
+				technology_indices.append(conscription)
+				seen_technology[conscription] = true
 		if technology_indices.is_empty():
 			return {}
 		for technology_index in technology_indices:

@@ -22,7 +22,15 @@ const HoverCardScene := preload("res://scenes/ui/building_hover_card.tscn")
 ## 未收到提交回执时的兜底解锁时间。
 const PENDING_SECONDS := 1.2
 const BUILD_COUNTS = preload("res://scripts/game/player_command_validation.gd").CONSTRUCTION_COUNTS
-const SCOPES := ["overview", "owned", "buildable", "pending"]
+const SCOPES := [
+	"overview",
+	"owned",
+	"buildable",
+	"pending",
+	"loss",
+	"short_staff",
+	"upgradeable",
+]
 const CARD_WIDTH := 118.0
 const NARROW_FILTER_STACK_WIDTH := 560.0
 const SEARCH_SHOW_THRESHOLD := 12
@@ -94,7 +102,7 @@ func _ready() -> void:
 	_install_macro_toggle()
 	resized.connect(_sync_narrow_header_layout)
 	_sync_narrow_header_layout()
-	for label in ["全部", "已建造", "可建造", "在建中"]:
+	for label in ["全部", "已建造", "可建造", "在建中", "亏损中", "缺岗/停工", "可升级/已过时"]:
 		_scope.add_item(label)
 	_scope.item_selected.connect(func(index: int) -> void:
 		page_requested.emit(SCOPES[index], _search.text, _current_sort(), 0))
@@ -225,7 +233,9 @@ func _apply_model() -> bool:
 	_apply_header(_model.get("header", {}))
 	var sector := String(_model.get("sector", ""))
 	_scope.visible = _model.get("overview", false)
-	_scope.select(SCOPES.find(sector))
+	var scope_idx := SCOPES.find(sector)
+	if scope_idx >= 0:
+		_scope.select(scope_idx)
 	_apply_sectors(_model.get("sectors", []), "overview" if _scope.visible else sector)
 	_apply_sorts(_model.get("sorts", []), String(_model.get("sort", "recommended")))
 	var items: Array = _model.get("items", [])
@@ -577,7 +587,7 @@ func _on_demolition_requested(building_id: StringName, owner: int) -> void:
 		_request_serial += 1
 		_pending_ids[key] = _request_serial
 		build_requested.emit({"op": "state.demolish", "cell_idx": _model.cell,
-			"building_id": building_id, "military_index": military_index, "count": 1})
+			"building_id": building_id, "military_index": military_index, "count": build_count})
 		_schedule_release(key)
 		return
 	if owner < 0:

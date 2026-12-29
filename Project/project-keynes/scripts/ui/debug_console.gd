@@ -585,7 +585,7 @@ func _format_gm_confirmation(checked: Dictionary) -> String:
 	var day := int(args.get("day", _gm_current_day() + 1))
 	lines.append("目标：%s" % ("玩家国库" if checked.get("command_id", "") == "economy.mint_to_treasury"
 		else _gm_command_target(args)))
-	lines.append("生效日：第 %d 游戏日" % day)
+	lines.append("生效日：%s" % WorldClock.date_text_for_day(day))
 	return "\n".join(lines)
 
 

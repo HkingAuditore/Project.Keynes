@@ -7,6 +7,7 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     // country views, even if its shape and generation numbers happen to match.
     _country_availability_cache.invalidate();
     _country_territory_cache.invalidate();
+    _migration_distance_cache = {};
     _local_factors.valid = false;
     _local_factors.values.clear();
     _local_factors.cell_flags.clear();

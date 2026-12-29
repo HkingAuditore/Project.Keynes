@@ -265,7 +265,7 @@ transaction omitted by PKID.
 
 Permanent, stateless cell effects do **not** create per-cell Effect instances. They
 contribute to a read-only derived layer inside `ModifierRuntime`. This section is the
-contract; the reasoning lives in `docs/plans/ideology-review/22-*` and the evidence in
+contract; the reasoning lives in `docs/archive/plans/ideology-review/22-*` and the evidence in
 `artifacts/ideology-cell-layer/`.
 
 ### Backend decision (I01: one program, one backend)

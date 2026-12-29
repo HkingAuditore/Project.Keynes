@@ -105,7 +105,9 @@ func _rules(row: Dictionary, d: Dictionary, subjects: Dictionary, reset: bool) -
 			link.pressed.connect(subject_requested.emit.bind(kind, id, link))
 	if hidden > 0:
 		_label(row.extra).text = "%d 项尚未公开" % hidden
-	if d.get("cumulative", false):
+	if int(d.get("metric_type", -1)) == Catalog.MetricType.NATIONAL_OUTPUT:
+		_label(row.extra).text = "按全国所有建筑的实际产出 ÷ 生产周期合计；仅全国市场模式下累计，未完成前中断会重置连续天数。"
+	elif d.get("cumulative", false):
 		_label(row.extra).text = "中断保留进度。达到门槛的 2、3、4 倍时，按对应倍数累计，最高 4 倍。"
 	elif int(d.get("duration_days", 1)) > 1:
 		_label(row.extra).text = "未完成前，达标中断会重置连续天数。"

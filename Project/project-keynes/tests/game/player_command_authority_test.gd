@@ -343,6 +343,34 @@ func _run() -> void:
 		and _receipts.get(first_remove.sequence, {}).get("result", {}).get("ok", false)
 		and _receipts.get(second_remove.sequence, {}).get("result", {}).get("ok", false)
 		and _construction_count(build_type) == before_repeat - 2)
+	for bad_count in [0, 2, -1, 10.0, "10", true]:
+		var bad_submit: Dictionary = _military.submit([{"op": "state.demolish", "country": _ours,
+			"cell": _capital, "unit_to": barracks, "count": bad_count, "effective_day": _day() + 1}])
+		var bad_rejected: Array = bad_submit.get("rejected", [])
+		_expect("native state.demolish rejects bad count %s" % var_to_str(bad_count),
+			not bool(bad_submit.get("ok", false)) and String(bad_submit.get("code", "")) == "command_bad_count"
+			and bad_rejected.size() == 1 and String(bad_rejected[0].get("reason", "")) == "command_bad_count")
+	var completed_before_bulk := int(_building_view.building_counts_by_type[build_type])
+	_expect("remaining completed barracks exist before bulk demolish", completed_before_bulk > 1)
+	var bulk_demolish := _issue(&"military.state.demolish",
+		{"cell": _capital, "building": barracks, "count": 10})
+	await _advance(int(bulk_demolish.effective_day))
+	var bulk_removed: Dictionary = _receipts.get(int(bulk_demolish.sequence), {}).get("result", {})
+	var completed_after_bulk := int(_building_view.building_counts_by_type[build_type])
+	_expect("bulk military demolition removes up to 10 completed buildings",
+		bulk_removed.get("ok", false) and bulk_removed.get("settled_day") == bulk_demolish.effective_day
+		and completed_after_bulk == maxi(0, completed_before_bulk - 10))
+	if completed_after_bulk > 0:
+		var clamped_demolish := _issue(&"military.state.demolish",
+			{"cell": _capital, "building": barracks, "count": 10})
+		await _advance(int(clamped_demolish.effective_day))
+		var clamped_removed: Dictionary = _receipts.get(int(clamped_demolish.sequence), {}).get("result", {})
+		_expect("bulk military demolition clamps to remaining completed buildings",
+			clamped_removed.get("ok", false) and int(_building_view.building_counts_by_type[build_type]) == 0)
+	var absent_bulk := _issue(&"military.state.demolish",
+		{"cell": _capital, "building": barracks, "count": 10})
+	await _advance(int(absent_bulk.effective_day))
+	_rejected(absent_bulk, "demolish_state_building_absent")
 	await _check_civil_demolition()
 	await _check_edit_and_identity()
 

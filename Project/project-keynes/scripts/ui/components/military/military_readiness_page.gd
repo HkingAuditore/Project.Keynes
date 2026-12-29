@@ -187,6 +187,15 @@ func _layout() -> void:
 	_school.visible = _view.is_empty() or roomy
 	_barracks_box.visible = _view == "barracks"
 	_rules_area.visible = _view == "rules"
+	for line in _barracks.get_children():
+		_layout_barracks_row(line, narrow)
+
+
+func _layout_barracks_row(line: HBoxContainer, narrow: bool) -> void:
+	line.add_theme_constant_override("separation", 6 if narrow else 10)
+	(line.get_child(0) as Control).custom_minimum_size.x = 104.0 if narrow else 150.0
+	(line.get_child(1) as Control).custom_minimum_size.x = 106.0 if narrow else 150.0
+	(line.get_child(3) as Control).custom_minimum_size.x = 76.0 if narrow else 96.0
 
 
 func _current() -> int:
@@ -352,12 +361,15 @@ func _show_barracks_rows(snap: Dictionary) -> void:
 			var place := Kit.button("")
 			place.flat = true
 			place.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			place.clip_text = true
+			place.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			place.custom_minimum_size.x = 150
 			place.pressed.connect(func(): cell_requested.emit(cell))
 			line.add_child(place)
 			line.add_child(Kit.column(Kit.new_label("", Kit.BODY, Kit.INK), 150))
 			var status := Kit.new_label("", Kit.BODY, Kit.MUTED)
 			status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			line.add_child(status)
 			var pause := Kit.button("")
 			pause.pressed.connect(func():
@@ -365,6 +377,7 @@ func _show_barracks_rows(snap: Dictionary) -> void:
 				_send("barracks_%d" % cell, on, &"military.barracks.pause", {"cell": cell, "paused": on})
 				_show())
 			line.add_child(pause)
+			_layout_barracks_row(line, size.x < 760.0 or ViewportProfile.is_portrait(self))
 			return line,
 		func(line: Control, cell: int):
 			var row: Dictionary = rows[cell]

@@ -29,7 +29,11 @@ const EXECUTION_CONTRACT_PROVIDER_ID := ArchiveContract.EXECUTION_CONTRACT_PROVI
 const EXECUTION_CONTRACT_PAYLOAD_CODE := ArchiveContract.EXECUTION_CONTRACT_PAYLOAD_CODE
 const EXECUTION_CONTRACT_MANIFEST_CODE := ArchiveContract.EXECUTION_CONTRACT_MANIFEST_CODE
 
-var _repository = SaveRepositoryScript.new()
+const DawnChapters = preload("res://scripts/game/dawn_chapters.gd")
+var dawn_profile := ""
+var dawn_source := ""
+var _ordinary_repository = SaveRepositoryScript.new()
+var _repository = _ordinary_repository
 var _runtime_host: Node  # 具体宿主和生成器类型会让菜单提前加载整套世界脚本。
 var _world_clock: WorldClock
 var _player_controller
@@ -59,6 +63,37 @@ func _ready() -> void:
 	var settings_callback := Callable(self, "_on_settings_changed")
 	if not gs.settings_changed.is_connected(settings_callback):
 		gs.settings_changed.connect(settings_callback)
+
+
+func dawn_repository(profile: String):
+	if profile.is_empty():
+		return _ordinary_repository
+	assert(profile in ["campaign", "practice"] or profile in DawnChapters.CHECKPOINTS)
+	return SaveRepositoryScript.new(_ordinary_repository._save_dir.path_join("dawn").path_join(profile))
+
+
+func dawn_slots(profile: String) -> Array:
+	return _filter_compatible_slots(dawn_repository(profile).list_slots())
+
+
+func use_dawn_profile(profile: String, source := "") -> bool:
+	if _busy or profile not in ["", "campaign", "practice"]:
+		return false
+	if not source.is_empty():
+		if profile.is_empty() or source.trim_prefix("checkpoint/") not in DawnChapters.CHECKPOINTS:
+			return false
+		if profile == "campaign" and not source.begins_with("checkpoint/"):
+			return false
+	_repository = dawn_repository(profile)
+	dawn_profile = profile
+	dawn_source = source
+	return true
+
+
+func save_dawn_checkpoint(chapter: int) -> Dictionary:
+	if dawn_profile != "campaign" or chapter < 0 or chapter >= DawnChapters.CHECKPOINTS.size():
+		return _result(false, "invalid_chapter", "无法保存该章节。")
+	return await _save("autosave", "dawn_checkpoint", dawn_repository(DawnChapters.CHECKPOINTS[chapter]))
 
 
 func list_slots() -> Array:
@@ -265,7 +300,14 @@ func prepare_load(slot_id: String) -> Dictionary:
 		return _provider_registration_error
 	if _busy:
 		return _result(false, "save_busy", "已有存档请求正在处理。")
-	var container: Dictionary = _repository.load_slot(slot_id)
+	# 章首快照只作为载入来源，后续写入归当前战役。
+	var source = _repository
+	if dawn_source.begins_with("checkpoint/"):
+		source = dawn_repository(dawn_source.trim_prefix("checkpoint/"))
+	elif dawn_source in DawnChapters.CHECKPOINTS:
+		source = SaveRepositoryScript.new("res://data/world/dawn/" + dawn_source)
+	dawn_source = ""
+	var container: Dictionary = source.load_slot(slot_id)
 	if not bool(container.get("ok", false)):
 		return container
 	var manifest = container.header.get("provider_manifest", [])
@@ -387,7 +429,8 @@ func apply_pending_view(map: MapData) -> void:
 	_pending_view.clear()
 
 
-func _save(slot_id: String, reason: String) -> Dictionary:
+func _save(slot_id: String, reason: String, destination = null) -> Dictionary:
+	var repository = _repository if destination == null else destination
 	if not _provider_registration_error.is_empty():
 		return _provider_registration_error
 	if _busy:
@@ -395,7 +438,7 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 	var generation := _runtime_generation
 	if not _session_active(generation):
 		return _result(false, "save_runtime_missing", "游戏尚未就绪。")
-	var change: Dictionary = _repository.begin_slot_change(slot_id, false)
+	var change: Dictionary = repository.begin_slot_change(slot_id, false)
 	if not change.ok:
 		return change
 	var capture: Dictionary = _runtime_host.begin_state_capture()
@@ -453,7 +496,7 @@ func _save(slot_id: String, reason: String) -> Dictionary:
 	var frozen_sections := SaveSections.freeze_sections(collected.sections)
 	if background_write:
 		_restore_clock_mode(was_paused, previous_speed, generation)
-	var result: Dictionary = await _repository.write_frozen_slot(get_tree(), slot_id, header,
+	var result: Dictionary = await repository.write_frozen_slot(get_tree(), slot_id, header,
 		frozen_sections, collected.get("provider_hash_payloads", []), background_write)
 	if not background_write:
 		_restore_clock_mode(was_paused, previous_speed, generation)

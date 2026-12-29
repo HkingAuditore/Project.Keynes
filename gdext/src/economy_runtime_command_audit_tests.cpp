@@ -128,6 +128,68 @@ bool EconomyTargetSelectorTests::run_personnel_receipts(std::string &error) {
 #include "economy_runtime_personnel_receipt_test.inc"
 #include "economy_runtime_military_ack_pressure_test.inc"
     }
+    // Era advancement population must include embarked army personnel owned by
+    // the country (both total population and profession breakdown) without
+    // bleeding other countries' or inactive lanes.
+    {
+        auto era_fixture = std::make_unique<NativeEconomyRuntime>();
+        auto &rt = *era_fixture;
+        constexpr uint64_t country_a = 0x100000001ULL;
+        constexpr uint64_t country_b = 0x100000002ULL;
+        rt._configured = true;
+        rt._bootstrapped = true;
+        rt._cell_count = 2;
+        rt._epoch_country_handles = {country_a, country_b};
+        rt._epoch_cell_country = {0, 1};
+        rt._profession_ids = {"unemployed", "soldier"};
+        rt._signatures.resize(2);
+        rt._signatures[0].profession_id = 0;
+        rt._signatures[1].profession_id = 1;
+        auto &pop = rt.population_store();
+        pop.clear(2);
+        const int32_t slot_a = pop.allocate_slot(0, 0);
+        if (!expect(slot_a >= 0, "era_army_pop_slot_a")) return false;
+        pop.population.write_scalar(slot_a, 100);
+        auto &armies = rt._army_personnel;
+        const int32_t a1 = armies.ensure(0x100000010ULL);
+        const int32_t a2 = armies.ensure(0x100000011ULL);
+        const int32_t b1 = armies.ensure(0x100000012ULL);
+        const int32_t zero_row = armies.ensure(0x100000013ULL);
+        if (!expect(a1 >= 0 && a2 >= 0 && b1 >= 0 && zero_row >= 0, "era_army_pop_rows")) return false;
+        armies.country_handle[a1] = country_a;
+        armies.profession_id[a1] = 1;
+        armies.signature_id[a1] = 1;
+        armies.population[a1] = 50;
+        // Fallback to signature_id when profession_id is unset.
+        armies.country_handle[a2] = country_a;
+        armies.profession_id[a2] = -1;
+        armies.signature_id[a2] = 1;
+        armies.population[a2] = 25;
+        // Foreign army on country A's cell still belongs to country B.
+        armies.country_handle[b1] = country_b;
+        armies.cell[b1] = 0;
+        armies.profession_id[b1] = 1;
+        armies.signature_id[b1] = 1;
+        armies.population[b1] = 70;
+        // Zero-pop lane must be ignored.
+        armies.country_handle[zero_row] = country_a;
+        armies.profession_id[zero_row] = 1;
+        armies.population[zero_row] = 0;
+
+        const godot::Dictionary sum_a = rt.era_advancement_economy_summary(static_cast<int64_t>(country_a));
+        const godot::PackedInt64Array prof_a = sum_a.get("profession_population", godot::PackedInt64Array());
+        if (!expect(bool(sum_a.get("ok", false)) &&
+                    int64_t(sum_a.get("population", -1)) == 175 &&
+                    prof_a.size() == 2 && prof_a[0] == 100 && prof_a[1] == 75,
+                    "era_army_pop_country_a_mismatch")) return false;
+
+        const godot::Dictionary sum_b = rt.era_advancement_economy_summary(static_cast<int64_t>(country_b));
+        const godot::PackedInt64Array prof_b = sum_b.get("profession_population", godot::PackedInt64Array());
+        if (!expect(bool(sum_b.get("ok", false)) &&
+                    int64_t(sum_b.get("population", -1)) == 70 &&
+                    prof_b.size() == 2 && prof_b[0] == 0 && prof_b[1] == 70,
+                    "era_army_pop_country_b_mismatch")) return false;
+    }
     return true;
 }
 

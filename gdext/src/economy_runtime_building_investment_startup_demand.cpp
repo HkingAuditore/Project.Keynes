@@ -1,6 +1,7 @@
 #include "economy_runtime.h"
 #include "economy_runtime_building_investment_internal.h"
 #include "economy_cost_probe.h"
+#include "parallel_dispatcher.h"
 #include "runtime_switch_registry.h"
 #include <algorithm>
 #include <array>

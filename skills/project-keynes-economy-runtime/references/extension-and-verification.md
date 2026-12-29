@@ -109,7 +109,7 @@ Update as applicable:
 - `docs/architecture/development-guide.md`: byte schema and migration.
 - `docs/architecture/current-state.md`: ACTIVE/PROBE/default and blockers.
 - `docs/architecture/current-state.md`, `docs/architecture/current-state.md`, bridge and diagnostics docs.
-- `scripts/economy/MODULE.md`, `references/system-map.md`, performance charter.
+- `scripts/economy/MODULE.md`, `docs/archive/reports/system-map-legacy.md`, performance charter.
 
 Run `git diff --check` and use `rg` to ensure retired per-cell goods fields or stale default-cadence
 claims remain only in explicit migration/history text.

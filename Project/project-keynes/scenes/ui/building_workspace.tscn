@@ -146,7 +146,7 @@ theme_type_variation = &"PKDossierChip"
 
 [node name="Scope" type="OptionButton" parent="Margin/Body/SortRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(104, 34)
+custom_minimum_size = Vector2(128, 34)
 layout_mode = 2
 size_flags_horizontal = 10
 clip_text = true

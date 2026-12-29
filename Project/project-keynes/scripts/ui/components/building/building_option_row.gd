@@ -176,7 +176,7 @@ func _apply_output(row: Dictionary) -> void:
 		_output_icon.set_semantic(&"economy.building")
 		if kind == "toggle_rank":
 			_output.text = "%d 种作物" % crop_count if crop_count > 1 else "%d 种做法" % variant_count
-		elif kind == "toggle_crop":
+		elif kind == "toggle_crop" or kind == "toggle_chain":
 			_output.text = "%d 种做法" % variant_count
 		else:
 			_output.text = ""
@@ -237,8 +237,15 @@ func _apply_status(row: Dictionary) -> void:
 
 func _apply_group_hint(row: Dictionary) -> void:
 	if not _is_group():
-		_group_hint.visible = false
-		_group_hint.text = ""
+		var target := String(row.get("upgrade_target_name", ""))
+		if bool(row.get("obsolete", false)) and int(row.get("existing_count", 0)) > 0 \
+				and not target.is_empty():
+			_group_hint.text = "可升 %s" % target
+			_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_BRASS)
+			_group_hint.visible = true
+		else:
+			_group_hint.visible = false
+			_group_hint.text = ""
 		return
 	var opened := bool(_fold_action.get("expanded", false))
 	if opened:
@@ -246,9 +253,17 @@ func _apply_group_hint(row: Dictionary) -> void:
 		_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_VERDIGRIS)
 	else:
 		var fold: Dictionary = row.get("fold", {})
-		var labels: PackedStringArray = fold.get("crop_labels", PackedStringArray())
-		_group_hint.text = " · ".join(labels) if not labels.is_empty() else "向右展开"
-		_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
+		var custom_hint := String(fold.get("hint_text", ""))
+		if not custom_hint.is_empty():
+			_group_hint.text = custom_hint
+			var tone := String(fold.get("hint_tone", "muted"))
+			var color := UITokens.DOSSIER_OXBLOOD if tone == "risk" else \
+				(UITokens.DOSSIER_BRASS if tone == "warn" else UITokens.DOSSIER_INK_MUTED)
+			_group_hint.add_theme_color_override("font_color", color)
+		else:
+			var labels: PackedStringArray = fold.get("crop_labels", PackedStringArray())
+			_group_hint.text = " · ".join(labels) if not labels.is_empty() else "向右展开"
+			_group_hint.add_theme_color_override("font_color", UITokens.DOSSIER_INK_MUTED)
 	_group_hint.visible = true
 
 
@@ -287,7 +302,7 @@ func _fold_tooltip_text() -> String:
 		return "收起%s" % _name.text
 	if kind == "toggle_rank":
 		return "向右展开%s（%d 种作物）" % [_name.text, int(_fold_action.get("crop_count", 0))]
-	if kind == "toggle_crop":
+	if kind == "toggle_crop" or kind == "toggle_chain":
 		return "向右展开%s（%d 种做法）" % [_name.text, int(_fold_action.get("variant_count", 1))]
 	return "展开%s" % _name.text
 
@@ -304,14 +319,13 @@ func _demolish_count() -> int:
 	var existing := int(_row_data.get("existing_count", 0))
 	if existing <= 0:
 		return 0
-	if _is_military():
-		return 1
 	return mini(maxi(1, int(_row_data.get("build_count", 1))), existing)
 
 
 func _demolish_tooltip_text() -> String:
 	if _is_military():
-		return "拆除一座%s（不返还建材）" % _name.text
+		var count := maxi(1, _demolish_count())
+		return "拆除 %d 座%s（不返还建材）" % [count, _name.text] if count > 1 else "拆除一座%s（不返还建材）" % _name.text
 	if int(_row_data.get("demolition_owner", -1)) < 0:
 		return "请在建筑档案中选择业主后拆除"
 	var count := maxi(1, _demolish_count())

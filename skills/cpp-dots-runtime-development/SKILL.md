@@ -68,7 +68,7 @@ rg -n "path=|gdext|gdscript|native_ms|compute_ms|flush|sync|fallback" Project\pr
 
 Put simulation decisions, calculations, and writes on the background executor. It owns
 player-choice waits. The foreground reads published data, forwards requests, and renders.
-Use [current state](../../../docs/architecture/current-state.md) to identify migration gaps
+Use [current state](../../docs/architecture/current-state.md) to identify migration gaps
 and compatibility paths before changing an existing entry point.
 
 - Godot handles requests, presentation, and object operations. Existing GDScript simulation orchestration is a compatibility boundary to migrate.

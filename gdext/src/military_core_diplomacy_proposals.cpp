@@ -315,13 +315,38 @@ int64_t MilitaryCore::gift_cost(int32_t from, int32_t tier) const {
     return units * MILITARY_MONEY_SCALE; // whole currency units, 0 without income
 }
 
+// Cap a gift at the receiver's annual revenue so rich givers never pay past
+// the maximum goodwill gain. Unknown receiver income keeps the giver's tier.
+int64_t MilitaryCore::gift_cost(int32_t from, int32_t to, int32_t tier) const {
+    const int64_t raw = gift_cost(from, tier);
+    if (raw <= 0) return 0;
+    const int64_t receiver_income = annual_revenue_q16(to);
+    if (receiver_income <= 0) return raw;
+    const int64_t cap_units = std::max<int64_t>(1, receiver_income / MILITARY_MONEY_SCALE);
+    return std::min(raw, cap_units * MILITARY_MONEY_SCALE);
+}
+
 // Measured against the receiver's income: the same purse impresses a small
-// country more. Each further gift inside a year is worth half the last one.
+// country more. When the receiver has no annual tax window yet, fall back to
+// the giver's income so a 1-coin floor does not instantly max out goodwill.
+// Each further gift inside a year is worth half the last one.
 int32_t MilitaryCore::gift_gain(int32_t from, int32_t to, int64_t amount, int64_t day) const {
     if (amount <= 0) return 0;
-    const int64_t income = std::max<int64_t>(MILITARY_MONEY_SCALE, annual_revenue_q16(to));
-    const int64_t share_bp = mul_div(std::min(amount, income), 10000, income);
-    const int32_t full = (int32_t)std::clamp<int64_t>(2 + share_bp / 50, 3, 20);
+    const int64_t receiver_income = annual_revenue_q16(to);
+    const int64_t income = std::max<int64_t>(MILITARY_MONEY_SCALE,
+                                             receiver_income > 0 ? receiver_income : annual_revenue_q16(from));
+    const int64_t share_bp = amount >= income ? 10000 : mul_div(amount, 10000, income);
+    int64_t raw = 0;
+    if (share_bp <= 500) {
+        raw = 2 + share_bp / 50;                     // 0..5%   -> 2..12
+    } else if (share_bp <= 1500) {
+        raw = 12 + (share_bp - 500) / 100;           // 5..15%  -> 12..22
+    } else if (share_bp <= 5000) {
+        raw = 22 + (share_bp - 1500) / 700;          // 15..50% -> 22..27
+    } else {
+        raw = 27 + (share_bp - 5000) / 1600;         // 50..100% -> 27..30
+    }
+    const int32_t full = (int32_t)std::clamp<int64_t>(raw, 3, DIPLOMACY_GIFT_MAX_GAIN);
     const auto *row = find_diplo_directed(country_handle_for_slot(from), country_handle_for_slot(to));
     if (!row || row->last_gift_day < 0 || day - row->last_gift_day >= DIPLOMACY_GIFT_MEMORY_DAYS) return full;
     return std::max(1, full >> std::min<int32_t>(row->gift_streak, 5));

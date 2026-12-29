@@ -13,6 +13,7 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 	var stable_ids = page.get("building_stable_ids", PackedStringArray())
 	var names = page.get("building_display_names", stable_ids)
 	var sectors = page.get("economic_sectors", PackedInt32Array())
+	var kinds = page.get("building_kinds", PackedInt32Array())
 	var reason_count := int(page.get("rejection_reason_count", EconomyDossierViewModel.REJECTION_CATEGORY.size()))
 	var rejections = page.get("rejection_units", PackedInt64Array())
 	for row in range((page.get("type_indices", PackedInt32Array())).size()):
@@ -23,7 +24,8 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 		var maintenance := EconomyDossierViewModel._at(page.get("maintenance_per_day", []), row)
 		var tax := EconomyDossierViewModel._at(page.get("business_tax_per_day", []), row)
 		var support := EconomyDossierViewModel._at(page.get("producer_support_per_day", []), row)
-		var profit := revenue + support - input_cost - wages_paid - maintenance - tax
+		var total_income := revenue + support
+		var profit := total_income - input_cost - wages_paid - maintenance - tax
 		var required := EconomyDossierViewModel._at(page.get("jobs_required", []), row)
 		var filled := EconomyDossierViewModel._at(page.get("jobs_filled", []), row)
 		var output := EconomyDossierViewModel._at(page.get("output_per_day", []), row)
@@ -37,11 +39,15 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 				top_count = count
 				top_reason = reason
 		var sector := int(EconomyDossierViewModel._at(sectors, row))
+		var building_kind := int(EconomyDossierViewModel._at(kinds, row)) if row < kinds.size() else -1
+		var is_service := building_kind == 2
 		rows.append({
 			"id": int(EconomyDossierViewModel._at(page.get("type_indices", []), row)),
 			"stable_id": String(stable_ids[row]) if row < stable_ids.size() else "",
 			"name": String(names[row]) if row < names.size() else "",
 			"sector": sector,
+			"kind": building_kind,
+			"is_service": is_service,
 			"sector_name": String(EconomyDossierViewModel.SECTORS[sector].name) if sector >= 0 and sector < EconomyDossierViewModel.SECTORS.size() else "",
 			"color": EconomyDossierViewModel.SECTORS[sector].color if sector >= 0 and sector < EconomyDossierViewModel.SECTORS.size() else UITokens.FAMILY_BRASS,
 			"units": EconomyDossierViewModel._at(page.get("units", []), row),
@@ -54,7 +60,7 @@ static func industry_model(owner: EconomyDossierViewModel, sector_filter: int) -
 			"maintenance": (maintenance + tax) / EconomyDossierViewModel.MONEY_SCALE,
 			"support": support / EconomyDossierViewModel.MONEY_SCALE,
 			"profit": profit / EconomyDossierViewModel.MONEY_SCALE,
-			"margin": clampf(profit / revenue, -1.0, 1.0) if revenue > 0.0 else (-1.0 if profit < 0.0 else 0.0),
+			"margin": clampf(profit / total_income, -1.0, 1.0) if total_income > 0.0 else (-1.0 if profit < 0.0 else 0.0),
 			"fill_rate": filled / required if required > 0.0 else 1.0,
 			"jobs_required": required,
 			"arrears_rate": maxf(0.0, wages_due - wages_paid) / wages_due if wages_due > 0.0 else 0.0,

@@ -725,15 +725,17 @@ func _audit(catalog: Dictionary) -> void:
 		substitution_category_offsets.size() == goods.size() + 1 and
 		substitution_category_offsets[0] == 0 and
 		substitution_category_offsets[-1] == substitution_category_ids.size())
-	_expect("one prime mover can serve several recipe-specific roles",
-		_good_has_substitution_category(goods, substitution_category_offsets,
-			substitution_category_ids, "steam_engines", "prime_mover") and
-		_good_has_substitution_category(goods, substitution_category_offsets,
-			substitution_category_ids, "steam_engines", "industrial_prime_mover") and
-		_good_has_substitution_category(goods, substitution_category_offsets,
-			substitution_category_ids, "steam_engines", "agricultural_prime_mover") and
-		not _good_has_substitution_category(goods, substitution_category_offsets,
-			substitution_category_ids, "electric_motor", "agricultural_prime_mover"))
+	var substitution_role_qualities: PackedInt32Array = catalog.get("good_substitution_category_quality_levels")
+	var substitution_role_efficiencies: PackedInt32Array = catalog.get("good_substitution_category_efficiency_q16")
+	_expect("per-role quality and efficiency columns align with substitution categories",
+		substitution_role_qualities.size() == substitution_category_ids.size() and
+		substitution_role_efficiencies.size() == substitution_category_ids.size())
+	_expect("logs carry distinct efficiency in solid_fuel vs primitive_construction",
+		_good_substitution_role_efficiency(goods, substitution_category_offsets,
+			substitution_category_ids, substitution_role_efficiencies, "logs", "solid_fuel") == 36045 and
+		_good_substitution_role_efficiency(goods, substitution_category_offsets,
+			substitution_category_ids, substitution_role_efficiencies, "logs", "primitive_construction") == 65536)
+	_audit_substitution_role_differentiation(catalog)
 	_expect("potatoes share the starch staple role without being labelled a cereal",
 		_good_has_substitution_category(goods, substitution_category_offsets,
 			substitution_category_ids, "potatoes", "starchy_staple") and
@@ -1314,6 +1316,56 @@ func _good_has_substitution_category(goods: PackedStringArray, offsets: PackedIn
 		if String(categories[edge]) == category_id:
 			return true
 	return false
+
+
+func _good_substitution_role_efficiency(goods: PackedStringArray, offsets: PackedInt32Array,
+		categories: PackedStringArray, role_efficiencies: PackedInt32Array,
+		good_id: String, category_id: String) -> int:
+	var good_idx := goods.find(good_id)
+	if good_idx < 0 or good_idx + 1 >= offsets.size():
+		return -1
+	for edge in range(offsets[good_idx], offsets[good_idx + 1]):
+		if String(categories[edge]) == category_id and edge < role_efficiencies.size():
+			return int(role_efficiencies[edge])
+	return -1
+
+
+func _audit_substitution_role_differentiation(catalog: Dictionary) -> void:
+	const PEER_ROLES := {"starchy_staple": true, "cereal_grain": true, "brewing_feedstock": true}
+	const MILITARY_ROLES := {"melee_arms": true, "firearms": true, "ordnance": true, "body_armor": true, "ammunition": true}
+	var goods: PackedStringArray = catalog.good_ids
+	var offsets: PackedInt32Array = catalog.good_substitution_category_offsets
+	var categories: PackedStringArray = catalog.good_substitution_category_ids
+	var role_qs: PackedInt32Array = catalog.get("good_substitution_category_quality_levels")
+	var role_effs: PackedInt32Array = catalog.get("good_substitution_category_efficiency_q16")
+	var role_signatures := {}
+	for good_idx in range(goods.size()):
+		for edge in range(offsets[good_idx], offsets[good_idx + 1]):
+			var role := String(categories[edge])
+			if not role_signatures.has(role):
+				role_signatures[role] = []
+			(role_signatures[role] as Array).append("%d:%d" % [int(role_qs[edge]), int(role_effs[edge])])
+	var good_relations_script = load("res://scripts/ui/cell_inspector/good_relations_model.gd")
+	var labels: Dictionary = good_relations_script.SUBSTITUTION_ROLE_LABELS
+	var flat_roles := PackedStringArray()
+	var unlabeled_roles := PackedStringArray()
+	for role in role_signatures.keys():
+		var sigs: Array = role_signatures[role]
+		if sigs.size() <= 1:
+			continue
+		if not labels.has(role):
+			unlabeled_roles.append(role)
+		if PEER_ROLES.has(role) or MILITARY_ROLES.has(role):
+			continue
+		var distinct := {}
+		for sig in sigs:
+			distinct[sig] = true
+		if distinct.size() <= 1:
+			flat_roles.append(role)
+	_expect("all multi-member substitution roles have Chinese UI labels: %s" % ", ".join(unlabeled_roles),
+		unlabeled_roles.is_empty())
+	_expect("all non-peer industrial substitution roles differentiate quality or efficiency: %s" % ", ".join(flat_roles),
+		flat_roles.is_empty())
 
 
 func _range_positive(values: PackedInt64Array, begin: int = 0, end: int = -1) -> bool:

@@ -28,6 +28,12 @@ extends Resource
 ## quantity into effective recipe quantity (Q16, 65536 = 100%).
 @export_range(0, 1000, 1) var production_quality_level: int = 0
 @export_range(1, 262144, 1) var production_efficiency_q16: int = 65536
+## Optional per-role overrides keyed by substitution_category_id (String or
+## StringName). Missing keys fall back to production_quality_level and
+## production_efficiency_q16 so multi-role goods (e.g. logs as fuel vs lumber)
+## do not leak one role's efficiency or era gate into unrelated recipes.
+@export var substitution_category_quality_levels: Dictionary = {}
+@export var substitution_category_efficiency_q16: Dictionary = {}
 @export_enum("stock", "cycle_flow") var storage_mode: String = "stock"
 ## Stock goods participate in domestic arbitrage by default. cycle_flow goods
 ## are always forced off by the native catalog compiler.

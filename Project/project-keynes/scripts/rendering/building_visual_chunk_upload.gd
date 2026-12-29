@@ -173,7 +173,7 @@ static func _upload_chunk_buffers(layer: BuildingVisualLayer, chunk_id: int) -> 
 			decal_buffer, decal_count, null, BuildingVisualLayer.Z_BAND_DECAL, BuildingVisualLayer.FogDrawBounds.Kind.BUILDING_DECAL)
 	else:
 		layer._drop_batch(nodes, "decal")
-	if detailed and not DCFeatureFlags.is_mobile_web():
+	if detailed and not DCFeatureFlags.is_limited_render_platform():
 		# 投影必须留在贴花那一层（贴着地面、压在建筑主体之下）。跟着 body 一起
 		# 抬到 2 会让深色壳体刷在屋顶上。
 		layer._put_batch(nodes, "shadow", "Shadow", layer._shadow_material,

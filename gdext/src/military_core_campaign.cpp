@@ -53,6 +53,36 @@ void MilitaryCore::record_campaign_losses(int32_t id, const std::vector<Military
     }
 }
 
+void MilitaryCore::settle_war_devastation(const MilitaryIntentReceipt &r) {
+    if (!r.ok) return;
+    if (r.buildings_destroyed <= 0 && r.civilians_killed <= 0 &&
+        r.loot_cash <= 0 && r.loot_goods <= 0) return;
+    const int32_t war_id = int32_t(r.source_id & 0x0FFFFFFFull);
+    if (MilitaryWar *war = find_war(war_id)) {
+        if (r.country_handle != 0 &&
+            (r.country_handle == war->attacker_handle || r.country_handle == war->defender_handle)) {
+            const int att_side = (r.country_handle == war->attacker_handle) ? 0 : 1;
+            const int def_side = 1 - att_side;
+            MilitaryCampaignAccount::credit(war->account[def_side].buildings_destroyed, r.buildings_destroyed);
+            MilitaryCampaignAccount::credit(war->account[def_side].civilians_killed, r.civilians_killed);
+            MilitaryCampaignAccount::credit(war->account[att_side].loot_cash, r.loot_cash);
+            MilitaryCampaignAccount::credit(war->account[att_side].loot_goods, r.loot_goods);
+        }
+    }
+    MilitaryEvent event;
+    event.day = _last_day;
+    event.type = MILITARY_EVENT_WAR_DEVASTATION;
+    event.war_id = war_id;
+    event.payload_schema = 26;
+    event.cell = r.cell;
+    event.i0 = uint64_t(std::max<int64_t>(0, r.buildings_destroyed));
+    event.i1 = uint64_t(std::max<int64_t>(0, r.civilians_killed));
+    event.i2 = uint64_t(std::max<int64_t>(0, r.loot_cash));
+    event.i3 = uint64_t(std::max<int64_t>(0, r.loot_goods));
+    event.value = r.buildings_destroyed + r.civilians_killed;
+    push_event(event);
+}
+
 // Before installing a checkpoint, pair every MILB row with exactly one
 // signed liability. Two equal quantities cannot substitute for one another.
 bool MilitaryCore::matches_treaty_goods(const std::vector<MilitaryIntent> &pending) const {

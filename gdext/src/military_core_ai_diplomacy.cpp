@@ -228,7 +228,7 @@ void MilitaryCore::run_diplomacy_ai(int32_t slot, uint64_t handle, const Diploma
         if (!allied && row.ours >= 15 && welcome(DIPLO_TREATY_OPEN_BORDERS))
             consider(row.ours + 10, MCMD_DIPLOMACY_OPEN_BORDERS, row.handle, 1);
         // A gift is for a stronger neighbour that does not like us enough yet.
-        const int64_t purse = gift_cost(slot, 0);
+        const int64_t purse = gift_cost(slot, row.slot, 0);
         if (wary && !allied && !view.strained && !view.at_war && free_to_ask(row, DIPLO_PROPOSE_GIFT) &&
             (!row.policy || row.policy->last_gift_day < 0 || day - row.policy->last_gift_day >= kPolicyGapDays) &&
             !nap_treaty_active(slot, row.slot, day) && !gift_block_reason(slot, row.slot, purse) &&

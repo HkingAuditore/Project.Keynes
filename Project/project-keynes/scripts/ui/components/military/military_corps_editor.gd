@@ -70,6 +70,11 @@ var _capital := Kit.button("跟随首都")
 var _rally_cell := -1
 var _rows := Kit.vbox(0)
 var _total := HeadcountBar.new()
+var _all_box := UIControlParts.box_container()
+var _heads_row := Kit.hbox(8)
+var _rally_row := Kit.hbox(8)
+var _foot := Kit.hbox(12)
+var _narrow := false
 var _facts := Kit.wrapped("", Kit.BODY, Kit.INK, "strong")
 var _gear := Kit.wrapped("", Kit.BODY, Kit.WARN)
 var _note := Kit.wrapped("", Kit.BODY, Kit.FOE)
@@ -94,6 +99,7 @@ func _init() -> void:
 	var head := Kit.flow(10)
 	head.add_child(_title)
 	_name.custom_minimum_size = Vector2(230, 38)
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name.max_length = 48
 	_name.placeholder_text = "军团名称"
 	_name.add_theme_font_size_override("font_size", Kit.BODY)
@@ -103,18 +109,21 @@ func _init() -> void:
 	head.add_child(_priority)
 	main.add_child(head)
 	main.add_child(Kit.Rule.new())
-	var all := Kit.hbox(10)
-	all.add_child(Kit.new_label("编制人数", Kit.BODY, Kit.MUTED))
-	all.add_child(_total)
-	all.add_child(Kit.new_label("集结地", Kit.BODY, Kit.MUTED))
+	_all_box.add_theme_constant_override("separation", 10)
+	_heads_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_heads_row.add_child(Kit.new_label("编制人数", Kit.BODY, Kit.MUTED))
+	_heads_row.add_child(_total)
+	_rally_row.add_child(Kit.new_label("集结地", Kit.BODY, Kit.MUTED))
 	_rally.custom_minimum_size.x = 140
 	_rally.clip_text = true
 	_rally.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_rally.pressed.connect(rally_requested.emit)
 	_capital.pressed.connect(func(): set_rally(-1))
-	all.add_child(_rally)
-	all.add_child(_capital)
-	main.add_child(all)
+	_rally_row.add_child(_rally)
+	_rally_row.add_child(_capital)
+	_all_box.add_child(_heads_row)
+	_all_box.add_child(_rally_row)
+	main.add_child(_all_box)
 	main.add_child(Kit.scroll(_rows))
 	main.add_child(Kit.Rule.new())
 	main.add_child(_facts)
@@ -126,13 +135,14 @@ func _init() -> void:
 	for item in [_drop_template, _copy, _keep, _disband]:
 		_extra.add_child(item)
 	_disband.add_theme_color_override("font_color", Kit.FOE)
-	var foot := Kit.hbox(12)
 	_more.toggle_mode = true
-	foot.add_child(_more)
-	foot.add_child(Kit.gap())
-	foot.add_child(_cancel)
-	foot.add_child(_save)
-	main.add_child(foot)
+	_foot.add_child(_more)
+	_foot.add_child(Kit.gap())
+	_foot.add_child(_cancel)
+	_foot.add_child(_save)
+	main.add_child(_foot)
+	resized.connect(_layout)
+	_layout()
 	_more.toggled.connect(func(on):
 		_extra.visible = on
 		_confirm = &""
@@ -379,6 +389,53 @@ func _show() -> void:
 	if _confirm == &"disband":
 		Kit.say(_note, "解散后 %s 人返驻" % Kit.heads(actual), Kit.WARN)
 	_note.visible = not _note.text.is_empty()
+	_layout()
+
+
+func set_narrow(narrow: bool) -> void:
+	_narrow = narrow
+	_layout()
+
+
+func _is_narrow() -> bool:
+	return _narrow or (size.x > 0.0 and size.x < 700.0)
+
+
+func _layout() -> void:
+	var narrow := _is_narrow()
+	content_margin = Vector4(12, 12, 12, 10) if narrow else Vector4(22, 16, 22, 14)
+	_name.custom_minimum_size.x = 150.0 if narrow else 230.0
+	_all_box.vertical = narrow
+	_all_box.add_theme_constant_override("separation", 6 if narrow else 10)
+	_rally.custom_minimum_size.x = 110.0 if narrow else 140.0
+	_capital.custom_minimum_size.x = 84.0 if narrow else 96.0
+	_foot.add_theme_constant_override("separation", 8 if narrow else 12)
+	for btn in [_more, _cancel, _save]:
+		btn.custom_minimum_size.x = 76.0 if narrow else 96.0
+	for line in _rows.get_children():
+		_layout_row(line, narrow)
+
+
+func _layout_row(line: Control, narrow: bool) -> void:
+	if line.has_meta("rates"):
+		(line as BoxContainer).vertical = narrow
+		(line as BoxContainer).add_theme_constant_override("separation", 4 if narrow else 10)
+		var rates_box: HBoxContainer = line.get_meta("rates_box")
+		rates_box.add_theme_constant_override("separation", 8 if narrow else 10)
+		for metric in line.get_meta("rates"):
+			metric.custom_minimum_size.x = 0.0 if narrow else 88.0
+	elif line.has_meta("controls"):
+		(line as BoxContainer).vertical = narrow
+		(line as BoxContainer).add_theme_constant_override("separation", 4 if narrow else 10)
+		var name_lbl: Label = line.get_meta("name_lbl")
+		name_lbl.custom_minimum_size.x = 72.0 if narrow else 100.0
+		var facts: VBoxContainer = line.get_meta("facts_box")
+		facts.custom_minimum_size.x = 0.0 if narrow else 220.0
+		facts.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
+		var count_lbl: Label = line.get_meta("count")
+		count_lbl.custom_minimum_size.x = 64.0 if narrow else 96.0
+		var controls: HBoxContainer = line.get_meta("controls")
+		controls.alignment = BoxContainer.ALIGNMENT_END if narrow else BoxContainer.ALIGNMENT_BEGIN
 
 
 func _changed() -> bool:
@@ -395,11 +452,11 @@ func _make_row(key: int) -> Control:
 
 func _make_head() -> Control:
 	var line := Kit.hbox(10)
-	line.custom_minimum_size.y = 36
+	line.custom_minimum_size.y = 32
 	var title := Kit.new_label("", Kit.BODY, Kit.INK, "title")
-	var note := Kit.new_label("", Kit.NOTE, Kit.MUTED)
-	title.size_flags_vertical = Control.SIZE_SHRINK_END
-	note.size_flags_vertical = Control.SIZE_SHRINK_END
+	var note := Kit.wrapped("", Kit.NOTE, Kit.MUTED)
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	note.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(title)
 	line.add_child(note)
 	line.set_meta("title", title)
@@ -408,15 +465,18 @@ func _make_head() -> Control:
 
 
 ## Equipment icon, name and two lines of numbers.
-func _make_line(icon: StringName, title: String) -> HBoxContainer:
-	var line := Kit.hbox(10)
+func _make_line(icon: StringName, title: String) -> BoxContainer:
+	var line := UIControlParts.box_container()
+	line.add_theme_constant_override("separation", 10)
 	line.custom_minimum_size.y = 52
+	var info := Kit.hbox(8)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sticker := MilitaryPaperStyle.sticker(String(icon), 34)
-	line.add_child(sticker)
+	info.add_child(sticker)
 	var name := Kit.column(Kit.new_label(title, Kit.BODY, Kit.INK, "strong"), 100)
 	name.tooltip_text = name.text
-	line.add_child(name)
-	var stats := Kit.new_label("", Kit.NOTE, Kit.INK)
+	info.add_child(name)
+	var stats := Kit.wrapped("", Kit.NOTE, Kit.INK)
 	var sub := Kit.hbox(8)
 	var kind := Kit.new_label("", Kit.NOTE, Kit.MUTED)
 	sub.add_child(kind)
@@ -425,7 +485,10 @@ func _make_line(icon: StringName, title: String) -> HBoxContainer:
 	facts.add_child(stats)
 	facts.add_child(sub)
 	facts.custom_minimum_size.x = 220
-	line.add_child(facts)
+	info.add_child(facts)
+	line.add_child(info)
+	line.set_meta("name_lbl", name)
+	line.set_meta("facts_box", facts)
 	line.set_meta("stats", stats)
 	line.set_meta("sub", sub)
 	line.set_meta("kind", kind)
@@ -437,6 +500,7 @@ func _make_gear(index: int) -> Control:
 	var gauge := ComplexityGauge.new()
 	(line.get_meta("sub") as HBoxContainer).add_child(gauge)
 	line.set_meta("gauge", gauge)
+	var controls := Kit.hbox(6)
 	var minus := Kit.button("－")
 	var plus := Kit.button("＋")
 	var count := Kit.new_label("", Kit.VALUE, Kit.INK, "strong")
@@ -446,13 +510,16 @@ func _make_gear(index: int) -> Control:
 		step[0].custom_minimum_size.x = maxf(42.0, Kit.TouchUI.units(40.0))
 		step[0].pressed.connect(func(): _share(index, step[1] * SHARE_STEP *
 			(5 if Input.is_key_pressed(KEY_SHIFT) else 1)))
-	line.add_child(minus)
-	line.add_child(count)
-	line.add_child(plus)
+	controls.add_child(minus)
+	controls.add_child(count)
+	controls.add_child(plus)
 	var delta := Kit.new_label("", Kit.BODY, Kit.OURS, "strong")
-	line.add_child(delta)
+	controls.add_child(delta)
+	line.add_child(controls)
+	line.set_meta("controls", controls)
 	for part in {"minus": minus, "plus": plus, "count": count, "delta": delta}.keys():
 		line.set_meta(part, {"minus": minus, "plus": plus, "count": count, "delta": delta}[part])
+	_layout_row(line, _is_narrow())
 	return line
 
 
@@ -469,7 +536,10 @@ func _share(index: int, change: int) -> void:
 
 
 func _make_unit(unit: int) -> Control:
-	var line := Kit.hbox(10)
+	var line := UIControlParts.box_container()
+	line.add_theme_constant_override("separation", 10)
+	var top := Kit.hbox(8)
+	top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var choice := UIControlParts.check_box()
 	choice.button_group = _services
 	choice.text = _vm.unit_name(unit)
@@ -479,17 +549,22 @@ func _make_unit(unit: int) -> Control:
 	choice.pressed.connect(func(): _set_unit(unit, _heads))
 	var stats := Kit.wrapped("", Kit.NOTE, Kit.INK)
 	stats.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	line.add_child(MilitaryPaperStyle.sticker(String(_vm.unit_icon(unit)), 34))
-	line.add_child(choice)
-	line.add_child(stats)
+	top.add_child(MilitaryPaperStyle.sticker(String(_vm.unit_icon(unit)), 34))
+	top.add_child(choice)
+	top.add_child(stats)
+	line.add_child(top)
+	var rates_box := Kit.hbox(10)
 	var rates := []
 	for spec in [["military.army.organization", "组织度上限"], ["military.plan.training", "训练时间"], ["military.army.pay", "军饷"]]:
 		var metric := Kit.metric(spec[0], spec[1], 88)
-		line.add_child(metric)
+		rates_box.add_child(metric)
 		rates.append(metric)
+	line.add_child(rates_box)
+	line.set_meta("rates_box", rates_box)
 	line.set_meta("rates", rates)
 	line.set_meta("choice", choice)
 	line.set_meta("stats", stats)
+	_layout_row(line, _is_narrow())
 	return line
 
 

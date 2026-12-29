@@ -3,6 +3,7 @@ extends RefCounted
 const RowPresentation = preload("res://scripts/ui/cell_inspector/construction_row_presentation.gd")
 const MilitaryRows = preload("res://scripts/ui/cell_inspector/construction_military_rows.gd")
 const StapleGroups = preload("res://scripts/ui/cell_inspector/construction_staple_groups.gd")
+const ChainGroups = preload("res://scripts/ui/cell_inspector/construction_chain_groups.gd")
 const ConstructionTooltip = preload("res://scripts/ui/cell_inspector/construction_tooltip.gd")
 const ConstructionContext = preload("res://scripts/ui/cell_inspector/construction_context.gd")
 const Recipes = preload("res://scripts/ui/cell_inspector/construction_recipes.gd")
@@ -205,7 +206,8 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		page_sector_ids.append(host.CONSTRUCTION_MILITARY_SECTOR)
 	var resolved_sector = sector_id
 	if civil_total > 0:
-		for key in ["overview", "owned", "buildable", "pending"]:
+		for key in ["overview", "owned", "buildable", "pending",
+				"loss", "short_staff", "upgradeable"]:
 			counts[key] = civil_total
 		if resolved_sector.is_empty():
 			resolved_sector = "overview"
@@ -270,40 +272,19 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		if bool(entry.get("tech_locked", false)):
 			continue
 		visible_entries.append(entry)
-	if sector_index < 0:
-		var local := ConstructionContext.existing_and_pending_counts(snapshot)
-		visible_entries = visible_entries.filter(func(entry: Dictionary) -> bool:
-			var item: Dictionary = quotes.items[entry.index]
-			match resolved_sector:
-				"owned": return int(item.get("existing_count", local.existing.get(entry.type_id, 0))) > 0
-				"pending": return int(item.get("pending_count", local.pending.get(entry.type_id, 0))) > 0 or int(item.get("ordered_count", 0)) > 0
-				"buildable": return bool(entry.eligible)
-			return true)
-	visible_entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return CellInspectorViewModel._Construction._construction_entry_before(a, b, sort))
-	# 主粮建筑折叠成「rank 卡 → 作物选项 → 变体」。展开状态由视图模型提供
-	# （_construction_fold_state 返回 {"ranks": {...}, "crops": {...}}），
-	# 没有该方法时保持全折叠，只出 7 张档位卡。非主粮行不带 fold、原样排在后面。
-	var expanded_ranks: Dictionary = {}
-	var expanded_crops: Dictionary = {}
-	if host.has_method("_construction_fold_state"):
-		var fold_state: Dictionary = host._construction_fold_state()
-		expanded_ranks = fold_state.get("ranks", {})
-		expanded_crops = fold_state.get("crops", {})
-	if exact_building_id.is_empty() and resolved_sector not in ["owned", "pending"]:
-		visible_entries = StapleGroups.fold_staple_entries(
-			visible_entries, columns, expanded_ranks, expanded_crops)
-	if sector_index < 0:
-		# 分页前分组，保留产业内的排序和主粮展开顺序。
-		var groups := {}
-		for entry in visible_entries:
-			var sector: String = sector_ids[sectors[entry.type_id]]
-			if not groups.has(sector):
-				groups[sector] = []
-			groups[sector].append(entry)
-		visible_entries = []
-		for sector in sector_ids:
-			visible_entries.append_array(groups.get(sector, []))
+	var local := ConstructionContext.existing_and_pending_counts(snapshot)
+	var memo: Dictionary = host._building_snapshot_memo
+	if not memo.has("card_metrics"):
+		memo["card_metrics"] = _card_metrics(host, snapshot)
+	var card_metrics: Dictionary = memo.get("card_metrics", {})
+	var fold_state: Dictionary = host._construction_fold_state() \
+		if host.has_method("_construction_fold_state") else {}
+	var sort_fn := func(a: Dictionary, b: Dictionary) -> bool:
+		return CellInspectorViewModel._Construction._construction_entry_before(a, b, sort)
+	visible_entries = ChainGroups.filter_and_fold_entries(
+		visible_entries, quotes.items, local.existing, local.pending,
+		card_metrics, columns, sector_ids, sectors, resolved_sector,
+		sector_index, sort_fn, fold_state, exact_building_id.is_empty())
 	var total = visible_entries.size()
 	model["offset"] = 0
 	model["query"]["offset"] = 0
@@ -314,18 +295,19 @@ func build_construction_model(host, cell_idx: int, sector_id: String = "",
 		economy, market, columns.get("building_maturity_display_names",
 			PackedStringArray()))
 	if exact_building_id.is_empty():
-		var memo: Dictionary = host._building_snapshot_memo
-		if not memo.has("card_metrics"):
-			memo["card_metrics"] = _card_metrics(host, snapshot)
-		for card in model.items:
-			card["sector"] = sector_ids[sectors[card.type_id]]
+		for i in model.items.size():
+			var card: Dictionary = model.items[i]
+			var entry: Dictionary = visible_entries[i] if i < visible_entries.size() else {}
+			var fallback_sector: String = sector_ids[sectors[card.type_id]]
+			var override_sector: String = String(entry.get("sector_override", ""))
+			card["sector"] = override_sector if not override_sector.is_empty() else fallback_sector
 			card["build_count"] = count
 			var action: Dictionary = card.fold_action
 			if not action.is_empty() and not action.get("single_variant", false):
 				continue
-			card.merge(memo.card_metrics.get(card.building_id, {}))
+			card.merge(card_metrics.get(card.building_id, {}))
 	model["available"] = true
-	model["message"] = "暂无符合条件的建筑" if total == 0 else ""
+	model["message"] = ChainGroups.empty_message_for_scope(resolved_sector) if total == 0 else ""
 	return model
 
 
@@ -771,3 +753,12 @@ static func staple_variant_before(a: Dictionary, b: Dictionary) -> bool:
 static func fold_staple_entries(entries: Array, columns: Dictionary,
 		expanded_ranks: Dictionary = {}, expanded_crops: Dictionary = {}) -> Array:
 	return StapleGroups.fold_staple_entries(entries, columns, expanded_ranks, expanded_crops)
+
+
+static func fold_chain_entries(entries: Array, columns: Dictionary,
+		expanded_chains: Dictionary = {}, existing_counts: Dictionary = {},
+		card_metrics: Dictionary = {}, upgrade_info: Dictionary = {},
+		sector_ids: PackedStringArray = PackedStringArray(),
+		sectors: PackedInt32Array = PackedInt32Array()) -> Array:
+	return ChainGroups.fold_chain_entries(entries, columns, expanded_chains,
+		existing_counts, card_metrics, upgrade_info, sector_ids, sectors)

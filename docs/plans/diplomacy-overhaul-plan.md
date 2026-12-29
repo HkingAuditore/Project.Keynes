@@ -3,7 +3,7 @@
 - 状态：**阶段 1–4 已实现（2026-12-23）**；真人试玩（9.1 末条）尚未进行。D1–D4 由你确认，D5–D8 按推荐值实现
 - 日期：2026-12-22，基线 `master@8b0a4b824` 加当时未提交的工作区改动
 - 范围：双边关系、条约、贸易态度、宣战资格、AI 外交、来使事件、送礼、外交界面
-- 相关文档：`docs/ui/diplomacy-workspace.md`（第 7 节已过时）、`docs/ui/military-peace-window.md`、`docs/architecture/development-guide.md`
+- 相关文档：`docs/systems/ui/diplomacy-workspace.md`（第 7 节已过时）、`docs/systems/ui/military-peace-window.md`、`docs/architecture/development-guide.md`
 
 文中标“初值”的数字都是待调参数，不是已验证的平衡结论。
 

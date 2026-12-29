@@ -207,7 +207,7 @@ func _run() -> void:
 			and restored_military == saved_military)
 		var loaded_scene := loaded_host.get_parent() as PlayerGame
 		var restored_guide = loaded_scene.get_node("PlayerController").clan_guide
-		_expect("load restores clan guide progress and bookmark", restored_guide.mode == "active"
+		_expect("ordinary save keeps progress in the collapsed handbook", restored_guide.mode == "manual" and not restored_guide.dawn
 			and restored_guide.collapsed and restored_guide.completed.has("home")
 			and restored_guide.skipped.has("population") and restored_guide.home == capital_cell
 			and loaded_scene.has_node("UI/UIRoot/ModalLayer/ClanGuideBook"))

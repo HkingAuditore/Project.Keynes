@@ -365,7 +365,7 @@ func compare_targets(ui: GameUIManager, planner: ColonizationPlannerPanel, sourc
 			check(drawn.valid and drawn.day >= 2 and board.last_view.day == drawn.day
 				and board.last_view.branches[0].build.applied_keys.has("family.effect.hedonism")
 				and board.pins[stable].label.is_visible_in_tree() and "已生效" in board.pins[stable].label.text
-				and not duplicate_banner and not board.notice.visible and records.size() == 1 and records[0].count("伦敦") == 1 and "第2日" in records[0],
+				and not duplicate_banner and not board.notice.visible and records.size() == 1 and records[0].count("伦敦") == 1 and WorldClock.date_text_for_day(2) in records[0],
 				"expanded pin replaces duplicate activation banner but keeps the dated record")
 			await capture("04bc-progress")
 			print("progress before pick: ", planner._selected_quote.get("family_handle"), " target=", planner._target_cell, " token=",token)

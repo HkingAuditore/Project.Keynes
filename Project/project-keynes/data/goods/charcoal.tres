@@ -9,6 +9,7 @@ display_name = "木炭"
 semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"solid_fuel"
 substitution_category_ids = PackedStringArray("solid_fuel", "smelting_fuel")
+substitution_category_efficiency_q16 = {"smelting_fuel": 52429, "solid_fuel": 55706}
 technology_tags = PackedStringArray("industry.energy", "tech.charcoal_burning")
 default_price = 9000
 reference_max_price = 450000

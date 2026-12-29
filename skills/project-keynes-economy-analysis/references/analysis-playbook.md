@@ -154,7 +154,7 @@ starvation deaths. The composite is the eight-dimension weighted index that driv
 hire order, and family branch promotion. When a cohort looks unhappy, read
 `worst_dimension_id` before `worst_need_id`: a low composite caused by tax burden or savings
 has nothing to do with the market's stock levels. Contract:
-`docs/cpp-dots-runtime/satisfaction-runtime.md`.
+`docs/systems/economy/satisfaction-runtime.md`.
 
 Keep wealth outside cohort identity. Handles may change after structural operations; use the stable
 signature/cell grain for long-run comparison. Report merchant versus nonmerchant wealth and income

@@ -160,7 +160,26 @@ enum MilitaryIntentKind : uint16_t {
     MILITARY_INTENT_TRANSFER_CASH = 21,      // from, to, amount (reparations)
     MILITARY_INTENT_TRANSFER_GOODS = 22,     // from, to, good, qty
     MILITARY_INTENT_ANNEX_COUNTRY = 23,      // victim, annexer
+    // War destruction, civilian deaths & loot (target cell, defender territory).
+    // country_a = attacker handle (loot receiver, 0 = none), country_b = defender handle.
+    // reserved = tier (1=skirmish, 2=battle, 3=capture), source_id = war_id.
+    // count = packed (civil_bp | state_bp<<16 | pop_bp<<32), amount = deterministic seed.
+    MILITARY_INTENT_WAR_DEVASTATION = 24,
 };
+
+constexpr int64_t pack_war_devastation_bp(int32_t civil_bp, int32_t state_bp, int32_t pop_bp) {
+    return (int64_t(civil_bp & 0xFFFF)) |
+           (int64_t(state_bp & 0xFFFF) << 16) |
+           (int64_t(pop_bp & 0xFFFF) << 32);
+}
+
+constexpr bool unpack_war_devastation_bp(int64_t packed, int32_t &civil_bp, int32_t &state_bp, int32_t &pop_bp) {
+    if (packed < 0 || (packed >> 48) != 0) return false;
+    civil_bp = int32_t(packed & 0xFFFF);
+    state_bp = int32_t((packed >> 16) & 0xFFFF);
+    pop_bp = int32_t((packed >> 32) & 0xFFFF);
+    return civil_bp <= 10000 && state_bp <= 10000 && pop_bp <= 10000;
+}
 
 struct MilitaryIntent {
     uint16_t kind = MILITARY_INTENT_NONE;
@@ -185,6 +204,7 @@ enum MilitaryEventType : uint16_t {
     MILITARY_EVENT_COUNTRY_ANNEXED = 45,
     MILITARY_EVENT_CONVOY_INTERCEPTED = 46,
     MILITARY_EVENT_LEVY_APPLIED = 47,
+    MILITARY_EVENT_WAR_DEVASTATION = 48,
 };
 
 struct MilitaryEvent {
@@ -210,6 +230,10 @@ struct MilitaryIntentReceipt {
     int64_t committed_amount = 0;
     int64_t request_sequence = 0;
     uint64_t country_handle = 0;
+    int64_t buildings_destroyed = 0;
+    int64_t civilians_killed = 0;
+    int64_t loot_cash = 0;
+    int64_t loot_goods = 0;
 };
 
 struct MilitaryPlayerCommandRejection {

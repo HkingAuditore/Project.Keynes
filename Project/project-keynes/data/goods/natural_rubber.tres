@@ -10,7 +10,6 @@ semantic_tags = PackedStringArray("staple_bulk")
 category_id = &"elastomer"
 substitution_category_ids = PackedStringArray("elastomer")
 technology_tags = PackedStringArray("industry.primary", "tech.commodity_crop_management", "tech.rubber_working", "tech.synthetic_materials")
-production_quality_level = 1
 default_price = 14000
 reference_max_price = 700000
 price_adjust_q16 = 922

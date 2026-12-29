@@ -8,7 +8,7 @@ description: Guide Project.Keynes native military runtime work covering Military
 `pk::MilitaryCore` (owned by `DCWorldExt`) owns military state. The full-day executor computes military
 work from the committed day. The current main-thread bridge still freezes inputs, installs the result,
 and delivers D+1 intents. Treat that bridge as migration work. UI and rendering read published data
-and forward player requests. See [military runtime](../../../docs/cpp-dots-runtime/military-runtime.md).
+and forward player requests. See [military runtime](../../docs/systems/military/military-runtime.md).
 
 ## When to use
 
@@ -34,18 +34,18 @@ and `project-keynes-economy-runtime` when touching their command surfaces.
 
 Read before editing (code wins over plans):
 
-1. `docs/cpp-dots-runtime/military-runtime.md` (current truth + known gaps §12).
+1. `docs/systems/military/military-runtime.md` (current truth + known gaps §12).
 2. `gdext/src/military_bridge.h`, `military_core.h` (frozen contract), the relevant `military_core_*.cpp`.
 3. `gdext/src/world_ext_military_digest.cpp` (input capture) and `gdext/src/world_ext_military.cpp`
    (day work, `translate_military_intent`, receipts, snapshots).
 4. `scripts/military/military_facade.gd`, `scripts/simulation/systems/military_daily_system.gd`.
 5. Wiring: `map_generator.gd` (`_configure_military_runtime`, `_maybe_register_military_system`),
    `world_runtime_daily_adapter_part3.gd` (`_drain_runtime_military_commits`), `game_save_coordinator.gd` (`pkmi`).
-6. Plans only for intent: `docs/plans/military-system-design.md`, `military-implementation-contract.md`.
+6. Plans only for intent: `docs/archive/plans/military-system-design-v1.3.md`, `military-implementation-contract.md`.
 
 ## Enlistment pipeline (soldiers = Economy cohorts)
 
-Full write-up: `docs/cpp-dots-runtime/military-recruitment-pipeline.md`. Military never owns people. A
+Full write-up: `docs/systems/military/military-recruitment-pipeline.md`. Military never owns people. A
 barracks post is filled by converting an Economy cohort in the **same cell** from
 `(unemployed|employee, ethnicity)` to `(soldier, same ethnicity)`. The chain and where it used to break:
 
@@ -99,7 +99,7 @@ Non-obvious rules that cost real debugging time:
 
 ## Army personnel lane (soldiers move with the army)
 
-Section 3 of `docs/cpp-dots-runtime/military-recruitment-pipeline.md` is the reference. Four Economy
+Section 3 of `docs/systems/military/military-recruitment-pipeline.md` is the reference. Four Economy
 opcodes travel on the same POD lane as 24, and all of them name cohorts by **signature** (never a slot id):
 
 | opcode | name | payload0 | payload1 | target_cohort | target_cell | target_country |
@@ -232,8 +232,8 @@ mask either issue with weaker assertions.
 
 Peace is a **separate docked, non-modal window**, not a card in the country shell. It owns the term draft and
 turns map clicks into cession picks; the war page only hosts a launcher card. Spec:
-`docs/ui/military-peace-window.md`; wiring summary: `military-runtime.md` §9.2. The diplomacy chapter
-(`docs/ui/diplomacy-workspace.md`) is a second entry point to the same window: its war sheet and its
+`docs/systems/ui/military-peace-window.md`; wiring summary: `military-runtime.md` §9.2. The diplomacy chapter
+(`docs/systems/ui/diplomacy-workspace.md`) is a second entry point to the same window: its war sheet and its
 belligerent country sheet both emit `CountryPanel.peace_negotiation_requested`.
 
 ```text
@@ -357,7 +357,7 @@ coalescing on `notify_committed_day`). Nothing in that path may call native agai
 `facade.army(handle)`; picking reads the already-polled `MilitaryRenderFeed`. Same-identity
 refreshes must not create nodes (`military_dossier_test` asserts the node count across a refresh).
 
-**Tile dossier military page** (`docs/ui/military-cell-tab.md`) is the same paper language, one
+**Tile dossier military page** (`docs/systems/ui/military-cell-tab.md`) is the same paper language, one
 sheet per cell: garrison strip → local armies (row click opens the army dossier) → training queue →
 three state-building rows. It reads only `get_military_cell_snapshot` plus the compiled catalog, and
 each building row gets **one** action resolved in `CellInspectorViewModel`: `build` / `upgrade`
@@ -407,7 +407,7 @@ needs `role+tier`.
    (rendered, 1280/1920 UI width × white-peace/picked). `ui_scene_structure_test.gd` must keep passing
    `ModalLayer/MilitaryPeaceWindow` and the two `military_peace_*` scene trees.
 10. Sync docs: `military-runtime.md`, `docs/architecture/current-state.md`,
-   `vision-fog-and-borders.md`, `docs/architecture/development-guide.md`, `references/system-map.md`, this skill.
+   `vision-fog-and-borders.md`, `docs/architecture/development-guide.md`, `docs/archive/reports/system-map-legacy.md`, this skill.
    Report unrun gates explicitly.
 
 ## Debugging playbook (order matters)

@@ -687,6 +687,8 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
         const bool targets_cohort = !family_reward && !gm_command && !expedition_command &&
                                     cmd.opcode != COMMAND_MILITARY_PURCHASE &&
                                     cmd.opcode != COMMAND_MILITARY_PURCHASE_ACK &&
+                                    cmd.opcode != COMMAND_MILITARY_WAR_DEVASTATION &&
+                                    cmd.opcode != COMMAND_MILITARY_DEVASTATION_RECEIPT &&
                                     cmd.opcode != COMMAND_TREASURY_SPONSORED_BUILD &&
                                     cmd.opcode != COMMAND_TREASURY_SPONSORED_DEMOLISH &&
                                     cmd.opcode != COMMAND_BUILD_CANAL &&

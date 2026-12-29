@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "Project/project-keynes/data/technology/technology_network.json"
 BASELINE = ROOT / "tools/technology_tree/technology_tree_redesign_audit.json"
 DEST = ROOT / "tools/technology_tree/technology_tree_redesign_wave1.json"
-REPORT = ROOT / "docs/technology-tree-redesign-wave1.md"
+REPORT = ROOT / "docs/archive/validations/technology-tree-redesign-wave1.md"
 
 CORE_BRANCHES = {
     "branch.rice_irrigation", "branch.heavy_industry", "branch.commerce_finance",

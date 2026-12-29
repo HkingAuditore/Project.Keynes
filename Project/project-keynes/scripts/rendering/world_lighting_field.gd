@@ -134,7 +134,7 @@ static func composite_resolution_for_quality(quality: int, mobile_or_web: bool,
 static func direct_shadow_enabled_for_quality(quality: int, mobile_or_web: bool,
 		mobile_tier: String) -> bool:
 	var effective_q := quality_for_tier(quality, mobile_tier)
-	return not (mobile_or_web and effective_q <= 0)
+	return not (mobile_or_web and effective_q <= 1)
 
 
 func _ready() -> void:
@@ -157,21 +157,25 @@ func configure(world: WorldData, bounds: Rect2, wrap_period_x: float,
 	# Web's compiled LOW tier is fixed for warmup. The shared field uses the live preset.
 	_mobile_tier = "" if web_shared_lighting else mobile_tier
 	var next_quality := quality_for_tier(visual_quality, _mobile_tier)
-	if not OS.has_feature("web") and _is_limited_platform() and next_quality == 0:
+	if not OS.has_feature("web") and _is_limited_platform() and next_quality <= 1:
 		world.ptt_albedo_refresh_suspended = true
 		clear_inputs()
 		return
 
+	var indirect_bounce := _uses_indirect_bounce()
 	_ensure_nodes()
-	if world.ptt_bake_deferred and hex_size > 0.0:
-		world.ptt_bake_deferred = false
-		var result := PttGiBaker.bake_world(
-			null, world, hex_size, world.bounce_lut_bytes, world_ext)
-		if not bool(result.get("ok", false)):
-			push_warning("WorldLightingField: PTT-GI bake failed - %s" % String(result.get("reason", "")))
-	elif world.ptt_albedo_refresh_suspended and world.ptt_gi_ready:
-		PttGiBaker.refresh_albedo(world, world.bounce_lut_bytes)
-	world.ptt_albedo_refresh_suspended = false
+	if indirect_bounce:
+		if world.ptt_bake_deferred and hex_size > 0.0:
+			world.ptt_bake_deferred = false
+			var result := PttGiBaker.bake_world(
+				null, world, hex_size, world.bounce_lut_bytes, world_ext)
+			if not bool(result.get("ok", false)):
+				push_warning("WorldLightingField: PTT-GI bake failed - %s" % String(result.get("reason", "")))
+		elif world.ptt_albedo_refresh_suspended and world.ptt_gi_ready:
+			PttGiBaker.refresh_albedo(world, world.bounce_lut_bytes)
+		world.ptt_albedo_refresh_suspended = false
+	else:
+		world.ptt_albedo_refresh_suspended = true
 
 	var world_changed := _world != world
 	var tiled := _is_world_tiled(world)
@@ -197,8 +201,8 @@ func configure(world: WorldData, bounds: Rect2, wrap_period_x: float,
 		_shader_tiled = tiled
 		_configure_shaders()
 
-	_bounce_pass_count = 1
-	if next_quality == 2 and not web_shared_lighting \
+	_bounce_pass_count = 1 if indirect_bounce else 0
+	if indirect_bounce and next_quality == 2 and not web_shared_lighting \
 			and not OS.has_feature("web") and not _is_limited_platform() \
 			and not DCFeatureFlags.is_compatibility_renderer():
 		_ensure_second_bounce()
@@ -462,6 +466,10 @@ func _is_limited_platform() -> bool:
 		or (not OS.has_feature("web") and not _mobile_tier.is_empty())
 
 
+func _uses_indirect_bounce() -> bool:
+	return not (not OS.has_feature("web") and _is_limited_platform())
+
+
 static func _is_world_tiled(world: WorldData) -> bool:
 	if world == null:
 		return false
@@ -620,7 +628,8 @@ func _sync_ptt_inputs() -> void:
 
 	_gi_size = next_gi_size
 	_ptt_gi_ready = (
-		ptt_ready_flag
+		_uses_indirect_bounce()
+		and ptt_ready_flag
 		and ptt_albedo != null
 		and ptt_coupling != null
 		and ptt_transfer != null
@@ -661,8 +670,9 @@ func _resize_viewports() -> void:
 	if _bounce2_viewport != null and _bounce2_viewport.size != _gi_size:
 		_bounce2_viewport.size = _gi_size
 	var hm_size := _world.hm_size if _world != null else Vector2i.ZERO
+	var composite_quality := _visual_quality if _uses_indirect_bounce() else mini(_visual_quality, 1)
 	var next_comp := composite_resolution_for_quality(
-		_visual_quality, _web_shared_lighting or _is_limited_platform(), hm_size
+		composite_quality, _web_shared_lighting or _is_limited_platform(), hm_size
 	)
 	if _composite_viewport != null and (_composite_size != next_comp or _composite_viewport.size != next_comp):
 		_composite_size = next_comp

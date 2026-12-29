@@ -154,3 +154,8 @@ gdext/src/pk_build_id_generated.h
 
 # 本地 Web 回滚归档（导出产物的历史副本，单个约 800 MB），不入库。
 /_archive/
+
+# 科技树脚本可重新生成的重型审计报告（保留 README.md），不入库。
+/Project/project-keynes/tools/technology_tree/*_audit.md
+/Project/project-keynes/tools/technology_tree/technology_tree_report.md
+

@@ -184,6 +184,10 @@
         uint64_t topology_generation = 0;
         uint64_t country_topology_hash = 0;
         uint8_t flags = 0;
+        // Dispatch-local proof for an unchanged full-quantity profit search.
+        // Rebuilt by match_trade_lanes, never persisted or used by later days.
+        int64_t quoted_source_stock = -1;
+        int64_t quoted_destination_stock = -1;
     };
 
     enum TradeLineFlags : uint8_t {

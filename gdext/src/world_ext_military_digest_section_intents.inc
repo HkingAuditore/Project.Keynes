@@ -527,6 +527,32 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         country.push_back(command);
         return;
     }
+    case MILITARY_INTENT_WAR_DEVASTATION: {
+        if (economy_runtime == nullptr || intent.cell < 0 || intent.reserved < 1 ||
+            intent.reserved > 3 || intent.amount <= 0)
+            return;
+        int32_t civil_bp = 0, state_bp = 0, pop_bp = 0;
+        if (!EconomyApi::unpack_war_devastation_bp(intent.count, civil_bp, state_bp, pop_bp))
+            return;
+        const uint32_t war_id = static_cast<uint32_t>(intent.source_id & 0x0FFFFFFFull);
+        MilitaryEconomyCommand command;
+        command.opcode = MECONOMY_WAR_DEVASTATION;
+        command.effective_day = effective_day;
+        command.sequence = next_sequence();
+        command.target_handle = static_cast<int64_t>(intent.country_a); // full 64-bit attacker handle
+        command.i32_0 = intent.cell;
+        command.i32_1 = static_cast<int32_t>((static_cast<uint32_t>(intent.reserved) << 28) | war_id);
+        command.i64_0 = intent.count;   // packed basis points
+        command.i64_1 = intent.amount;  // deterministic RNG seed
+        row.authority = 2;
+        row.sequence = command.sequence;
+        row.receipt_pending = 1;
+        row.opcode = command.opcode;
+        row.target_handle = command.target_handle;
+        pending.push_back(row);
+        economy.push_back(command);
+        return;
+    }
     default:
         return;
     }

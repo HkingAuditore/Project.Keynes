@@ -459,7 +459,7 @@ func _populate_content() -> void:
 	var day := int(_payload.get("day", -1))
 	var date_text := String(_payload.get("date_text", ""))
 	if date_text.is_empty() and day >= 0:
-		date_text = "第 %d 日" % day
+		date_text = WorldClock.date_text_for_day(day)
 	_kicker_date.text = date_text
 	_kicker_date.visible = not date_text.is_empty()
 

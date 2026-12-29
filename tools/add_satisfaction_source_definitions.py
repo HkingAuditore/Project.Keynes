@@ -57,7 +57,7 @@ DEFINITIONS: list[tuple[str, str, str, str, list[tuple[str, float]]]] = [
         # 政体是唯一「无成本、全民、永久」的来源，核心阶层落在 ±450~750 bp
         # （100 bp = 满意度 1.0 点，满分 100 点）。旧值 100~200 bp 低于一张
         # 限时事件，玩家读到的只是舍入噪声；幅度梯见
-        # docs/cpp-dots-runtime/satisfaction-runtime.md。
+        # docs/systems/economy/satisfaction-runtime.md。
         [
             ("household_farmer", 450.0),
             ("subsistence_farmer", 450.0),

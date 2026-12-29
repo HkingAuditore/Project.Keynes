@@ -63,7 +63,7 @@ func _issue(op: StringName, args: Dictionary) -> void:
 	_selected.clear()
 	_pool.hide()
 	_update_pick()
-	Kit.say(_notice, "命令已提交，等待第 %d 日执行。" % _due, Kit.OURS)
+	Kit.say(_notice, "命令已提交，等待 %s执行。" % WorldClock.date_text_for_day(_due), Kit.OURS)
 	_notice.show()
 
 

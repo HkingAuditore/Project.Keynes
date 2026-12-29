@@ -1,4 +1,5 @@
 #include "economy_trade_inbound.h"
+#include "parallel_dispatcher.h"
 #include "economy_trade_profile.h"
 #include "economy_runtime.h"
 #include "economy_runtime_trade_contact.h"
@@ -627,7 +628,13 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     std::vector<int64_t> intent_market_capacity = market_capacity;
     std::vector<TradeCandidate> accepted;
     std::vector<int32_t> merchant_funds_touched;
-    std::unordered_map<uint64_t, int64_t> source_remaining;
+    struct ExportBudget {
+        int64_t remaining = 0;
+        int64_t stock = 0;
+        int64_t floor = 0;
+        int64_t floor_saturations = 0;
+    };
+    std::unordered_map<uint64_t, ExportBudget> source_remaining;
     std::unordered_map<uint64_t, int64_t> destination_remaining;
     std::unordered_map<int32_t, int64_t> destination_trade_cash_remaining;
     // Subsidy intents use a private shadow of the same bounded resources. They
@@ -765,6 +772,13 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
     if (!plan.ready_candidates.empty() && open_orders)
         incoming.build(trade_orders_store(), market_store().cell_to_market);
 #include "economy_runtime_trade_settlement_section_candidate_feasibility.inc"
+    if (trade_profile.enabled) {
+        EconomyCostProbe::record("trade.arbitration_prepared", _sample_day, 0, prepared_count);
+        EconomyCostProbe::record("trade.arbitration_stock_misses", _sample_day, 0, stock_misses);
+        EconomyCostProbe::record("trade.profit_reused", _sample_day, 0, reused_profit_quotes);
+        EconomyCostProbe::record("trade.export_floor_hits", _sample_day, 0, export_floor_hits);
+        EconomyCostProbe::record("trade.budget_final_prices", _sample_day, 0, final_prices);
+    }
     trade_profile.lap(trade_profile.arbitration);
     sort_dirty_country_trade_display_indices();
     _trade_plan.ready_candidates.clear();

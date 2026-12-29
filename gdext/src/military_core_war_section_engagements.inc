@@ -86,6 +86,8 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         int32_t defender_slot = -1;
         int32_t far_cell = -1;
         uint8_t attacker_no_disengage = 0;
+        int64_t engaged_heads = 0;
+        int32_t siege_q16 = 0;
     };
 
     std::vector<int32_t> order;
@@ -226,6 +228,8 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
         const CombatForce facing = split_force(position.force, assault.line.attack, position.incoming);
         const CombatForce::Arm line = deploy_force(facing, assault.width);
         const int64_t n_attacker = assault.line.heads, n_defender = line.heads;
+        plan.engaged_heads = add_strength(n_attacker, n_defender);
+        plan.siege_q16 = siege_ignore_q16(assault.line);
 
         const EdgeBattle edge = measure_edge(*this, digest, e.attacker_side_cell, far_cell,
             e.war_id >= 0 && find_war_const(e.war_id) ? find_war_const(e.war_id)->start_day : INT64_MIN / 2,
@@ -416,6 +420,13 @@ void MilitaryCore::run_engagements(const MilitaryWorldDigest &digest,
             } else {
                 ++_report.event_coalesced;
             }
+            emit_war_devastation(e.war_id, battle_cell, att_country, e.defender_slot,
+                                 2, plan.engaged_heads, plan.siege_q16,
+                                 edge_key(e.cell_a, e.cell_b), digest, out);
+        } else if (plan.engaged_heads > 0) {
+            emit_war_devastation(e.war_id, plan.far_cell, att_country, e.defender_slot,
+                                 1, plan.engaged_heads, plan.siege_q16,
+                                 edge_key(e.cell_a, e.cell_b), digest, out);
         }
         if (e.progress_q16 >= MILITARY_Q16) {
             captured.push_back(plan.index);

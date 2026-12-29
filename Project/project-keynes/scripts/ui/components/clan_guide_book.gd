@@ -20,11 +20,20 @@ var hint := false
 var status := ""
 var switched := false
 var _revision := 0
+var coach
+const Coach = preload("res://scripts/ui/components/dawn_coach.gd")
 
 
 func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -> void:
 	ui = manager
 	guide = player.clan_guide
+	var saves := manager.get_node_or_null("/root/GameSave")
+	if saves != null and not saves.dawn_profile.is_empty():
+		if not guide.dawn:
+			guide.start_dawn()
+	else:
+		guide.mode = "manual"
+		guide.collapsed = true
 	guide.bind(player, start_cell)
 	var layer := ui.get_node("UIRoot/ModalLayer")
 	name = "ClanGuideBook"
@@ -48,6 +57,10 @@ func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -
 	page.minimum_size_changed.connect(_place)
 	_style_button(bookmark)
 	bookmark.pressed.connect(_expand)
+	if guide.dawn:
+		coach = Coach.new()
+		add_child(coach)
+		coach.setup(self, player)
 	guide.changed.connect(_update)
 	resized.connect(_place)
 	ui._colonization_panel.visibility_changed.connect(_place)
@@ -112,7 +125,10 @@ func _place() -> void:
 
 func _expand() -> void:
 	guide.collapsed = false
-	if guide.mode == "off":
+	if guide.mode == "manual":
+		browsing = true
+		reading = ""
+	elif guide.mode == "off":
 		guide.mode = "welcome"
 	elif guide.mode == "finished":
 		var unseen: Array = guide.events()
@@ -123,7 +139,7 @@ func _expand() -> void:
 
 func _set_mode(mode: String) -> void:
 	guide.mode = mode
-	guide.collapsed = mode in ["finished", "off"]
+	guide.collapsed = mode in ["finished", "off", "manual"]
 	browsing = false
 	reading = ""
 	_update()
@@ -133,11 +149,15 @@ func _update() -> void:
 	_revision += 1
 	outline.hide()
 	var next: Dictionary = guide.current()
-	if not reading.is_empty():
+	if guide.mode == "manual" and reading.is_empty():
+		browsing = true
+	elif not reading.is_empty():
 		next = Lessons.find_lesson(reading)
 	elif next.is_empty() and not guide.events().is_empty():
 		next = guide.events()[0]
 	if lesson != next:
+		if coach != null:
+			switched = false
 		status = ""
 		hint = false
 	viewport_page.scroll_vertical = 0
@@ -151,7 +171,9 @@ func _update() -> void:
 		page.remove_child(child)
 		child.queue_free()
 	if card.visible:
-		if guide.mode == "welcome":
+		if coach != null and guide.mode == "active" and not browsing and reading.is_empty():
+			coach.render()
+		elif guide.mode == "welcome":
 			_line("氏族纪事", 21, true)
 			_line("从一座聚落开始，亲手安排族人的生计、建造产业、调整税收，带领家族去新的土地安家。随时可以收起或跳过引导。")
 			var start := _row()
@@ -200,7 +222,9 @@ func _lesson_page() -> void:
 		_line(message.left(100), 14, true)
 	var actions := _row()
 	_button(actions, lesson.action, _locate)
-	if id not in guide.PRACTICE:
+	if guide.mode == "manual" or guide.dawn:
+		_button(actions, "返回目录", _browse)
+	elif id not in guide.PRACTICE:
 		_button(actions, "已看懂", _acknowledge)
 	elif not reading.is_empty():
 		_button(actions, "返回目录", _browse)
@@ -209,7 +233,7 @@ func _lesson_page() -> void:
 	_button(tools, "目录" if guide.events().is_empty() else "见闻", _browse)
 	var unread_event: bool = guide.mode == "finished" and Lessons.EVENTS.has(lesson) \
 			and not guide.completed.has(id) and not guide.skipped.has(id)
-	if (reading.is_empty() or unread_event) and id != "founding":
+	if guide.mode != "manual" and (reading.is_empty() or unread_event) and id != "founding":
 		_button(tools, "跳过", _skip)
 	_button(tools, "换边", _switch_side)
 	_button(tools, "收起", _collapse)
@@ -237,14 +261,16 @@ func _index() -> void:
 		button.tooltip_text = reason
 		button.disabled = not reason.is_empty()
 	var controls := _row()
-	if guide.mode == "finished":
+	if guide.mode == "manual":
+		_button(controls, "收起目录", _collapse)
+	elif guide.mode == "finished":
 		if not guide.events().is_empty():
 			_button(controls, "新见闻", _expand)
 		_button(controls, "收起目录", _collapse)
 		_button(controls, "不再显示", _set_mode.bind("off"))
 	else:
 		_button(controls, "回到进度", _read.bind(""))
-		_button(controls, "结束引导", _set_mode.bind("off"))
+		_button(controls, "结束引导", _set_mode.bind("manual" if guide.dawn else "off"))
 
 
 func _read(id: String) -> void:
@@ -316,6 +342,10 @@ func _acknowledge() -> void:
 
 
 func _locate() -> void:
+	if coach != null and reading.is_empty() and guide.mode == "active":
+		coach.locate()
+		await get_tree().process_frame
+		return
 	var id := String(lesson.id)
 	status = Routes.locate(ui, guide, id)
 	_update()

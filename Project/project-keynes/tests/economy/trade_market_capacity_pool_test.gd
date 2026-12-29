@@ -27,7 +27,7 @@ func _run_three_market_case(m0_merchants: int, m1_merchants: int, m2_merchants: 
 		cells.append(2)
 		sigs.append(merchant)
 		pops.append(m2_merchants)
-		funds.append(800000000)
+		funds.append(0)
 	ext.bootstrap_economy({
 		"cell_indices": cells,
 		"signature_ids": sigs,
@@ -61,7 +61,9 @@ func _run() -> void:
 	_expect("base dispatches order", int(base.dispatched) > 0 and int(base.used) > 0)
 	_expect("third market adds national available pool",
 		int(with_third.avail) > int(base.avail))
-	_expect("route between m0 and m1 cannot borrow unrelated m2 capacity",
+	_expect("route between m0 and m1 cannot borrow unrelated m2 capacity (base=%d with_third=%d base_avail=%d third_avail=%d)" % [
+		int(base.used), int(with_third.used), int(base.avail), int(with_third.avail)],
+		int(with_third.dispatched) == int(base.dispatched) and
 		int(with_third.used) == int(base.used) and int(with_third.used) <= int(base.avail))
 	_expect("elastic endpoint sharing lets m1 cover more than half when m0 is small",
 		int(elastic.used) > int(base.used))

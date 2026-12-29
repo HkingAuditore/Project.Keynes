@@ -804,8 +804,8 @@ static func _gm_pump_prosper_state(host, state: Dictionary, effective_day: int) 
 		result["message"] = "已提交 %d 个国家、扩张 %d 个地块并处理 %d 个地块，部分命令被拒绝：%s" % [
 			countries_done, expansion_done, cells_done, "; ".join(failures)]
 	else:
-		result["message"] = "已提交 %d 个国家，扩张 %d 个地块，处理 %d 个地块并提交 %d 个建筑命令，将在第 %d 日生效。" % [
-			countries_done, expansion_done, cells_done, building_commands, effective_day]
+		result["message"] = "已提交 %d 个国家，扩张 %d 个地块，处理 %d 个地块并提交 %d 个建筑命令，将在 %s生效。" % [
+			countries_done, expansion_done, cells_done, building_commands, WorldClock.date_text_for_day(effective_day)]
 	return result
 
 
@@ -864,12 +864,12 @@ static func submit_simulation_command(host, command_id: String, args: Dictionary
 		var extra := maxi(0, int(result.get("granted_count", 1)) - 1)
 		host._gm_sequence += extra
 	var admitted_day := int(result.get("effective_day", effective_day))
-	var ok_msg := "指令已排入第 %d 日的权威命令队列。" % admitted_day
+	var ok_msg := "指令已排入 %s 的权威命令队列。" % WorldClock.date_text_for_day(admitted_day)
 	if bool(result.get("already_satisfied", false)):
 		ok_msg = "目标状态已满足，无需新增指令。"
 	elif command_id == "country.set_era":
-		ok_msg = "已排入切换至「%s」（含前置时代共 %d 项科技），第 %d 日生效。" % [
-			String(result.get("era_name", "")), int(result.get("granted_count", 0)), admitted_day]
+		ok_msg = "已排入切换至「%s」（含前置时代共 %d 项科技），%s生效。" % [
+			String(result.get("era_name", "")), int(result.get("granted_count", 0)), WorldClock.date_text_for_day(admitted_day)]
 	elif command_id == "economy.prosper_all_countries":
 		ok_msg = String(result.get("message", ok_msg))
 	var response = host._gm_ok(ok_msg, not bool(result.get("already_satisfied", false)), admitted_day)

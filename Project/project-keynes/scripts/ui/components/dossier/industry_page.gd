@@ -9,7 +9,7 @@ const InlinePolicy = preload("res://scripts/ui/components/dossier/dossier_inline
 
 const COLUMNS := [
 	{"id": "name", "label": "建筑", "kind": "text", "expand": true, "min_width": 128.0},
-	{"id": "units", "label": "数量", "kind": "number", "width": 56.0},
+	{"id": "units", "label": "数量", "kind": "number", "width": 72.0},
 	{"id": "utilization", "label": "利用率", "kind": "bar", "width": 104.0},
 	{"id": "margin", "label": "利润率", "kind": "diverging", "width": 112.0},
 	{"id": "revenue", "label": "座均营收/日", "short_label": "座均营收", "kind": "money", "width": 102.0,
@@ -250,18 +250,24 @@ func _ledger_row(row: Dictionary) -> Dictionary:
 	var revenue := float(row.revenue)
 	var avg_revenue := revenue / units if units > 0.0 else 0.0
 	var idle := units <= 0.0
+	var is_service := bool(row.get("is_service", false))
+	var service_no_book := is_service and revenue <= 0.0
 	return {"id": int(row.id), "muted": idle or float(row.suspended) >= units,
-		"tooltip": "%s · %s\n%d 座（停业 %d，在建 %d），分布于 %d 处" % [row.name, row.sector_name,
-			int(units), int(row.suspended), int(row.pending), int(row.cells)],
+		"tooltip": "%s · %s\n%s 座（停业 %d，在建 %d），分布于 %d 处%s" % [row.name, row.sector_name,
+			count(units), int(row.suspended), int(row.pending), int(row.cells),
+			"\n按商业服务池结算，无实物营业收入" if is_service else ""],
 		"cells": {
 			"name": {"text": String(row.name), "dot": row.color,
 				"sub": "在建 %d" % int(row.pending) if float(row.pending) > 0.0 else ""},
-			"units": {"text": "%d" % int(units), "value": units,
+			"units": {"text": count(units), "value": units,
 				"color": UITokens.DOSSIER_OXBLOOD if float(row.suspended) > 0.0 else UITokens.DOSSIER_INK},
-			"utilization": {"value": float(row.utilization), "text": percent(float(row.utilization)),
-				"bar_color": satisfaction_color(float(row.utilization))},
-			"margin": {"value": float(row.margin), "text": percent(float(row.margin))},
-			"revenue": {"text": money(avg_revenue), "value": avg_revenue},
+			"utilization": {"value": float(row.utilization),
+				"text": percent(float(row.utilization)) if not service_no_book else "在岗 %s" % percent(float(row.fill_rate)),
+				"bar_color": satisfaction_color(float(row.utilization) if not service_no_book else float(row.fill_rate))},
+			"margin": {"value": 0.0 if service_no_book else float(row.margin),
+				"text": "服务池" if service_no_book else percent(float(row.margin))},
+			"revenue": {"text": "—" if service_no_book else money(avg_revenue),
+				"value": 0.0 if service_no_book else avg_revenue},
 			"mix": {"segments": _mix_segments(row), "sort": revenue},
 			"fill": {"value": float(row.fill_rate), "text": percent(float(row.fill_rate)),
 				"bar_color": satisfaction_color(float(row.fill_rate)),
@@ -302,14 +308,16 @@ func _refresh_detail(row: Dictionary) -> void:
 	_selected_row = row
 	_detail_grid.visible = true
 	_detail_title.text = String(row.name)
-	_detail_meta.text = "%s · %d 座 · %d 处 · 利用率 %s" % [row.sector_name, int(row.units),
-		int(row.cells), percent(float(row.utilization))]
+	_detail_meta.text = "%s · %s 座 · %d 处 · %s" % [row.sector_name, count(float(row.units)),
+		int(row.cells), "商业服务池结算（按在岗覆盖）" if bool(row.get("is_service", false)) and float(row.revenue) <= 0.0 else "利用率 %s" % percent(float(row.utilization))]
 	var loss := minf(0.0, float(row.profit))
 	var support := float(row.get("support", 0.0))
-	_mix_bar.set_segments("每日收入去向", _mix_segments(row),
-		"营收 %s%s%s" % [money(float(row.revenue)),
-			" + 扶持 %s" % money(support) if support > 0.0 else "",
-			" · 亏损 %s" % money(-loss) if loss < 0.0 else ""])
+	var mix_summary := "商业服务池结算 · 无实物营业收入" if bool(row.get("is_service", false)) and float(row.revenue) <= 0.0 else "营收 %s%s%s" % [
+		money(float(row.revenue)),
+		" + 扶持 %s" % money(support) if support > 0.0 else "",
+		" · 亏损 %s" % money(-loss) if loss < 0.0 else ""]
+	_mix_bar.set_segments("每日收入去向（未扣业主生计）" if not bool(row.get("is_service", false)) else "每日收入去向",
+		_mix_segments(row), mix_summary)
 	_advice.text = "\n".join(diagnose(row))
 	_refresh_inline_policy(row)
 
@@ -436,9 +444,11 @@ static func diagnose(row: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
 	if float(row.suspended) > 0.0:
 		lines.append("· %d 座因亏损停业" % int(row.suspended))
-	if float(row.profit) < 0.0:
+	if bool(row.get("is_service", false)) and float(row.revenue) <= 0.0:
+		lines.append("· 按商业服务池分配收益，不记实物营业收入")
+	elif float(row.profit) < 0.0:
 		lines.append("· 营收不抵成本，每日亏损 %s" % money(-float(row.profit)))
-	if float(row.units) > 0.0 and float(row.utilization) < 0.6:
+	if float(row.units) > 0.0 and not bool(row.get("is_service", false)) and float(row.utilization) < 0.6:
 		lines.append("· 产能利用仅 %s" % percent(float(row.utilization)))
 	if float(row.jobs_required) > 0.0 and float(row.fill_rate) < 0.9:
 		lines.append("· 岗位空缺 %s，劳动力不足" % percent(1.0 - float(row.fill_rate)))
@@ -446,6 +456,8 @@ static func diagnose(row: Dictionary) -> PackedStringArray:
 		lines.append("· 欠薪 %s，资金周转困难" % percent(float(row.arrears_rate)))
 	if float(row.discard_rate) > 0.05:
 		lines.append("· %s 的产出因卖不出去被丢弃" % percent(float(row.discard_rate)))
+	if String(row.blocker) == "不足以覆盖业主生计":
+		lines.append("· 注：账面利润未扣业主生计，投资准入须先覆盖业主生活成本")
 	var category := String(row.blocker_category)
 	if not category.is_empty():
 		var meta: Dictionary = EconomyDossierViewModel.BOTTLENECK_META.get(category, {})

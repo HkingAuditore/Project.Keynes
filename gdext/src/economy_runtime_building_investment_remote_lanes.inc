@@ -83,21 +83,30 @@ void NativeEconomyRuntime::prepare_remote_lane_demand_offers(
     const int64_t min_margin_bp = mul_div_sat(
         std::max<int32_t>(0, _trade_min_margin_q16.get()), 10000, Q16_ONE,
         _saturation_count);
-    std::vector<RemoteLaneDemandOffer> candidates;
-
-    for (const auto &[dest_market, good_id, net_deficit] : dest_deficits) {
+    // Each deficit reads frozen lanes and prices. Allocate pool IDs only on
+    // the owner after joining, in the original market/good order.
+    struct BestSources {
+        std::array<RemoteLaneDemandOffer, kTopKSourcesPerDeficit> offers;
+        size_t count = 0;
+        int64_t saturations = 0;
+    };
+    const auto better = [](const RemoteLaneDemandOffer &a, const RemoteLaneDemandOffer &b) {
+        if (a.net_export_price != b.net_export_price)
+            return a.net_export_price > b.net_export_price;
+        if (a.route_cost != b.route_cost) return a.route_cost < b.route_cost;
+        return a.source_market < b.source_market;
+    };
+    const auto evaluate = [&](size_t index, BestSources &best) {
+        const auto &[dest_market, good_id, net_deficit] = dest_deficits[index];
         if (dest_market < 0 || dest_market >= market_count ||
             good_id < 0 || good_id >= markets.good_count.get() ||
-            net_deficit <= 0) continue;
+            net_deficit <= 0) return;
         const int32_t lane_begin = dest_offsets[static_cast<size_t>(dest_market)];
         const int32_t lane_end = dest_offsets[static_cast<size_t>(dest_market) + 1U];
-        if (lane_begin >= lane_end) continue;
+        if (lane_begin >= lane_end) return;
 
         const int32_t dest_price = markets.price[markets.index(dest_market, good_id)];
-        if (dest_price <= 0) continue;
-
-        const int32_t pool_index = static_cast<int32_t>(_startup_remote_pools.size());
-        candidates.clear();
+        if (dest_price <= 0) return;
         for (int32_t i = lane_begin; i < lane_end; ++i) {
             const InboundLane &lane = inbound[static_cast<size_t>(i)];
             const int32_t eta_q16 = trade_delivery_efficiency_q16(
@@ -105,32 +114,43 @@ void NativeEconomyRuntime::prepare_remote_lane_demand_offers(
             if (eta_q16 <= 0) continue;
             const int32_t net_price = net_export_price_for_lane(
                 lane.from_cell, lane.to_cell, lane.src_country, lane.dst_country,
-                good_id, dest_price, eta_q16, min_margin_bp, _saturation_count);
+                good_id, dest_price, eta_q16, min_margin_bp, best.saturations);
             if (net_price <= 0) continue;
-
-            candidates.push_back({
-                lane.source_market,
-                good_id,
-                pool_index,
-                net_price,
-                eta_q16,
-                lane.route_cost
-            });
+            const RemoteLaneDemandOffer offer{
+                lane.source_market, good_id, -1, net_price, eta_q16, lane.route_cost};
+            if (best.count == best.offers.size() && !better(offer, best.offers.back())) continue;
+            if (best.count < best.offers.size()) ++best.count;
+            size_t pos = best.count - 1;
+            while (pos > 0 && better(offer, best.offers[pos - 1])) {
+                best.offers[pos] = best.offers[pos - 1];
+                --pos;
+            }
+            best.offers[pos] = offer;
         }
-        if (candidates.empty()) continue;
-
-        std::sort(candidates.begin(), candidates.end(),
-            [](const RemoteLaneDemandOffer &a, const RemoteLaneDemandOffer &b) {
-                if (a.net_export_price != b.net_export_price)
-                    return a.net_export_price > b.net_export_price;
-                if (a.route_cost != b.route_cost)
-                    return a.route_cost < b.route_cost;
-                return a.source_market < b.source_market;
-            });
-        const size_t keep = std::min(candidates.size(), kTopKSourcesPerDeficit);
-        _startup_remote_pools.push_back({dest_market, good_id, net_deficit});
-        for (size_t k = 0; k < keep; ++k) {
-            _startup_remote_offers.push_back(candidates[k]);
+    };
+    constexpr size_t batch_size = 1024;
+    const int task_cap = _worker_enabled && parallel_has_real_worker_threads()
+        ? std::min<int>(_worker_task_cap, _worker_tasks_hint > 0 ? _worker_tasks_hint : 8) : 1;
+    std::vector<BestSources> results;
+    for (size_t start = 0; start < dest_deficits.size(); start += batch_size) {
+        const int count = static_cast<int>(std::min(batch_size, dest_deficits.size() - start));
+        results.clear();
+        results.resize(count);
+        const int tasks = std::max(1, std::min(task_cap, count / 64));
+        parallel_for_range("pk_investment_remote_sources", count, tasks, 128, [&](int begin, int end) {
+            for (int i = begin; i < end; ++i) evaluate(start + i, results[i]);
+        });
+        for (int i = 0; i < count; ++i) {
+            auto &best = results[i];
+            _saturation_count += best.saturations;
+            if (best.count == 0) continue;
+            const auto &[market, good, deficit] = dest_deficits[start + i];
+            const auto pool = static_cast<int32_t>(_startup_remote_pools.size());
+            _startup_remote_pools.push_back({market, good, deficit});
+            for (size_t k = 0; k < best.count; ++k) {
+                best.offers[k].pool_index = pool;
+                _startup_remote_offers.push_back(best.offers[k]);
+            }
         }
     }
 

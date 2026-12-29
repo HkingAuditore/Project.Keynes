@@ -154,6 +154,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _profession_mobilization_config_ready.clear();
     _cell_carrying_family_surplus_q16.clear();
     _cell_carrying_family_bindable.clear();
+    _migration_distance_cache = {};
     _cell_food_output_eq_period.clear();
     _cell_food_input_eq_period.clear();
     _cell_food_import_eq_period.clear();

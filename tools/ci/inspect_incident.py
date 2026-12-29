@@ -4,7 +4,7 @@
 用法：
     python tools/ci/inspect_incident.py <path.pkinc> [--json]
 
-契约唯一真相：docs/runtime/incident-bundle-schema.md
+契约唯一真相：docs/systems/runtime/incident-bundle-schema.md
 
 做三件事：
 1. 包级完整性：读 MANIFEST.json，校验 schema、成员清单、每个成员的 bytes 与
@@ -12,7 +12,7 @@
 2. 事件级摘要：assert_id / reason / kind / stage / day / epoch / cell。
 3. witness 表：字段 / 值 / 台账声明类型 / 类型是否匹配，并给出不变量判定。
 
-witness 的期望类型来自 docs/runtime/invariants.json（R1 台账）。文件不存在时
+witness 的期望类型来自 docs/systems/runtime/invariants.json（R1 台账）。文件不存在时
 退化为「只看类型自洽」，判定报 unknown —— 缺台账不能算作包损坏。
 
 退出码（schema §4）：
@@ -198,7 +198,7 @@ def read_hashes(archive: zipfile.ZipFile) -> dict:
 
 def ledger_path() -> Path:
     repo_root = Path(__file__).resolve().parents[2]
-    return repo_root / "docs" / "runtime" / "invariants.json"
+    return repo_root / "docs" / "systems" / "runtime" / "invariants.json"
 
 
 def load_ledger() -> tuple[dict, str]:

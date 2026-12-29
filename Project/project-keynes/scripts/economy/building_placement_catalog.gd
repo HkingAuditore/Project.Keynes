@@ -403,11 +403,71 @@ static func _daily_inputs_are_all_soft(profile: Resource) -> bool:
 			return false
 	return true
 
+static func build_substitution_category_tables(
+		good_count: int,
+		good_substitution_category_offsets: PackedInt32Array,
+		good_substitution_category_ids: PackedStringArray,
+		good_quality_levels: PackedInt32Array,
+		good_efficiencies_q16: PackedInt32Array,
+		good_substitution_category_quality_levels: PackedInt32Array = PackedInt32Array(),
+		good_substitution_category_efficiency_q16: PackedInt32Array = PackedInt32Array()) -> Dictionary:
+	var has_role_q := not good_substitution_category_quality_levels.is_empty()
+	var has_role_e := not good_substitution_category_efficiency_q16.is_empty()
+	if (has_role_q and good_substitution_category_quality_levels.size() != good_substitution_category_ids.size()) \
+			or (has_role_e and good_substitution_category_efficiency_q16.size() != good_substitution_category_ids.size()):
+		return {"ok": false, "reason": "good substitution role override columns mismatch"}
+	var indices := {}
+	var qualities := {}
+	var efficiencies := {}
+	for good_idx in range(good_count):
+		var begin := int(good_substitution_category_offsets[good_idx])
+		var end := int(good_substitution_category_offsets[good_idx + 1])
+		if begin < 0 or end <= begin or end > good_substitution_category_ids.size():
+			return {"ok": false, "reason": "good substitution category offsets invalid"}
+		for edge in range(begin, end):
+			var category_id := String(good_substitution_category_ids[edge])
+			if category_id == "":
+				return {"ok": false, "reason": "empty good substitution category"}
+			if not indices.has(category_id):
+				indices[category_id] = PackedInt32Array()
+				qualities[category_id] = PackedInt32Array()
+				efficiencies[category_id] = PackedInt32Array()
+			var ms: PackedInt32Array = indices[category_id]
+			ms.append(good_idx)
+			indices[category_id] = ms
+			var qs: PackedInt32Array = qualities[category_id]
+			qs.append(int(good_substitution_category_quality_levels[edge]) if has_role_q else int(good_quality_levels[good_idx]))
+			qualities[category_id] = qs
+			var es: PackedInt32Array = efficiencies[category_id]
+			es.append(int(good_substitution_category_efficiency_q16[edge]) if has_role_e else int(good_efficiencies_q16[good_idx]))
+			efficiencies[category_id] = es
+	return {"ok": true, "indices": indices, "qualities": qualities, "efficiencies": efficiencies}
+
+
+static func append_category_input_candidates(category_id: String, min_level: int,
+		category_good_indices: Dictionary, category_good_qualities: Dictionary,
+		category_good_efficiencies: Dictionary, good_quality_levels: PackedInt32Array,
+		good_efficiencies_q16: PackedInt32Array, out_goods: PackedInt32Array,
+		out_efficiencies: PackedInt32Array) -> void:
+	var members: PackedInt32Array = category_good_indices.get(category_id, PackedInt32Array())
+	var member_qs: PackedInt32Array = category_good_qualities.get(category_id, PackedInt32Array())
+	var member_effs: PackedInt32Array = category_good_efficiencies.get(category_id, PackedInt32Array())
+	for pos in range(members.size()):
+		var good_idx := int(members[pos])
+		var q := int(member_qs[pos]) if pos < member_qs.size() else int(good_quality_levels[good_idx])
+		var e := int(member_effs[pos]) if pos < member_effs.size() else int(good_efficiencies_q16[good_idx])
+		if q >= min_level:
+			out_goods.append(good_idx)
+			out_efficiencies.append(e)
+
+
 static func _append_construction_candidates(profile: Resource,
 		good_index: Dictionary, category_good_indices: Dictionary,
 		good_quality_levels: PackedInt32Array,
 		good_efficiencies_q16: PackedInt32Array, out_offsets: PackedInt32Array,
-		out_goods: PackedInt32Array, out_efficiencies: PackedInt32Array) -> String:
+		out_goods: PackedInt32Array, out_efficiencies: PackedInt32Array,
+		category_good_qualities: Dictionary = {},
+		category_good_efficiencies: Dictionary = {}) -> String:
 	var groups: PackedStringArray = profile.construction_good_ids
 	var explicit_offsets: PackedInt32Array = profile.construction_candidate_offsets
 	var explicit_goods: PackedStringArray = profile.construction_candidate_good_ids
@@ -467,13 +527,22 @@ static func _append_construction_candidates(profile: Resource,
 			var preferred_index := int(good_index[preferred])
 			var members: PackedInt32Array = category_good_indices.get(
 				category_id, PackedInt32Array())
+			var member_qs: PackedInt32Array = category_good_qualities.get(
+				category_id, PackedInt32Array())
+			var member_effs: PackedInt32Array = category_good_efficiencies.get(
+				category_id, PackedInt32Array())
 			var preferred_expanded := false
-			for good_idx in members:
-				if int(good_quality_levels[good_idx]) < min_level:
+			for member_pos in range(members.size()):
+				var good_idx := int(members[member_pos])
+				var member_q := int(member_qs[member_pos]) \
+					if member_pos < member_qs.size() else int(good_quality_levels[good_idx])
+				var member_eff := int(member_effs[member_pos]) \
+					if member_pos < member_effs.size() else int(good_efficiencies_q16[good_idx])
+				if member_q < min_level:
 					continue
-				preferred_expanded = preferred_expanded or int(good_idx) == preferred_index
-				out_goods.append(int(good_idx))
-				out_efficiencies.append(int(good_efficiencies_q16[good_idx]))
+				preferred_expanded = preferred_expanded or good_idx == preferred_index
+				out_goods.append(good_idx)
+				out_efficiencies.append(member_eff)
 			if not preferred_expanded:
 				return "construction category must include preferred good"
 		if out_offsets[-1] == out_goods.size():

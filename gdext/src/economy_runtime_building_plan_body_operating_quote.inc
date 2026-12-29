@@ -222,6 +222,13 @@
                 item.quantity, settlement, GOODS_SCALE, _saturation_count),
                 _saturation_count);
         }
+        if (is_merchant_service_post(type)) {
+            revenue = saturating_add(revenue,
+                merchant_retail_owner_income_per_day(
+                    group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
+                    0, _saturation_count),
+                _saturation_count);
+        }
         // Keep a full-capacity daily quote separate from the current staffed
         // quote. The latter is used for margin gating; the former is used at
         // the end of the plan to apply the effective execution scale exactly
@@ -489,11 +496,6 @@
                         _saturation_count), realized_business_transfer,
                     _saturation_count),
                 realized_income_transfer, _saturation_count);
-            // Positive business and income taxes are real operating burdens;
-            // self-employment only exempts a producer from loss suspension
-            // while after-tax net income stays positive.
-            const bool positive_self_employment = type.employee_count == 0 &&
-                realized_after_tax_profit > 0;
             const int64_t realized_margin_cost = saturating_add(
                 owner_business_cost,
                 std::max<int64_t>(0, realized_business_transfer),
@@ -518,7 +520,7 @@
             const bool probe_retained_false_loss =
                 fully_retained_zero_sale && full_capacity_revenue > operating;
             const bool realized_severe_loss =
-                (settled_production && !positive_self_employment &&
+                (settled_production &&
                  !probe_retained_false_loss &&
                  realized_after_tax_margin <= _building_severe_loss_threshold_q16.get()) ||
                 resource_depleted;
@@ -550,6 +552,41 @@
                 suspended_now = true;
                 invalidate_cell_monetary_units(group.cell);
             }
+        } else if (is_merchant_service_post(type) && group.operating_state == 0) {
+            // Merchant service posts keep at least 1 unit per cell as market
+            // anchor. Excess posts whose diluted daily commercial pool falls
+            // below owner livelihood + maintenance enter normal loss suspension
+            // so recovery liquidation can trim oversupplied posts.
+            if (group.count > 1 && group.filled_owner > 0) {
+                const int64_t post_daily = merchant_retail_owner_income_per_day(
+                    group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
+                    0, _saturation_count);
+                const int64_t post_cost = saturating_add(
+                    owner_living_cost_full, maintenance_cost, _saturation_count);
+                const int64_t post_profit = saturating_sub(
+                    post_daily, post_cost, _saturation_count);
+                const int64_t post_margin = post_cost > 0
+                    ? mul_div_sat(post_profit, Q16_ONE,
+                        std::max<int64_t>(MONEY_SCALE, post_cost), _saturation_count)
+                    : (post_profit > 0 ? Q16_ONE : 0);
+                if (post_margin <= _building_severe_loss_threshold_q16.get()) {
+                    const int32_t threshold = std::max(1, _building_severe_loss_cycles.get());
+                    group.severe_loss_cycles = static_cast<uint16_t>(std::min<int32_t>(
+                        threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));
+                    if (group.severe_loss_cycles >= threshold) {
+                        group.operating_state = 1;
+                        group.recovery_cycles = 0;
+                        suspended_now = true;
+                        invalidate_cell_monetary_units(group.cell);
+                    }
+                } else {
+                    group.severe_loss_cycles = 0;
+                }
+            } else {
+                group.severe_loss_cycles = 0;
+            }
+            group.pending_operating_state = 255;
+            group.recovery_cooldown_cycles = 0;
         }
         // Active non-state buildings (producers and service posts alike) track
         // consecutive owner-vacancy cycles independently of profit/loss

@@ -1,5 +1,10 @@
 # Economy Lean 4 Formal Verification Progress
 
+> 状态：active
+> 关联域：economy
+> 落地去向：完成后结论合入 `docs/systems/economy/`
+
+
 更新时间：2026-12-10
 
 ## 当前状态

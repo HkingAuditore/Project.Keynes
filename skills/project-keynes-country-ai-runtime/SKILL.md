@@ -5,7 +5,7 @@ description: Develop, tune, review, or diagnose the Project.Keynes native foreig
 
 # Project.Keynes Country AI Runtime
 
-The authoritative contract is `docs/cpp-dots-runtime/country-ai-runtime.md`. Read it before editing.
+The authoritative contract is `docs/systems/ai/country-ai-runtime.md`. Read it before editing.
 Also load `project-keynes-country-runtime` (Country authority, commands, PKCN),
 `project-keynes-tax-runtime` (tax commands and fiscal settlement),
 `project-keynes-family-runtime` (founding cards, expeditions) and
@@ -59,7 +59,7 @@ Also load `project-keynes-country-runtime` (Country authority, commands, PKCN),
    with long negative cash, milestones and territory grow, rejection rate is low and
    `plan_ms_max` stays well under 1 ms. Read `[headless-perf/country-ai]` and the per-country
    `[headless-perf/country-ai/country]` lines.
-6. Update the contract doc (and `docs/architecture/current-state.md` / `references/system-map.md` when
+6. Update the contract doc (and `docs/architecture/current-state.md` / `docs/archive/reports/system-map-legacy.md` when
    ownership or file layout changes) in the same change.
 
 ## Diagnosis hints

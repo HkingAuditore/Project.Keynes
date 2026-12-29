@@ -45,7 +45,7 @@ Do not repeat these mistakes:
 
 Before UI design or implementation, read the current path being changed. Start with:
 
-- `Project.Keynes/references/system-map.md`
+- `Project.Keynes/docs/archive/reports/system-map-legacy.md`
 - `Project.Keynes/Project/project-keynes/scenes/player_game.tscn`
 - `Project.Keynes/Project/project-keynes/scripts/game/player_game.gd`
 - `Project.Keynes/Project/project-keynes/scripts/ui/game_ui_manager.gd`

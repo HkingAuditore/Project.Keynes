@@ -47,7 +47,21 @@ func _run() -> void:
 	modal.show()
 	await process_frame
 	await process_frame
-	_expect("visible reader resumes", reader.sections().size() > initial and reader.is_processing())
+	_expect("idle cover resumes without building offscreen chapters",
+		reader.sections().size() == initial and reader.is_processing())
+	reader.scroll().scroll_vertical = int(reader.scroll().get_v_scroll_bar().max_value)
+	await process_frame
+	await process_frame
+	_expect("reading near the end preloads the next chapter", reader.sections().size() > initial)
+	reader.scroll_to_cover(false)
+	var built := reader.sections().size()
+	reader.scroll_to_chapter(reader.total_chapters() - 1, false)
+	_expect("jump does not build the entire book synchronously", reader.sections().size() == built)
+	for i in reader.total_chapters() + 3:
+		var previous := reader.sections().size()
+		await process_frame
+		_expect("at most one chapter per frame", reader.sections().size() <= previous + 1)
+	_expect("jump reaches final chapter", reader.current_chapter() == reader.total_chapters() - 1)
 	reader.scroll_to_chapter(3, true)
 	workspace._close()
 	for i in 10:

@@ -50,7 +50,7 @@ DataCore slots, native passes, or authority claims.
 
 ## Implementation Workflow
 
-1. Read [player-controller-runtime.md](../../../docs/cpp-dots-runtime/player-controller-runtime.md),
+1. Read [player-controller-runtime.md](../../docs/systems/runtime/player-controller-runtime.md),
    the authority matrix, and the current `player_controller.gd` before editing.
 2. Inspect the scene and all existing call sites with `rg`; classify each change
    as session orchestration, UI intent, domain delegation, or simulation

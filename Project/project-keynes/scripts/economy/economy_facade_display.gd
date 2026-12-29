@@ -192,7 +192,10 @@ static func attach_building_display_metadata(host, snapshot: Dictionary) -> void
 		"building_resource_generation_floor_q16", "building_kinds",
 		"building_technology_tag_offsets", "building_technology_tags", "good_ids",
 		"good_category_ids", "good_substitution_category_offsets",
-		"good_substitution_category_ids", "good_storage_modes", "good_monetary_issue_values",
+		"good_substitution_category_ids",
+		"good_substitution_category_quality_levels",
+		"good_substitution_category_efficiency_q16",
+		"good_storage_modes", "good_monetary_issue_values",
 		"good_production_quality_levels", "good_production_efficiency_q16",
 		"good_technology_tag_offsets", "good_technology_tags",
 	]:
@@ -578,6 +581,10 @@ static func construction_type_columns(catalog: Dictionary, good_names: Dictionar
 		# Read here rather than in a UI module so every consumer sees one shape.
 		"building_industry_chain_ids": catalog.get(
 			"building_industry_chain_ids", PackedStringArray()),
+		"building_upgrade_family_ids": catalog.get(
+			"building_upgrade_family_ids", PackedStringArray()),
+		"building_upgrade_tiers": catalog.get(
+			"building_upgrade_tiers", PackedInt32Array()),
 		"building_progression_steps": catalog.get(
 			"building_progression_steps", PackedInt32Array()),
 		"building_output_offsets": catalog.get(

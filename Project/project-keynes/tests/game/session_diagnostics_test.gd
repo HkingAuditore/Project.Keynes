@@ -170,6 +170,10 @@ func _test_proc_memory_parsers_and_refusal() -> bool:
 		push_error("android_exit_reason_name mismatch")
 		return false
 
+	var heartbeat := SessionDiagnosticsScript.collect_runtime_memory_summary()
+	if OS.get_name() == "Windows" and (heartbeat.avail_mb != -1.0 or heartbeat.static_mb < 0.0):
+		push_error("Windows heartbeat must only sample engine counters")
+		return false
 	var suffix := SessionDiagnosticsScript.format_heartbeat_memory_suffix({
 		"static_mb": 120.5, "rss_mb": -1.0, "avail_mb": 2048.0, "vram_mb": 0.0
 	})

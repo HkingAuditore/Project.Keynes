@@ -306,7 +306,7 @@ extends Resource
 ## may claim as owner income (zero-output merchant buildings such as the trading
 ## post). Aligned with the C++ default Q16_ONE / 20 (~5%, matching realized
 ## procurement margin when merchant_effective_buy_factor_q16 ~= 0.95).
-@export_range(1, 65536, 1) var merchant_service_post_share_q16: int = 3276
+@export_range(1, 65536, 1) var merchant_service_post_share_q16: int = 1310
 @export_range(1, 65536, 1) var recovery_liquidation_max_share_q16: int = 16384
 @export_range(0, 65536, 1) var resource_min_reserve_q16: int = 22938
 ## Optional managed-harvest policy. Zero is open access: extractors may

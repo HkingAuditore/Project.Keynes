@@ -46,7 +46,7 @@ Before changing behavior, read the current implementation and its contract:
 - `Project/project-keynes/scripts/geography/vision_solver.gd`
 - `Project/project-keynes/scripts/game/world_runtime_host.gd`
 - `Project/project-keynes/tests/building_visual_*_test.gd`
-- `docs/cpp-dots-runtime/building-visual-runtime.md`
+- `docs/systems/rendering/building-visual-runtime.md`
 
 Search for these symbols before inventing an API: `get_building_visual_snapshot`,
 `consume_building_visual_dirty_cells`, `consume_country_visual_era_dirty_slots`,

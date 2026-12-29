@@ -114,7 +114,7 @@ and social development come from cohort ledgers and the epoch-boundary
 here. `_population.composite_satisfaction` is the authoritative index for births, hire order,
 family branch promotion, and social-pressure events; `needs_satisfaction`
 (`SAT_DIM_SUBSISTENCE`) drives starvation mortality and nothing else. Full contract:
-`docs/cpp-dots-runtime/satisfaction-runtime.md`.
+`docs/systems/economy/satisfaction-runtime.md`.
 
 Birth multiplier: composite/0.70 below the reference, then linear to `carrying_sat_cap_q16`
 (1.15) at `satisfaction_birth_bonus_reference_q16` (0.85); the part above 1 fades out as load goes

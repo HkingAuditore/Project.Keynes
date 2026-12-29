@@ -232,6 +232,25 @@ void NativeMilitaryRuntime::collect_military_economy_receipts(
         row.amount = paid ? terminal->payroll_paid : 0;
         row.receipt_pending = paid ? 2 : 3;
     }
+    for (auto &row : _military_pending_intents) {
+        if (row.authority != 2 || row.receipt_pending != 1 || row.request_id <= 0 ||
+            row.opcode != EconomyApi::COMMAND_MILITARY_WAR_DEVASTATION) continue;
+        if (row.effective_day > economy_api::last_committed_day(*economy)) continue;
+        int64_t b = 0, c = 0, lc = 0, lg = 0;
+        if (economy_api::military_war_devastation_receipt(*economy, row.request_id, b, c, lc, lg)) {
+            row.buildings_destroyed = b;
+            row.civilians_killed = c;
+            row.loot_cash = lc;
+            row.loot_goods = lg;
+            row.count = b + c;
+            row.amount = lc;
+            row.receipt_pending = 2;
+        } else if (_runtime_host) {
+            const auto *terminal = _runtime_host->economy_pod_terminal(static_cast<uint64_t>(row.request_id));
+            if (terminal && (terminal->opcode != row.opcode || terminal->code != RuntimeEconomyCommandReceiptCode::Committed))
+                row.receipt_pending = 3;
+        }
+    }
     const Dictionary report = economy_api::trace_report(*economy);
     if (String(report.get("mode", "SELECTIVE")) == String("OFF")) return;
     const int64_t after = std::max<int64_t>(0, _military_economy_event_cursor);

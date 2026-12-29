@@ -60,6 +60,9 @@ func _start_hall_music() -> void:
 
 
 func _ready() -> void:
+	var saves := get_node_or_null("/root/GameSave")
+	if saves != null:
+		saves.use_dawn_profile("")
 	TouchUI.watch(self)
 	var brand_crest := find_child("Crest", true, false) as TextureRect
 	if brand_crest != null:
@@ -186,7 +189,7 @@ func _bind_settings_controls() -> void:
 
 
 func _connect_static_actions() -> void:
-	for button in [%NewGameButton, %LoadGameButton, %SettingsButton, %BrowsePkmapButton]:
+	for button in [%NewGameButton, %DawnButton, %LoadGameButton, %SettingsButton, %BrowsePkmapButton]:
 		button.set_meta(&"ui_sound", &"open")
 	for button in [%NewBackButton, %LoadBackButton, %SettingsBackButton, %QuitButton]:
 		button.set_meta(&"ui_sound", &"close")
@@ -194,6 +197,7 @@ func _connect_static_actions() -> void:
 		button.set_meta(&"ui_sound", &"confirm")
 	%AdvancedButton.set_meta(&"ui_sound", &"fold")
 	%NewGameButton.pressed.connect(_show_new_game)
+	%DawnButton.pressed.connect(_show_dawn)
 	%LoadGameButton.pressed.connect(_show_load_game)
 	%SettingsButton.pressed.connect(_show_settings)
 	%QuitButton.pressed.connect(func() -> void:
@@ -229,6 +233,7 @@ func _connect_static_actions() -> void:
 
 	for entry in [
 		[%NewGameButton, "新游戏", "plus", 20],
+		[%DawnButton, "新手教学", "history", 18],
 		[%LoadGameButton, "加载游戏", "history", 18],
 		[%SettingsButton, "设置", "settings", 16],
 		[%QuitButton, "退出", "close", 16],
@@ -326,6 +331,7 @@ func _show_new_game() -> void:
 
 
 func _show_load_game() -> void:
+	%LoadGamePage.get_node("Column/HeaderBar/HeaderRow/Title").text = "加载游戏"
 	_show_page(%LoadGamePage, "load", true)
 	for child in _load_slots.get_children():
 		child.queue_free()
@@ -608,3 +614,85 @@ func _ui_layout_mode_active() -> bool:
 	if scaling == null or not scaling.has_method("is_touch_profile"):
 		return false
 	return bool(scaling.call("is_touch_profile"))
+
+
+const Dawn = preload("res://scripts/game/dawn_chapters.gd")
+
+
+func _show_dawn() -> void:
+	_show_page(%LoadGamePage, "dawn")
+	%LoadGamePage.get_node("Column/HeaderBar/HeaderRow/Title").text = "氏族的黎明   ·   新手教学"
+	for child in _load_slots.get_children():
+		_load_slots.remove_child(child)
+		child.queue_free()
+	var saves := get_node("/root/GameSave")
+	var campaign: Array = saves.dawn_slots("campaign")
+	var start := _make_button("开始教学战役   ·   约 30–45 分钟", "play", _launch_dawn.bind("campaign", "", ""))
+	_load_slots.add_child(start)
+	start.grab_focus()
+	for profile in ["campaign", "practice"]:
+		var slots: Array = campaign if profile == "campaign" else saves.dawn_slots(profile)
+		for slot in slots:
+			if not slot.loadable:
+				continue
+			var title := "继续教学" if profile == "campaign" else "继续练习"
+			var kind := "自动存档" if slot.slot_id == "autosave" else "手动存档 " + String(slot.slot_id).right(1)
+			_load_slots.add_child(_make_button("%s  ·  %s  ·  第 %d 天" % [title, kind, slot.day], "history",
+				_launch_dawn.bind(profile, slot.slot_id, "")))
+			if profile == "campaign" and slot.slot_id == "autosave":
+				start.hide()
+				_load_slots.get_child(-1).grab_focus()
+	var latest := ""
+	var newest := ""
+	for key in Dawn.CHECKPOINTS:
+		var checkpoint: Dictionary = saves.dawn_slots(key).back()
+		if checkpoint.loadable and checkpoint.saved_at >= newest:
+			latest = key
+			newest = checkpoint.saved_at
+	if not latest.is_empty():
+		start.hide()
+		var chapter: int = Dawn.CHECKPOINTS.find(latest)
+		_load_slots.add_child(_make_button("继续教学 · 章首 · " + Dawn.TITLES[chapter], "history",
+			_launch_dawn.bind("campaign", "autosave", "checkpoint/" + latest)))
+	if not start.visible:
+		_load_slots.add_child(_make_button("重新开始教学", "plus", _confirm_dawn.bind("campaign", "", "")))
+	_load_slots.add_child(_make_button("选择章节   ·   独立练习", "history", _show_dawn_chapters))
+
+
+func _show_dawn_chapters() -> void:
+	for child in _load_slots.get_children():
+		child.queue_free()
+	var saves := get_node("/root/GameSave")
+	for i in Dawn.TITLES.size():
+		var key: String = Dawn.CHECKPOINTS[i]
+		var available: bool = saves.dawn_slots(key).back().loadable
+		var title: String = ("序章" if i == 0 else "第 %d 章" % i) + "    " + Dawn.TITLES[i]
+		_load_slots.add_child(_make_button(title, "play", _confirm_dawn.bind("practice", "" if i == 0 else "autosave", "" if i == 0 else key)))
+		if available:
+			_load_slots.add_child(_make_button("从我的章首继续练习 · " + Dawn.TITLES[i], "history",
+				_confirm_dawn.bind("practice", "autosave", "checkpoint/" + key)))
+	_load_slots.add_child(_make_button("返回教学", "back", _show_dawn))
+
+
+func _confirm_dawn(profile: String, slot: String, source: String) -> void:
+	var popup := ConfirmationDialog.new()
+	popup.title = "氏族的黎明"
+	popup.dialog_text = "练习使用独立存档，将替换上一次练习进度。连续战役会保留。" if profile == "practice" else "重新开始后将逐章替换教学检查点及自动存档。"
+	popup.confirmed.connect(_launch_dawn.bind(profile, slot, source))
+	popup.visibility_changed.connect(func():
+		if not popup.visible:
+			popup.queue_free())
+	add_child(popup)
+	popup.popup_centered()
+
+
+func _launch_dawn(profile: String, slot: String, source: String) -> void:
+	var saves := get_node("/root/GameSave")
+	if not saves.use_dawn_profile(profile, source):
+		_status_label.text = "正在存档，请稍后再试。"
+		return
+	var flow := get_node("/root/GameFlow")
+	var result: Dictionary = flow.begin_new_game(Dawn.config()) if slot.is_empty() else flow.begin_load_game(slot)
+	if not result.ok:
+		saves.use_dawn_profile("")
+		_status_label.text = result.message

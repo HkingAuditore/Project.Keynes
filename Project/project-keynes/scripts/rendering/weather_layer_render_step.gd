@@ -16,7 +16,7 @@ static func _ready(layer: WeatherLayer) -> void:
 	layer._overlay_quad.z_as_relative = true
 	layer._overlay_quad.z_index = 0
 	layer.add_child(layer._overlay_quad)
-	if OS.has_feature("mobile") or DCFeatureFlags.is_mobile_web():
+	if OS.has_feature("mobile") or OS.has_feature("web"):
 		layer._overlay_target.build(layer, layer._overlay_quad, 50)
 
 	layer._curtains.attach(layer)
@@ -74,6 +74,7 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 		elif layer._clock_speed_multiplier < 1.0:
 			visual_time_scale = maxf(layer._clock_speed_multiplier, 0.25)
 	layer._world_time += delta * visual_time_scale
+	layer._overlay_target.advance(delta)
 	if layer._overlay_mat != null:
 		layer._overlay_mat.set_shader_parameter("world_time", layer._world_time)
 	# [parallax-rain] 遍历所有 curtain 材质
@@ -98,6 +99,7 @@ static func _process(layer: WeatherLayer, delta: float) -> void:
 			# 时间平滑:weather_lerp 按 LUT 的【实际更新节奏】推进 0→1,与 prev/curr 严格对齐(不再复用 front blend)。
 			var _upd: int = int(layer._world_ref.weather_lut_update_usec)
 			if _upd != layer._wx_lut_last_usec:
+				layer._overlay_target.mark_dirty()
 				var publication := layer.note_weather_publication(
 						layer._wx_lut_last_usec, _upd,
 						layer._wx_interval_pending, layer._wx_commit_interval_usec)
@@ -208,6 +210,7 @@ static func setup(layer: WeatherLayer, bounds: Rect2, map_index_atlas: ImageText
 	layer._rebuild_curtain_layers()
 	layer._push_curtain_runtime_state()
 	layer._update_curtain_visibility()
+	layer._overlay_target.mark_dirty()
 	layer._refresh_visibility()
 
 ## 视野屏蔽。已探索但当前不可见的格子不显示实时天气——那是「记忆中的地形」，

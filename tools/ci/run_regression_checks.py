@@ -482,6 +482,7 @@ def main() -> int:
                                ["--script", "res://tests/runtime/military_postwar_replay_test.gd"], logs,
                                {"PK_GOLDEN_DOMAINS": "1", "PK_SAVE_DIR": saves}) and passed
     if args.roundtrip:
+        passed = tool("dawn_presets", "dawn_presets.py") and passed
         with tempfile.TemporaryDirectory(prefix="keynes-regression-saves-") as saves:
             passed = run_check(args.godot, "game_save_roundtrip", [], logs,
                                {"PK_GAME_SAVE_ROUNDTRIP_TEST": "1", "PK_SAVE_DIR": saves}) and passed

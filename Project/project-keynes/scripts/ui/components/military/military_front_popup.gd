@@ -294,7 +294,7 @@ func _send(command: StringName, args: Dictionary) -> Dictionary:
 		return {}
 	var result: Dictionary = submit.call(command, args)
 	if result.get("ok", false):
-		_say("已下令 · 第 %d 日生效" % int(result.get("effective_day", _vm.published_day() + 1)), Kit.MUTED)
+		_say("已下令 · %s生效" % WorldClock.date_text_for_day(int(result.get("effective_day", _vm.published_day() + 1))), Kit.MUTED)
 		_note.set_meta("waiting", true)
 	else:
 		_say(String(result.get("message", "没能下达，请重试")), Kit.FOE)

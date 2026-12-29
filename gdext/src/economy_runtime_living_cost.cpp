@@ -300,9 +300,10 @@ int64_t NativeEconomyRuntime::living_cost_for_signature_impl(
                 ? std::numeric_limits<int64_t>::max() : 0;
             for (int32_t c = 0; c < variant.component_count; ++c) {
                 const NeedComponent &comp = _components[variant.component_begin + c];
-                purchasable = std::min(purchasable, mul_div_sat(
-                    std::max<int64_t>(0, *(stock_begin + comp.good_id)),
-                    GOODS_SCALE, std::max<int64_t>(1, comp.qty_per_need), sat));
+                const int64_t stock = std::max<int64_t>(0, *(stock_begin + comp.good_id));
+                const int64_t units = stock == 0 || comp.qty_per_need == GOODS_SCALE
+                    ? stock : mul_div_sat(stock, GOODS_SCALE, std::max<int64_t>(1, comp.qty_per_need), sat);
+                purchasable = std::min(purchasable, units);
             }
             const int64_t coverage = purchasable <= 0 ? 0 :
                 std::min<int64_t>(Q16_ONE, mul_div_sat(
@@ -444,9 +445,10 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
                 ? std::numeric_limits<int64_t>::max() : 0;
             for (int32_t c = 0; c < vc.component_count; ++c) {
                 const NeedComponent &comp = _components[vc.component_begin + c];
-                purchasable = std::min(purchasable, mul_div_sat(
-                    std::max<int64_t>(0, *(stock_begin + comp.good_id)),
-                    GOODS_SCALE, std::max<int64_t>(1, comp.qty_per_need), sat));
+                const int64_t stock = std::max<int64_t>(0, *(stock_begin + comp.good_id));
+                const int64_t units = stock == 0 || comp.qty_per_need == GOODS_SCALE
+                    ? stock : mul_div_sat(stock, GOODS_SCALE, std::max<int64_t>(1, comp.qty_per_need), sat);
+                purchasable = std::min(purchasable, units);
             }
             const int64_t coverage = purchasable <= 0 ? 0 :
                 std::min<int64_t>(Q16_ONE, mul_div_sat(
@@ -702,29 +704,48 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
             : static_cast<int32_t>(Q16_ONE);
     }
     if (!labor_signals_ready) return;
-    for (int32_t signal = _labor_signals.cell_offsets[cell];
-         signal < _labor_signals.cell_offsets[cell + 1]; ++signal) {
-        const int32_t profession = _labor_signals.profession_ids[signal];
+    // Group once in population order. A profession with no employed workers
+    // uses its full population, so choose the weight only after grouping.
+    struct LaborGroup {
+        std::vector<int32_t> slots;
         int64_t employed = 0;
-        population_store().for_each_in_cell(cell, [&](int32_t slot) {
-            const int32_t signature = static_cast<int32_t>(population_store().signature_id[slot]);
-            if (_signatures[signature].profession_id == profession)
-                employed = saturating_add(employed,
-                    std::max<int64_t>(0, population_store().employee_employed[slot]), sat);
-        });
+    };
+    thread_local std::vector<LaborGroup> groups;
+    const int32_t first = _labor_signals.cell_offsets[cell];
+    const int32_t count = _labor_signals.cell_offsets[cell + 1] - first;
+    if (groups.size() < static_cast<size_t>(count)) groups.resize(count);
+    for (int32_t i = 0; i < count; ++i) {
+        groups[i].slots.clear();
+        groups[i].employed = 0;
+    }
+    uint64_t visits = 0;
+    const auto &population = population_store();
+    population.for_each_in_cell(cell, [&](int32_t slot) {
+        ++visits;
+        const int32_t profession = _signatures[population.signature_id[slot]].profession_id;
+        const int32_t signal = labor_signal_index(cell, profession);
+        if (signal < 0) return;
+        auto &group = groups[signal - first];
+        group.slots.push_back(slot);
+        group.employed = saturating_add(group.employed,
+            std::max<int64_t>(0, population.employee_employed[slot]), sat);
+    });
+    EconomyCostProbe::record("living_cost.role_scan", _current_day.get(), 0.0, visits);
+    EconomyCostProbe::record("living_cost.previous_role_scan", _current_day.get(), 0.0, visits * count * 2);
+    for (int32_t i = 0; i < count; ++i) {
+        const int32_t signal = first + i;
+        const auto &group = groups[i];
         int64_t weight_total = 0;
         int64_t weighted = 0;
-        population_store().for_each_in_cell(cell, [&](int32_t slot) {
-            const int32_t signature = static_cast<int32_t>(population_store().signature_id[slot]);
-            if (_signatures[signature].profession_id != profession) return;
-            const int64_t weight = employed > 0
-                ? std::max<int64_t>(0, population_store().employee_employed[slot])
-                : std::max<int64_t>(0, population_store().population[slot]);
-            if (weight <= 0) return;
+        for (const int32_t slot : group.slots) {
+            const int32_t signature = static_cast<int32_t>(population.signature_id[slot]);
+            const int64_t weight = group.employed > 0
+                ? population.employee_employed[slot] : population.population[slot];
+            if (weight <= 0) continue;
             weight_total = saturating_add(weight_total, weight, sat);
             weighted = saturating_add(weighted,
                 saturating_mul(cost(signature, -1), weight, sat), sat);
-        });
+        }
         _labor_signals.base_living_cost.write_scalar(signal, general, market_mutation_sink());
         _labor_signals.role_living_cost.write_scalar(signal, weight_total > 0 ? weighted / weight_total : 0, market_mutation_sink());
     }

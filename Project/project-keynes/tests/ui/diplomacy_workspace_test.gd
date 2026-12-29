@@ -476,6 +476,29 @@ func _check_commands() -> void:
 	ws._gift_button.pressed.emit()
 	(ws.get_node("%ConfirmChoices").get_child(1) as Button).pressed.emit()
 	_expect("a gift is chosen by size", last.call().id == "diplomacy.send_gift" and last.call().args.tier == 1)
+	ws.apply_command_settled(&"diplomacy.send_gift", {"ok": true, "sequence": sent.size()})
+	var capped_gift := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"treasury": 1200000, "envoys": 1,
+		"gift_costs": [500000, 1000000, 1000000], "gift_opinion": [27, 30, 30], "gift_reason": ""})
+	ws.set_model(capped_gift)
+	ws.select_country(NEIGHBOUR_HANDLE)
+	ws._gift_button.pressed.emit()
+	var gift_b0 := ws.get_node("%ConfirmChoices").get_child(0) as Button
+	var gift_b1 := ws.get_node("%ConfirmChoices").get_child(1) as Button
+	var gift_b2 := ws.get_node("%ConfirmChoices").get_child(2) as Button
+	_expect("redundant higher gift tier is disabled with explanation",
+		not gift_b0.disabled and not gift_b1.disabled and gift_b2.disabled
+		and gift_b2.text.contains("无提升") and gift_b2.tooltip_text.contains("无需更高档位"))
+	(ws.get_node("%ConfirmCancel") as Button).pressed.emit()
+	var short_gift := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"treasury": 50000, "envoys": 1,
+		"gift_costs": [10000, 30000, 80000], "gift_opinion": [4, 8, 15], "gift_reason": ""})
+	ws.set_model(short_gift)
+	ws.select_country(NEIGHBOUR_HANDLE)
+	ws._gift_button.pressed.emit()
+	_expect("unaffordable distinct gift tier keeps treasury tooltip",
+		not gift_b0.disabled and not gift_b1.disabled and gift_b2.disabled and gift_b2.tooltip_text == "国库不足")
+	(ws.get_node("%ConfirmCancel") as Button).pressed.emit()
+	ws.set_model(paid)
+	ws.select_country(NEIGHBOUR_HANDLE)
 	ws.select_tab("power")
 	_expect("dealings can be read back on power tab", (ws.get_node("%HistoryLabel") as Label).is_visible_in_tree()
 		and (ws.get_node("%HistoryLabel") as Label).text.contains("送出 3 金币"))

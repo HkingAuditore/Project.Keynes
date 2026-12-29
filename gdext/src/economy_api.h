@@ -189,7 +189,24 @@ struct EconomyApi {
         COMMAND_GM_SET_CELL_POPULATION = 45,
         // 46: i32_0=cell_idx, i32_1=building_type_id, i64_0=count, i64_1=mode(0=delta,1=set).
         COMMAND_GM_ADJUST_BUILDING = 46,
+        // 47: Military war destruction, civilian fatalities & loot settled by Economy.
+        //   target_cohort = war_id, target_country = attacker handle (loot receiver),
+        //   target_building = tier (1=skirmish, 2=battle, 3=capture),
+        //   target_cell = target cell, payload0 = packed bp, payload1 = deterministic seed.
+        COMMAND_MILITARY_WAR_DEVASTATION = 47,
+        // 48: Internal persisted receipt row for COMMAND_MILITARY_WAR_DEVASTATION.
+        //   sequence = POD request_id, i32_0 = 0 (buildings/civilians) or 1 (loot_cash/loot_goods).
+        COMMAND_MILITARY_DEVASTATION_RECEIPT = 48,
     };
+
+    static constexpr bool unpack_war_devastation_bp(
+            int64_t packed, int32_t &civil_bp, int32_t &state_bp, int32_t &pop_bp) {
+        if (packed < 0 || (packed >> 48) != 0) return false;
+        civil_bp = static_cast<int32_t>(packed & 0xFFFF);
+        state_bp = static_cast<int32_t>((packed >> 16) & 0xFFFF);
+        pop_bp = static_cast<int32_t>((packed >> 32) & 0xFFFF);
+        return civil_bp <= 10000 && state_bp <= 10000 && pop_bp <= 10000;
+    }
 
     enum FamilyEffectMetricId : int32_t {
         FAMILY_METRIC_MAGNITUDE_Q16 = 0,
@@ -690,6 +707,8 @@ void clear_cell_tag_overrides_for_test(NativeEconomyRuntime &economy);
 // ---- State building and procurement bindings (world_ext_economy.cpp, world_ext_military.cpp)
 void retire_military_forecasts(NativeEconomyRuntime &economy, const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations);
 bool military_personnel_receipt(const NativeEconomyRuntime &economy, int64_t request, int32_t opcode, int64_t &heads);
+bool military_war_devastation_receipt(const NativeEconomyRuntime &economy, int64_t request,
+    int64_t &buildings_destroyed, int64_t &civilians_killed, int64_t &loot_cash, int64_t &loot_goods);
 bool military_purchase_receipt(const NativeEconomyRuntime &economy, int64_t sequence, int64_t &quantity, int64_t &cash);
 bool military_read_state_buildings(const NativeEconomyRuntime &economy, std::vector<int32_t> &out_cells, std::vector<int32_t> &out_type_ids, std::vector<int32_t> &out_state_roles, std::vector<int64_t> &out_units);
 godot::Dictionary queue_treasury_sponsored_build(NativeEconomyRuntime &economy, int64_t country_handle, int32_t cell_idx, int32_t type_id, int64_t effective_day, int64_t sequence, bool queue_for_worker, bool military_order = false, int64_t count = 1);

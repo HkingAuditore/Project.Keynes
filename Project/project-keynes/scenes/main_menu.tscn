@@ -195,6 +195,24 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="DawnButton" type="Button" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column" groups=["main_menu_commands"]]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 56)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PKMenuChapterButton"
+alignment = 0
+
+[node name="SlipSurface" type="ColorRect" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column/DawnButton"]
+material = SubResource("SlipMat0")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="LoadGameButton" type="Button" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column" unique_id=916638279 groups=["main_menu_commands"]]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(268, 52)

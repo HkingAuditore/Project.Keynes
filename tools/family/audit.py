@@ -139,4 +139,4 @@ def audit(data):
 
 
 if __name__ == '__main__':
-    (ROOT / 'docs/architecture/family-catalog-audit.md').write_text(audit(read(SOURCE)), encoding='utf-8')
+    (ROOT / 'docs/archive/validations/family-catalog-audit.md').write_text(audit(read(SOURCE)), encoding='utf-8')

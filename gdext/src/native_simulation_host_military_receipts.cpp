@@ -285,6 +285,12 @@ MilitaryIntentReceipt NativeMilitaryRuntime::military_receipt_from(
     receipt.source_id = row.source_id;
     receipt.committed_count = ok ? committed_count : 0;
     receipt.committed_amount = ok ? committed_amount : 0;
+    if (ok && row.kind == MILITARY_INTENT_WAR_DEVASTATION) {
+        receipt.buildings_destroyed = row.buildings_destroyed;
+        receipt.civilians_killed = row.civilians_killed;
+        receipt.loot_cash = row.loot_cash;
+        receipt.loot_goods = row.loot_goods;
+    }
     return receipt;
 }
 

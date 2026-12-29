@@ -41,6 +41,8 @@ constexpr int32_t MECONOMY_ARMY_SPLIT_LANES = EconomyApi::COMMAND_ARMY_SPLIT_LAN
 // only — no cohort and no structural command — so it rides the same POD lane as
 // 24/30-33 and is deduplicated by `sequence` there.
 constexpr int32_t MECONOMY_ARMY_LANE_PAY = EconomyApi::COMMAND_ARMY_LANE_PAY;
+constexpr int32_t MECONOMY_WAR_DEVASTATION = EconomyApi::COMMAND_MILITARY_WAR_DEVASTATION;
+constexpr int32_t MECONOMY_DEVASTATION_RECEIPT = EconomyApi::COMMAND_MILITARY_DEVASTATION_RECEIPT;
 
 bool is_army_lane_opcode(int32_t opcode) {
     return opcode == MECONOMY_ARMY_EMBARK || opcode == MECONOMY_ARMY_DISEMBARK ||

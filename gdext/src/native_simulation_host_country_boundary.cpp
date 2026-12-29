@@ -30,6 +30,8 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <memory>
+#include <mutex>
 #include <type_traits>
 #include <unordered_set>
 
@@ -40,6 +42,31 @@
 #include "native_simulation_host_support.h"
 
 namespace pk {
+
+namespace {
+// Fiscal settlement publishes one immutable view per transaction. Recycle at
+// most one set of vector capacities per publisher, only after its last reader
+// releases it. Readers can outlive the publishing thread or the host itself.
+struct CountrySnapshotSpare {
+    std::mutex mutex;
+    std::unique_ptr<RuntimeCountryPodSnapshot> value;
+};
+
+std::shared_ptr<RuntimeCountryPodSnapshot> acquire_country_snapshot() {
+    thread_local auto spare = std::make_shared<CountrySnapshotSpare>();
+    std::unique_ptr<RuntimeCountryPodSnapshot> next;
+    {
+        std::lock_guard<std::mutex> lock(spare->mutex);
+        next = std::move(spare->value);
+    }
+    if (!next) next = std::make_unique<RuntimeCountryPodSnapshot>();
+    return {next.release(), [pool = spare](RuntimeCountryPodSnapshot *released) {
+        std::unique_ptr<RuntimeCountryPodSnapshot> retired(released);
+        std::lock_guard<std::mutex> lock(pool->mutex);
+        if (!pool->value) pool->value = std::move(retired);
+    }};
+}
+} // namespace
 
 bool NativeSimulationHost::publish_country_snapshot(
         const RuntimeCountryPodSnapshot &snapshot) {
@@ -88,7 +115,8 @@ bool NativeSimulationHost::publish_country_snapshot(
 bool NativeSimulationHost::publish_country_worker_snapshot(
         uint32_t dirty_families, std::string &error) {
     error.clear();
-    RuntimeCountryPodSnapshot snapshot;
+    auto committed_copy = acquire_country_snapshot();
+    auto &snapshot = *committed_copy;
     if (!_country_pod_authority.snapshot(snapshot, error)) {
         if (error.empty()) error = "country_worker_snapshot_failed";
         return false;
@@ -124,8 +152,6 @@ bool NativeSimulationHost::publish_country_worker_snapshot(
         if (!_country_read_view_changed_cells.empty())
             _country_read_view_territory_generation = _country_read_view_generation;
     }
-    auto committed_copy = std::make_shared<RuntimeCountryPodSnapshot>(
-        std::move(snapshot));
     _country_committed_snapshot = committed_copy;
     std::shared_ptr<const RuntimeCountryPodSnapshot> committed_view =
         committed_copy;

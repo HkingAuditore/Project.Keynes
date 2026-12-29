@@ -111,6 +111,10 @@ Dictionary NativeMilitaryRuntime::restore(const PackedByteArray &bytes) {
              !count || count > uint64_t(MILITARY_DISCHARGE_CHUNK) || count != ((source_id >> 48) & 0xFFFFull) ||
              (receipt_pending == 1 && (opcode != EconomyApi::COMMAND_ADD_POPULATION || !target_handle))))
             return military_fail("pkmi_garrison_casualty_invalid");
+        if (kind == MILITARY_INTENT_WAR_DEVASTATION &&
+            (authority != 2 || opcode != EconomyApi::COMMAND_MILITARY_WAR_DEVASTATION ||
+             cell >= uint32_t(core().terrain().cell_count) || amount == 0 || amount > INT64_MAX))
+            return military_fail("pkmi_war_devastation_invalid");
         const bool personnel = authority == 2 && receipt_pending == 1 &&
             (opcode == EconomyApi::COMMAND_MILITARY_CONVERT_COHORT || opcode == EconomyApi::COMMAND_ADD_POPULATION ||
              (opcode >= EconomyApi::COMMAND_ARMY_EMBARK && opcode <= EconomyApi::COMMAND_ARMY_SPLIT_LANES));

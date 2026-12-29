@@ -15,7 +15,7 @@ Use the live source as authority. This reference records the current design boun
 - `gdext/src/country_runtime.*`
 - `gdext/src/economy_runtime*`
 - `gdext/src/modifier_runtime.*`
-- `docs/cpp-dots-runtime/technology-tree-runtime.md`
+- `docs/systems/technology/technology-tree-runtime.md`
 - `docs/architecture/current-state.md`
 
 ## Authority Boundaries

@@ -114,7 +114,7 @@ if __name__ == '__main__':
         if reason:
             print(f'=== WARNING: shader prelink is stale: {reason} ===\n'
                   '=== Web first-load shader compilation may be several times slower. ===\n'
-                  '=== Recapture with tools/web/capture_prelink.js (docs/web-export.md). ===')
+                  '=== Recapture with tools/web/capture_prelink.js (docs/guides/web-export.md). ===')
             if args.strict:
                 raise SystemExit(1)
         install(args.loader, args.captures, args.check)

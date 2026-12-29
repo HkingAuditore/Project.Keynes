@@ -8,7 +8,11 @@ signal war_selected(war_id: int)
 signal peace_requested(war_id: int)
 
 var _war_id := 0
-var _row := Kit.hbox(10)
+var _narrow := false
+var _row := UIControlParts.box_container()
+var _left := Kit.hbox(8)
+var _right := Kit.hbox(8)
+var _gap := Kit.gap()
 var _war_name := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 var _war_pick := Kit.select(190)
 var _score := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
@@ -24,23 +28,44 @@ func _init() -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_war_pick.custom_minimum_size.y = 30.0
 	_peace.custom_minimum_size = Vector2(76, 30.0)
+	_row.add_theme_constant_override("separation", 10)
 	add_child(_row)
 	_war_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_war_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_row.add_child(MilitaryPaperStyle.sticker("military.war.battle", 32))
-	_row.add_child(_war_name)
+	_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_left.add_child(MilitaryPaperStyle.sticker("military.war.battle", 32))
+	_left.add_child(_war_name)
 	_war_pick.item_selected.connect(func(index: int):
 		war_selected.emit(int(_war_pick.get_item_metadata(index))))
-	_row.add_child(_war_pick)
-	_row.add_child(_score)
-
-	_row.add_child(Kit.gap())
-	_row.add_child(MilitaryPaperStyle.sticker("military.army.morale", 26))
-	_row.add_child(_losses)
-	_row.add_child(_days)
+	_left.add_child(_war_pick)
+	_left.add_child(_score)
+	_row.add_child(_left)
+	_row.add_child(_gap)
+	_right.add_child(MilitaryPaperStyle.sticker("military.army.morale", 26))
+	_losses.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_losses.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_right.add_child(_losses)
+	_right.add_child(_days)
 	Kit.illustrate(_peace, &"military.war.peace")
 	_peace.pressed.connect(func(): peace_requested.emit(_war_id))
-	_row.add_child(_peace)
+	_right.add_child(_peace)
+	_row.add_child(_right)
+	resized.connect(_layout)
+	_layout()
+
+
+func set_narrow(narrow: bool) -> void:
+	_narrow = narrow
+	_layout()
+
+
+func _layout() -> void:
+	var narrow := _narrow or (size.x > 0.0 and size.x < 680.0)
+	_row.vertical = narrow
+	_row.add_theme_constant_override("separation", 4 if narrow else 10)
+	_gap.visible = not narrow
+	_war_pick.custom_minimum_size.x = 150.0 if narrow else 190.0
+	_losses.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
 
 
 func refresh(war: Dictionary, wars: Array, overview := false) -> void:

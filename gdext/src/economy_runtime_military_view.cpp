@@ -433,6 +433,58 @@ void NativeEconomyRuntime::record_personnel_receipt(int64_t request, int32_t opc
     _pending_commands.push_back(result);
 }
 
+void NativeEconomyRuntime::record_war_devastation_receipt(int64_t request,
+        int64_t buildings_destroyed, int64_t civilians_killed,
+        int64_t loot_cash, int64_t loot_goods) {
+    if (request <= 0) return;
+    const int64_t day = _epoch_active ? _sample_day : std::max<int64_t>(0, _current_day.get());
+    Command row0;
+    row0.opcode = COMMAND_MILITARY_DEVASTATION_RECEIPT;
+    row0.sequence = request;
+    row0.effective_day = day;
+    row0.i32_0 = 0;
+    row0.i32_1 = 0;
+    row0.i64_0 = std::max<int64_t>(0, buildings_destroyed);
+    row0.i64_1 = std::max<int64_t>(0, civilians_killed);
+    _pending_commands.push_back(row0);
+    Command row1;
+    row1.opcode = COMMAND_MILITARY_DEVASTATION_RECEIPT;
+    row1.sequence = request;
+    row1.effective_day = day;
+    row1.i32_0 = 1;
+    row1.i32_1 = 0;
+    row1.i64_0 = std::max<int64_t>(0, loot_cash);
+    row1.i64_1 = std::max<int64_t>(0, loot_goods);
+    _pending_commands.push_back(row1);
+}
+
+bool NativeEconomyRuntime::military_war_devastation_receipt(int64_t request,
+        int64_t &buildings_destroyed, int64_t &civilians_killed,
+        int64_t &loot_cash, int64_t &loot_goods) const {
+    bool found0 = false, found1 = false;
+    int64_t b = 0, c = 0, lc = 0, lg = 0;
+    const int64_t committed = _last_committed_day.get();
+    for (const Command &row : _pending_commands) {
+        if (row.opcode != COMMAND_MILITARY_DEVASTATION_RECEIPT || row.sequence != request ||
+            row.effective_day > committed) continue;
+        if (row.i32_0 == 0) {
+            b = row.i64_0;
+            c = row.i64_1;
+            found0 = true;
+        } else if (row.i32_0 == 1) {
+            lc = row.i64_0;
+            lg = row.i64_1;
+            found1 = true;
+        }
+    }
+    if (!found0 || !found1) return false;
+    buildings_destroyed = b;
+    civilians_killed = c;
+    loot_cash = lc;
+    loot_goods = lg;
+    return true;
+}
+
 bool NativeEconomyRuntime::military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const {
     for (const Command &row : _pending_commands) {
         if (row.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT && row.sequence == request &&

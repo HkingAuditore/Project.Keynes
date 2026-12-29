@@ -290,7 +290,7 @@
     "pool_id": "DataCore 基础查询，与已使用的注册/写入接口成对",
     "reset_country": "运行时复位入口；会话拆除路径在阶段 2 核对后再定",
     "reset_economy": "运行时复位入口；会话拆除路径在阶段 2 核对后再定",
-    "run_military_bench": "docs/cpp-dots-runtime/military-runtime.md 记载的军事基准入口",
+    "run_military_bench": "docs/systems/military/military-runtime.md 记载的军事基准入口",
     "run_temp_drift_pass": "Project/perf-validation 仍在调用",
     "set_military_ration_satisfaction": "military-runtime.md 记载的口粮满足率入口，当前无脚本调用方；归军事所有者核实是否漏接",
     "set_trigger_enabled": "Trigger 启停命令，属于该模块的命令面",

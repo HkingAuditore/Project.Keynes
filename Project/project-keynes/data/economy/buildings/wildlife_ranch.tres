@@ -1,0 +1,57 @@
+[gd_resource type="Resource" script_class="BuildingProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/building_profile.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"wildlife_ranch"
+display_name = "集约野畜牧场"
+building_kind = "collector"
+economic_sector_id = "agriculture"
+semantic_tags = PackedStringArray("activity.hunting", "industry.food")
+technology_tags = PackedStringArray("tech.modern_husbandry")
+required_technology_tags = PackedStringArray()
+upgrade_family_id = &"hunting"
+upgrade_tier = 2
+industry_chain_id = &"production.meat"
+progression_step = 2
+maturity_rank = 4
+maturity_display_name = "专业生产"
+progression_role = "mainline"
+predecessor_building_ids = PackedStringArray("stone_age_hunting_camp")
+construction_good_ids = PackedStringArray("lumber", "bricks", "construction_components", "steel")
+construction_quantities = PackedInt64Array(400000, 600000, 400000, 300000)
+construction_category_ids = PackedStringArray("classical_construction", "industrial_construction", "industrial_construction", "industrial_construction")
+construction_min_quality_levels = PackedInt32Array(0, 0, 0, 0)
+construction_candidate_offsets = PackedInt32Array()
+construction_candidate_good_ids = PackedStringArray()
+construction_candidate_efficiency_q16 = PackedInt32Array()
+maintenance_good_ids = PackedStringArray()
+maintenance_quantities_per_day = PackedInt64Array()
+owner_profession_id = &"landlord"
+employee_profession_ids = PackedStringArray("agricultural_worker", "manager")
+employee_slots_per_building = PackedInt64Array(8, 1)
+employee_wage_policy_ids = PackedStringArray("adaptive", "adaptive")
+input_good_ids = PackedStringArray("tools")
+input_quantities_per_day = PackedInt64Array(1200)
+input_required_q16 = PackedInt32Array(32768)
+input_category_ids = PackedStringArray("tools")
+input_min_quality_levels = PackedInt32Array(3)
+input_candidate_offsets = PackedInt32Array(0)
+input_candidate_good_ids = PackedStringArray()
+input_candidate_efficiency_q16 = PackedInt64Array()
+output_good_ids = PackedStringArray("meat", "raw_hide", "fur")
+output_quantities_per_day = PackedInt64Array(120000, 24000, 42000)
+output_cost_shares_q16 = PackedInt32Array()
+resource_ids = PackedStringArray("wild_game")
+resource_quantities_per_day = PackedInt64Array(500)
+resource_interaction_modes = PackedStringArray("extract")
+resource_access_modes = PackedStringArray("local")
+resource_generation_ids = PackedStringArray()
+resource_generation_quantities_per_day = PackedInt64Array()
+behavior_id = "consume_local_resources"
+condition_opcodes = PackedInt32Array()
+condition_signals = PackedInt32Array()
+condition_compares = PackedInt32Array()
+condition_reference_ids = PackedStringArray()
+condition_values = PackedInt64Array()

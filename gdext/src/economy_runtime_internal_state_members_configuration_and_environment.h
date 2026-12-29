@@ -376,6 +376,20 @@
     std::vector<int8_t> _epoch_cell_industry_decree_sector;
     // Dense district index is independent of commercial markets, including on islands.
     std::vector<int32_t> _district_index, _district_centers, _district_offsets, _district_cells;
+    // Derived-only cache for domestic free migration between district centers.
+    // Rebuilt when topology/border/water capabilities change; never persisted.
+    struct MigrationDistrictDistanceCache {
+        bool valid = false;
+        uint64_t topology_generation = 0;
+        uint64_t topology_hash = 0;
+        uint64_t component_country_hash = 0;
+        uint64_t district_topology_hash = 0;
+        uint64_t water_cap_hash = 0;
+        int32_t cell_count = 0;
+        int32_t district_count = 0;
+        std::vector<int32_t> dist_cost;
+    };
+    MigrationDistrictDistanceCache _migration_distance_cache;
     std::vector<int32_t> _market_owner_snapshot, _market_capital_snapshot;
     std::vector<uint64_t> _market_country_handles;
     std::vector<std::map<uint64_t, int32_t>> _district_families;

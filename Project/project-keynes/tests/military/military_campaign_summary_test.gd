@@ -62,11 +62,11 @@ func _run() -> void:
 	row.merge({"installments_left": 3, "installment_due_day": 118, "installment_amount": 20000,
 		"installment_arrears": 10000, "installment_paying": false, "installment_pending": 0}, true)
 	panel.refresh(self)
-	check("待收 3 期" in panel._terms.text and "第 118 日" in panel._terms.text and "已逾期" in panel._terms.text,
+	check("待收 3 期" in panel._terms.text and WorldClock.date_text_for_day(118) in panel._terms.text and "已逾期" in panel._terms.text,
 		"show next payment separately from arrears")
 	row.merge({"installment_paying": true, "installment_pending": 15000}, true)
 	panel.refresh(self)
-	check("待付 3 期" in panel._terms.text and "待确认" not in panel._terms.text and "第 118 日" not in panel._terms.text,
+	check("待付 3 期" in panel._terms.text and "待确认" not in panel._terms.text and WorldClock.date_text_for_day(118) not in panel._terms.text,
 		"pending amount is neither posted nor overdue")
 	check("已逾期 1" in panel._terms.text, "pending and arrears coexist")
 	panel._older.pressed.emit()

@@ -23,7 +23,7 @@ description: Develop, review, tune, migrate, optimize, or diagnose the Project.K
 
 ## 必做 Grounding
 
-先用一句话限定任务，再读 `references/system-map.md` 的气候/运行时段落。随后按任务选择源码：
+先用一句话限定任务，再读 `docs/archive/reports/system-map-legacy.md` 的气候/运行时段落。随后按任务选择源码：
 
 - 日气候、温湿、海冰、蒸腾、植被反馈：
   - `Project/project-keynes/scripts/simulation/systems/climate_daily_system.gd`

@@ -40,7 +40,7 @@ func observe(view: Dictionary, pinned: Dictionary, activations: Dictionary = {})
 			if not baseline and pinned.has(branch.stable_id) and i < names.size(): newly_active.append(names[i])
 		if not newly_active.is_empty():
 			activations[news.size()] = branch
-			news.append("第%d日 · %s · 已生效：%s" % [day, location, "、".join(newly_active)])
+			news.append("%s · %s · 已生效：%s" % [WorldClock.date_text_for_day(day), location, "、".join(newly_active)])
 		for row: Dictionary in branch.build.rows:
 			var key := "%d/%d/%s" % [branch.stable_id, branch.branch_id, row.rule_id]
 			var linked: bool = row.provider != 0
@@ -69,9 +69,9 @@ func observe(view: Dictionary, pinned: Dictionary, activations: Dictionary = {})
 			if row.rule_id == "diaspora" and change in ["首次获得反哺", "已满层", "增益结束"]:
 				title = "拓荒反哺"
 			if not baseline and not change.is_empty():
-				news.append("第%d日 · %s · %s %s" % [day, location, title, change])
+				news.append("%s · %s · %s %s" % [WorldClock.date_text_for_day(day), location, title, change])
 	for key in observed:
 		if not current.has(key) and observed[key].linked:
-			news.append("第%d日 · %s 协作中断" % [day, observed[key].label])
+			news.append("%s · %s 协作中断" % [WorldClock.date_text_for_day(day), observed[key].label])
 	observed = current
 	return news

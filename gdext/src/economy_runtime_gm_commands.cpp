@@ -722,4 +722,13 @@ bool NativeEconomyRuntime::apply_gm_market_stock(
     return true;
 }
 
+bool NativeEconomyRuntime::credit_war_loot_asset(
+        int64_t country_handle, bool is_cash, int32_t good_id, int64_t amount,
+        int64_t &committed, std::string &error) {
+    const int32_t op = is_cash ? CountryApi::ECONOMY_ASSET_CASH_FROM_COHORT
+                               : CountryApi::ECONOMY_ASSET_GOOD_FROM_MARKET;
+    return coordinate_gm_treasury_asset(
+        country_handle, op, is_cash ? -1 : good_id, amount, committed, error);
+}
+
 } // namespace pk

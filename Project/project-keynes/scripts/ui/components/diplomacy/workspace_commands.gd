@@ -150,10 +150,25 @@ func ask_gift() -> void:
 	var gains: Array = sheet.diplomacy.get("gift_opinion", [])
 	if costs.size() != 3 or gains.size() != 3:
 		return
-	_view._confirm.choose("赠礼给%s" % sheet.name, range(3).map(func(i): return {
-		"label": GIFT_LABEL[i], "note": "%s 金币，对方好感 +%d" % [
-			DiplomacyViewModel._money_text(costs[i]), int(gains[i])],
-		"enabled": int(costs[i]) <= int(sheet.diplomacy.get("treasury", 0))}),
+	var treasury := int(sheet.diplomacy.get("treasury", 0))
+	_view._confirm.choose("赠礼给%s" % sheet.name, range(3).map(func(i: int) -> Dictionary:
+		var cost := int(costs[i])
+		var gain := int(gains[i])
+		var redundant: bool = i > 0 and gain <= int(gains[i - 1])
+		var affordable: bool = cost <= treasury
+		var note := "%s 金币，对方好感 +%d" % [DiplomacyViewModel._money_text(cost), gain]
+		var reason := ""
+		if redundant:
+			note += "（无提升）"
+			reason = "与前一档好感相同，无需更高档位"
+		elif not affordable:
+			reason = "国库不足"
+		return {
+			"label": GIFT_LABEL[i],
+			"note": note,
+			"enabled": affordable and not redundant,
+			"reason": reason,
+		}),
 		_view._gift_button, func(tier: int) -> void:
 			_submit("gift", Validation.COMMAND_DIPLOMACY_GIFT, {"target": int(sheet.handle), "tier": tier}, _view._gift_button))
 

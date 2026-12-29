@@ -14,6 +14,12 @@ static Array campaign_summaries(const MilitaryCore &core, uint64_t country) {
         row["end_day"] = war.ended; row["days"] = war.campaign_days;
         row["losses"] = us.losses; row["joined"] = us.joined;
         row["spending"] = us.paid; row["consumed"] = us.consumed;
+        row["buildings_lost"] = us.buildings_destroyed;
+        row["civilians_lost"] = us.civilians_killed;
+        row["enemy_buildings_destroyed"] = them.buildings_destroyed;
+        row["enemy_civilians_killed"] = them.civilians_killed;
+        row["loot_cash_in"] = us.loot_cash;
+        row["loot_goods_in"] = us.loot_goods;
         row["gained"] = them.ceded; row["lost"] = us.ceded;
         row["cash_in"] = them.compensation; row["cash_out"] = us.compensation;
         row["goods_in"] = them.goods; row["goods_out"] = us.goods;

@@ -39,7 +39,7 @@ Primary files:
 - `Project/project-keynes/scripts/modifier/modifier_catalog.gd`
 - `Project/project-keynes/scripts/ui/country_view_model.gd`
 - `Project/project-keynes/scripts/ui/components/economy_workspace.gd`
-- `docs/cpp-dots-runtime/tax-fiscal-runtime.md`
+- `docs/systems/economy/tax-fiscal-runtime.md`
 
 ## 2. Policy and Modifier layout
 

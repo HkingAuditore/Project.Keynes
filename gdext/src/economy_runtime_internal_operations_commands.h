@@ -17,14 +17,15 @@
                                         int64_t &running) const;
     static uint64_t trade_route_cache_key(int32_t source, int32_t destination,
                                           int32_t layer);
-    // Local to one search and one market/good. Zero stock has a different
-    // idle reversion and anchor, so it never uses the positive-stock basis.
+    // Each search owns its last price. During lane matching only, searches
+    // can start from the same immutable positive-stock market/good basis.
     struct TradePriceCurve {
         PriceBasis basis;
         bool ready = false;
         int64_t basis_sat = 0, last_sat = 0, last_inventory = INT64_MIN;
         int32_t last_price = 0;
     };
+    PriceBasis trade_price_basis(int32_t market, int32_t good, bool positive, int64_t &sat) const;
     int32_t estimate_trade_price(TradePriceCurve &curve, int32_t market, int32_t good,
                                  int64_t stock_after, int64_t &sat) const;
     void collect_market_water_portals(int32_t market, uint8_t cap,
@@ -51,7 +52,9 @@
                                       int32_t &destination_price,
                                       int64_t &profit, int64_t &margin_q16,
                                       int64_t &sat,
-                                      int32_t delivery_efficiency_q16 = Q16_ONE) const;
+                                      int32_t delivery_efficiency_q16,
+                                      TradePriceCurve &sell_curve, TradePriceCurve &buy_curve,
+                                      int32_t *failure_reason = nullptr) const;
     TradeQuote make_trade_quote(int32_t source, int32_t destination,
                                 int32_t good, int64_t quantity,
                                 int32_t source_price,
@@ -125,6 +128,9 @@
     bool coordinate_gm_treasury_asset(int64_t country_handle, int32_t operation,
                                       int32_t good_id, int64_t amount,
                                       int64_t &committed, std::string &error);
+    bool credit_war_loot_asset(int64_t country_handle, bool is_cash,
+                               int32_t good_id, int64_t amount,
+                               int64_t &committed, std::string &error);
     bool apply_gm_treasury_cash(const Command &cmd, std::string &error,
                                 int64_t &settled_value);
     bool apply_gm_treasury_good(const Command &cmd, std::string &error,
@@ -135,6 +141,7 @@
                                       int64_t &settled_value);
     bool apply_gm_adjust_building(const Command &cmd, std::string &error,
                                   int64_t &settled_value);
+    bool apply_military_war_devastation_command(const Command &cmd, std::string &error);
     bool process_market_cell(int32_t market, MarketResult &result, std::string &error);
     bool commit_structural(const StructuralCommand &cmd, std::string &error);
     // BEGIN army personnel lane (contract §1.2/§1.3).

@@ -189,11 +189,11 @@ static void publish_diplomacy_views(const MilitaryCore &core, Dictionary &out, i
             (defensive ? allies : attacking_allies).push_back(ally);
         entry["attacking_ally_slots"] = attacking_allies;
         for (int32_t tier = 0; tier < 3; ++tier) {
-            const int64_t cost = core.gift_cost(slot, tier);
+            const int64_t cost = core.gift_cost(slot, other, tier);
             gift_costs.push_back(cost);
             gift_gains.push_back(core.gift_gain(slot, other, cost, view_day));
         }
-        const char *gift_reason = core.gift_block_reason(slot, other, core.gift_cost(slot, 0));
+        const char *gift_reason = core.gift_block_reason(slot, other, core.gift_cost(slot, other, 0));
         entry["ally_slots"] = allies;
         entry["treaty_partners"] = partners[other];
         entry["gift_costs"] = gift_costs;

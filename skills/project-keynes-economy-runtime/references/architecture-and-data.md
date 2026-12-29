@@ -55,7 +55,7 @@ Per lane:
 - `composite_satisfaction:u16`, `worst_dimension_id:u8`, `satisfaction_dims:u16 × SAT_DIM_COUNT`
   (stride-stored), `income_baseline_ema:i64`, `epoch_tax_paid:i64`,
   `epoch_subsidy_received:i64` — the composite satisfaction authority, ~43 B/slot. All of them
-  enter `state_hash` and PKEC v30. See `docs/cpp-dots-runtime/satisfaction-runtime.md`.
+  enter `state_hash` and PKEC v30. See `docs/systems/economy/satisfaction-runtime.md`.
 - `demography_residual:i64` reserved by the structural ABI; Market V2 does not run demography.
 
 Use `(generation << 32) | slot_index` as the external handle. Increment generation on release and

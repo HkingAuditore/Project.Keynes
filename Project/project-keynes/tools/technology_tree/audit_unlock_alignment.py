@@ -108,12 +108,18 @@ def main():
     goods = {}
     for p in glob.glob(os.path.join(GOOD_DIR, '*.tres')):
         d = load_tres(p, [('id', 'r'), ('display_name', 'r'), ('substitution_category_ids', 's'),
-                          ('production_quality_level', 'i'), ('technology_tags', 's')])
+                          ('production_quality_level', 'i'), ('substitution_category_quality_levels', 'r'),
+                          ('technology_tags', 's')])
         gid = (d['id'] or '').replace('&"', '').replace('"', '')
         if gid:
+            role_q = {}
+            raw_rq = d['substitution_category_quality_levels'] or ''
+            for mk, mv in re.findall(r'"([^"]+)"\s*:\s*(\d+)', raw_rq):
+                role_q[mk] = int(mv)
             goods[gid] = {
                 'name': (d['display_name'] or '').strip('"'),
                 'q': d['production_quality_level'][0] if d['production_quality_level'] else 0,
+                'role_q': role_q,
                 'tags': [t for t in d['technology_tags'] if t.startswith('tech.')],
                 'cats': d['substitution_category_ids'],
             }
@@ -189,8 +195,9 @@ def main():
             if e > b:
                 cand = [d['input_candidate_good_ids'][k] for k in range(b, e) if k < len(d['input_candidate_good_ids'])]
             elif i < len(d['input_category_ids']) and d['input_category_ids'][i]:
+                cat = d['input_category_ids'][i]
                 lvl = d['input_min_quality_levels'][i] if i < len(d['input_min_quality_levels']) else 0
-                cand = [g for g in cat_members.get(d['input_category_ids'][i], []) if goods[g]['q'] >= lvl]
+                cand = [g for g in cat_members.get(cat, []) if goods[g]['role_q'].get(cat, goods[g]['q']) >= lvl]
             else:
                 cand = [gid]
             tags = sorted(set(t for c in cand for t in goods.get(c, {}).get('tags', [])))
@@ -260,8 +267,9 @@ def main():
             if e > b:
                 cand = [d['input_candidate_good_ids'][k] for k in range(b, e) if k < len(d['input_candidate_good_ids'])]
             elif i < len(d['input_category_ids']) and d['input_category_ids'][i]:
+                cat = d['input_category_ids'][i]
                 lvl = d['input_min_quality_levels'][i] if i < len(d['input_min_quality_levels']) else 0
-                cand = [g for g in cat_members.get(d['input_category_ids'][i], []) if goods[g]['q'] >= lvl]
+                cand = [g for g in cat_members.get(cat, []) if goods[g]['role_q'].get(cat, goods[g]['q']) >= lvl]
             else:
                 cand = [gid]
             slots.append(cand)

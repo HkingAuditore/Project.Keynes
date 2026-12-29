@@ -20,6 +20,7 @@ var _goal_sent := []
 var _line := {}
 var _corps := {}
 var _wide := false
+var _narrow := false
 var _vm: MilitaryViewModel
 var _title := Kit.new_label("", Kit.TITLE, Kit.INK, "title")
 var _verdict := Kit.new_label("", Kit.VALUE, Kit.MUTED, "strong")
@@ -44,6 +45,8 @@ var _note := Kit.wrapped("", Kit.NOTE, Kit.MUTED)
 var _confirm := Kit.button("确认调配", true)
 var _toggle := Kit.button("战况详情")
 var _split := Kit.hbox(30)
+var _position_row := UIControlParts.box_container()
+var _foot := Kit.hbox(12)
 var _side: ScrollContainer
 var _details := Report.new()
 
@@ -64,10 +67,10 @@ func _init() -> void:
 	head.add_child(_outlook)
 	head.add_child(_verdict)
 	main.add_child(head)
-	var position_row := Kit.hbox(12)
-	position_row.add_child(_push_axis)
-	_push_axis._battle_row.reparent(position_row, false)
-	main.add_child(position_row)
+	_position_row.add_theme_constant_override("separation", 12)
+	_position_row.add_child(_push_axis)
+	_push_axis._battle_row.reparent(_position_row, false)
+	main.add_child(_position_row)
 	var sides := Kit.hbox(8)
 	sides.add_child(MilitaryPaperStyle.sticker("military.war.battle", 24))
 	sides.add_child(_kind)
@@ -107,16 +110,15 @@ func _init() -> void:
 	_middle.custom_minimum_size.y = 36
 	main.add_child(_middle)
 	main.add_child(_note)
-	var foot := Kit.hbox(12)
-	foot.add_child(_summary)
+	_foot.add_child(_summary)
 	_recall.confirmed.connect(_recall_all)
-	foot.add_child(_recall.button)
+	_foot.add_child(_recall.button)
 	_toggle.toggle_mode = true
 	_toggle.toggled.connect(func(_on): _layout())
-	foot.add_child(_toggle)
+	_foot.add_child(_toggle)
 	_confirm.pressed.connect(_send)
-	foot.add_child(_confirm)
-	main.add_child(foot)
+	_foot.add_child(_confirm)
+	main.add_child(_foot)
 	_side = Kit.scroll(_details)
 	_side.custom_minimum_size.x = 360
 	_side.size_flags_horizontal = Control.SIZE_FILL
@@ -130,6 +132,12 @@ func set_wide(wide: bool) -> void:
 		_layout()
 
 
+func set_narrow(narrow: bool) -> void:
+	if narrow != _narrow:
+		_narrow = narrow
+		_layout()
+
+
 func show_details(on: bool) -> void:
 	_toggle.button_pressed = on
 
@@ -138,6 +146,14 @@ func show_details(on: bool) -> void:
 ## the corps list, so the order and the button never leave the screen.
 func _layout() -> void:
 	var open := _toggle.button_pressed
+	content_margin = Vector4(10, 6, 10, 6) if _narrow else Vector4(18, 6, 18, 6)
+	_position_row.vertical = _narrow
+	_position_row.add_theme_constant_override("separation", 4 if _narrow else 12)
+	_foot.add_theme_constant_override("separation", 6 if _narrow else 12)
+	for btn in [_recall.button, _toggle, _confirm]:
+		btn.custom_minimum_size.x = 74.0 if _narrow else 96.0
+	for line in _rows.get_children():
+		_layout_corps_row(line)
 	_toggle.visible = not _wide
 	_toggle.text = "返回派兵" if open else "战况详情"
 	var home: Node = _side if _wide or not open else _middle.get_parent()
@@ -156,6 +172,14 @@ func _layout() -> void:
 		_side.visible = true
 	_middle.visible = _wide or not open
 	_push_axis.get_parent().visible = _middle.visible
+
+
+func _layout_corps_row(line: HBoxContainer) -> void:
+	line.add_theme_constant_override("separation", 4 if _narrow else 8)
+	(line.get_meta("box") as Control).custom_minimum_size.x = 104.0 if _narrow else 170.0
+	(line.get_meta("fill") as Control).custom_minimum_size.x = 32.0 if _narrow else 56.0
+	(line.get_meta("heads") as Control).custom_minimum_size.x = 84.0 if _narrow else 130.0
+	(line.get_meta("change") as Control).custom_minimum_size.x = 36.0 if _narrow else 48.0
 
 
 func prune_drafts(lines: Array) -> void:
@@ -344,6 +368,7 @@ func _make_corps(id: int) -> Control:
 			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		line.add_child(label)
 		line.set_meta(part[0], label)
+	_layout_corps_row(line)
 	return line
 
 

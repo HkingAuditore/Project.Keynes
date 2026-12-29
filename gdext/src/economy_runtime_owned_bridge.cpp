@@ -373,7 +373,8 @@ NativeEconomyRuntime::Command NativeEconomyRuntime::command_from_pod(
         (pod.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
          pod.opcode == COMMAND_MILITARY_PURCHASE))
         cmd.sequence = static_cast<int64_t>(pod.request_id);
-    if (pod.opcode == COMMAND_MILITARY_CONVERT_COHORT)
+    if (pod.opcode == COMMAND_MILITARY_CONVERT_COHORT ||
+        pod.opcode == COMMAND_MILITARY_WAR_DEVASTATION)
         cmd.sequence = static_cast<int64_t>(pod.request_id);
     // Negative sequences reserve a separate namespace for POD personnel moves.
     // Adding the request to INT64_MIN preserves FIFO when structural rows sort.

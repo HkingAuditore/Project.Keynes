@@ -5,11 +5,13 @@ extends MilitaryFramePanel
 const Kit := preload("res://scripts/ui/components/military/military_kit.gd")
 const Read := preload("res://scripts/ui/military_situation_projection.gd")
 const WIDTHS := [170.0, 100.0, 90.0]
+const NARROW_WIDTHS := [112.0, 68.0, 56.0]
 
 signal map_requested(cells: PackedInt32Array)
 signal departed
 var submit: Callable
 var _vm: MilitaryViewModel
+var _narrow := false
 var _corps := 0
 var _segment := 0
 var _war := 0
@@ -18,6 +20,7 @@ var _options := {}
 var _names := {}
 var _who := Kit.select(250)
 var _map := Kit.button("地图选点")
+var _head := Kit.hbox(12)
 var _rows := Kit.vbox(2)
 var _note := Kit.wrapped("", Kit.BODY, Kit.MUTED)
 var _confirm := Kit.button("确认出发", true)
@@ -50,6 +53,16 @@ class Offer extends Button:
 		for state in ["normal", "pressed", "disabled", "hover", "hover_pressed"]:
 			add_theme_stylebox_override(state, style)
 
+	func apply_narrow(narrow: bool) -> void:
+		var line := get_child(0) as HBoxContainer
+		line.add_theme_constant_override("separation", 6 if narrow else 12)
+		var widths := NARROW_WIDTHS if narrow else WIDTHS
+		for index in 3:
+			cells[index].custom_minimum_size.x = widths[index] - (12.0 if index == 0 else 0.0)
+		cells[3].size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
+		cells[3].text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if narrow else TextServer.OVERRUN_NO_TRIMMING
+		supply.visible = not narrow and not cells[2].text.is_empty()
+
 
 func _init() -> void:
 	super()
@@ -71,18 +84,40 @@ func _init() -> void:
 	_map.pressed.connect(func(): map_requested.emit(_all_cells()))
 	main.add_child(who)
 	main.add_child(Kit.Rule.new())
-	var head := Kit.hbox(12)
 	for index in 4:
 		var label := Kit.new_label(["边境段", "行程", "补给", "守军"][index], Kit.NOTE, Kit.MUTED, "strong")
 		if index < 3: Kit.column(label, WIDTHS[index])
-		head.add_child(label)
-	main.add_child(head)
+		_head.add_child(label)
+	main.add_child(_head)
 	main.add_child(Kit.scroll(_rows))
 	var foot := Kit.hbox(12)
 	foot.add_child(_note)
 	foot.add_child(_confirm)
 	_confirm.pressed.connect(_send)
 	main.add_child(foot)
+	resized.connect(_layout)
+	_layout()
+
+
+func set_narrow(narrow: bool) -> void:
+	_narrow = narrow
+	_layout()
+
+
+func _is_narrow() -> bool:
+	return _narrow or (size.x > 0.0 and size.x < 680.0)
+
+
+func _layout() -> void:
+	var narrow := _is_narrow()
+	content_margin = Vector4(12, 12, 12, 10) if narrow else Vector4(22, 16, 22, 14)
+	_who.custom_minimum_size.x = 170.0 if narrow else 250.0
+	_head.add_theme_constant_override("separation", 6 if narrow else 12)
+	var widths := NARROW_WIDTHS if narrow else WIDTHS
+	for index in 3:
+		(_head.get_child(index) as Control).custom_minimum_size.x = widths[index]
+	for item in _rows.get_children():
+		(item as Offer).apply_narrow(narrow)
 
 
 func choose_corps(id: int) -> void:
@@ -150,7 +185,8 @@ func _show() -> void:
 				item.supply.display(float(offer.supply_bp) / 10000.0, Kit.OURS if offer.supply_bp >= 9000 else Kit.WARN)
 			var texts := [_names.get(id, "边境"), days, supply, Read.enemy_text(_options[id])]
 			for index in 4:
-				Kit.say(item.cells[index], texts[index], Kit.MUTED if status == "route" else Kit.INK))
+				Kit.say(item.cells[index], texts[index], Kit.MUTED if status == "route" else Kit.INK)
+			item.apply_narrow(_is_narrow()))
 	_map.disabled = _options.is_empty()
 	var picked := _offer(_segment)
 	_confirm.disabled = _corps == 0 or _due >= 0 or picked.get("status", "") != "ready"

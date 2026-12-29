@@ -326,6 +326,8 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
     int32_t military_building = -1;
     int32_t military_slot = -1;
     if (cmd.military_construction()) {
+        if (!valid_construction_count(requested_count))
+            return reject("demolish_target_invalid");
         if (country_reads().country_handle_for_cell(cell) !=
                 static_cast<int64_t>(cmd.target_handle))
             return reject("construction_cell_not_owned");
@@ -341,9 +343,10 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
     if (owner_signature < 0) return reject("demolish_state_owner_unresolved");
     const int32_t group_id = find_building_group(cell, type_id, owner_signature);
     if (group_id < 0) return reject(civil ? "demolish_owned_count_insufficient" : "demolish_state_building_absent");
+    const bool clamp_to_existing = civil || cmd.military_construction();
     const int64_t before = buildings_store().group_units[group_id];
-    if (before <= 0 || (!civil && before < requested_count)) return reject("demolish_owned_count_insufficient");
-    const int64_t count = civil ? std::min(before, requested_count) : requested_count;
+    if (before <= 0 || (!clamp_to_existing && before < requested_count)) return reject("demolish_owned_count_insufficient");
+    const int64_t count = clamp_to_existing ? std::min(before, requested_count) : requested_count;
     record_annual_event(cell, AnnualMetric::REMOVED, count);
     if (civil) remove_civil_units(group_id, count, false);
     else buildings_store().group_units.write_scalar(group_id, before - count);
@@ -385,7 +388,8 @@ godot::Dictionary NativeEconomyRuntime::queue_treasury_sponsored_demolish(
     };
     const bool civil = owner_signature >= 0;
     if (effective_day < 0 || sequence < 0 || owner_signature < -1 ||
-        (civil && (military_order || !valid_construction_count(count)))) return reject("demolish_target_invalid");
+        ((civil || military_order) && !valid_construction_count(count)) ||
+        (civil && military_order)) return reject("demolish_target_invalid");
     if (!queue_for_worker) {
         if (!_bootstrapped) return reject("economy_not_bootstrapped");
         if (_fatal) return reject("economy_fatal");

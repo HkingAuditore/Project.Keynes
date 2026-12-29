@@ -2,7 +2,7 @@
 
 // Static reason -> assert id bridge (R1-7).
 //
-// The authoritative ledger is docs/runtime/invariants.json (id, reason, kind,
+// The authoritative ledger is docs/systems/runtime/invariants.json (id, reason, kind,
 // stage, witness schema, playbook). This table is the compile-time side of that
 // contract so a player log or a `.pkinc` can be matched to a ledger entry
 // without shipping the ledger: fatal_context_report() emits the id next to the

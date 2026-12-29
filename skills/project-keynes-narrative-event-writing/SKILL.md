@@ -9,7 +9,7 @@ description: Write player-facing Project.Keynes narrative event content — lite
 
 先读：
 
-- `docs/design/narrative-event-authoring.md`：效果语义、接口有效性、校准表。
+- `docs/design/narrative/narrative-event-authoring.md`：效果语义、接口有效性、校准表。
 - `project-keynes-narrative-events` skill：事件系统 API、测试、UI。
 - 现有内容：`scripts/narrative/narrative_event_catalog.gd`、
   `narrative_event_catalog_waterworks.gd`、`narrative_event_catalog_people.gd`。

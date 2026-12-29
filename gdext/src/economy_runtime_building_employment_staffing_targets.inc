@@ -225,36 +225,38 @@
         // seats so the shed pass moves them into unemployed|eth; the hire
         // pass can place them onto survival-food vacancies in the same
         // period (active career switch, not treasury relief).
+        // No population, funds or satisfaction writes occur until the shed pass.
+        // Build the per-cell flags lazily when a zero-income post needs them.
+        thread_local std::vector<uint8_t> distressed;
+        bool distress_ready = false;
         auto profession_cohort_distressed = [&](int32_t profession) -> bool {
-            if (profession < 0 ||
+            if (profession < 0 || profession >= professions ||
                 profession == _unemployed_profession_id ||
                 profession == _merchant_profession_id ||
                 profession_is_state_service_only(profession)) {
                 return false;
             }
-            bool any = false;
-            population_store().for_each_in_cell(cell, [&](int32_t slot) {
-                if (any) return;
-                const uint32_t sig = population_store().signature_id[slot];
-                if (sig >= _signatures.size()) return;
-                if (_signatures[sig].profession_id != profession) return;
-                const int64_t people = population_store().population[slot];
-                if (people <= 0) return;
-                if (population_store().needs_satisfaction[slot] < Q16_ONE / 2) {
-                    any = true;
-                    return;
-                }
+            if (!distress_ready) {
+                distressed.assign(professions, 0);
                 const int64_t living = cell >= 0 &&
                         cell < static_cast<int32_t>(
                             _cell_living_cost_per_capita.size())
                     ? std::max<int64_t>(0, _cell_living_cost_per_capita[cell])
                     : 0;
-                if (living > 0 &&
-                    population_store().funds[slot] / people < living) {
-                    any = true;
-                }
-            });
-            return any;
+                const auto &population = population_store();
+                population.for_each_in_cell(cell, [&](int32_t slot) {
+                    const uint32_t sig = population.signature_id[slot];
+                    if (sig >= _signatures.size()) return;
+                    const int32_t id = _signatures[sig].profession_id;
+                    if (id < 0 || id >= professions || distressed[id]) return;
+                    const int64_t people = population.population[slot];
+                    if (people > 0 && (population.needs_satisfaction[slot] < Q16_ONE / 2 ||
+                        (living > 0 && population.funds[slot] / people < living)))
+                        distressed[id] = 1;
+                });
+                distress_ready = true;
+            }
+            return distressed[profession] != 0;
         };
         for (int32_t g = first; g < last; ++g) {
             const auto &group = cell_groups[static_cast<size_t>(g - first)];

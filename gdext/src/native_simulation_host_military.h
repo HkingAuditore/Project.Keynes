@@ -179,6 +179,11 @@ public:
         // accumulated from the settlement / structural events.
         int64_t settled_epoch = 0;
         int64_t settled_value = 0;
+        // Transient devastation receipt totals (not saved in MILB; sourced from Economy receipt rows).
+        int64_t buildings_destroyed = 0;
+        int64_t civilians_killed = 0;
+        int64_t loot_cash = 0;
+        int64_t loot_goods = 0;
     };
     // Economy trace cursor for EVENT_COMMAND_SETTLED / EVENT_STRUCTURAL_CHANGE
     // folding (world_ext_economy_military.cpp). Transient; on restore it

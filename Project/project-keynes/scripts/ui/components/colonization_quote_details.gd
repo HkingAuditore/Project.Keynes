@@ -202,7 +202,7 @@ static func _expedition_row_tooltip(owner: ColonizationPlannerPanel, handle: int
 	if not missing.is_empty():
 		return missing
 	if due_day >= 0:
-		return "第 %d 日抵达" % due_day
+		return "%s抵达" % WorldClock.date_text_for_day(due_day)
 	return ""
 
 

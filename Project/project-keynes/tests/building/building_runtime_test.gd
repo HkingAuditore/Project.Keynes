@@ -3887,10 +3887,10 @@ func _test_unemployed_invests_in_zero_build_sub_livelihood_deadwood_camp(
 	var unemp_idx := sigs.find(unemployed_sig)
 	var unemp_pop := int((pop_snap.get("populations", PackedInt64Array()) as PackedInt64Array)[unemp_idx]) \
 		if unemp_idx >= 0 else 0
-	_expect("sub-livelihood deadwood camp keeps full planned utilization",
-		group >= 0 and planned_util == 65536)
-	_expect("unemployed cohort invests in zero-build deadwood camp despite sub-livelihood revenue",
-		count > 5 and unemp_pop < 20)
+	_expect("sub-livelihood deadwood camp does not force full planned utilization",
+		group >= 0 and planned_util < 65536)
+	_expect("unemployed cohort does not expand sub-livelihood deadwood camp without covering livelihood",
+		count <= 5)
 	_expect("sub-livelihood deadwood investment conserves every ledger",
 		int(report.get("population_error", 1)) == 0 and
 		int(report.get("money_error", 1)) == 0 and

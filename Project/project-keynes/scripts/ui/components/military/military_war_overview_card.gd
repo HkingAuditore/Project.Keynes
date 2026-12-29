@@ -28,7 +28,8 @@ var _enemy := Kit.new_label("", Kit.VALUE, Kit.FOE, "title")
 var _score := Kit.new_label("", Kit.TITLE, Kit.INK, "strong")
 var _axis := Balance.new()
 var _aim := Kit.wrapped("", Kit.BODY, Kit.INK, "strong")
-var _summary := Kit.hbox(22)
+var _summary := Kit.flow(16)
+var _narrow := false
 var _progress := Kit.Gauge.new(70)
 var _aim_pct := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 const Versus := preload("res://scripts/ui/components/military/military_force_versus.gd")
@@ -70,7 +71,7 @@ func _init() -> void:
 	_enemy.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_axis.custom_minimum_size.y = 18
 	_current.add_child(_axis)
-	_summary.alignment = BoxContainer.ALIGNMENT_CENTER
+	_summary.alignment = FlowContainer.ALIGNMENT_CENTER
 	_current.add_child(_summary)
 	var goal := Kit.hbox(10)
 	goal.add_child(MilitaryPaperStyle.sticker("military.plan.target", 28))
@@ -97,7 +98,47 @@ func _init() -> void:
 	_fronts.add_child(_empty)
 	for section in [_fronts, _battles, _events, _archive]:
 		_root.add_child(section)
+	resized.connect(_layout)
+	_layout()
 	_select(0)
+
+
+func set_narrow(narrow: bool) -> void:
+	_narrow = narrow
+	_layout()
+
+
+func _is_narrow() -> bool:
+	return _narrow or (size.x > 0.0 and size.x < 680.0)
+
+
+func _layout() -> void:
+	var narrow := _is_narrow()
+	content_margin = Vector4(10, 8, 10, 8) if narrow else Vector4(18, 12, 18, 12)
+	_layout_battle_row(_battle_header, narrow)
+	for row in _clashes.get_children():
+		_layout_battle_row(row, narrow)
+	if _fronts.get_child_count() > 0:
+		_layout_front_row(_fronts.get_child(0), narrow)
+	for row in _table.get_children():
+		_layout_front_row(row, narrow)
+
+
+func _layout_battle_row(row: HBoxContainer, narrow: bool) -> void:
+	row.add_theme_constant_override("separation", 4 if narrow else 8)
+	var widths := [0.0, 44.0, 58.0, 58.0, 82.0] if narrow else [0.0, 68.0, 78.0, 78.0, 118.0]
+	row.get_child(3).visible = not narrow
+	var indices := [0, 1, 2, 4, 5]
+	for i in indices.size():
+		(row.get_child(indices[i]) as Control).custom_minimum_size.x = widths[i]
+
+
+func _layout_front_row(row: Button, narrow: bool) -> void:
+	var balance: Control = row.get_meta("balance")
+	balance.visible = not narrow
+	var widths := {"own": 48.0, "enemy": 54.0, "score": 44.0, "order": 52.0} if narrow else {"own": 64.0, "enemy": 76.0, "score": 56.0, "order": 72.0}
+	for key in widths:
+		(row.get_meta(key) as Control).custom_minimum_size.x = widths[key]
 
 
 func _select(index: int) -> void:
@@ -133,6 +174,7 @@ func _battle_columns(box: HBoxContainer) -> void:
 func _battle_row(_id: int) -> HBoxContainer:
 	var row := Kit.hbox(8)
 	_battle_columns(row)
+	_layout_battle_row(row, _is_narrow())
 	return row
 
 
@@ -192,6 +234,7 @@ func _row(fid: int) -> Button:
 		row.custom_minimum_size.y = 26
 		row.disabled = true
 		row.focus_mode = Control.FOCUS_NONE
+	_layout_front_row(row, _is_narrow())
 	return row
 
 

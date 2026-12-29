@@ -404,7 +404,7 @@ struct MilitaryWarAim {
 struct MilitaryCampaignAccount {
     int64_t losses = 0, joined = 0, paid = 0, consumed = 0;
     int64_t ceded = 0, compensation = 0, goods = 0, promised = 0;
-    int64_t pending = 0, failed = 0, annexed = 0, claim_received = 0, home_secured = 0;
+    int64_t pending = 0, failed = 0, annexed = 0, claim_received = 0, home_secured = 0, buildings_destroyed = 0, civilians_killed = 0, loot_cash = 0, loot_goods = 0; // PKMI v18
     static void credit(int64_t &total, int64_t amount) {
         if (amount > 0) total += std::min(INT64_MAX - total, amount);
     }
@@ -412,6 +412,7 @@ struct MilitaryCampaignAccount {
         visit(a.losses); visit(a.joined); visit(a.paid); visit(a.consumed);
         visit(a.ceded); visit(a.compensation); visit(a.goods); visit(a.promised);
         visit(a.pending); visit(a.failed); visit(a.annexed); visit(a.claim_received); visit(a.home_secured);
+        visit(a.buildings_destroyed); visit(a.civilians_killed); visit(a.loot_cash); visit(a.loot_goods);
     }
 };
 

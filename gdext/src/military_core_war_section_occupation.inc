@@ -25,18 +25,24 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
                  army_handle(slot) < army_handle(best))) best = slot;
         }
     }
-    int64_t riders = 0, column = 0;
+    int64_t riders = 0, column = 0, siege_weighted = 0;
     for (int slot = _cell_head[from_cell]; slot >= 0; slot = _armies.next_in_cell[slot]) {
         if (!_armies.active[slot] || _armies.owner_slot[slot] != attacker || _armies.engagement[slot] != index) continue;
         const int64_t mounted_q16 = gear_effect(slot).mobile_share_q16;
+        const int64_t gun_siege_q16 = gear_effect(slot).siege_q16;
         military_for_each_lot(*this, (uint8_t)MILITARY_LOT_ARMY, slot, [&](int32_t i) {
             const int32_t unit = _lots.unit_type[(size_t)i];
             if (unit < 0 || (size_t)unit >= _catalog.units.size()) return;
-            column += _lots.count[(size_t)i];
-            if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += _lots.count[(size_t)i];
-                else riders += mil::mul_div(_lots.count[(size_t)i], mounted_q16, MILITARY_Q16);
+            const int64_t n = _lots.count[(size_t)i];
+            column += n;
+            if (_catalog.units[(size_t)unit].unit_class == MILITARY_CLASS_MOBILE) riders += n;
+                else riders += mil::mul_div(n, mounted_q16, MILITARY_Q16);
+            siege_weighted += mil::mul_div(n, std::max<int64_t>(
+                _catalog.units[(size_t)unit].fortification_ignore_q16, gun_siege_q16), 1);
         });
     }
+    const int32_t capture_siege_q16 = column > 0
+        ? int32_t(clamp64(siege_weighted / column, 0, MILITARY_Q16)) : 0;
     const int32_t previous = effective_controller(*this, digest, target);
     if (best < 0 || previous == attacker) {
         close_engagement(index);
@@ -133,6 +139,8 @@ void MilitaryCore::capture_cell(int32_t index, const MilitaryWorldDigest &digest
         }
     }
     close_engagement(index);
+    emit_war_devastation(e.war_id, target, attacker, previous, 3, column,
+                         capture_siege_q16, edge_key(e.cell_a, e.cell_b), digest, out);
     update_front_cells({target, from_cell});
     (void)out;
 }
@@ -262,4 +270,72 @@ int64_t MilitaryCore::garrison_heads_at(int32_t cell, int32_t country_slot) cons
         for (size_t i = 0; i < _lots.active.size(); ++i) add(i);
     }
     return total;
+}
+
+void MilitaryCore::emit_war_devastation(int32_t war_id, int32_t target_cell,
+                                        int32_t attacker_slot, int32_t defender_slot,
+                                        uint8_t tier, int64_t engaged_heads,
+                                        int32_t siege_q16, uint64_t event_key,
+                                        const MilitaryWorldDigest &digest,
+                                        std::vector<MilitaryIntent> &out) {
+    if (war_id < 0 || target_cell < 0 || target_cell >= _terrain.cell_count) return;
+    if (attacker_slot < 0 || defender_slot < 0 || attacker_slot == defender_slot) return;
+    if (tier < 1 || tier > 3) return;
+    if (engaged_heads <= 0 && tier != 3) return;
+    // Only devastate cells that still have buildings or non-zero population.
+    const bool has_pop = size_t(target_cell) < digest.cell_population.size() &&
+                         digest.cell_population[size_t(target_cell)] > 5;
+    if (!has_pop && tier == 1) return;
+
+    int32_t base_civil = 0, base_state = 0, base_pop = 0;
+    int32_t cap_civil = 0, cap_state = 0, cap_pop = 0;
+    switch (tier) {
+        case 1: base_civil = 6;   base_state = 8;   base_pop = 3;   cap_civil = 10;   cap_state = 15;   cap_pop = 5;   break;
+        case 2: base_civil = 150; base_state = 250; base_pop = 50;  cap_civil = 350;  cap_state = 500;  cap_pop = 120; break;
+        case 3: base_civil = 550; base_state = 900; base_pop = 150; cap_civil = 1000; cap_state = 1600; cap_pop = 300; break;
+        default: return;
+    }
+
+    const int64_t heads = std::max<int64_t>(0, engaged_heads);
+    const int64_t scale_q16 = heads <= 1000
+        ? (49152 + (heads * 16384) / 1000)
+        : (65536 + (std::min<int64_t>(4000, heads - 1000) * 32768) / 4000);
+    const int64_t siege = clamp64(siege_q16, 0, MILITARY_Q16);
+    const int64_t civil_siege_q16 = MILITARY_Q16 + siege / 2;
+    const int64_t state_siege_q16 = MILITARY_Q16 + siege;
+    const int64_t pop_siege_q16 = MILITARY_Q16 + (siege * 3) / 10;
+
+    const int64_t fort = std::max<int64_t>(MILITARY_Q16, fort_q16(*this, target_cell));
+    const int64_t extra_fort = fort - MILITARY_Q16;
+    const int64_t pop_fort_q16 = std::max<int64_t>(
+        32768, mul_div(MILITARY_Q16, MILITARY_Q16, MILITARY_Q16 + extra_fort));
+    const int64_t civil_fort_q16 = std::max<int64_t>(
+        49152, mul_div(MILITARY_Q16, MILITARY_Q16, MILITARY_Q16 + extra_fort / 2));
+
+    const auto finish_bp = [](int32_t base, int64_t scale, int64_t siege_mul,
+                              int64_t fort_mul, int32_t cap) -> int32_t {
+        int64_t v = mul_q(mul_q(mul_q(int64_t(base) * MILITARY_Q16, scale), siege_mul), fort_mul);
+        v = (v + MILITARY_Q16 / 2) / MILITARY_Q16;
+        return int32_t(clamp64(v, 0, cap));
+    };
+    const int32_t civil_bp = finish_bp(base_civil, scale_q16, civil_siege_q16, civil_fort_q16, cap_civil);
+    const int32_t state_bp = finish_bp(base_state, scale_q16, state_siege_q16, MILITARY_Q16, cap_state);
+    const int32_t pop_bp = finish_bp(base_pop, scale_q16, pop_siege_q16, pop_fort_q16, cap_pop);
+    if (civil_bp <= 0 && state_bp <= 0 && pop_bp <= 0) return;
+
+    MilitaryIntent intent;
+    intent.kind = MILITARY_INTENT_WAR_DEVASTATION;
+    intent.reserved = tier;
+    intent.cell = target_cell;
+    intent.country_a = country_handle_for_slot(attacker_slot);
+    intent.country_b = country_handle_for_slot(defender_slot);
+    intent.count = pack_war_devastation_bp(civil_bp, state_bp, pop_bp);
+    uint64_t seed = mix_key(_seed, mix_key(event_key,
+        uint64_t(std::max<int64_t>(0, digest.day)) ^ (uint64_t(tier) * 0x9e3779b97f4a7c15ull)));
+    seed &= 0x7FFFFFFFFFFFFFFFull;
+    if (seed == 0) seed = 1;
+    intent.amount = int64_t(seed);
+    intent.source_id = uint64_t(uint32_t(war_id));
+    out.push_back(intent);
+    ++_report.intents_emitted;
 }

@@ -344,6 +344,10 @@ static func collect_memory_info(options: Dictionary = {}) -> Dictionary:
 
 
 static func collect_runtime_memory_summary(options: Dictionary = {}) -> Dictionary:
+	# Windows 的系统内存查询会阻塞主线程数十毫秒。完整诊断仍走 collect_memory_info。
+	if OS.get_name() == "Windows" and not options.has("os_memory_info"):
+		options = options.duplicate()
+		options["os_memory_info"] = {}
 	var mem := collect_memory_info(options)
 	return {
 		"static_mb": float(mem.get("godot_static_mb", -1.0)),

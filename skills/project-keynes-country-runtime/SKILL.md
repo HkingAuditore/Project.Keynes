@@ -51,7 +51,7 @@ reservation, tax policy snapshots, Modifier-effective rates, subsidy history, or
   never resolve a collision by clearing journals or relaxing identity checks.
 - Restore PKFG after PKCN, and never store exploration progress inside PKCN.
   Vision and country borders only consume `cell.country_slot`; they are not
-  country authority. See `docs/cpp-dots-runtime/vision-fog-and-borders.md`.
+  country authority. See `docs/systems/world/vision-fog-and-borders.md`.
 - Keep `country_committed` as the single broadcast for territory change. Visual
   consumers subscribe to it; do not add a second notification path.
 - Keep the worker read-view cursor increasing across previews and sealed commits.

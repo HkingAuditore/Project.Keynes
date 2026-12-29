@@ -73,7 +73,11 @@
     // Queued economy commands with `effective_day <= day`. Lets the bridge tell
     // "not executed yet" apart from "rejected at execution".
     void record_personnel_receipt(int64_t request, int32_t opcode, int64_t actual, int64_t limit, int32_t fragments = 0);
+    void record_war_devastation_receipt(int64_t request, int64_t buildings_destroyed,
+        int64_t civilians_killed, int64_t loot_cash, int64_t loot_goods);
     void retire_military_forecasts(const std::vector<uint8_t> &active, const std::vector<uint32_t> &generations);
     bool military_personnel_receipt(int64_t request, int32_t opcode, int64_t &heads) const;
+    bool military_war_devastation_receipt(int64_t request, int64_t &buildings_destroyed,
+        int64_t &civilians_killed, int64_t &loot_cash, int64_t &loot_goods) const;
     bool military_purchase_receipt(int64_t sequence, int64_t &quantity, int64_t &cash) const;
     int32_t military_queued_commands_through(int64_t day) const;

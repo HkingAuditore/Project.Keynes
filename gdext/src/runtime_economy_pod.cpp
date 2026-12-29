@@ -555,8 +555,18 @@ bool RuntimeEconomyPodAuthority::queue_command(
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_GARRISON_PAY &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE &&
         command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_PURCHASE_ACK && command.opcode != NativeEconomyRuntime::COMMAND_TREASURY_SPONSORED_DEMOLISH &&
+        command.opcode != NativeEconomyRuntime::COMMAND_MILITARY_WAR_DEVASTATION &&
         (command.opcode < 1 || command.opcode > 23)) {
         return reject_admission("economy_command_opcode_out_of_range");
+    }
+    if (command.opcode == NativeEconomyRuntime::COMMAND_MILITARY_WAR_DEVASTATION) {
+        int32_t civil_bp = 0, state_bp = 0, pop_bp = 0;
+        if (command.target_cell < 0 || command.target_country < 0 ||
+            command.target_country > INT32_MAX || command.target_building != 0 ||
+            command.payload1 <= 0 || command.payload2 < 1 || command.payload2 > 3 ||
+            !EconomyApi::unpack_war_devastation_bp(command.payload0, civil_bp, state_bp, pop_bp)) {
+            return reject_admission("military_war_devastation_invalid");
+        }
     }
     if (command.opcode == NativeEconomyRuntime::COMMAND_ARMY_DISEMBARK && command.payload1 != 0 &&
         !economy_formation_loss(command))

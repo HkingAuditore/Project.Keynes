@@ -684,7 +684,7 @@ static func _on_construction_requested(host, request: Dictionary) -> void:
 	if request.has("military_index"):
 		if request.get("op", "") == "state.demolish":
 			command = &"military.state.demolish"
-			args = {"cell": cell, "building": int(request.military_index), "count": 1}
+			args = {"cell": cell, "building": int(request.military_index), "count": count}
 		else:
 			command = &"military.state.build"
 			args = {"cell": cell, "building": int(request.military_index), "count": count}

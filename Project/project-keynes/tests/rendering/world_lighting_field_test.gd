@@ -166,8 +166,10 @@ func _test_resolution_tiers() -> void:
 		"mobile/web LOW disables direct shadow")
 	_check(not WorldLightingFieldScript.direct_shadow_enabled_for_quality(2, true, "MOBILE_QUALITY_LOW"),
 		"MOBILE_QUALITY_LOW caps HIGH and disables direct shadow")
-	_check(WorldLightingFieldScript.direct_shadow_enabled_for_quality(1, true, "MOBILE_QUALITY_MID"),
-		"mobile/web MID keeps direct shadow enabled")
+	_check(not WorldLightingFieldScript.direct_shadow_enabled_for_quality(1, true, "MOBILE_QUALITY_MID"),
+		"mobile/web MID disables direct shadow")
+	_check(WorldLightingFieldScript.direct_shadow_enabled_for_quality(2, true, "MOBILE_QUALITY_HIGH"),
+		"mobile/web HIGH keeps direct shadow enabled")
 	_check(WorldLightingFieldScript.direct_shadow_enabled_for_quality(0, false, ""),
 		"desktop LOW keeps direct shadow enabled")
 
@@ -187,8 +189,11 @@ func _test_bounce_quality_gates() -> void:
 	_check(field.get_bounce_pass_count() == 1,
 		"desktop MID keeps one GI bounce pass")
 	field.configure(world, world.world_bounds, 640.0, 2, "MOBILE_QUALITY_MID")
-	_check(field.get_bounce_pass_count() == 1,
-		"mobile MID keeps one GI bounce pass even when visual quality is HIGH")
+	_check(not field.is_lighting_ready(),
+		"mobile MID disables WorldLightingField even when visual quality is HIGH")
+	field.configure(world, world.world_bounds, 640.0, 2, "MOBILE_QUALITY_HIGH")
+	_check(field.is_lighting_ready() and field.get_bounce_pass_count() == 0,
+		"mobile HIGH uses single-pass composite with 0 GI bounce passes")
 	field.queue_free()
 
 
@@ -377,27 +382,30 @@ func _test_mobile_low_lifecycle() -> void:
 		"cold mobile LOW skips viewports, static transfer and coarse albedo")
 	field.configure(world, world.world_bounds, 160.0, 1, "MOBILE_QUALITY_MID", 10.0)
 	field._process(1.0)
-	var transfer := world.ptt_transfer_idx_tex
-	var dry := world.ptt_albedo_bytes
-	_check(world.ptt_gi_ready and transfer != null and dry.size() >= 4
-		and dry.slice(0, 4) == world.bounce_lut_bytes
-		and field.is_lighting_ready() and field.get_render_trigger_count() == 1,
-		"upgrading to MID bakes once with the published representative color")
+	_check(field.get_child_count() == 0 and not field.is_lighting_ready() and not field.is_processing()
+		and field.get_render_trigger_count() == 0 and world.ptt_bake_deferred
+		and world.ptt_transfer_idx_tex == null and world.ptt_albedo_tex == null,
+		"mobile MID also skips viewports, static transfer and coarse albedo")
+	field.configure(world, world.world_bounds, 160.0, 2, "MOBILE_QUALITY_HIGH", 10.0)
+	field._process(1.0)
+	_check(field.is_lighting_ready() and field.get_render_trigger_count() == 1
+		and field.get_bounce_pass_count() == 0 and world.ptt_bake_deferred
+		and world.ptt_transfer_idx_tex == null and world.ptt_albedo_tex == null,
+		"upgrading to mobile HIGH runs single-pass composite without baking PTT-GI bounce")
 	field.configure(world, world.world_bounds, 160.0, 0, "MOBILE_QUALITY_LOW", 10.0)
 	dynamics[2] = 255
 	baker._publish_bounce_lut(enums, dynamics, world, 1, 1, PackedInt32Array([0]), false)
 	field._process(1.0)
 	_check(not field.is_lighting_ready() and not field.is_dirty() and not field.is_processing()
-		and field.get_render_trigger_count() == 1 and world.ptt_albedo_bytes == dry
+		and field.get_render_trigger_count() == 1
 		and field.get_children().all(func(vp: SubViewport) -> bool:
 			return vp.render_target_update_mode == SubViewport.UPDATE_DISABLED),
 		"downgrade cancels all passes and suspends coarse albedo uploads")
 	field.configure(world, world.world_bounds, 160.0, 2, "MOBILE_QUALITY_HIGH", 10.0)
 	field._process(1.0)
 	_check(field.is_lighting_ready() and field.get_render_trigger_count() == 2
-		and world.ptt_transfer_idx_tex == transfer and world.ptt_albedo_bytes != dry
-		and world.ptt_albedo_bytes.slice(0, 4) == world.bounce_lut_bytes,
-		"returning to HIGH reuses transfer and uploads the latest snow color")
+		and field.get_bounce_pass_count() == 0,
+		"returning to mobile HIGH resumes single-pass composite")
 	field.queue_free()
 
 

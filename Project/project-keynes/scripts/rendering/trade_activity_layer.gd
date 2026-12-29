@@ -142,7 +142,7 @@ func set_quality(quality: int) -> void:
 	_quality = clampi(quality, 0, 2)
 	_set_parameter("visual_quality", _quality)
 	if _shadow_batch != null:
-		_shadow_batch.visible = _batch.visible and _quality >= 2 and not DCFeatureFlags.is_mobile_web()
+		_shadow_batch.visible = _batch.visible and _quality >= 2 and not DCFeatureFlags.is_limited_render_platform()
 	_next_refresh = 0.0
 	if _material != null and not _records.is_empty():
 		_rebuild_upload()
@@ -291,7 +291,7 @@ func _process(delta: float) -> void:
 		_unsubscribe()
 		return
 	_batch.visible = true
-	_shadow_batch.visible = _quality >= 2 and not DCFeatureFlags.is_mobile_web()
+	_shadow_batch.visible = _quality >= 2 and not DCFeatureFlags.is_limited_render_platform()
 	_update_bounds()
 	if _clock == null or not _clock.paused:
 		_visual_time += delta

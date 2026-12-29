@@ -19,7 +19,7 @@ func _run() -> void:
 	for _frame in range(3):
 		await process_frame
 	var options: OptionButton = current_scene.get("_difficulty_option")
-	_expect("new game defaults to normal and offers five levels", options != null and options.item_count == 5
+	_expect("new game defaults to normal and offers all configured levels", options != null and options.item_count == WorldDifficulty.COUNT
 		and options.selected == WorldDifficulty.NORMAL)
 	if options != null:
 		for level in range(WorldDifficulty.COUNT):

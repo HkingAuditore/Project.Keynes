@@ -9,6 +9,7 @@ display_name = "黏土"
 semantic_tags = PackedStringArray("durable_bulk")
 category_id = &"clay"
 substitution_category_ids = PackedStringArray("clay", "primitive_construction")
+substitution_category_efficiency_q16 = {"primitive_construction": 49152}
 technology_tags = PackedStringArray("industry.primary", "tech.earth_building", "tech.masonry")
 reference_max_price = 500000
 price_adjust_q16 = 922

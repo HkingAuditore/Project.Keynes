@@ -227,7 +227,7 @@ func execute_gm_command(command_id: String, raw_args: Dictionary) -> Dictionary:
 	if not bool(result.get("ok", false)):
 		return _gm_error(String(result.get("reason", "command_rejected")),
 			"指令被运行时拒绝：%s" % String(result.get("reason", "unknown")), result)
-	var response := _gm_ok("指令已排入第 %d 日的权威命令队列。" % effective_day, true, effective_day)
+	var response := _gm_ok("指令已排入 %s 的权威命令队列。" % WorldClock.date_text_for_day(effective_day), true, effective_day)
 	response["data"] = result
 	return response
 

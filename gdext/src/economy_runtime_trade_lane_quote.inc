@@ -6,7 +6,8 @@ struct NativeEconomyRuntime::TradeLaneResult {
 
 bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
         const TradeSignal &destination, int32_t route_cost, uint8_t route_flags,
-        int32_t src_portal, int32_t dst_portal, TradeLaneResult &result) const {
+        int32_t src_portal, int32_t dst_portal, TradeLaneResult &result,
+        const TradePriceCurve *sell, const TradePriceCurve *buy) const {
     const int32_t source_market = source.market;
     const int32_t eff_src = (src_portal >= 0 && src_portal < _cell_count.get())
         ? src_portal : source.cell;
@@ -78,23 +79,15 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
     int32_t destination_price = 0;
     int64_t profit = 0;
     int64_t margin_q16 = 0;
+    int32_t failure_reason = TRADE_SIGNAL_DIAG_NONE;
+    TradePriceCurve sell_curve = sell ? *sell : TradePriceCurve{};
+    TradePriceCurve buy_curve = buy ? *buy : TradePriceCurve{};
     const int64_t quantity = profitable_trade_quantity(
         eff_src, eff_dst, source.good, requested_quantity,
         relief_route, source_price, destination_price, profit,
-        margin_q16, sat, delivery_efficiency_q16);
+        margin_q16, sat, delivery_efficiency_q16, sell_curve, buy_curve, &failure_reason);
     if (quantity <= 0) {
-        int32_t unit_source = 0;
-        int32_t unit_destination = 0;
-        int64_t unit_profit = 0;
-        int64_t unit_margin = 0;
-        const int64_t probe_qty = std::max<int64_t>(
-            1, (Q16_ONE + delivery_efficiency_q16 - 1) /
-                   std::max(1, delivery_efficiency_q16));
-        profitable_trade_quantity(eff_src, eff_dst, source.good,
-            probe_qty, true, unit_source, unit_destination, unit_profit,
-            unit_margin, sat, delivery_efficiency_q16);
-        result.reason = unit_destination <= unit_source
-            ? TRADE_SIGNAL_DIAG_NO_SPREAD : TRADE_SIGNAL_DIAG_MARGIN;
+        result.reason = failure_reason;
         result.rejected_profit = true;
         return false;
     }
@@ -141,6 +134,12 @@ bool NativeEconomyRuntime::quote_trade_lane(const TradeSignal &source,
     candidate.source_price = source_price;
     candidate.destination_price = destination_price;
     candidate.quantity = quantity;
+    // A clipped maximum would give the second binary search a different path.
+    if (!result.clipped) {
+        const auto &markets = market_store();
+        candidate.quoted_source_stock = markets.stock[markets.index(source_market, source.good)];
+        candidate.quoted_destination_stock = markets.stock[markets.index(dest_market, source.good)];
+    }
     candidate.delivered_quantity = line_quote.delivered_quantity;
     candidate.delivery_efficiency_q16 = delivery_efficiency_q16;
     candidate.expected_profit = line_quote.combined_profit;

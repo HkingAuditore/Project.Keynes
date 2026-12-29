@@ -219,7 +219,7 @@ func set_mobile_quality_tier(tier_define: String) -> void:
 	match tier_define:
 		"MOBILE_QUALITY_HIGH":
 			_mobile_quality_tier = 2
-		"MOBILE_QUALITY_MEDIUM":
+		"MOBILE_QUALITY_MID", "MOBILE_QUALITY_MEDIUM":
 			_mobile_quality_tier = 1
 		_:
 			_mobile_quality_tier = 0
@@ -312,8 +312,8 @@ func _resolve_quality_budget() -> void:
 		_active_tier_enabled = false
 		return
 
-	if _is_mobile_platform:
-		if _mobile_quality_tier < p.min_mobile_quality:
+	if _is_mobile_platform or DCFeatureFlags.is_limited_render_platform():
+		if _mobile_quality_tier < maxi(p.min_mobile_quality, 2):
 			_active_tier_enabled = false
 			return
 		_active_tier_enabled = true

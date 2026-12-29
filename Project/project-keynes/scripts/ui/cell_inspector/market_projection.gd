@@ -318,6 +318,7 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			"stock_plain": stock_plain,
 			"stock_units_float": stock_units,
 			"market_scope": scope,
+			"district_id": snapshot.get("district_id", -1),
 			"local_flow": daily_local_flow(snapshot, i),
 			"days_of_stock_float": days_of_stock,
 			"price": h._money_text(price_raw),

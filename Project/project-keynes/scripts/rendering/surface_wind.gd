@@ -65,7 +65,7 @@ func advance(host, delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		_clear_binding()
 		return
-	if OS.has_feature("web") or DCFeatureFlags.is_compatibility_renderer():
+	if _disabled_for_quality(host):
 		_clear_binding()
 		return
 	var map: MapData = host._map
@@ -188,6 +188,17 @@ func get_field_size() -> Vector2i:
 
 func get_step_count() -> int:
 	return _step_count
+
+
+func _disabled_for_quality(host) -> bool:
+	if OS.has_feature("web") or DCFeatureFlags.is_compatibility_renderer():
+		return true
+	var tier := String(host._mobile_quality_tier_define)
+	if tier == "MOBILE_QUALITY_LOW" or tier == "MOBILE_QUALITY_MID":
+		return true
+	if DCFeatureFlags.is_limited_render_platform() and int(host.visual_quality) < 2:
+		return true
+	return false
 
 
 func _uses_limited_budget(host) -> bool:

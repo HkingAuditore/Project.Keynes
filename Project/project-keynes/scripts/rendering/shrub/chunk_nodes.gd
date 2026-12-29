@@ -307,11 +307,10 @@ static func _shadow_resources_enabled(host) -> bool:
 	var on = cfg.get("cast_shadow_enabled")
 	if on != null and not bool(on):
 		return false
-	# Performance tiers: desktop LOW off, MID/HIGH zoom gated; mobile only HIGH.
-	if OS.has_feature("mobile"):
-		if host.ShrubScatter._active_quality_tier(host) < 2:
-			return false
-	elif host.ShrubScatter._active_quality_tier(host) < 1:
+	# Performance tiers: desktop LOW off, MID/HIGH zoom gated; mobile shadow pass disabled.
+	if DCFeatureFlags.is_limited_render_platform():
+		return false
+	if host.ShrubScatter._active_quality_tier(host) < 1:
 		return false
 	return _archetype_casts_shadow(host, )
 

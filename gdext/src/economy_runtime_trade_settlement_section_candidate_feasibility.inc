@@ -1,5 +1,53 @@
     TradeOrderSlots slots{_trade_max_orders.get() - trade_orders_store().size(), {}};
-    for (const TradeCandidate &candidate : _trade_plan.ready_candidates) {
+    uint64_t reused_profit_quotes = 0;
+    uint64_t export_floor_hits = 0, final_prices = 0;
+    // Workers read a stable batch snapshot. Only the ordered loop below may
+    // consume resources, publish diagnostics or advance a reservation.
+    struct PreparedLane {
+        int64_t source_stock, destination_stock;
+        int64_t floor, target, relief;
+        int64_t floor_sat, target_sat, relief_sat, basis_sat;
+        PriceBasis sell_basis;
+        bool valid;
+    };
+    const int prep_cap = _worker_enabled && parallel_has_real_worker_threads()
+        ? std::min<int>(_worker_task_cap, _worker_tasks_hint > 0 ? _worker_tasks_hint : 8) : 1;
+    constexpr size_t prep_batch = 2048;
+    std::vector<PreparedLane> prepared;
+    uint64_t prepared_count = 0, stock_misses = 0;
+    const auto &candidates = plan.ready_candidates;
+    const auto &markets = market_store();
+    const auto import_target = [&](int32_t market, int32_t good, int64_t &sat) {
+        return std::max(trade_local_stock_target(market, good, sat),
+                        trade_arbitrage_stock_cap(market, good, sat));
+    };
+    for (size_t row = 0; row < candidates.size(); ++row) {
+        const size_t slot = row % prep_batch;
+        if (slot == 0 && prep_cap > 1) {
+            const int count = static_cast<int>(std::min(prep_batch, candidates.size() - row));
+            prepared.clear();
+            if (count >= 256) {
+                prepared.resize(count);
+                parallel_for_range("pk_trade_arbitration", count, prep_cap, 128, [&](int begin, int end) {
+                    for (int i = begin; i < end; ++i) {
+                        const auto &c = candidates[row + i];
+                        const int32_t src = c.source_market, dst = c.destination_market;
+                        if (src < 0 || dst < 0 || src == dst || src >= markets.market_count.get() ||
+                            dst >= markets.market_count.get() || c.good < 0 || c.good >= markets.good_count.get() ||
+                            c.quantity <= 0 || (c.expected_profit <= 0 && !(c.flags & TRADE_LINE_RELIEF))) continue;
+                        auto &out = prepared[i];
+                        out.source_stock = markets.stock[markets.index(src, c.good)];
+                        out.destination_stock = markets.stock[markets.index(dst, c.good)];
+                        out.floor = trade_export_floor(src, c.good, out.floor_sat);
+                        out.target = import_target(dst, c.good, out.target_sat);
+                        out.relief = trade_relief_pressure_q16(dst, c.good, out.relief_sat);
+                        out.sell_basis = trade_price_basis(src, c.good, true, out.basis_sat);
+                        out.valid = true;
+                    }
+                });
+            }
+        }
+        const TradeCandidate &candidate = candidates[row];
         const int32_t source_country = candidate.source_country >= 0
             ? candidate.source_country : candidate.country;
         const int32_t destination_country = candidate.destination_country >= 0
@@ -60,34 +108,48 @@
             ++_trade_candidates_stale_generation;
             continue;
         }
-        const int64_t market_index = market_store().index(source_market, candidate.good);
-        int64_t target_sat = 0;
-        const int64_t local_stock_target = trade_export_floor(
-            source_market, candidate.good, target_sat);
-        _saturation_count = saturating_add(
-            _saturation_count, target_sat, _saturation_count);
+        const PreparedLane *pre = !prepared.empty() && prepared[slot].valid &&
+            source_market == candidate.source_market && destination_market == candidate.destination_market
+            ? &prepared[slot] : nullptr;
+        const int64_t market_index = markets.index(source_market, candidate.good);
+        const int64_t destination_index = markets.index(destination_market, candidate.good);
+        const bool same_destination = pre && pre->destination_stock == markets.stock[destination_index];
+        if (pre) {
+            ++prepared_count;
+            if (!same_destination || pre->source_stock != markets.stock[market_index]) ++stock_misses;
+        }
         const uint64_t source_key = (static_cast<uint64_t>(
             static_cast<uint32_t>(source_market)) << 32) |
             static_cast<uint32_t>(candidate.good);
-        auto source_it = source_remaining.find(source_key);
-        if (source_it == source_remaining.end()) {
-            source_it = source_remaining.emplace(source_key, std::max<int64_t>(
-                0, market_store().stock[market_index] - local_stock_target)).first;
+        auto [source_it, first_offer] = source_remaining.try_emplace(source_key);
+        auto &supply = source_it->second;
+        const int64_t source_stock = market_store().stock[market_index];
+        // Reserves and flow EMAs are frozen during dispatch. Each sale changes
+        // stock and may change the floor, but cannot reopen the original budget.
+        if (first_offer || supply.stock != source_stock) {
+            supply.stock = source_stock;
+            const bool same_source = pre && pre->source_stock == source_stock;
+            supply.floor_saturations = same_source ? pre->floor_sat : 0;
+            supply.floor = same_source ? pre->floor :
+                trade_export_floor(source_market, candidate.good, supply.floor_saturations);
+            if (first_offer) supply.remaining = std::max<int64_t>(0, source_stock - supply.floor);
+        } else {
+            ++export_floor_hits;
         }
+        const int64_t local_stock_target = supply.floor;
+        _saturation_count = saturating_add(
+            _saturation_count, supply.floor_saturations, _saturation_count);
         int64_t reserved_stock = 0;
         clipped.quantity = std::min(clipped.quantity,
-            std::max<int64_t>(0, source_it->second));
+            supply.remaining);
         const uint64_t destination_key = (static_cast<uint64_t>(
             static_cast<uint32_t>(destination_market)) << 32) |
             static_cast<uint32_t>(candidate.good);
         auto destination_it = destination_remaining.find(destination_key);
         if (destination_it == destination_remaining.end()) {
-            int64_t destination_sat = 0;
-            const int64_t target = std::max(
-                trade_local_stock_target(
-                    destination_market, candidate.good, destination_sat),
-                trade_arbitrage_stock_cap(
-                    destination_market, candidate.good, destination_sat));
+            int64_t destination_sat = same_destination ? pre->target_sat : 0;
+            const int64_t target = same_destination ? pre->target :
+                import_target(destination_market, candidate.good, destination_sat);
             const int64_t inbound = incoming.quantity(destination_market, candidate.good, &destination_sat);
             const int64_t destination_stock = market_store().stock[market_store().index(
                 destination_market, candidate.good)];
@@ -103,7 +165,7 @@
             _good_transport_load_per_unit_q16[candidate.good],
             trade_capacity_route_cost(candidate.route_cost), sat);
         if (clipped.quantity <= 0) {
-            if (source_it->second <= 0 || destination_it->second <= 0) {
+            if (supply.remaining <= 0 || destination_it->second <= 0) {
                 ++_trade_candidates_arbitrated_out;
                 record_trade_signal_attempt(candidate.destination, candidate.good,
                     TRADE_SIGNAL_DIAG_ARBITRATED_OUT);
@@ -114,8 +176,6 @@
             }
             continue;
         }
-        const int64_t destination_index = market_store().index(
-            destination_market, candidate.good);
         auto destination_cash_it = destination_trade_cash_remaining.find(
             destination_market);
         if (destination_cash_it == destination_trade_cash_remaining.end()) {
@@ -150,7 +210,8 @@
         }
         const int64_t available_cash = std::max<int64_t>(
             0, destination_cash_it->second);
-        const int64_t relief_q16 = trade_relief_pressure_q16(
+        if (same_destination) sat += pre->relief_sat;
+        const int64_t relief_q16 = same_destination ? pre->relief : trade_relief_pressure_q16(
             destination_market, candidate.good, sat);
         const bool relief_route = relief_q16 >= Q16_ONE / 8;
         const int32_t delivery_efficiency_q16 = trade_delivery_efficiency_q16(
@@ -166,12 +227,36 @@
             return merchant_cash_safe && route_profit_safe;
         };
         const int64_t before_profit_clip = clipped.quantity;
-        int64_t margin_q16 = 0;
-        clipped.quantity = profitable_trade_quantity(
-            candidate.source, candidate.destination, candidate.good,
-            clipped.quantity, relief_route, clipped.source_price,
-            clipped.destination_price, clipped.expected_profit,
-            margin_q16, sat, delivery_efficiency_q16);
+        // Only the current dispatch's freshly matched rows reach this loop.
+        // Prices, flow EMAs and tax inputs stay frozen, but earlier sales can
+        // change either stock and reservations can reduce the search bound.
+        const bool same_quote = candidate.quoted_source_stock >= 0 &&
+            clipped.quantity == candidate.quantity &&
+            source_market == candidate.source_market &&
+            destination_market == candidate.destination_market &&
+            relief_route == ((candidate.flags & TRADE_LINE_RELIEF) != 0) &&
+            delivery_efficiency_q16 == candidate.delivery_efficiency_q16 &&
+            candidate.quoted_source_stock == market_store().stock[market_index] &&
+            candidate.quoted_destination_stock == market_store().stock[destination_index];
+        // The budget probes see the same stocks as this candidate's profit search.
+        TradePriceCurve sell_curve, buy_curve;
+        // The positive-stock basis excludes inventory pressure. Each probe
+        // still uses live stock and computes the empty-stock case separately.
+        if (pre) {
+            sell_curve.basis = pre->sell_basis;
+            sell_curve.basis_sat = pre->basis_sat;
+            sell_curve.ready = true;
+        }
+        if (same_quote) {
+            ++reused_profit_quotes;
+        } else {
+            int64_t margin_q16 = 0;
+            clipped.quantity = profitable_trade_quantity(
+                candidate.source, candidate.destination, candidate.good,
+                clipped.quantity, relief_route, clipped.source_price,
+                clipped.destination_price, clipped.expected_profit,
+                margin_q16, sat, delivery_efficiency_q16, sell_curve, buy_curve);
+        }
         if (clipped.quantity <= 0) {
             ++_trade_rejected_profit;
             ++_trade_rejected_margin;
@@ -180,34 +265,38 @@
             continue;
         }
         if (clipped.quantity < before_profit_clip) ++_trade_quantity_profit_clips;
-        TradePriceCurve sell_curve, buy_curve;
-        auto quote_for_quantity = [&](int64_t quantity, TradeQuote &quote,
-                                      int64_t &total_work) {
-            if (trade_profile.enabled) ++trade_profile.budget_probes;
-            const int64_t delivered = trade_delivered_quantity(
-                quantity, delivery_efficiency_q16);
-            const int32_t quoted_source = estimate_trade_price(sell_curve,
-                source_market, candidate.good,
-                market_store().stock[market_index] - quantity, sat);
-            const int32_t quoted_destination = estimate_trade_price(buy_curve,
-                destination_market, candidate.good,
-                market_store().stock[destination_index] + delivered, sat);
-            quote = make_trade_quote(candidate.source, candidate.destination,
-                candidate.good, quantity, quoted_source, quoted_destination,
-                relief_route, sat, delivery_efficiency_q16);
-            total_work = mul_div_sat(quantity, unit_work, GOODS_SCALE, sat);
+        const bool domestic = source_country == destination_country;
+        const bool base_only = domestic && frozen_tax_rate(
+            candidate.destination, CountryApi::TAX_TRANSACTION, candidate.good) <= 0;
+        // Budget tests need only the invoice. Retail value and profit depend
+        // on the buy curve and are computed once for the chosen quantity.
+        struct Invoice {
+            int32_t source_price;
+            int64_t importer_outlay, import_transfer, export_transfer;
         };
-        // Elastic endpoint sharing: split 50/50 when both endpoint markets can
-        // cover their half; otherwise the constrained endpoint contributes all
-        // it has left and the partner market covers the remainder.
-        auto split_market_work = [](int64_t total_work, int64_t src_cap,
-                                    int64_t dst_cap, int64_t &source_work,
-                                    int64_t &destination_work) {
-            if (total_work <= 0) {
-                source_work = 0;
-                destination_work = 0;
-                return;
-            }
+        const auto invoice_for_quantity = [&](int64_t quantity) -> Invoice {
+            if (trade_profile.enabled) ++trade_profile.budget_probes;
+            const int32_t price = quantity == clipped.quantity ? clipped.source_price :
+                estimate_trade_price(sell_curve, source_market, candidate.good, source_stock - quantity, sat);
+            if (base_only) return {price, goods_cost(quantity, price, sat), 0, 0};
+            const auto quote = make_trade_quote(candidate.source, candidate.destination,
+                candidate.good, quantity, price, 0, relief_route, sat, delivery_efficiency_q16);
+            return {price, quote.importer_outlay, quote.import_transfer, quote.export_transfer};
+        };
+        const auto final_quote = [&](int64_t quantity, int32_t price) {
+            ++final_prices;
+            const int32_t quoted_destination = quantity == clipped.quantity ? clipped.destination_price :
+                estimate_trade_price(buy_curve, destination_market, candidate.good,
+                    market_store().stock[destination_index] + trade_delivered_quantity(
+                        quantity, delivery_efficiency_q16), sat);
+            return make_trade_quote(candidate.source, candidate.destination,
+                candidate.good, quantity, price, quoted_destination,
+                relief_route, sat, delivery_efficiency_q16);
+        };
+        // Elastic endpoint sharing: 50/50 when both cover half, else partner covers remainder.
+        auto split_market_work = [](int64_t total_work, int64_t src_cap, int64_t dst_cap,
+                                    int64_t &source_work, int64_t &destination_work) {
+            if (total_work <= 0) { source_work = 0; destination_work = 0; return; }
             const int64_t half_src = total_work / 2;
             const int64_t half_dst = total_work - half_src;
             if (src_cap < half_src) {
@@ -221,24 +310,16 @@
                 destination_work = half_dst;
             }
         };
-        const int64_t desired_total_work = mul_div_sat(
-            clipped.quantity, unit_work, GOODS_SCALE, sat);
+        const int64_t desired_total_work = mul_div_sat(clipped.quantity, unit_work, GOODS_SCALE, sat);
         const int64_t desired_source_work = desired_total_work / 2;
-        const int64_t desired_destination_work =
-            desired_total_work - desired_source_work;
-        if (desired_source_work > 0 &&
-            static_cast<size_t>(source_market) < _trade_market_capacity_demand.size()) {
-            _trade_market_capacity_demand[static_cast<size_t>(source_market)] =
-                saturating_add(
-                    _trade_market_capacity_demand[static_cast<size_t>(source_market)],
-                    desired_source_work, _saturation_count);
+        const int64_t desired_destination_work = desired_total_work - desired_source_work;
+        if (desired_source_work > 0 && static_cast<size_t>(source_market) < _trade_market_capacity_demand.size()) {
+            _trade_market_capacity_demand[static_cast<size_t>(source_market)] = saturating_add(
+                _trade_market_capacity_demand[static_cast<size_t>(source_market)], desired_source_work, _saturation_count);
         }
-        if (desired_destination_work > 0 &&
-            static_cast<size_t>(destination_market) < _trade_market_capacity_demand.size()) {
-            _trade_market_capacity_demand[static_cast<size_t>(destination_market)] =
-                saturating_add(
-                    _trade_market_capacity_demand[static_cast<size_t>(destination_market)],
-                    desired_destination_work, _saturation_count);
+        if (desired_destination_work > 0 && static_cast<size_t>(destination_market) < _trade_market_capacity_demand.size()) {
+            _trade_market_capacity_demand[static_cast<size_t>(destination_market)] = saturating_add(
+                _trade_market_capacity_demand[static_cast<size_t>(destination_market)], desired_destination_work, _saturation_count);
         }
         const int64_t min_viable = delivery_efficiency_q16 >= Q16_ONE
             ? 1
@@ -249,21 +330,23 @@
         const int64_t src_cap = market_capacity[static_cast<size_t>(source_market)];
         const int64_t dst_cap = market_capacity[static_cast<size_t>(destination_market)];
         const int64_t combined_cap = saturating_add(src_cap, dst_cap, sat);
-        // Skip a futile binary search when neither endpoint market has
-        // remaining capacity, retaining the fiscal intent path below.
-        if (combined_cap <= 0)
+        // Domestic purchases must fund a positive seller receipt. Foreign
+        // subsidies can cover it. Keep demand, shortfall and signal accounting.
+        if (combined_cap <= 0 || (domestic && available_cash == 0))
             high = 0;
         int64_t best_quantity = 0;
-        TradeQuote best_quote;
+        int32_t best_price = 0;
         int64_t best_total_work = 0;
         int64_t best_source_work = 0;
         int64_t best_destination_work = 0;
         while (low <= high) {
             const int64_t mid = low + (high - low) / 2;
-            TradeQuote quote;
-            int64_t total_work = 0;
-            quote_for_quantity(mid, quote, total_work);
-            const bool capacity_ok = total_work > 0 && total_work <= combined_cap;
+            const int64_t total_work = mul_div_sat(mid, unit_work, GOODS_SCALE, sat);
+            if (total_work <= 0 || total_work > combined_cap) {
+                high = mid - 1;
+                continue;
+            }
+            const auto quote = invoice_for_quantity(mid);
             const bool cash_ok = quote.importer_outlay >= 0 &&
                 quote.importer_outlay <= available_cash;
             const bool subsidy_ok =
@@ -271,9 +354,9 @@
                     tariff_remaining(source_country, 1) &&
                 -std::min<int64_t>(0, quote.import_transfer) <=
                     tariff_remaining(destination_country, 0);
-            if (capacity_ok && cash_ok && subsidy_ok) {
+            if (cash_ok && subsidy_ok) {
                 best_quantity = mid;
-                best_quote = quote;
+                best_price = quote.source_price;
                 best_total_work = total_work;
                 split_market_work(total_work, src_cap, dst_cap,
                                   best_source_work, best_destination_work);
@@ -282,19 +365,19 @@
                 high = mid - 1;
             }
         }
+        const TradeQuote best_quote = best_quantity > 0
+            ? final_quote(best_quantity, best_price) : TradeQuote{};
         if (best_quantity > 0 && !quote_is_viable(best_quote)) {
             best_quantity = 0;
             best_total_work = 0;
             best_source_work = 0;
             best_destination_work = 0;
         }
-        if (desired_total_work > combined_cap &&
-            desired_total_work > best_total_work) {
+        if (desired_total_work > combined_cap && desired_total_work > best_total_work) {
             const int64_t total_shortfall = desired_total_work - best_total_work;
             const int64_t src_need = std::max<int64_t>(0, desired_source_work - best_source_work);
             const int64_t dst_need = std::max<int64_t>(0, desired_destination_work - best_destination_work);
-            int64_t src_short = 0;
-            int64_t dst_short = 0;
+            int64_t src_short = 0, dst_short = 0;
             if (src_need > 0 && dst_need > 0) {
                 src_short = std::min(total_shortfall, src_need);
                 dst_short = std::max<int64_t>(0, total_shortfall - src_short);
@@ -303,29 +386,20 @@
             } else if (dst_need > 0) {
                 dst_short = total_shortfall;
             }
-            if (src_short > 0 &&
-                static_cast<size_t>(source_market) < _trade_market_capacity_shortfall.size()) {
-                _trade_market_capacity_shortfall[static_cast<size_t>(source_market)] =
-                    saturating_add(
-                        _trade_market_capacity_shortfall[static_cast<size_t>(source_market)],
-                        src_short, _saturation_count);
+            if (src_short > 0 && static_cast<size_t>(source_market) < _trade_market_capacity_shortfall.size()) {
+                _trade_market_capacity_shortfall[static_cast<size_t>(source_market)] = saturating_add(
+                    _trade_market_capacity_shortfall[static_cast<size_t>(source_market)], src_short, _saturation_count);
             }
-            if (dst_short > 0 &&
-                static_cast<size_t>(destination_market) < _trade_market_capacity_shortfall.size()) {
-                _trade_market_capacity_shortfall[static_cast<size_t>(destination_market)] =
-                    saturating_add(
-                        _trade_market_capacity_shortfall[static_cast<size_t>(destination_market)],
-                        dst_short, _saturation_count);
+            if (dst_short > 0 && static_cast<size_t>(destination_market) < _trade_market_capacity_shortfall.size()) {
+                _trade_market_capacity_shortfall[static_cast<size_t>(destination_market)] = saturating_add(
+                    _trade_market_capacity_shortfall[static_cast<size_t>(destination_market)], dst_short, _saturation_count);
             }
         }
         if (best_quantity <= 0) {
-            TradeQuote unit_quote;
-            int64_t unit_total_work = 0;
-            quote_for_quantity(1, unit_quote, unit_total_work);
-            TradeQuote nominal_quote;
-            int64_t nominal_total_work = 0;
-            quote_for_quantity(clipped.quantity, nominal_quote,
-                               nominal_total_work);
+            const auto unit_quote = invoice_for_quantity(1);
+            // Only foreign transfers can trigger a tariff subsidy request.
+            const auto nominal_quote = domestic || clipped.quantity == 1
+                ? unit_quote : invoice_for_quantity(clipped.quantity);
             const bool subsidy_blocked =
                 -std::min<int64_t>(0, nominal_quote.export_transfer) >
                     tariff_remaining(source_country, 1) ||
@@ -500,8 +574,7 @@
             std::max<int64_t>(0,
                 intent_market_capacity[static_cast<size_t>(destination_market)] -
                 best_destination_work);
-        source_it->second = std::max<int64_t>(0,
-            source_it->second - clipped.quantity);
+        supply.remaining = std::max<int64_t>(0, supply.remaining - clipped.quantity);
         destination_it->second = std::max<int64_t>(0,
             destination_it->second - clipped.delivered_quantity);
         if (auto intent_it = intent_source_remaining.find(source_key);

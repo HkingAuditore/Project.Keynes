@@ -53,6 +53,7 @@ constexpr uint8_t DIPLO_PAYMENT_TRADE_BUNDLE = 255;       // DiplomacyPayment.tr
 // two receipt spaces apart (treaty sources start with a positive int32 war id).
 constexpr uint64_t DIPLOMACY_PAYMENT_SOURCE = uint64_t(1) << 63;
 constexpr int32_t DIPLOMACY_GIFT_BP[3] = {100, 300, 800}; // share of the giver's annual revenue
+constexpr int32_t DIPLOMACY_GIFT_MAX_GAIN = 30;           // cap reached at 100% of receiver's annual revenue
 constexpr int32_t DIPLOMACY_STANCE_BP[3] = {5000, 10000, 20000}; // favour, normal, restrict
 
 enum DiplomacyTradeStance : uint8_t {

@@ -8,7 +8,9 @@ global uniform float surface_wind_phase;
 
 #if !defined(PK_WEB_TEXTURE_BUDGET) && !defined(PK_WEB_RESOURCE_MIN) \
 		&& !defined(PK_WEB_BUILDING_MIN) && !defined(PK_WEB_VEGETATION) \
-		&& !defined(PK_SURFACE_WIND_OFF)
+		&& !defined(PK_SURFACE_WIND_OFF) \
+		&& !defined(MOBILE_QUALITY_LOW) && !defined(MOBILE_QUALITY_MID) \
+		&& !defined(PK_MOBILE_ANY)
 #define PK_SURFACE_WIND_SAMPLED
 global uniform sampler2D surface_wind_tex : filter_linear, repeat_enable;
 #endif

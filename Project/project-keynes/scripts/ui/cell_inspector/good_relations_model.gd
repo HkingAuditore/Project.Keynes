@@ -15,25 +15,32 @@ const SUBSTITUTION_ROLE_LABELS := {
 	"classical_construction": "古典建材",
 	"industrial_construction": "工业建材",
 	"primitive_construction": "原始建材",
-	"masonry_material": "砌体材料",
 	"solid_fuel": "固体燃料",
 	"smelting_fuel": "冶炼燃料",
 	"conductor_metal": "导电金属",
 	"structural_metal": "结构金属",
-	"tool_metal": "工具金属",
 	"ferrous_stock": "铁系原料",
 	"primitive_lashing": "原始绑扎材料",
-	"prime_mover": "原动力设备",
-	"agricultural_prime_mover": "农用动力",
-	"industrial_prime_mover": "工业动力",
-	"spinnable_fiber": "可纺纤维",
+	"primitive_clothing_material": "原始制衣材料",
 	"natural_spinnable_fiber": "天然纤维",
-	"guild_textile_fiber": "行会纺织纤维",
-	"rag_paper_fiber": "造纸纤维",
 	"starchy_staple": "淀粉主食",
 	"cereal_grain": "谷物",
 	"baking_grain": "烘焙谷物",
 	"brewing_feedstock": "酿造原料",
+	"tools": "工具",
+	"melee_arms": "近战兵器",
+	"firearms": "轻武器",
+	"ordnance": "重型火炮/导弹",
+	"body_armor": "护具甲胄",
+	"ammunition": "弹药",
+}
+
+const MILITARY_GEAR_ROLES := {
+	"melee_arms": true,
+	"firearms": true,
+	"ordnance": true,
+	"body_armor": true,
+	"ammunition": true,
 }
 
 static var _cache_loaded := false
@@ -93,30 +100,41 @@ static func _ensure_loaded() -> void:
 
 		var quality := int(profile.production_quality_level)
 		var eff_q16 := int(profile.production_efficiency_q16)
+		var raw_role_q: Dictionary = profile.substitution_category_quality_levels \
+			if profile.substitution_category_quality_levels is Dictionary else {}
+		var raw_role_eff: Dictionary = profile.substitution_category_efficiency_q16 \
+			if profile.substitution_category_efficiency_q16 is Dictionary else {}
+		var role_qualities := {}
+		var role_efficiencies := {}
+		for role in roles:
+			role_qualities[role] = int(raw_role_q.get(role, raw_role_q.get(StringName(role), quality)))
+			role_efficiencies[role] = int(raw_role_eff.get(role, raw_role_eff.get(StringName(role), eff_q16)))
 		_good_meta_by_id[gid] = {
 			"id": gid,
 			"name": dname if not dname.is_empty() else gid,
 			"roles": roles,
 			"quality_level": quality,
 			"efficiency_q16": eff_q16,
+			"role_qualities": role_qualities,
+			"role_efficiencies": role_efficiencies,
 		}
 		for role in roles:
 			if not _goods_by_role.has(role):
 				_goods_by_role[role] = []
 			(_goods_by_role[role] as Array).append(gid)
 
-	# Sort each production role low -> high quality, then efficiency, then id.
+	# Sort each production role low -> high role-specific quality, then efficiency, then id.
 	for role in _goods_by_role.keys():
 		var list: Array = _goods_by_role[role]
 		list.sort_custom(func(a: String, b: String) -> bool:
 			var ma: Dictionary = _good_meta_by_id.get(a, {})
 			var mb: Dictionary = _good_meta_by_id.get(b, {})
-			var qa := int(ma.get("quality_level", 0))
-			var qb := int(mb.get("quality_level", 0))
+			var qa := _role_quality(ma, role)
+			var qb := _role_quality(mb, role)
 			if qa != qb:
 				return qa < qb
-			var ea := int(ma.get("efficiency_q16", 65536))
-			var eb := int(mb.get("efficiency_q16", 65536))
+			var ea := _role_efficiency_q16(ma, role)
+			var eb := _role_efficiency_q16(mb, role)
 			if ea != eb:
 				return ea < eb
 			return a < b)
@@ -355,6 +373,16 @@ static func _build_consumer_groups(good_id: String, market_by_good: Dictionary) 
 	return groups
 
 
+static func _role_quality(meta: Dictionary, role: String) -> int:
+	var rq: Dictionary = meta.get("role_qualities", {})
+	return int(rq.get(role, meta.get("quality_level", 0)))
+
+
+static func _role_efficiency_q16(meta: Dictionary, role: String) -> int:
+	var re: Dictionary = meta.get("role_efficiencies", {})
+	return int(re.get(role, meta.get("efficiency_q16", 65536)))
+
+
 static func _build_production_roles(good_id: String, market_by_good: Dictionary) -> Array:
 	var meta: Dictionary = _good_meta_by_id.get(good_id, {})
 	var roles: Array = meta.get("roles", [])
@@ -371,13 +399,14 @@ static func _build_production_roles(good_id: String, market_by_good: Dictionary)
 			unlocked_gids.append(gid)
 		if unlocked_gids.size() <= 1:
 			continue
+		var is_military_gear := bool(MILITARY_GEAR_ROLES.get(role, false))
 		var items := []
 		var current_quality := 0
 		for gid in unlocked_gids:
 			var gm: Dictionary = _good_meta_by_id.get(gid, {})
 			var gname := String(gm.get("name", gid))
-			var quality := int(gm.get("quality_level", 0))
-			var eff_pct := int(round(float(gm.get("efficiency_q16", 65536)) * 100.0 / Q16_ONE))
+			var quality := _role_quality(gm, role)
+			var eff_pct := int(round(float(_role_efficiency_q16(gm, role)) * 100.0 / Q16_ONE))
 			var is_current := gid == good_id
 			if is_current:
 				current_quality = quality
@@ -388,6 +417,7 @@ static func _build_production_roles(good_id: String, market_by_good: Dictionary)
 				"name": gname,
 				"icon_key": GoodProfileRegistry.icon_key(gid),
 				"is_current": is_current,
+				"is_military_gear": is_military_gear,
 				"quality_level": quality,
 				"efficiency_pct": eff_pct,
 				"has_market": not mkt.is_empty(),
@@ -401,6 +431,7 @@ static func _build_production_roles(good_id: String, market_by_good: Dictionary)
 		out.append({
 			"role_id": role,
 			"role_name": String(SUBSTITUTION_ROLE_LABELS.get(role, role)),
+			"is_military_gear": is_military_gear,
 			"current_quality": current_quality,
 			"items": items,
 		})
@@ -415,8 +446,9 @@ static func _compute_tier_badge(good_id: String, consumer_groups: Array, product
 		var grade := int(g.get("current_grade_pct", 0))
 		if rank > 0 and total > 1:
 			return "品级 %d/%d · %d%%" % [rank, total, grade]
-	var meta: Dictionary = _good_meta_by_id.get(good_id, {})
-	var q := int(meta.get("quality_level", 0))
-	if not production_roles.is_empty() and q > 0:
-		return "原料质量 Lv.%d" % q
+	if not production_roles.is_empty():
+		var first_role: Dictionary = production_roles[0]
+		var q := int(first_role.get("current_quality", 0))
+		if q > 0:
+			return ("装备代际 Lv.%d" if bool(first_role.get("is_military_gear", false)) else "原料质量 Lv.%d") % q
 	return ""

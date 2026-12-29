@@ -27,7 +27,7 @@ Read the current source first:
   `Project/project-keynes/scripts/modifier/modifier_catalog.gd`.
 - Bindings/facades: `world_ext*.{h,cpp}`, `country_facade.gd`.
 - UI/view model: `country_view_model.gd`, `economy_workspace.gd`.
-- Primary repository document: `docs/cpp-dots-runtime/tax-fiscal-runtime.md`.
+- Primary repository document: `docs/systems/economy/tax-fiscal-runtime.md`.
 
 Read [runtime-contract.md](references/runtime-contract.md) for formulas, dense layouts, fiscal
 ordering, behavior, persistence, UI, tests, or performance work. Treat current source and the

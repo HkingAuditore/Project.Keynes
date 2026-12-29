@@ -234,7 +234,7 @@ const char *MilitaryCore::execute_diplomacy_command(const MilitaryCommand &cmd, 
             return nullptr;
         }
         case MCMD_DIPLOMACY_GIFT: {
-            const int64_t amount = gift_cost(actor, int32_t(cmd.count));
+            const int64_t amount = gift_cost(actor, target, int32_t(cmd.count));
             if (const char *blocked = gift_block_reason(actor, target, amount)) return blocked;
             if (human_country(target)) {
                 DiplomacyProposal envoy;

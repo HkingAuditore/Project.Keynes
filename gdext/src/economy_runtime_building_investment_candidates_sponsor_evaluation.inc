@@ -292,19 +292,6 @@
                 _saturation_count);
             const int64_t owner_slots = std::max<int64_t>(1,
                 type.owner_slots_per_building);
-            // Zero-material self-employed entry collectors require no upfront
-            // construction or hired wages. When local unemployed labor exists
-            // and the building produces positive net owner income, defer to
-            // opportunity-cost sponsor matching instead of requiring full
-            // theoretical owner_livelihood before unemployed people may work.
-            const bool zero_build_self_employed_unemployed_fallback =
-                entry_zero_build_margin_exempt &&
-                type.employee_count == 0 &&
-                ctx.cell_unemployed >= 1 &&
-                daily_net_owner_income > 0;
-            const bool sub_livelihood_fallback =
-                daily_economic_revenue < daily_operating_cost &&
-                zero_build_self_employed_unemployed_fallback;
             // Preserve the economic quote even when a candidate is
             // rejected by a downstream livelihood/margin gate. The
             // inspector uses this to distinguish a real unprofitable
@@ -312,25 +299,18 @@
             if (diagnostic != nullptr) {
                 diagnostic->projected_profit_per_day = daily_profit;
             }
-            if (daily_economic_revenue < daily_operating_cost &&
-                !sub_livelihood_fallback) {
+            if (daily_economic_revenue < daily_operating_cost) {
                 reject(INVESTMENT_REJECTION_OWNER_LIVELIHOOD);
                 continue;
             }
-            if ((daily_profit <= 0 && !sub_livelihood_fallback) ||
-                (daily_economic_revenue < required_revenue &&
-                 !entry_zero_build_margin_exempt)) {
+            if (daily_profit <= 0 || daily_economic_revenue < required_revenue) {
                 reject(INVESTMENT_REJECTION_TARGET_MARGIN);
                 continue;
             }
-            const int64_t margin_q16 = sub_livelihood_fallback
-                ? std::max<int64_t>(1, mul_div_sat(daily_net_owner_income,
-                    Q16_ONE / 16, std::max<int64_t>(1, daily_operating_cost),
-                    _saturation_count))
-                : (daily_operating_cost > 0
-                    ? mul_div_sat(daily_profit, Q16_ONE,
-                        daily_operating_cost, _saturation_count)
-                    : Q16_ONE);
+            const int64_t margin_q16 = daily_operating_cost > 0
+                ? mul_div_sat(daily_profit, Q16_ONE,
+                    daily_operating_cost, _saturation_count)
+                : Q16_ONE;
             // Investment and employment compare one building's economic
             // signal. Self-use value remains in that same total; do not
             // dilute it by the number of owner slots.
@@ -339,15 +319,13 @@
                     daily_after_tax_cash_revenue, daily_variable_cost,
                     _saturation_count)),
                 daily_in_kind_livelihood, _saturation_count);
-            const int64_t effective_owner_startup_days =
-                zero_build_self_employed_unemployed_fallback ? 0 : owner_startup_days;
             const int64_t full_capital = saturating_add(construction_cost,
                 saturating_add(saturating_mul(daily_input_cost,
                     _investment_operating_cycles.get() * cell_elapsed_days(cell),
                     _saturation_count), saturating_add(saturating_mul(
                         daily_wages, cell_elapsed_days(cell), _saturation_count),
                         saturating_add(saturating_mul(owner_livelihood,
-                            effective_owner_startup_days, _saturation_count),
+                            owner_startup_days, _saturation_count),
                             saturating_mul(daily_maintenance, owner_startup_days,
                                 _saturation_count),
                             _saturation_count),
@@ -416,8 +394,7 @@
                 plan.quote = quote;
             }
             const int64_t effective_daily_return = daily_profit > 0
-                ? daily_profit
-                : (sub_livelihood_fallback ? daily_net_owner_income : 0);
+                ? daily_profit : 0;
             const int64_t payback = effective_daily_return > 0
                 ? (required_capital + effective_daily_return - 1) / effective_daily_return
                 : std::numeric_limits<int64_t>::max();
@@ -427,12 +404,10 @@
                 saturating_mul(std::max<int64_t>(0, owner_livelihood), 30,
                     _saturation_count)
             });
-            const int64_t return_on_capital_q16 = sub_livelihood_fallback
-                ? margin_q16
-                : (daily_profit > 0
-                    ? mul_div_sat(daily_profit, Q16_ONE, roc_capital_base,
-                        _saturation_count)
-                    : 0);
+            const int64_t return_on_capital_q16 = daily_profit > 0
+                ? mul_div_sat(daily_profit, Q16_ONE, roc_capital_base,
+                    _saturation_count)
+                : 0;
             const int64_t cost_advantage_q16 = incumbent_unit_cost > 0 &&
                     challenger_unit_cost < incumbent_unit_cost
                 ? mul_div_sat(incumbent_unit_cost - challenger_unit_cost,
@@ -460,9 +435,8 @@
             int64_t transferable_capital = 0;
             int64_t income_improvement_q16 = 0;
             uint64_t sponsor_family_handle = 0;
-            const int64_t sponsor_target_income = sub_livelihood_fallback
-                ? std::max<int64_t>(1, daily_net_owner_income / owner_slots)
-                : std::max<int64_t>(1, projected_owner_income);
+            const int64_t sponsor_target_income =
+                std::max<int64_t>(1, projected_owner_income);
             int32_t sponsor = find_entrepreneur_source(
                 cell, target_signature, required_capital,
                 sponsor_target_income, living_cost,
@@ -678,8 +652,12 @@
                     1, saturating_add(scaled, Q16_ONE - 1,
                         _saturation_count) / Q16_ONE);
             } else {
-            candidate.plan.max_batch_count =
+                candidate.plan.max_batch_count =
                     _investment_new_type_seed_buildings.get();
+            }
+            if (displacement_candidate &&
+                candidate.desired_count > candidate.plan.max_batch_count) {
+                candidate.plan.max_batch_count = candidate.desired_count;
             }
             candidate.plan.request.max_batch_count =
                 candidate.plan.max_batch_count;
@@ -691,12 +669,10 @@
             candidate.jobs_per_building = saturating_add(
                 owner_population_per_building, employee_slots,
                 _saturation_count);
-            // Rank capital allocation by horizon NPV (net economic surplus over
-            // up to 60 days) and keep water-fill weights capital-aware (ROC),
-            // instead of letting tiny low-capex camps or uncapitalized margins
-            // crowd out higher-productivity employer industries.
-            const int64_t npv_horizon_days = std::clamp<int64_t>(
-                max_payback, 1, 60);
+            // Rank capital allocation by full allowed payback-horizon NPV so
+            // capital-intensive modern facilities are not clipped at 60 days,
+            // and boost water-fill weights by cost advantage and shortage.
+            const int64_t npv_horizon_days = std::max<int64_t>(1, max_payback);
             const int64_t base_npv = daily_profit > 0
                 ? saturating_sub(
                     saturating_mul(daily_profit, npv_horizon_days,
@@ -704,7 +680,16 @@
                     required_capital, _saturation_count)
                 : 0;
             candidate.npv_value = base_npv;
-            candidate.score_q16 = std::max<int64_t>(1, return_on_capital_q16);
+            const int64_t cost_boost_q16 = cost_advantage_q16 > 0
+                ? saturating_add(Q16_ONE, cost_advantage_q16, _saturation_count)
+                : Q16_ONE;
+            const int64_t demand_boost_q16 = shortage_q16 > 0
+                ? saturating_add(Q16_ONE, shortage_q16 / 2, _saturation_count)
+                : Q16_ONE;
+            candidate.score_q16 = std::max<int64_t>(1, mul_div_sat(
+                mul_div_sat(std::max<int64_t>(1, return_on_capital_q16),
+                            cost_boost_q16, Q16_ONE, _saturation_count),
+                demand_boost_q16, Q16_ONE, _saturation_count));
             if (candidate.plan.sponsor_family_handle != 0) {
                 int64_t family_factor_q16 = Q16_ONE;
                 const int32_t stable_preference =

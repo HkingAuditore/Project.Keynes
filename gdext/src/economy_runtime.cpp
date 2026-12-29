@@ -564,6 +564,13 @@ bool NativeEconomyRuntime::apply_command(const Command &cmd, std::string &error,
             event_cell = cmd.i32_0;
             if (!apply_gm_adjust_building(cmd, error, settled_value)) return false;
             break;
+        case COMMAND_MILITARY_WAR_DEVASTATION:
+            event_cell = cmd.i32_0;
+            if (!apply_military_war_devastation_command(cmd, error)) return false;
+            break;
+        case COMMAND_MILITARY_DEVASTATION_RECEIPT:
+            error = "military_devastation_receipt_not_executable";
+            return false;
         default:
             error = "unsupported_command_opcode";
             return false;

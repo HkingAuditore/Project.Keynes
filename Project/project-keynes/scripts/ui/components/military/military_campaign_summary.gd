@@ -97,7 +97,7 @@ func _turn(delta: int) -> void:
 	_older.visible = not _older.disabled
 	var row: Dictionary = _rows[_index]
 	var enemy: String = _vm.country_name(row.enemy_slot) if row.enemy_slot >= 0 else "原交战国"
-	_title.text = "对%s之战　·　第 %d 日议和　·　历时 %d 天" % [enemy, row.end_day, row.days]
+	_title.text = "对%s之战　·　%s议和　·　历时 %d 天" % [enemy, WorldClock.date_text_for_day(int(row.end_day)), row.days]
 	var costs: Array[String] = []
 	if row.losses:
 		costs.append("损失 %d 人" % row.losses)
@@ -107,6 +107,14 @@ func _turn(delta: int) -> void:
 		costs.append("分摊实付 %s" % _money(row.spending))
 	if row.consumed:
 		costs.append("消耗物资 %s" % _goods(row.consumed))
+	if int(row.get("buildings_lost", 0)) > 0:
+		costs.append("建筑被毁 %d 座" % int(row.get("buildings_lost", 0)))
+	if int(row.get("civilians_lost", 0)) > 0:
+		costs.append("平民死亡 %d 人" % int(row.get("civilians_lost", 0)))
+	if int(row.get("loot_cash_in", 0)) > 0:
+		costs.append("掠夺资金 %s" % _money(int(row.get("loot_cash_in", 0))))
+	if int(row.get("loot_goods_in", 0)) > 0:
+		costs.append("回收建材 %s" % _goods(int(row.get("loot_goods_in", 0))))
 	_set_line(_people, costs)
 
 	var terms: Array[String] = []
@@ -126,7 +134,7 @@ func _turn(delta: int) -> void:
 		terms.append("分期赔款：%s %d 期，每期 %s" % ["待付" if row.installment_paying else "待收",
 			row.installments_left, _money(row.installment_amount)])
 		if not row.installment_pending:
-			terms.append("下期第 %d 日" % row.installment_due_day)
+			terms.append("下期 %s" % WorldClock.date_text_for_day(int(row.installment_due_day)))
 		if row.installment_arrears:
 			terms.append("已逾期 %s" % _money(row.installment_arrears))
 	_set_line(_terms, terms)

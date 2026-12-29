@@ -158,7 +158,7 @@ func _run() -> void:
 		and paper.get_shader_parameter("paper_light") == tone)
 	var tear: float = column.position.x - paper_layer.position.x
 	_expect("paper keeps a torn margin on every edge",
-		tear >= 12.0 and tear <= 34.0
+		absf(tear - clampf(column.size.x * 0.04, 16.0, 38.0)) <= 0.01
 		and absf(paper_layer.size.x - (column.size.x + tear * 2.0)) <= 1.0
 		and absf(paper_layer.position.x + paper_layer.size.x - column.end.x - tear) <= 1.0
 		and absf(paper_layer.position.y - (head_gap - cap)) <= 1.0)
@@ -305,7 +305,7 @@ func _run() -> void:
 	var jump_delta: float = absf(sections[6].position.y - AnnualReportTokens.RUNNING_HEAD_HEIGHT - float(workspace.get("_scroll").scroll_vertical))
 	_expect("chapter six is scrolled into place",
 		reader.current_chapter() == 6 and jump_delta <= 12.0
-		and workspace.get("_body").get_child_count() == 24
+		and sections.size() >= 7
 		and workspace.get("_paper_layer").visible)
 	# 纸是实物：它跟着滚动位移一起走，不是钉在视口上的背景板。
 	# 位移量必须与 scroll_vertical 一分不差，否则纸会"滑"在正文下面。
@@ -323,6 +323,11 @@ func _run() -> void:
 	# 卷末：滚到底时纸的下沿必须落在画面里，下面露出一段桌面 ——
 	# 读者才知道这份报告读完了，而不是"文字到此为止了"。
 	var scroll: ScrollContainer = workspace.get("_scroll")
+	workspace.flush_build()
+	await process_frame
+	await process_frame
+	_expect("complete report retains every chapter and spacer",
+		workspace.get("_body").get_child_count() == 24)
 	var foot_gap: float = AnnualReportTokens.sheet_foot_gap(viewport)
 	scroll.scroll_vertical = int(maxf(0.0, reader.body().size.y - scroll.size.y))
 	await process_frame

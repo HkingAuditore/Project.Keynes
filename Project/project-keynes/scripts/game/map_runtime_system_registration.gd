@@ -218,7 +218,7 @@ static func _setup_sus(context, map: MapData, world: WorldData, cfg: MapConfig, 
 			int(cfg.seed),
 			int(country_config.get("foreign_count", NewGameConfig.DEFAULT_FOREIGN_COUNT)),
 			String(country_config.get("name", "新国家")), context._generator._loading_frames,
-			include_easter_egg)
+			include_easter_egg, preload("res://scripts/game/dawn_chapters.gd").is_dawn(difficulty_base))
 		if not bool(context._generator._gameplay_start_report.get("ok", false)):
 			return
 		context._generator._gameplay_start_context.merge(context._generator._gameplay_start_report, true)

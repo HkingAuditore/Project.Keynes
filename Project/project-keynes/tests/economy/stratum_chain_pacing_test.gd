@@ -53,6 +53,8 @@ func _run() -> void:
 	_success_starts_cooldown(catalog, profile, country, original, schema, profession)
 	_last_city_clear_is_explicit(catalog, profile, country, original, schema, profession)
 	_vanished_profession_row_is_pruned(catalog, profile, country, original, schema, profession)
+	_natural_deescalation_and_trauma_decay(catalog, profile, country, original, schema, profession)
+	_merchant_screenshot_scenario_deescalates_and_cleans_up(catalog, profile)
 	_offer_tooltips_match_the_rules()
 	_instances.clear()
 	print("=== stratum chain pacing: %d checks, %d failures ===" % [_checks, _failures])
@@ -261,6 +263,168 @@ func _vanished_profession_row_is_pruned(catalog: Dictionary, profile: Dictionary
 		if int(row.get("profession", -1)) == vanished_profession and (int(row.get("flags", 0)) & 8) != 0:
 			pending_found = true
 	_check("pending-independence row is not pruned before explicit clear", pending_found)
+
+
+func _natural_deescalation_and_trauma_decay(catalog: Dictionary, profile: Dictionary,
+		country: Array[PackedByteArray], original: Array[PackedByteArray],
+		schema: int, profession: int) -> void:
+	# 1. Stage 2 hysteresis: slightly below 45% (29491) but above 40% (26214) stays stage 2.
+	var ext_hyst := _seeded(catalog, profile, country, original, schema, profession,
+		2, 28500, 1, 999, 65535, 0)
+	if ext_hyst == null:
+		return
+	var r_hyst := _run_day(ext_hyst, 10)
+	_check("hysteresis day commits", bool(r_hyst.get("done", false)))
+	var row_hyst := _snapshot(ext_hyst)
+	_check("stage 2 within hysteresis band does not prematurely drop",
+		int(row_hyst.get("stage", -1)) == 2)
+
+	# 2. Stage 2 below 40% (26214) drops to stage 1 even while post-action cooldown is active,
+	#    and keeps cooldown intact.
+	var ext_cool := _target(catalog, profile, country)
+	if ext_cool == null:
+		return
+	var cool_row := _row(CELL, profession, 2, 25000, 1, 180)
+	cool_row.encode_u16(12, 65535)
+	cool_row.encode_s32(24, 180) # cooldown_until_day
+	cool_row.encode_s32(28, 0)   # last_event_day
+	if not _restore_pkec(ext_cool, _replace_mobilization(original, cool_row, schema), "seed cooldown stage 2"):
+		return
+	_run_day(ext_cool, 1)
+	_check("natural de-escalation waits for the 10-day spacing after last event",
+		int(_snapshot(ext_cool).get("stage", -1)) == 2)
+	_run_day(ext_cool, 10)
+	var after_cool := _snapshot(ext_cool)
+	_check("stage 2 below hysteresis gate steps down during cooldown and preserves cooldown",
+		int(after_cool.get("stage", -1)) == 1 and int(after_cool.get("cooldown_until_day", -1)) == 180)
+
+	# 3. Stage 1 must NOT de-escalate while satisfaction EMA is still below 50%.
+	var ext_low_sat := _seeded(catalog, profile, country, original, schema, profession,
+		1, 15000, 1, 999, 26214, 0)
+	if ext_low_sat == null:
+		return
+	_run_day(ext_low_sat, 10)
+	_check("stage 1 with low satisfaction stays aggrieved even at low organization",
+		int(_snapshot(ext_low_sat).get("stage", -1)) == 1)
+
+	# 4. Pending independence (flags & 8) blocks natural de-escalation.
+	var ext_indep := _target(catalog, profile, country)
+	if ext_indep == null:
+		return
+	var indep_row := _row(CELL, profession, 4, 10000, 9, 999)
+	indep_row.encode_u16(12, 65535)
+	indep_row.encode_s32(28, 0)
+	if not _restore_pkec(ext_indep, _replace_mobilization(original, indep_row, schema), "seed pending independence"):
+		return
+	_run_day(ext_indep, 10)
+	_check("pending independence locks stage 4 against natural de-escalation",
+		int(_snapshot(ext_indep).get("stage", -1)) == 4 and (int(_snapshot(ext_indep).get("flags", 0)) & 8) != 0)
+
+	# 5. Trauma decays deterministically and small values reach exact zero.
+	var ext_trauma := _seeded(catalog, profile, country, original, schema, profession,
+		0, 10000, 1, 0, 40000, 1000)
+	if ext_trauma == null:
+		return
+	_run_day(ext_trauma, 1)
+	var after_trauma := _snapshot(ext_trauma)
+	_check("trauma decays over time",
+		int(after_trauma.get("trauma_q16", -1)) > 0 and int(after_trauma.get("trauma_q16", 9999)) < 1000)
+	var ext_tail := _seeded(catalog, profile, country, original, schema, profession,
+		0, 10000, 1, 0, 40000, 1)
+	if ext_tail == null:
+		return
+	_run_day(ext_tail, 1)
+	var after_tail := _snapshot(ext_tail)
+	_check("tiny trauma decays all the way to zero without rounding tail",
+		after_tail.is_empty() or int(after_tail.get("trauma_q16", -1)) == 0)
+
+	# 6. AI natural de-escalation must not trigger repression (no trauma/cooldown).
+	var ext_ai := _target(catalog, profile, country)
+	if ext_ai == null:
+		return
+	var ai_row := _row(CELL, profession, 2, 20000, 0, 999)
+	ai_row.encode_u16(12, 65535)
+	ai_row.encode_s32(28, 0)
+	if not _restore_pkec(ext_ai, _replace_mobilization(original, ai_row, schema), "seed ai de-escalation"):
+		return
+	_run_day(ext_ai, 10)
+	var after_ai := _snapshot(ext_ai)
+	_check("AI natural de-escalation lowers stage without repression trauma or cooldown",
+		int(after_ai.get("stage", -1)) == 1 and int(after_ai.get("trauma_q16", -1)) == 0
+		and int(after_ai.get("cooldown_until_day", -1)) == 0)
+
+
+func _merchant_screenshot_scenario_deescalates_and_cleans_up(
+		catalog: Dictionary, base_profile: Dictionary) -> void:
+	# Reproduces the player report: a merchant (peacetime floor = 12%) with high
+	# satisfaction in a stocked market must drop from stage 1 to stage 0 once
+	# organization falls below 25%, and its row must be cleaned up near its floor
+	# instead of staying stuck at stage 1 forever.
+	var merchant_sig: int = (catalog.signature_keys as PackedStringArray).find("merchant|default")
+	var merchant_prof: int = (catalog.profession_ids as PackedStringArray).find("merchant")
+	if not _check("merchant fixture ids exist", merchant_sig >= 0 and merchant_prof >= 0):
+		return
+	var profile := base_profile.duplicate(true)
+	profile.market_cycle_days = 1
+	profile.employment_mobility_daily_q16 = 0
+	profile.carrying_k_habitat_ref = 100000
+	profile.carrying_k_floor = 100000
+	profile.carrying_surplus_elasticity_q16 = 0
+	profile.carrying_sat_elasticity_q16 = 0
+	var merchant_catalog := catalog.duplicate(true)
+	var births: PackedInt64Array = merchant_catalog.signature_birth_rate_q32
+	var deaths: PackedInt64Array = merchant_catalog.signature_death_rate_q32
+	births.fill(0)
+	deaths.fill(0)
+	merchant_catalog.signature_birth_rate_q32 = births
+	merchant_catalog.signature_death_rate_q32 = deaths
+	var ext := _configured(merchant_catalog, profile)
+	if ext == null:
+		return
+	var good_count: int = (merchant_catalog.good_ids as PackedStringArray).size()
+	var stock := PackedInt64Array()
+	stock.resize(CELLS * good_count)
+	stock.fill(1000000000000)
+	var base_prices: PackedInt32Array = merchant_catalog.good_default_price
+	var prices := PackedInt32Array()
+	prices.resize(CELLS * good_count)
+	for cell in CELLS:
+		for good in good_count:
+			prices[cell * good_count + good] = base_prices[good]
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 1]),
+		"signature_ids": PackedInt32Array([merchant_sig, merchant_sig]),
+		"population": PackedInt64Array([100, 100]),
+		"funds": PackedInt64Array([20000000000, 20000000000])},
+		{"stock": stock, "price": prices})
+	if not _check("stocked merchant fixture bootstraps", bool(boot.get("ok", false))):
+		print("merchant boot=", boot)
+		return
+	_run_day(ext, 0)
+	var original := _capture(ext, false)
+	var country := _capture(ext, true)
+	if not _check("merchant fixture captures", not original.is_empty() and not country.is_empty()):
+		return
+	var schema := original[0].decode_u16(4)
+	var target := _target(merchant_catalog, profile, country)
+	if target == null:
+		return
+	# Seed merchant stuck at stage 1, mob = 18000 (~27.5%), ema = 49807 (~76%).
+	var stuck := _row(CELL, merchant_prof, 1, 18000, 1, 999)
+	stuck.encode_u16(12, 49807)
+	stuck.encode_s32(28, 0)
+	if not _restore_pkec(target, _replace_mobilization(original, stuck, schema), "seed stuck merchant"):
+		return
+	for day in range(1, 20):
+		_run_day(target, day)
+	var mid_row := _snapshot(target)
+	_check("satisfied merchant de-escalates from stage 1 to stage 0",
+		mid_row.is_empty() or int(mid_row.get("stage", -1)) == 0)
+	for day in range(20, 120):
+		_run_day(target, day)
+	var end_row := _snapshot(target)
+	_check("satisfied merchant row is pruned once settled near its 12% floor",
+		end_row.is_empty())
 
 
 func _offer_tooltips_match_the_rules() -> void:

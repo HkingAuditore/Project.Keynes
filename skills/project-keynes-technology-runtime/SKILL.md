@@ -16,7 +16,7 @@ Before editing, inspect the affected source and read the relevant references:
   catalog compilation, research state, daily ordering, procurement, Modifier activation, UI, or saves.
 - Read [extension-and-validation.md](references/extension-and-validation.md) for adding technologies,
   professions, research buildings, technology-points inputs, public APIs, tests, builds, or benchmarks.
-- Read the repository's `docs/cpp-dots-runtime/technology-tree-runtime.md` when present; it is the
+- Read the repository's `docs/systems/technology/technology-tree-runtime.md` when present; it is the
   project-facing current-state document and must remain synchronized with runtime contract changes.
 
 Also use `civ-grounded-development` for repository changes. Add
@@ -119,7 +119,7 @@ completed building units and current-era trade orders. Economic gates use base +
 territory; procurement uses an era multiplier and additive base + per-cell quantities. Preserve frozen
 purchase orders across pause/restore, including orders started under earlier balance values. Run
 `tests/technology/era_advancement_service_test.gd` when changing these rules and synchronize
-`docs/cpp-dots-runtime/era-advancement-runtime.md`.
+`docs/systems/technology/era-advancement-runtime.md`.
 
 Full-graph ACTIVE still needs the host Trigger transport pump to hand research signals through
 Effect to Country. Bound delivery, protect in-flight Effect facade transactions from worker

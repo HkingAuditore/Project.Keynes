@@ -431,6 +431,9 @@ func _apply_weather_quality() -> void:
 	if _overlay_quad != null:
 		_load_overlay_shader()
 		_push_overlay_runtime_state()
+	if _curtains.layers.size() != _curtain_layer_capacity():
+		_load_curtain_shader()
+		_rebuild_curtain_layers()
 	for mat in _curtains.materials:
 		mat.set_shader_parameter("cell_curtain_quality", _weather_quality())
 	_update_curtain_visibility()

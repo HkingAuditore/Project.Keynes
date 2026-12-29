@@ -1,6 +1,6 @@
 extends DossierPage
 
-## 市场：按类别排列的供需热力网格 + 选中物资的供需、库存、单价与外贸，
+## 市场：按类别排列的供需热力网格 + 选中物资的供需、库存、单价与跨市场流通，
 ## 下方接全国进出口（贸易差额 / 伙伴 / 物资账簿）——市场按范围取数，贸易恒为全国口径。
 ## 单价走势只在本页打开期间按结算日采样，保存在页面本地，不进存档。
 
@@ -251,8 +251,8 @@ func _refresh_detail(cell: Dictionary) -> void:
 			"color": UITokens.DOSSIER_OXBLOOD if price_index > 1.05
 				else (UITokens.DOSSIER_VERDIGRIS if price_index < 0.95 else UITokens.DOSSIER_BRASS)},
 	])
-	_trade_bar.set_values("进口", float(cell["import"]), count(float(cell["import"])),
-		"出口", float(cell["export"]), count(float(cell["export"])))
+	_trade_bar.set_values("调入", float(cell["import"]), count(float(cell["import"])),
+		"调出", float(cell["export"]), count(float(cell["export"])))
 	var series: PackedFloat32Array = _price_history.get(String(cell.id), PackedFloat32Array())
 	var delta := NAN
 	if series.size() >= 2:

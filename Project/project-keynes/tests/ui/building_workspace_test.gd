@@ -346,14 +346,26 @@ func _run() -> void:
 	workspace._quantity.select(3)
 	workspace._quantity.item_selected.emit(3)
 	var military := _model([_row("warrior_lodge", "战士营地", true, 0, "").merged({
-		"military_index": 4, "sector": "military", "build_count": 1000})])
+		"military_index": 4, "sector": "military", "build_count": 1000,
+		"existing_count": 3, "can_demolish": true})])
 	military.merge({"cell": 13, "sector": "military", "build_count": 1000}, true)
 	workspace.set_model(military)
 	await process_frame
-	workspace._rows_by_id["warrior_lodge"]._build.pressed.emit()
+	var military_row := workspace._rows_by_id["warrior_lodge"] as BuildingOptionRow
+	military_row._build.pressed.emit()
 	_expect("military click retains selected quantity across cell and sector changes",
 		requests.size() == 3 and requests[2].count == 1000 and requests[2].military_index == 4
 		and requests[2].cell_idx == 13 and not workspace._status_note.visible)
+	_expect("military demolish tooltip shows clamped batch count",
+		military_row._demolish.tooltip_text == "拆除 3 座战士营地（不返还建材）")
+	military_row._demolish.pressed.emit()
+	_expect("military bulk demolition confirmation shows clamped count",
+		requests.size() == 3 and military_row._demolish.text == "确认拆×3")
+	military_row._demolish.pressed.emit()
+	_expect("confirmed military bulk demolition carries selected multiplier",
+		requests.size() == 4 and requests[3].op == "state.demolish"
+		and requests[3].military_index == 4 and requests[3].cell_idx == 13
+		and requests[3].count == 1000)
 	workspace.reset_quantity()
 	_expect("closing restores single construction", workspace.build_count == 1 and workspace._quantity.selected == 0)
 
@@ -421,6 +433,71 @@ func _run() -> void:
 		open_row != null and open_row._fold_handle.text == "◀" and open_row._group_hint.text == "已展开"
 		and child_row != null and child_row._actions.visible and not child_row._fold_handle.visible
 		and child_row._is_fold_child())
+
+	# 产线折叠卡：收起时显示风险提示（含亏损 / 含缺岗/停工 / 含旧档），展开后子卡可建。
+	var chain_closed := _model([
+		_row("herb_garden", "药草园", true, 2000, "").merged({
+			"row_key": "##chain_chain:herb_cultivation",
+			"sector": "agriculture",
+			"existing_count": 5,
+			"fold": {
+				"kind": "chain_card", "chain": "chain:herb_cultivation", "rank": 2,
+				"variant_count": 2, "eligible_count": 2, "expanded": false,
+				"has_loss": true, "hint_text": "含亏损", "hint_tone": "risk",
+			},
+			"fold_action": {
+				"kind": "toggle_chain", "chain": "chain:herb_cultivation",
+				"expanded": false, "variant_count": 2,
+			},
+			"fold_member_ids": PackedStringArray(["herb_garden", "wild_herb"]),
+		}),
+		_row("wild_herb", "野生药草采集地", true, 500, "").merged({
+			"sector": "agriculture",
+			"existing_count": 3,
+			"obsolete": true,
+			"upgrade_target_name": "药草园",
+		}),
+	])
+	chain_closed.merge({"cell": 15, "sector": "overview", "overview": true}, true)
+	workspace.set_model(chain_closed)
+	await process_frame
+	var chain_row := workspace._rows_by_id["##chain_chain:herb_cultivation"] as BuildingOptionRow
+	var obsolete_row := workspace._rows_by_id["wild_herb"] as BuildingOptionRow
+	_expect("chain fold card shows risk hint in oxblood and toggle_chain tooltip",
+		chain_row != null and chain_row._fold_handle.visible
+		and chain_row._group_hint.text == "含亏损"
+		and chain_row._group_hint.get_theme_color("font_color") == UITokens.DOSSIER_OXBLOOD
+		and chain_row._output.text == "2 种做法")
+	_expect("built obsolete card shows upgrade target hint",
+		obsolete_row != null and obsolete_row._group_hint.visible
+		and obsolete_row._group_hint.text == "可升 药草园")
+	chain_row._fold_handle.pressed.emit()
+	_expect("clicking chain fold handle emits toggle_chain action",
+		fold_actions.size() == 2
+		and String(fold_actions[1].get("kind", "")) == "toggle_chain"
+		and String(fold_actions[1].get("chain", "")) == "chain:herb_cultivation")
+
+	# 高频筛选下拉项：全部 / 已建造 / 可建造 / 在建中 / 亏损中 / 缺岗/停工 / 可升级/已过时。
+	_expect("scope dropdown exposes diagnostic filters",
+		workspace._scope.item_count == 7
+		and workspace._scope.get_item_text(4) == "亏损中"
+		and workspace._scope.get_item_text(5) == "缺岗/停工"
+		and workspace._scope.get_item_text(6) == "可升级/已过时")
+	var scope_requests: Array = []
+	var scope_handler := func(sector: String, search: String, sort: String,
+			offset: int) -> void:
+		scope_requests.append([sector, search, sort, offset])
+	workspace.page_requested.connect(scope_handler)
+	workspace._scope.item_selected.emit(4)
+	workspace._scope.item_selected.emit(5)
+	workspace._scope.item_selected.emit(6)
+	workspace.page_requested.disconnect(scope_handler)
+	_expect("new diagnostic scopes emit expected sector query ids",
+		scope_requests.size() == 3
+		and String(scope_requests[0][0]) == "loss"
+		and String(scope_requests[1][0]) == "short_staff"
+		and String(scope_requests[2][0]) == "upgradeable")
+
 	host.queue_free()
 	await process_frame
 	_finish()

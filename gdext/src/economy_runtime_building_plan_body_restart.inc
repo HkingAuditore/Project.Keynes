@@ -317,4 +317,36 @@
                 ++_recovery_approved;
                 ++_recovery_restarted;
             }
+        } else if (is_merchant_service_post(type) && group.operating_state == 1 &&
+                   !suspended_now && group.recovery_cooldown_cycles == 0) {
+            ++_recovery_candidates;
+            const int64_t post_daily = merchant_retail_owner_income_per_day(
+                group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
+                0, _saturation_count);
+            const int64_t post_cost = saturating_add(
+                owner_living_cost_full, maintenance_cost, _saturation_count);
+            const int64_t post_profit = saturating_sub(
+                post_daily, post_cost, _saturation_count);
+            const int64_t post_margin = post_cost > 0
+                ? mul_div_sat(post_profit, Q16_ONE,
+                    std::max<int64_t>(MONEY_SCALE, post_cost), _saturation_count)
+                : (post_profit > 0 ? Q16_ONE : 0);
+            const bool post_viable = post_margin >= _building_restart_margin_q16.get();
+            if (group_index < static_cast<int32_t>(
+                    _building_recovery_liquidation_eligible.size())) {
+                _building_recovery_liquidation_eligible[group_index] =
+                    !post_viable ? 1 : 0;
+            }
+            if (group_index < static_cast<int32_t>(
+                    _building_suspended_restart_demand_eligible.size())) {
+                _building_suspended_restart_demand_eligible[group_index] = 0;
+            }
+            if (post_viable) {
+                group.pending_operating_state = 0;
+                group.severe_loss_cycles = 0;
+                group.recovery_failed_reviews = 0;
+                group.recovery_cooldown_cycles = 0;
+                ++_recovery_approved;
+                ++_recovery_restarted;
+            }
         }

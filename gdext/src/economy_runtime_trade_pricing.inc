@@ -1,24 +1,32 @@
+NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::trade_price_basis(
+        int32_t market, int32_t good, bool positive, int64_t &sat) const {
+    const auto &markets = market_store();
+    const int64_t index = markets.index(market, good);
+    const int32_t anchor = market_anchor_cell(market);
+    int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
+    if (signal < 0 && market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
+        for (int32_t k = _market_cell_offsets[market]; k < _market_cell_offsets[market + 1]; ++k) {
+            signal = market_signal_index(_market_cells[k], good);
+            if (signal >= 0) break;
+        }
+    }
+    // price_basis only distinguishes empty from positive stock. The exact
+    // stock enters inventory_pressure for each individual quantity below.
+    return price_basis(market, good, markets.demand_ema[index], positive ? 1 : 0,
+        markets.last_shortage_q16[index], signal, sat);
+}
+
 int32_t NativeEconomyRuntime::estimate_trade_price(
         TradePriceCurve &curve, int32_t market, int32_t good, int64_t stock_after, int64_t &sat) const {
     const int64_t index = market_store().index(market, good);
     const bool positive = stock_after > 0;
     PriceBasis zero;
-    if (!positive || !curve.ready) {
-        const int32_t anchor = market_anchor_cell(market);
-        int32_t signal = anchor >= 0 ? market_signal_index(anchor, good) : -1;
-        if (signal < 0 && market >= 0 &&
-            static_cast<size_t>(market + 1) < _market_cell_offsets.size()) {
-            for (int32_t k = _market_cell_offsets[static_cast<size_t>(market)];
-                 k < _market_cell_offsets[static_cast<size_t>(market + 1)]; ++k) {
-                signal = market_signal_index(_market_cells[static_cast<size_t>(k)], good);
-                if (signal >= 0) break;
-            }
-        }
-        auto &basis = positive ? curve.basis : zero;
-        basis = price_basis(market, good, market_store().demand_ema[index],
-            std::max<int64_t>(0, stock_after), market_store().last_shortage_q16[index],
-            signal, positive ? curve.basis_sat : sat);
-        if (positive) curve.ready = true;
+    if (!positive) {
+        zero = trade_price_basis(market, good, false, sat);
+    } else if (!curve.ready) {
+        curve.basis = trade_price_basis(market, good, true, curve.basis_sat);
+        curve.ready = true;
     }
     if (positive) sat += curve.basis_sat;
     const auto &basis = positive ? curve.basis : zero;
@@ -403,9 +411,11 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
         int32_t source, int32_t destination, int32_t good,
         int64_t max_quantity, bool relief_route, int32_t &source_price,
         int32_t &destination_price, int64_t &profit, int64_t &margin_q16,
-        int64_t &sat, int32_t delivery_efficiency_q16) const {
+        int64_t &sat, int32_t delivery_efficiency_q16,
+        TradePriceCurve &sell_curve, TradePriceCurve &buy_curve, int32_t *failure_reason) const {
     source_price = destination_price = 0;
     profit = margin_q16 = 0;
+    if (failure_reason) *failure_reason = TRADE_SIGNAL_DIAG_NO_SPREAD;
     if (max_quantity <= 0 || delivery_efficiency_q16 <= 0) return 0;
     const auto to_mkt = [&](int32_t c) { return c >= 0 && static_cast<size_t>(c) < market_store().cell_to_market.size() ? market_store().cell_to_market[static_cast<size_t>(c)] : c; };
     const int32_t source_market = to_mkt(source), destination_market = to_mkt(destination);
@@ -413,7 +423,13 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
     const int64_t source_stock = market_store().stock[market_store().index(source_market, good)];
     const int64_t destination_stock = market_store().stock[market_store().index(destination_market, good)];
     if (trade_profile.enabled) ++trade_profile.searches;
-    TradePriceCurve sell_curve, buy_curve;
+    const bool domestic = source >= 0 && destination >= 0 &&
+        static_cast<size_t>(std::max(source, destination)) < _epoch_cell_country.size() &&
+        _epoch_cell_country[source] == _epoch_cell_country[destination];
+    const int64_t min_viable = delivery_efficiency_q16 >= Q16_ONE
+        ? 1
+        : std::max<int64_t>(1, (Q16_ONE + delivery_efficiency_q16 - 1) /
+                                   delivery_efficiency_q16);
     auto quote = [&](int64_t quantity, int32_t &quoted_source,
                      int32_t &quoted_destination, int64_t &quoted_profit,
                      int64_t &quoted_margin) {
@@ -429,6 +445,9 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
         }
         quoted_source = estimate_trade_price(sell_curve, source_market, good, source_stock - quantity, sat);
         quoted_destination = estimate_trade_price(buy_curve, destination_market, good, destination_stock + delivered, sat);
+        // Delivered quantity cannot exceed shipment and domestic transfers
+        // cannot subsidize it. Equal unit prices can still qualify for relief.
+        if (domestic && !relief_route && quoted_destination <= quoted_source) return false;
         const TradeQuote trade_quote = make_trade_quote(
             source, destination, good, quantity, quoted_source,
             quoted_destination, relief_route, sat, delivery_efficiency_q16);
@@ -438,15 +457,23 @@ int64_t NativeEconomyRuntime::profitable_trade_quantity(
             trade_quote.importer_outlay >= 0 &&
             trade_quote.importer_profit >= 0 &&
             trade_quote.exporter_receipt > 0;
+        // A failed search visits the minimum deliverable quantity last. The
+        // diagnostic relief quote uses the same prices and waives the margin.
+        if (failure_reason && quantity == min_viable && cash_safe &&
+            trade_quote.combined_profit >= 0 && quoted_destination > quoted_source)
+            *failure_reason = TRADE_SIGNAL_DIAG_MARGIN;
         return cash_safe && (relief_route
             ? trade_quote.combined_profit >= 0
             : (trade_quote.combined_profit > 0 &&
                trade_quote.margin_q16 >= _trade_min_margin_q16.get()));
     };
-    const int64_t min_viable = delivery_efficiency_q16 >= Q16_ONE
-        ? 1
-        : std::max<int64_t>(1, (Q16_ONE + delivery_efficiency_q16 - 1) /
-                                   delivery_efficiency_q16);
+    if (max_quantity < min_viable && failure_reason) {
+        // Too little stock to enter the search. Probe only for the signal.
+        int32_t sell = 0, buy = 0;
+        int64_t value = 0, margin = 0;
+        quote(min_viable, sell, buy, value, margin);
+        return 0;
+    }
     int64_t low = min_viable;
     int64_t high = max_quantity;
     int64_t best = 0, best_sat = 0;

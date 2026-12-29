@@ -241,6 +241,10 @@
                 ((cmd.i32_0 == COMMAND_MILITARY_CONVERT_COHORT || cmd.i32_0 == COMMAND_ADD_POPULATION ||
                   cmd.i32_0 == COMMAND_ARMY_EMBARK || cmd.i32_0 == COMMAND_ARMY_DISEMBARK ||
                   cmd.i32_0 == COMMAND_ARMY_SPLIT_LANES) && cmd.i64_1 > 0)))
+            : cmd.opcode == COMMAND_MILITARY_DEVASTATION_RECEIPT
+            ? (cmd.sequence > 0 && (cmd.i32_0 == 0 || cmd.i32_0 == 1) && cmd.i32_1 == 0 &&
+               !cmd.target_handle && !cmd.submit_order && !cmd.effect_request_id &&
+               cmd.i64_0 >= 0 && cmd.i64_1 >= 0)
             : (cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK)
             ? (cmd.i64_0 >= 0 && cmd.i64_1 >= 0)
             : cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ? military_procurement_demand_valid(cmd)
@@ -287,6 +291,7 @@
              cmd.opcode <= COMMAND_BUILD_CANAL) ||
             family_reward || gm_command || split_policy || cmd.opcode == COMMAND_MILITARY_PROCUREMENT_DEMAND ||
             cmd.opcode == COMMAND_MILITARY_CONVERSION_RECEIPT ||
+            cmd.opcode == COMMAND_MILITARY_DEVASTATION_RECEIPT ||
             cmd.opcode == COMMAND_MILITARY_PURCHASE || cmd.opcode == COMMAND_MILITARY_PURCHASE_ACK;
         if (!opcode_ok ||
             !target_ok || cmd.effective_day < 0 || cmd.sequence < 0 ||

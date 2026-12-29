@@ -18,8 +18,8 @@ Minimum docs to consider:
 - `docs/architecture/README.md`
 - `docs/architecture/current-state.md`
 - `docs/architecture/development-guide.md`
-- `Project.Keynes/docs/cpp-dots-runtime/vision-fog-and-borders.md`
-- `Project.Keynes/references/system-map.md`
+- `Project.Keynes/docs/systems/world/vision-fog-and-borders.md`
+- `Project.Keynes/docs/archive/reports/system-map-legacy.md`
 
 ## Mandatory Grounding
 
@@ -27,7 +27,7 @@ Before implementation, read the current code path and current docs. Do not proce
 
 For runtime architecture work, inspect:
 
-- `Project.Keynes/references/system-map.md`
+- `Project.Keynes/docs/archive/reports/system-map-legacy.md`
 - `docs/architecture/current-state.md`
 - `docs/architecture/development-guide.md`
 - `Project.Keynes/Project/project-keynes/scripts/geography/map_generator.gd`
@@ -44,12 +44,12 @@ For runtime architecture work, inspect:
 
 ## Current Layering
 
-Follow the [architecture target](../../../docs/architecture/design.md): the background executor owns
+Follow the [architecture target](../../docs/architecture/design.md): the background executor owns
 all simulation decisions, calculations, and state writes. The foreground reads published data,
 forwards requests, and renders or formats the result. The simulation decides when a player reply
 is required, publishes the pending choice, and waits at that point.
 
-Read [current state](../../../docs/architecture/current-state.md) for the production executor and
+Read [current state](../../docs/architecture/current-state.md) for the production executor and
 the handoffs that still require foreground work. The full-day background path runs through
 `NativeSimulationHost`. The scheduler and pass graph below describe the retained SUS path.
 

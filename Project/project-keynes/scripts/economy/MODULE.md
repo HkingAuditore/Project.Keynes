@@ -262,9 +262,12 @@ gathering、pottery、guild、steam 四档，蒸汽档封顶。
 生产投入可保持精确 good，也可配置 `input_category_ids + input_min_quality_levels`，或使用
 `input_candidate_offsets/input_candidate_good_ids/input_candidate_efficiency_q16` 表达配方专属替代品。
 三种模式在单个输入槽互斥；目录把候选按 stable good ID 规范化为 good/效率 CSR。native 只考虑本国科技可用的候选，按库存满足度、有效单位成本和 stable
-good ID 稳定选择。`GoodProfile.production_quality_level` 控制最低等级，
-`production_efficiency_q16` 把物理库存换算为有效投入。当前工具等级为打制石器 1/50%、青铜工具
-2/80%、标准金属工具 3/100%；这些百分比表示同一物理库存可覆盖的有效投入量，满覆盖时：
+good ID 稳定选择。`GoodProfile.production_quality_level` 与 `production_efficiency_q16` 定义全局最低等级与
+物理→有效投入折算率；多角色物资可额外通过 `substitution_category_quality_levels` /
+`substitution_category_efficiency_q16` 按 `substitution_category_id` 单独覆盖，缺省回退全局值，
+在目录编译期展开为候选 CSR 而不改动 C++ 热循环 ABI。当前工具等级为打制石器 1/50%、铜工具
+2/65%、标准金属工具 3/100%（打制石器 `default_price = 75000` 反映 `knapping_workshop` 日产仅 0.6 件、
+每件耗 4 原石的高手工成本，以自然激励向铜/金属工具升级）；这些百分比表示同一物理库存可覆盖的有效投入量，满覆盖时：
 - 未显式配置 `input_bonus_q16`（即 `0`）的软投入按 `required_q16` 权重摊分公共 `+40%` 增产上限（`SOFT_PRODUCTIVITY_BONUS_CAP_Q16 = 26214`）；
 - 显式配置了 `input_bonus_q16 > 0` 的跨时代高科技软投入（`fertilizer`/`explosives`/`steam_engines` +20%、`industrial_machinery` +25%、`electricity`/`electrical_equipment`/`engines` +30%、`computers` +35%、`autonomous_systems` +45%）独立提供对应满覆盖增产并直接累加至建筑的 `soft_bonus_cap_q16`，互不稀释；基础活动率仍从 100% 起算。
 不再通过交换站把时代商品转换成通用工具。

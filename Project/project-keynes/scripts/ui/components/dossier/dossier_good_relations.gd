@@ -237,7 +237,10 @@ func _draw() -> void:
 		var role: Dictionary = production_roles[r_idx]
 		var role_name := String(role.get("role_name", ""))
 		var cur_q := int(role.get("current_quality", 0))
-		_draw_section_header(width, y, &"economy.building.factory", "原料替代角色：%s" % role_name, "当前质量 Lv.%d" % cur_q, ink, muted)
+		var is_mil := bool(role.get("is_military_gear", false))
+		var hdr_left := ("装备替代类别：%s" if is_mil else "原料替代角色：%s") % role_name
+		var hdr_right := ("当前代际 Lv.%d" if is_mil else "当前质量 Lv.%d") % cur_q
+		_draw_section_header(width, y, &"economy.building.factory", hdr_left, hdr_right, ink, muted)
 		y += HEADER_H + 4.0
 
 		var items: Array = role.get("items", [])
@@ -394,8 +397,9 @@ func _draw_production_row(rect: Rect2, item: Dictionary, current_quality: int, h
 		right_reserved = _text_width(idle_tag, 11, "sans") + 8.0
 		_text(Vector2(right_x - right_reserved + 8.0, base_y), idle_tag, 11, muted, "sans")
 
-	# Middle column: Lv.X · Y% 效率
-	var mid_text := "Lv.%d · %d%% 效率" % [quality, eff_pct]
+	# Middle column: Lv.X · Y% 效率 (or 代际 Lv.X · 军事装备 for military gear)
+	var is_mil := bool(item.get("is_military_gear", false))
+	var mid_text := ("代际 Lv.%d · 军事装备" % quality) if is_mil else ("Lv.%d · %d%% 效率" % [quality, eff_pct])
 	var mid_w := _text_width(mid_text, 11, "sans")
 	var mid_x := right_x - right_reserved - mid_w - 8.0
 	if mid_x > left_x + 76.0:
@@ -466,9 +470,15 @@ func _production_tooltip(role: Dictionary, item: Dictionary) -> String:
 		lines.append("%s（当前查看）" % gname)
 	else:
 		lines.append("%s（点击切换查看）" % gname)
-	lines.append("原料角色：%s" % String(role.get("role_name", "")))
-	lines.append("质量等级：Lv.%d（低于配方门槛的替代品不可用）" % int(item.get("quality_level", 0)))
-	lines.append("投入效率：%d%%" % int(item.get("efficiency_pct", 100)))
+	var is_mil := bool(item.get("is_military_gear", false))
+	if is_mil:
+		lines.append("装备类别：%s" % String(role.get("role_name", "")))
+		lines.append("装备代际：Lv.%d" % int(item.get("quality_level", 0)))
+		lines.append("战力数值由军事装备目录决定，不按工业投入效率折算")
+	else:
+		lines.append("原料角色：%s" % String(role.get("role_name", "")))
+		lines.append("质量等级：Lv.%d（低于配方门槛的替代品不可用）" % int(item.get("quality_level", 0)))
+		lines.append("投入效率：%d%%" % int(item.get("efficiency_pct", 100)))
 	if bool(item.get("has_market", false)):
 		if bool(item.get("in_stock", false)):
 			lines.append("本地库存：%s 单位" % UITokens.format_compact_number_cn(float(item.get("stock_units", 0.0)), 1))

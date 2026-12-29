@@ -299,6 +299,8 @@ static func request_command(owner: PlayerController, id: StringName, args: Dicti
 	if not result.has("message"):
 		result["message"] = String(result.get("reason", ""))
 	result["sequence"] = sequence
+	if owner.clan_guide.dawn and owner.clan_guide.mode == "active" and result.get("ok", false):
+		owner.clan_guide.track_order(id, args, result)
 	return owner._complete_command(id, result)
 
 

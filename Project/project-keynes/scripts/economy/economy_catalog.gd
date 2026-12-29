@@ -125,7 +125,9 @@ static func _compile_native_catalog(context,
 		good_columns.good_substitution_category_ids,
 		good_columns.good_production_quality_levels,
 		good_columns.good_production_efficiency_q16,
-		profession_state_service_only)
+		profession_state_service_only,
+		good_columns.get("good_substitution_category_quality_levels", PackedInt32Array()),
+		good_columns.get("good_substitution_category_efficiency_q16", PackedInt32Array()))
 	if not bool(building_columns.get("ok", false)):
 		return building_columns
 	building_columns.erase("ok")
@@ -696,14 +698,17 @@ static func _append_construction_candidates(profile: Resource,
 		good_index: Dictionary, category_good_indices: Dictionary,
 		good_quality_levels: PackedInt32Array,
 		good_efficiencies_q16: PackedInt32Array, out_offsets: PackedInt32Array,
-		out_goods: PackedInt32Array, out_efficiencies: PackedInt32Array) -> String:
+		out_goods: PackedInt32Array, out_efficiencies: PackedInt32Array,
+		category_good_qualities: Dictionary = {},
+		category_good_efficiencies: Dictionary = {}) -> String:
 			# A category group expands to every member whose production quality
 			# clears the gate. The preferred good stays in the group so the
 			# runtime keeps its cost tie-break and the content-binding summary
 			# still sees the authored material.
 	return BuildingPlacementCatalogScript._append_construction_candidates(profile,
 		good_index, category_good_indices, good_quality_levels, good_efficiencies_q16,
-		out_offsets, out_goods, out_efficiencies)
+		out_offsets, out_goods, out_efficiencies,
+		category_good_qualities, category_good_efficiencies)
 
 static func _load_resources(dir_path: String) -> Array:
 	return CatalogIO._load_resources_impl.call(dir_path, null)

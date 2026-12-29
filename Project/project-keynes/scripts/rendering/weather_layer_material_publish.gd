@@ -319,6 +319,7 @@ static func _load_overlay_shader(layer) -> void:
 	layer._state.wx_pushed_weather_bound = false
 	layer._push_visual_tile_uniforms()
 	layer._push_edge_transition_data()
+	layer._overlay_target.mark_dirty()
 
 
 static func _load_curtain_shader(layer) -> void:
@@ -344,9 +345,12 @@ static func _refresh_curtain_instances(layer, update_usec: int, blending: bool) 
 
 
 static func _curtain_layer_capacity(layer) -> int:
+	if layer._weather_quality() < 2:
+		return 0
+	var tier: String = layer._weather_shader_tier()
+	if tier == "MOBILE_QUALITY_LOW" or tier == "MOBILE_QUALITY_MID":
+		return 0
 	if OS.has_feature("mobile"):
-		if layer._weather_detail == 2:
-			return 2
 		return layer._CURTAIN_LAYER_COUNT_MOBILE
 	return layer._CURTAIN_LAYER_COUNT_DESKTOP
 
@@ -358,15 +362,7 @@ static func _desired_curtain_layer_count(layer) -> int:
 		return 0
 	if layer._strength <= 0.001:
 		return 0
-	if OS.has_feature("mobile"):
-		return layer._curtain_layer_capacity()
-	match layer._weather_quality():
-		0:
-			return 1
-		1:
-			return 1
-		_:
-			return layer._curtain_layer_capacity()
+	return layer._curtain_layer_capacity()
 
 
 static func _update_curtain_visibility(layer) -> void:

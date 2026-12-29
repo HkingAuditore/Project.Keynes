@@ -13,7 +13,7 @@ WorldClock, and player-scene ownership boundaries.
 
 Read these current sources before changing behavior:
 
-- `references/system-map.md`
+- `docs/archive/reports/system-map-legacy.md`
 - `docs/architecture/development-guide.md`
 - `docs/architecture/current-state.md`
 - `Project/project-keynes/project.godot`
@@ -181,7 +181,7 @@ ten-year economy soaks and require zero population, money, and goods
 conservation error. Update `docs/architecture/development-guide.md`, the authority matrix, and
 the system map whenever ownership, ordering, sections, or compatibility changes.
 When a change touches the vision/fog provider, also update
-`docs/cpp-dots-runtime/vision-fog-and-borders.md`.
+`docs/systems/world/vision-fog-and-borders.md`.
 
 ## World session lifecycle (2026-11-03)
 

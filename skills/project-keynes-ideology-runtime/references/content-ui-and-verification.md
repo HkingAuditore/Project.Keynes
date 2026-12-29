@@ -149,7 +149,7 @@ Update in the same change when the contract moves:
 - `docs/architecture/current-state.md` (ideology UniqueSource keys)
 - `docs/architecture/development-guide.md`
 - `docs/architecture/README.md`
-- `references/system-map.md`
+- `docs/archive/reports/system-map-legacy.md`
 - this skill and its references
 
 Intentional non-goals until separately designed: ideology diplomacy, AI

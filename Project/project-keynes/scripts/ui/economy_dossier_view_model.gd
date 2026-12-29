@@ -65,8 +65,8 @@ const BOTTLENECK_META := {
 		"advice": "资源条件不足或气候损失产出"},
 	## 利润卡点落在产业章的「资本与在建」一段：合并后它在同页下方，需要滚过去，
 	## 否则点卡点只换章、看不到任何对应内容。
-	"margin": {"label": "利润过低", "icon": &"trend.flat", "chapter": "industry",
-		"section": "investment", "advice": "营收不抵成本，资本不愿进入"},
+	"margin": {"label": "利润 / 生计不足", "icon": &"trend.flat", "chapter": "industry",
+		"section": "investment", "advice": "预期收益不足以覆盖业主生计或目标利润率，资本不愿进入"},
 }
 ## INVESTMENT_REJECTION_* 下标 → 卡点类别；空串表示不是卡点（在建、产能已足够、随机未中等）。
 const REJECTION_CATEGORY: Array[String] = [
@@ -74,7 +74,7 @@ const REJECTION_CATEGORY: Array[String] = [
 	"margin", "margin", "capital", "input", "resource", "", "demand", "", "", "margin"]
 const REJECTION_LABELS: Array[String] = [
 	"无", "已有在建", "停业产能待恢复", "现有岗位空缺", "产能已足够",
-	"营收不抵成本", "销路不畅", "产出遭丢弃", "上游投入不足", "利润率不达标",
+	"不足以覆盖业主生计", "销路不畅", "产出遭丢弃", "上游投入不足", "利润率不达标",
 	"回本期过长", "投资方资金不足", "建材短缺", "资源不足", "随机未中",
 	"缺少市场信号", "增长上限", "不支持的类型", "缺少成本优势"]
 const REJECTION_SUFFICIENT := 4

@@ -373,7 +373,7 @@ static func _refresh_expedition_detail(host) -> void:
 		host._preview_metrics.text = "派遣 %s 人" % UITokens.format_compact_number_cn(float(people), 0)
 	host._preview_effects.text = host._preparing_missing_text(host._selected_expedition, state, snap, false)
 	var due = int(snap.get("due_day", view.get("due_day", -1)))
-	host._state.preview_route.text = "第 %d 日抵达" % due if state != 4 and due >= 0 else ""
+	host._state.preview_route.text = "%s抵达" % WorldClock.date_text_for_day(due) if state != 4 and due >= 0 else ""
 	host._paint_expedition_card(host._preview_title.text, host._preview_metrics.text,
 		host._preview_effects.text, host._state.preview_route.text)
 	host._state.preview_state_pill.text = host._state_text(state)

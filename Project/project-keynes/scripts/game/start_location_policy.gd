@@ -554,7 +554,7 @@ static func _error(code: String, message: String) -> Dictionary:
 
 static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed: int, foreign_count: int = 0,
 		player_country_name: String = "新国家", frame_gate = null,
-		include_easter_egg: bool = false) -> Dictionary:
+		include_easter_egg: bool = false, dawn: bool = false) -> Dictionary:
 	var tree := Engine.get_main_loop() as SceneTree
 	var slice_start := Time.get_ticks_usec()
 	if map == null or world == null or map.cell_count() <= 0:
@@ -588,6 +588,8 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 		return _error("starter_capability_unsatisfied",
 			"没有找到气候与通行条件合格的出生地。")
 	CandidateOrder.rank_for_player(candidates, map)
+	if dawn:
+		candidates = CandidateOrder.prefer_valley(candidates, map)
 	var flint_candidates := _real_flint_candidate_count(map, candidates)
 	var chosen: Dictionary = {}
 	# 与同步版同一套两趟逻辑：第一趟带大陆格数门槛，被筛空则第二趟不带门槛重跑。
@@ -650,7 +652,7 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 		var chosen_distance := minimum_distance
 		while best.is_empty():
 			var dist_floor := MIN_COUNTRY_DISTANCE if candidate_tier < 2 else FALLBACK_MIN_COUNTRY_DISTANCE
-			var attempt_distance := minimum_distance
+			var attempt_distance := 2 if dawn and _foreign_index == 0 else minimum_distance
 			while attempt_distance >= dist_floor and best.is_empty():
 				var preferred_distance := attempt_distance + 2
 				var ordered: Array[Dictionary] = []
@@ -665,6 +667,12 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 						continue
 					ordered.append(candidate)
 				ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+					if dawn and _foreign_index == 0:
+						var target := Vector2i(cell_idx % map.width + 1, cell_idx / map.width + 1)
+						var da := Vector2i(int(a.cell) % map.width, int(a.cell) / map.width).distance_squared_to(target)
+						var db := Vector2i(int(b.cell) % map.width, int(b.cell) / map.width).distance_squared_to(target)
+						if da != db:
+							return da < db
 					return _foreign_candidate_better(
 						a, int(nearest_start[int(a.cell)]),
 						b, int(nearest_start[int(b.cell)]),
@@ -742,6 +750,8 @@ static func select_and_prepare_cooperative(map: MapData, world: WorldData, seed:
 	}
 	player_start.merge((chosen.starter_route as Dictionary).duplicate(true), true)
 	_append_precious_route(player_start, player_precious)
+	if dawn:
+		preload("res://scripts/game/dawn_chapters.gd").supply_start(player_start, StarterEconomyPlannerScript.GOODS_SCALE)
 	country_starts.append(player_start)
 	for foreign_index in range(actual_foreign_count):
 		if tree != null and Time.get_ticks_usec()-slice_start>=UITokens.LOADING_MAIN_SLICE_USEC:

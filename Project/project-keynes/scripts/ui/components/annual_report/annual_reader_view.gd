@@ -7,7 +7,7 @@ class_name AnnualReaderView
 ## 封面与正文不是"两页"，而是同一张纸上先后出现的两段 —— 这正是旧版翻页式
 ## 版面读起来像 PPT 的原因：每一屏都在"换幻灯片"，而不是"继续读下去"。
 ##
-## 章节按波次构建（首屏立即、其余每帧一章），图表在首次进入视口时才绑定数据。
+## 首屏预建两章。接近已建内容末尾或跳章时，每帧最多补一章。
 
 signal chapter_entered(index: int)
 signal copy_requested()
@@ -493,8 +493,7 @@ func scroll_to_chapter(index: int, animate: bool = true) -> void:
 	if index < 0:
 		scroll_to_cover(animate)
 		return
-	flush_build()
-	_pending_chapter = index
+	_pending_chapter = mini(index, total_chapters() - 1)
 	_pending_animate = animate and not UIAnimation.reduced_motion()
 
 
@@ -521,8 +520,8 @@ func _apply_pending_chapter() -> void:
 	# 版面还没排过（size 仍是 0）时跳章会落空，等下一帧再试。
 	if _scroll.size.y <= 1.0 or _body.size.y <= 1.0:
 		return
-	var index: int = clampi(_pending_chapter, 0, maxi(0, _sections.size() - 1))
-	if index >= _sections.size():
+	var index := _pending_chapter
+	if index >= _sections.size() or _sections[index].size.y <= 1.0:
 		return
 	_pending_chapter = -1
 	var section := _sections[index]
@@ -562,7 +561,15 @@ func _process(delta: float) -> void:
 		return
 	var chapters: Array = _model.get("chapters", [])
 	if _built < chapters.size():
-		_append_section(_built)
+		# 跳章时多备一章，让较短的目标章也能滚到页眉下方。
+		var jumping := _pending_chapter >= 0 and _built <= _pending_chapter + 1
+		var near_end := _scroll.scroll_vertical > 0 and _scroll.scroll_vertical \
+			+ 2.0 * _scroll.size.y >= _body.size.y
+		if jumping or near_end:
+			_append_section(_built)
+			if jumping:
+				# 等待 VBoxContainer 完成排版再读取章节坐标。
+				return
 	_apply_pending_chapter()
 	# 浮层要跟着纸走。滚轮、触摸板、手柄、跳章 tween 都会直接改 scroll_vertical，
 	# 没有哪一个信号能一次盖全，所以每帧同步 —— 它只做几次比较和一次颜色插值。
@@ -602,7 +609,7 @@ func _process(delta: float) -> void:
 	# 滚到底时那条「视口三成」的线可能还压在前一章上——末章内容短，顶不到上沿。
 	# 玩家明明在读末章，目录却高亮前一章。到底就认末章。
 	var bar := _scroll.get_v_scroll_bar()
-	if bar != null and not _sections.is_empty():
+	if bar != null and not _sections.is_empty() and _built == chapters.size():
 		var max_scroll := maxf(0.0, bar.max_value - bar.page)
 		if max_scroll > 0.0 and top >= max_scroll - 2.0:
 			active = _sections.size() - 1

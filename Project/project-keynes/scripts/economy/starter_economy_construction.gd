@@ -307,16 +307,24 @@ static func _construction_category_candidates(category_id: String,
 	if category_id.is_empty():
 		return candidates
 	for good_profile in GoodProfileRegistry.ordered():
-		if int(good_profile.production_quality_level) < min_quality_level:
-			continue
 		var roles: PackedStringArray = good_profile.substitution_category_ids
 		var member := roles.has(category_id) \
 			or (roles.is_empty() and String(good_profile.category_id) == category_id)
 		if not member:
 			continue
+		var role_qs: Dictionary = good_profile.substitution_category_quality_levels \
+			if good_profile.substitution_category_quality_levels is Dictionary else {}
+		var role_effs: Dictionary = good_profile.substitution_category_efficiency_q16 \
+			if good_profile.substitution_category_efficiency_q16 is Dictionary else {}
+		var quality := int(role_qs.get(category_id, role_qs.get(StringName(category_id),
+			int(good_profile.production_quality_level))))
+		if quality < min_quality_level:
+			continue
+		var efficiency_q16 := int(role_effs.get(category_id, role_effs.get(StringName(category_id),
+			int(good_profile.production_efficiency_q16))))
 		candidates.append({
 			"good_id": String(good_profile.id),
-			"efficiency_q16": int(good_profile.production_efficiency_q16),
+			"efficiency_q16": efficiency_q16,
 		})
 	return candidates
 

@@ -57,6 +57,13 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			row_existing = int(group_summary.get("existing_count", row_existing))
 			row_pending = int(group_summary.get("pending_count", row_pending))
 			row_ordered = int(group_summary.get("ordered_count", row_ordered))
+		var obsolete := bool(entry.get("obsolete", false))
+		var upgrade_target_name := String(entry.get("upgrade_target_name", ""))
+		var tooltip_text: String = h._construction_tooltip(entry, item, materials, local_stock,
+			placement, job_spec, unlocked_goods, int(entry.get("days", 0)),
+			maturity, reason_text)
+		if not is_fold_group and obsolete and row_existing > 0 and not upgrade_target_name.is_empty():
+			tooltip_text = ("%s\n已过时 · 可升至 %s" % [tooltip_text, upgrade_target_name]).strip_edges()
 		var row_dict := {
 			"row_key": entry.get("row_key", ""),
 			"building_id": building_id,
@@ -85,11 +92,11 @@ static func _construction_page_rows(host, entries: Array, quotes: Dictionary,
 			"fold": fold,
 			"fold_action": fold_action,
 			"fold_member": entry.get("fold_member", {}),
+			"obsolete": obsolete,
+			"upgrade_target_name": upgrade_target_name,
 			"cash_blocked": String(entry.get("reason_code", ""))
 				== "construction_treasury_cash_insufficient",
-			"tooltip": h._construction_tooltip(entry, item, materials, local_stock,
-				placement, job_spec, unlocked_goods, int(entry.get("days", 0)),
-				maturity, reason_text),
+			"tooltip": tooltip_text,
 		}
 		if is_fold_group:
 			row_dict["fold_member_ids"] = group_summary.get("member_ids", PackedStringArray())
@@ -299,7 +306,7 @@ static func _append_construction_rows(host, rows: Array, snapshot: Dictionary, t
 			"building_type_id": building_id, "construction_requirements": requirements,
 			"count": "%d" % (int(counts[i]) if i < counts.size() else 0),
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owners[i]) if i < owners.size() else -1),
-			"status": "建造中 · 第 %d 日完工" % (int(ready_days[i]) if i < ready_days.size() else 0),
+			"status": "建造中 · %s完工" % WorldClock.date_text_for_day(int(ready_days[i]) if i < ready_days.size() else 0),
 			"profit": "—", "profit_label": "未投产", "accent": UITokens.WARN,
 			"icon": h._building_icon(building_id, snapshot, type_idx),
 			"job_rows": [], "production_rows": [], "finance": {}, "visible": true,
