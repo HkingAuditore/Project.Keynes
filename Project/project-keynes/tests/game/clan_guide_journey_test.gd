@@ -78,15 +78,10 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 	while not ui.has_node("UIRoot/ModalLayer/ClanGuideBook") and Time.get_ticks_msec() < deadline:
 		await process_frame
 	var book = ui.get_node_or_null("UIRoot/ModalLayer/ClanGuideBook")
-	if not check(book != null and book.bookmark.visible and not book.card.visible and guide.mode == "manual", "campaign starts with collapsed handbook"):
+	if not check(book != null and not book.bookmark.visible and not book.card.visible and guide.mode == "manual", "campaign starts without handbook UI"):
 		return
 	while ui._loading_overlay.visible and Time.get_ticks_msec() < deadline:
 		await process_frame
-	book.bookmark.pressed.emit()
-	check(book.card.visible and book.browsing, "open handbook")
-	await capture("guide-handbook")
-	book._collapse()
-	check(book.bookmark.visible and not book.card.visible, "collapse handbook")
 	for id in ["politics", "military", "diplomacy"]:
 		check(not player.panel_access.lock_reason(id).is_empty(), "free play preserves lock " + id)
 	book._set_mode("welcome")
@@ -177,7 +172,7 @@ func exercise(runtime: WorldRuntimeHost) -> void:
 		deadline = Time.get_ticks_msec() + 5000
 		while ui._loading_overlay.visible and Time.get_ticks_msec() < deadline:
 			await process_frame
-		check(guide.mode == "manual" and guide.collapsed, "ordinary reload opens in handbook mode")
+		check(guide.mode == "manual" and guide.collapsed and not book.bookmark.visible and not book.card.visible, "ordinary reload keeps handbook hidden")
 		book._set_mode("active")
 		check(guide.capture() == before and book.lesson.get("id") == "land", "restore full guide at expedition step")
 		check(not player.panel_access.lock_reason("politics").is_empty(), "in-flight save keeps politics locked")

@@ -162,7 +162,8 @@ func _update() -> void:
 		hint = false
 	viewport_page.scroll_vertical = 0
 	lesson = next
-	var off: bool = guide.mode == "off"
+	# 教程结业后也使用手册模式，只有教程保留查阅入口。
+	var off: bool = guide.mode == "off" or (guide.mode == "manual" and not guide.dawn)
 	var finished_idle: bool = guide.mode == "finished" and guide.collapsed and guide.events().is_empty()
 	card.visible = not off and not guide.collapsed
 	bookmark.visible = not off and guide.collapsed and not finished_idle

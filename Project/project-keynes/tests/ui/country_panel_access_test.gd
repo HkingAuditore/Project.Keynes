@@ -58,6 +58,11 @@ func _run() -> void:
 	var book = preload("res://scenes/ui/clan_guide_book.tscn").instantiate()
 	book.attach(ui, controller, 0)
 	var guide = controller.clan_guide
+	_expect("ordinary campaign hides handbook", not book.bookmark.visible and not book.card.visible)
+	guide.dawn = true
+	book._set_mode("manual")
+	_expect("tutorial retains handbook after graduation", book.bookmark.visible and not book.card.visible)
+	guide.dawn = false
 	for lesson in guide.Lessons.MAIN:
 		guide.finish(lesson.id, true)
 	book._set_mode("finished")

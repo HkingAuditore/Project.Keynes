@@ -257,6 +257,11 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	await capture("recap")
 	book.coach._graduate()
 	check(guide.mode == "manual" and book.bookmark.visible, "free play")
+	book.bookmark.pressed.emit()
+	check(book.card.visible and book.browsing, "open handbook")
+	await capture("guide-handbook")
+	book._collapse()
+	check(book.bookmark.visible and not book.card.visible, "collapse handbook")
 	var saved: Dictionary = await root.get_node("GameSave").request_autosave("dawn_graduation")
 	check(saved.ok, "graduated campaign save")
 	if not await _reload_slot("manual_1"): return
