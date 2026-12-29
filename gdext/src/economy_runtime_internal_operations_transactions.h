@@ -134,8 +134,21 @@
                                int64_t daily_quantity);
     int64_t startup_demand_for(int32_t cell, int32_t good_id) const;
     int64_t remote_startup_demand_for(int32_t cell, int32_t good_id) const;
+    int32_t remote_export_net_price_for(int32_t cell, int32_t good_id) const;
+    int32_t net_export_price_for_lane(
+        int32_t from_cell, int32_t to_cell, int32_t src_country,
+        int32_t dst_country, int32_t good_id, int32_t dest_price,
+        int32_t eta_q16, int64_t min_margin_bp, int64_t &sat) const;
+    int64_t blended_export_retail_price(
+        int32_t cell, int32_t good_id, int64_t retail_price,
+        int64_t absorbed_quantity, int64_t remote_startup_demand,
+        int64_t &sat) const;
+    void prepare_remote_lane_demand_offers(
+        const std::vector<std::tuple<int32_t, int32_t, int64_t>> &dest_deficits);
     void consume_remote_startup_demand(int32_t cell, int32_t good_id,
                                        int64_t daily_capacity);
+    int64_t market_trade_capacity_shortfall_ratio_q16(int32_t market) const;
+    int64_t building_display_revenue(BuildingGroupConstRef group, int64_t &sat) const;
     // Sparse Leontief explosion of unmet deficits into intermediate-good
     // shadow demand for pricing and investment. Sample-boundary only.
     void refresh_derived_business_demand();
@@ -261,6 +274,11 @@
         BuildingGroupConstRef group, int32_t good_id, int64_t base_quantity,
         int64_t utilization_q16, int64_t building_days,
         int64_t &sat) const;
+    int64_t building_workforce_capacity_q16(
+        BuildingGroupConstRef group, int64_t &sat) const;
+    static int32_t smooth_planned_utilization_q16(
+        int32_t prev_q16, int32_t target_q16, int32_t elapsed_days,
+        int64_t &sat);
     // Same math for a synthetic target that has no row in the group lane.
     int64_t effective_building_output_quantity_at(
         int32_t cell, int32_t output_factor_q16, int32_t good_id,

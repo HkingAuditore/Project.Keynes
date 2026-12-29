@@ -154,8 +154,14 @@
     std::vector<int32_t> _startup_monetary_good_indices;
     std::vector<StartupRemoteLane> _startup_remote_lanes;
     std::vector<StartupRemoteGroup> _startup_remote_groups;
+    std::vector<RemoteMarketDeficitPool> _startup_remote_pools;
+    std::vector<RemoteLaneDemandOffer> _startup_remote_offers;
     std::vector<StartupInboundLane> _startup_inbound_lanes;
     std::vector<StartupRemoteAccumulator> _startup_remote_accumulator_scratch;
+    // Per-market transient trade capacity demand and capacity-clipped shortfall
+    // recorded during dispatch_trade_candidates (never persisted or hashed).
+    std::vector<int64_t> _trade_market_capacity_demand;
+    std::vector<int64_t> _trade_market_capacity_shortfall;
     // Epoch-transient worker outputs. Keeping the nested vector capacities
     // avoids rebuilding thousands of small buffers every household slice.
     // Display-only flow ledger. A market owns all of its member cells while settling.

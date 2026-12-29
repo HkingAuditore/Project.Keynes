@@ -18,14 +18,8 @@
             }
             const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
             if (owner_slot < 0) continue;
-            int64_t workforce_capacity_q16 = Q16_ONE;
-            const int64_t owner_slots = saturating_mul(
-                group.count, type.owner_slots_per_building, _saturation_count);
-            workforce_capacity_q16 = owner_slots > 0
-                ? std::clamp<int64_t>(mul_div_sat(
-                    std::max<int64_t>(0, group.filled_owner), Q16_ONE,
-                    owner_slots, _saturation_count), 0, Q16_ONE)
-                : 0;
+            const int64_t workforce_capacity_q16 =
+                building_workforce_capacity_q16(group, _saturation_count);
             if (workforce_capacity_q16 > 0) {
                 rows.last_observed_capacity_days_q16.write_scalar(g, std::max<int64_t>(
                     1, saturating_mul(workforce_capacity_q16,

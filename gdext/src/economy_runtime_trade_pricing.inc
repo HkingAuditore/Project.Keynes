@@ -579,3 +579,30 @@ NativeEconomyRuntime::TradeQuote NativeEconomyRuntime::make_trade_quote(
     quote.relief = relief_route;
     return quote;
 }
+
+int32_t NativeEconomyRuntime::net_export_price_for_lane(
+        int32_t from_cell, int32_t to_cell, int32_t /*src_country*/,
+        int32_t /*dst_country*/, int32_t good_id, int32_t dest_price,
+        int32_t eta_q16, int64_t min_margin_bp, int64_t &sat) const {
+    if (dest_price <= 0 || eta_q16 <= 0) return 0;
+    const int64_t ref_base = mul_div_sat(dest_price, eta_q16, Q16_ONE, sat);
+    if (ref_base <= 0) return 0;
+    // Reuse make_trade_quote as the single source of truth for bilateral
+    // tariffs, subsidies, transaction taxes, and iceberg delivery efficiency.
+    const TradeQuote unit_quote = make_trade_quote(
+        from_cell, to_cell, good_id, GOODS_SCALE,
+        static_cast<int32_t>(std::min<int64_t>(ref_base, PRICE_NUMERIC_GUARD_MAX)),
+        dest_price, false, sat, eta_q16);
+    if (unit_quote.delivered_quantity <= 0 || unit_quote.retail <= 0) return 0;
+    const int64_t total_transfers = saturating_add(
+        saturating_add(unit_quote.import_transfer, unit_quote.export_transfer, sat),
+        unit_quote.transaction_transfer, sat);
+    const int64_t net_after_tax = saturating_sub(unit_quote.retail, total_transfers, sat);
+    if (net_after_tax <= 0) return 0;
+    const int64_t denom_bp = std::max<int64_t>(
+        5000, saturating_add(10000, std::max<int64_t>(0, min_margin_bp), sat));
+    const int64_t net_price = std::clamp<int64_t>(
+        mul_div_sat(net_after_tax, 10000, denom_bp, sat),
+        0, static_cast<int64_t>(PRICE_NUMERIC_GUARD_MAX));
+    return static_cast<int32_t>(net_price);
+}

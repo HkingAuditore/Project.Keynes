@@ -2412,7 +2412,7 @@
         "status": "reviewed"
       },
       "effect_profile": "starter",
-      "effect_summary": "解锁物资：毛皮、肉类、生皮；解锁建筑：狩猎营地；可利用资源：野生动物",
+      "effect_summary": "解锁物资：毛皮、肉类、生皮；解锁建筑：狩猎营地；探明资源：野生动物",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -2552,7 +2552,7 @@
         "status": "reviewed"
       },
       "effect_profile": "starter",
-      "effect_summary": "解锁物资：采集植物食物；解锁建筑：采集营地；可利用资源：旱地承载力",
+      "effect_summary": "解锁物资：采集植物食物；解锁建筑：采集营地；探明资源：旱地承载力",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -2808,7 +2808,7 @@
         "status": "reviewed"
       },
       "effect_profile": "foraging",
-      "effect_summary": "解锁物资：原木；解锁建筑：枯枝采集营地；可利用资源：木材",
+      "effect_summary": "解锁物资：原木；解锁建筑：枯枝采集营地；探明资源：木材",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -3022,7 +3022,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：黏土",
+      "effect_summary": "探明资源：黏土",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -3112,7 +3112,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.wild_game",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         }
       ],
       "cost_points": 720.0,
@@ -3124,7 +3125,7 @@
         "status": "reviewed"
       },
       "effect_profile": "foraging",
-      "effect_summary": "可利用资源：野生动物；「狩猎」系列建筑产出 +14%",
+      "effect_summary": "「狩猎」系列建筑产出 +14%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -3284,7 +3285,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.clay",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         }
       ],
       "cost_points": 720.0,
@@ -3296,7 +3298,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "解锁物资：土木建材、黏土；解锁建筑：日晒土坯场、黏土挖掘坑；可利用资源：黏土",
+      "effect_summary": "解锁物资：土木建材、黏土；解锁建筑：日晒土坯场、黏土挖掘坑",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -3830,7 +3832,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁物资：黄金；解锁建筑：河滩淘金场；可利用资源：金矿",
+      "effect_summary": "解锁物资：黄金；解锁建筑：河滩淘金场；探明资源：金矿",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -5950,7 +5952,7 @@
         "status": "reviewed"
       },
       "effect_profile": "fishing",
-      "effect_summary": "解锁物资：鱼类；解锁建筑：淡水捕鱼营地；可利用资源：淡水鱼群；建筑「淡水捕鱼营地」产出 +20.5%；淡水鱼群耗用 -4%",
+      "effect_summary": "解锁物资：鱼类；解锁建筑：淡水捕鱼营地；探明资源：淡水鱼群；建筑「淡水捕鱼营地」产出 +20.5%；淡水鱼群耗用 -4%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -6119,7 +6121,7 @@
         "status": "reviewed"
       },
       "effect_profile": "fishing",
-      "effect_summary": "解锁建筑：潮间带采集地；可利用资源：海洋鱼类；建筑「潮间带采集地」产出 +20.5%；海洋鱼类耗用 -4%",
+      "effect_summary": "解锁建筑：潮间带采集地；探明资源：海洋鱼类；建筑「潮间带采集地」产出 +20.5%；海洋鱼类耗用 -4%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -6477,7 +6479,7 @@
         "status": "reviewed"
       },
       "effect_profile": "foraging",
-      "effect_summary": "可利用资源：水田承载力；沼泽·采掘产出 +14%；全国建设成本 -4%",
+      "effect_summary": "探明资源：水田承载力；沼泽·采掘产出 +14%；全国建设成本 -4%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -6626,7 +6628,7 @@
         "status": "reviewed"
       },
       "effect_profile": "foraging",
-      "effect_summary": "解锁物资：稻米；解锁建筑：野生稻沼泽；可利用资源：水田承载力",
+      "effect_summary": "解锁物资：稻米；解锁建筑：野生稻沼泽；探明资源：水田承载力",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -7192,7 +7194,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "可利用资源：盐；解锁物资：食盐；解锁建筑：盐场；采掘部门产出 +6%；人口自然死亡率 -2%；商品「食盐」产量 +8%",
+      "effect_summary": "探明资源：盐；解锁物资：食盐；解锁建筑：盐场；采掘部门产出 +6%；人口自然死亡率 -2%；商品「食盐」产量 +8%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -7330,10 +7332,35 @@
         "该科技是后续节点「打制石器」的直接前置。"
       ],
       "building_unlock_review": {
-        "policy": "support_only",
-        "rationale": "本科技提供制度、能力或效率修正，不新增独立建筑壳体。"
+        "policy": "single",
+        "rationale": "本科技直接开放一座代表性生产设施。"
       },
       "content_effects": [
+        {
+          "attribute": "production_access",
+          "binding_kind": 1.0,
+          "display_name": "原石",
+          "id": "raw_stone",
+          "implementation": "GoodProfile.technology_tags",
+          "kind": "good",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "good.raw_stone",
+          "summary_visible": true,
+          "value": 1.0
+        },
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "采石场",
+          "id": "stone_collector",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.stone_collector",
+          "value": 1.0
+        },
         {
           "attribute": "resource_discovery",
           "binding_kind": 3.0,
@@ -7357,10 +7384,18 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：石料；全社会生产投入 -4%",
+      "effect_summary": "解锁物资：原石；解锁建筑：采石场；探明资源：石料；全社会生产投入 -4%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
+        {
+          "id": "raw_stone",
+          "kind": 1.0
+        },
+        {
+          "id": "stone_collector",
+          "kind": 2.0
+        },
         {
           "id": "stone",
           "kind": 3.0
@@ -7401,7 +7436,7 @@
         }
       ],
       "network_role": "branch",
-      "node_role": "identification",
+      "node_role": "handling",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
         "该科技需要先掌握 「思考」。"
@@ -7482,19 +7517,6 @@
         {
           "attribute": "production_access",
           "binding_kind": 1.0,
-          "display_name": "原石",
-          "id": "raw_stone",
-          "implementation": "GoodProfile.technology_tags",
-          "kind": "good",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "good.raw_stone",
-          "summary_visible": true,
-          "value": 1.0
-        },
-        {
-          "attribute": "production_access",
-          "binding_kind": 1.0,
           "display_name": "石矛",
           "id": "stone_spears",
           "implementation": "GoodProfile.technology_tags",
@@ -7530,18 +7552,6 @@
           "value": 1.0
         },
         {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "采石场",
-          "id": "stone_collector",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.stone_collector",
-          "value": 1.0
-        },
-        {
           "attribute": "military_gear_access",
           "binding_kind": 0.0,
           "display_name": "石矛",
@@ -7563,16 +7573,12 @@
         "status": "reviewed"
       },
       "effect_profile": "starter",
-      "effect_summary": "解锁物资：打制石器、原石、石矛；解锁建筑：石器打制工坊、石矛作坊、采石场；开放装备：石矛",
+      "effect_summary": "解锁物资：打制石器、石矛；解锁建筑：石器打制工坊、石矛作坊；开放装备：石矛",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
         {
           "id": "chipped_stone_tools",
-          "kind": 1.0
-        },
-        {
-          "id": "raw_stone",
           "kind": 1.0
         },
         {
@@ -7585,10 +7591,6 @@
         },
         {
           "id": "spear_knapper",
-          "kind": 2.0
-        },
-        {
-          "id": "stone_collector",
           "kind": 2.0
         }
       ],
@@ -7866,7 +7868,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.stone",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         }
       ],
       "cost_points": 400.0,
@@ -7878,7 +7881,7 @@
         "status": "reviewed"
       },
       "effect_profile": "tools",
-      "effect_summary": "可利用资源：石料；「施工」系列建筑产出 +14.7%；商品「原石」产量 +8%",
+      "effect_summary": "「施工」系列建筑产出 +14.7%；商品「原石」产量 +8%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -8006,7 +8009,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "可利用资源：牧场承载力；商品「土木建材」产量 +8%",
+      "effect_summary": "探明资源：牧场承载力；商品「土木建材」产量 +8%",
       "era_entry_milestone_id": "",
       "era_id": "stone",
       "expected_bindings": [
@@ -9209,7 +9212,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「采集植物食物」产量 +3.2%",
+      "effect_summary": "商品「采集植物食物」产量 +2%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -9296,7 +9299,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「采集植物食物」产量 +3.8%",
+      "effect_summary": "商品「采集植物食物」产量 +3%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -9381,7 +9384,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「谷物」产量 +3.2%",
+      "effect_summary": "商品「谷物」产量 +2%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -9466,7 +9469,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「谷物」产量 +3.6%",
+      "effect_summary": "商品「谷物」产量 +3%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -9551,7 +9554,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「马铃薯」产量 +8%",
+      "effect_summary": "商品「马铃薯」产量 +6%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -9651,7 +9654,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「稻米」产量 +4.9%",
+      "effect_summary": "商品「稻米」产量 +3%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -10019,7 +10022,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：木炭；解锁建筑：覆土木炭窑；木材耗用 -8%；商品「原木」生产投入 -6%；制造部门产出 +6%",
+      "effect_summary": "解锁物资：木炭；解锁建筑：覆土木炭窑；木材耗用 -8%；商品「原木」生产投入 -6%；制造部门产出 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -10185,7 +10188,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "全国建设成本 -6%；商品「日用器皿」产量 +12%",
+      "effect_summary": "全国建设成本 -6%；商品「日用器皿」产量 +8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -10318,7 +10321,7 @@
         "status": "reviewed"
       },
       "effect_profile": "fishing",
-      "effect_summary": "商品「鱼类」产量 +15%；贸易速度 +6%",
+      "effect_summary": "商品「鱼类」产量 +10%；贸易速度 +6%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -10490,7 +10493,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：铜矿；「采铜」系列建筑产出 +12%；工程领域研究效率 +6%",
+      "effect_summary": "探明资源：铜矿；「采铜」系列建筑产出 +8%；工程领域研究效率 +6%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -10706,7 +10709,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：铜、铜矿石；解锁建筑：地表铜矿采集场、自然铜冷锤工坊；山地·采掘产出 +6.5%",
+      "effect_summary": "解锁物资：铜、铜矿石；解锁建筑：地表铜矿采集场、自然铜冷锤工坊；山地·采掘产出 +5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -10924,7 +10927,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁物资：铜制兵器、铜工具；解锁建筑：铜兵器坊、铜器工坊；开放装备：铜制兵器；「采铜」系列建筑产出 +20%",
+      "effect_summary": "解锁物资：铜制兵器、铜工具；解锁建筑：铜兵器坊、铜器工坊；开放装备：铜制兵器；「采铜」系列建筑产出 +14%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -11086,7 +11089,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "知识部门产出 +12%；工程领域研究效率 +6%；商品「铜矿石」产量 +8%",
+      "effect_summary": "知识部门产出 +12%；工程领域研究效率 +6%；商品「铜矿石」产量 +6%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -11264,7 +11267,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +9.2%；人口自然死亡率 -2.2%；商品「原石」产量 +6%；商品「采集植物食物」产量 +6%",
+      "effect_summary": "社会领域研究效率 +9.2%；人口自然死亡率 -2.2%；商品「原石」产量 +4%；商品「采集植物食物」产量 +4%；全社会家庭消费 +5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -11566,7 +11569,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "开启航道：河运与湖泊走廊；国内贸易容量 +12%；贸易速度 +10%；商品「鱼类」产量 +8%；耐久大宗矿材运输损耗 -8%",
+      "effect_summary": "开启航道：河运与湖泊走廊；国内贸易容量 +12%；贸易速度 +10%；商品「鱼类」产量 +6%；耐久大宗矿材运输损耗 -8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -11781,7 +11784,7 @@
         "status": "reviewed"
       },
       "effect_profile": "hydraulic",
-      "effect_summary": "商品「稻米」产量 +7.7%；自耕农满意度 -1.5%",
+      "effect_summary": "商品「稻米」产量 +5%；自耕农满意度 -1.5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -11930,7 +11933,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：砖块；解锁建筑：制砖厂；制造部门产出 +8%",
+      "effect_summary": "解锁物资：砖块；解锁建筑：制砖厂；制造部门产出 +5%；家政器皿消费 +12%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -12098,7 +12101,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "强化装备：铜制兵器；商品「铜工具」产量 +14%；制造部门产出 +10%",
+      "effect_summary": "强化装备：铜制兵器；商品「铜工具」产量 +10%；制造部门产出 +6%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -12245,7 +12248,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "丘陵·采掘产出 +20%",
+      "effect_summary": "丘陵·采掘产出 +14%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -12337,7 +12340,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "商品「植物纤维」产量 +14%；制造部门产出 +5%",
+      "effect_summary": "商品「植物纤维」产量 +10%；制造部门产出 +3%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -12459,7 +12462,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "商品「棉花」产量 +14%；制造部门产出 +6%",
+      "effect_summary": "商品「棉花」产量 +10%；制造部门产出 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -12621,7 +12624,7 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.arable_land",
-          "summary_visible": true,
+          "summary_visible": false,
           "value": 1.0
         }
       ],
@@ -12634,7 +12637,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：棉花园圃；可利用资源：种植园承载力、旱地承载力；热带雨林·农业产出 +5.9%",
+      "effect_summary": "解锁建筑：棉花园圃；探明资源：种植园承载力；热带雨林·农业产出 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -12809,7 +12812,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：药草园；可利用资源：种植园承载力；商品「药材」产量 +6%",
+      "effect_summary": "解锁建筑：药草园；探明资源：种植园承载力；商品「药材」产量 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -12943,7 +12946,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.arable_land",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         },
         {
           "attribute": "construction_and_production_access",
@@ -12993,7 +12997,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：植物纤维农圃、自给农庄；可利用资源：旱地承载力；解锁物资：谷物、蔬菜；农业部门产出 +6%",
+      "effect_summary": "解锁建筑：植物纤维农圃、自给农庄；解锁物资：谷物、蔬菜；农业部门产出 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -13130,7 +13134,7 @@
         "status": "reviewed"
       },
       "effect_profile": "tools",
-      "effect_summary": "商品「谷物」产量 +2%；农业部门产出 +9%",
+      "effect_summary": "商品「谷物」产量 +2%；农业部门产出 +5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -13263,7 +13267,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：雨养谷物田；旱地承载力耗用 -6.5%；建筑「雨养谷物田」产出 +18.5%",
+      "effect_summary": "解锁建筑：雨养谷物田；旱地承载力耗用 -6.5%；建筑「雨养谷物田」产出 +13%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -13572,7 +13576,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "解锁物资：食用油、畜牧产品；解锁建筑：游牧营地；可利用资源：牧场承载力；草地·农业产出 +6.1%",
+      "effect_summary": "解锁物资：食用油、畜牧产品；解锁建筑：游牧营地；探明资源：牧场承载力；草地·农业产出 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -13960,7 +13964,7 @@
         "status": "reviewed"
       },
       "effect_profile": "tools",
-      "effect_summary": "全国建设耗时 -8%；农业部门产出 +8.9%",
+      "effect_summary": "全国建设耗时 -8%；农业部门产出 +5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -14261,7 +14265,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：湿地稻园；沼泽·农业产出 +10%；建筑「湿地稻园」产出 +17%；沼泽·采掘产出 -5%",
+      "effect_summary": "解锁建筑：湿地稻园；沼泽·农业产出 +7%；建筑「湿地稻园」产出 +12%；沼泽·采掘产出 -5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -14619,7 +14623,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "解锁物资：木材；解锁建筑：锯木场、伐木场；木材耗用 -10%；建筑「伐木场」产出 +18%；木材管护再生 -5%",
+      "effect_summary": "解锁物资：木材；解锁建筑：锯木场、伐木场；木材耗用 -10%；建筑「伐木场」产出 +13%；木材管护再生 -5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -15086,7 +15090,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁建筑：主食厨房；商品「谷物」产量 +2%；建筑「主食厨房」产出 +20%",
+      "effect_summary": "解锁建筑：主食厨房；商品「谷物」产量 +2%；建筑「主食厨房」产出 +14%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -15267,7 +15271,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "解锁物资：羊毛；解锁建筑：羊毛棚；商品「畜牧产品」产量 +12%；牧场畜牧·寒害损失 -8%",
+      "effect_summary": "解锁物资：羊毛；解锁建筑：羊毛棚；商品「畜牧产品」产量 +8%；牧场畜牧·寒害损失 -8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -15421,7 +15425,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁建筑：家庭纺织坊；商品「衣物」产量 +11.2%；制造部门产出 +8%",
+      "effect_summary": "解锁建筑：家庭纺织坊；商品「衣物」产量 +8%；制造部门产出 +5%；服装消费 +12%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -15752,7 +15756,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「采集植物食物」产量 +5.6%",
+      "effect_summary": "商品「采集植物食物」产量 +4%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -15894,7 +15898,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：林缘轮垦谷田；建筑「林缘轮垦谷田」产出 +18%；热带雨林·农业产出 +10%；农业工人满意度 +1%",
+      "effect_summary": "解锁建筑：林缘轮垦谷田；建筑「林缘轮垦谷田」产出 +13%；热带雨林·农业产出 +7%；农业工人满意度 +1%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -16078,7 +16082,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：林下遮阴香料园；可利用资源：种植园承载力；商品「香料」贸易容量 +15%",
+      "effect_summary": "解锁建筑：林下遮阴香料园；探明资源：种植园承载力；商品「香料」贸易容量 +15%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -16209,7 +16213,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "寒冷损失 -8%；商品「羊毛」产量 +12%",
+      "effect_summary": "寒冷损失 -8%；商品「羊毛」产量 +8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -16345,7 +16349,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：酒饮；解锁建筑：酿酒坊；「主食加工」系列建筑产出 +17.4%",
+      "effect_summary": "解锁物资：酒饮；解锁建筑：酿酒坊；「主食加工」系列建筑产出 +12%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [
@@ -16487,7 +16491,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "盐滩·采掘产出 +17.2%；生鲜易腐品运输损耗 -10%",
+      "effect_summary": "盐滩·采掘产出 +12%；生鲜易腐品运输损耗 -10%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -16607,7 +16611,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.9%；农本理念强度 +8%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2%；农本理念强度 +8%；全社会家庭消费 +5%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -16714,7 +16718,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "全国建设成本 -6%；山地·采掘产出 +12%",
+      "effect_summary": "全国建设成本 -6%；山地·采掘产出 +8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -16880,7 +16884,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "绿洲·农业产出 +20%；旱灾损失 -8%",
+      "effect_summary": "绿洲·农业产出 +14%；旱灾损失 -8%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -16994,7 +16998,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "国内贸易容量 +3%",
+      "effect_summary": "国内贸易容量 +3%；住房消费 +12%",
       "era_entry_milestone_id": "tech.settled_knowledge",
       "era_id": "agrarian",
       "expected_bindings": [],
@@ -17135,7 +17139,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "商品「畜牧产品」产量 +14%；牧场承载力耗用 -10%",
+      "effect_summary": "商品「畜牧产品」产量 +10%；牧场承载力耗用 -10%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -17330,7 +17334,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "解锁物资：马匹；解锁建筑：马匹繁育营地；开放装备：战马；贸易速度 +10%；草地·农业产出 +10%；牧场承载力耗用 -6%",
+      "effect_summary": "解锁物资：马匹；解锁建筑：马匹繁育营地；开放装备：战马；贸易速度 +10%；草地·农业产出 +7%；牧场承载力耗用 -6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -17616,7 +17620,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "平原·农业产出 +18.5%；旱作作物·旱灾损失 -12%；商品「谷物」产量 +4.1%",
+      "effect_summary": "平原·农业产出 +13%；旱作作物·旱灾损失 -12%；商品「谷物」产量 +3%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -17997,7 +18001,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "热带雨林·农业产出 +8.2%；商品「香料」产量 +8%；商品「香料」运输损耗 -15%",
+      "effect_summary": "热带雨林·农业产出 +6%；商品「香料」产量 +6%；商品「香料」运输损耗 -15%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -18672,7 +18676,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "泛滥平原·农业产出 +6.6%；人口自然死亡率 -3.6%；大宗粮农运输损耗 -10%",
+      "effect_summary": "泛滥平原·农业产出 +5%；人口自然死亡率 -3.6%；大宗粮农运输损耗 -10%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -18858,7 +18862,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「谷物」产量 +4.9%",
+      "effect_summary": "商品「谷物」产量 +3%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -18969,7 +18973,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「谷物」产量 +3.3%；泛滥平原·农业产出 +6.6%",
+      "effect_summary": "商品「谷物」产量 +2%；泛滥平原·农业产出 +5%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -19144,7 +19148,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "泛滥平原·农业产出 +6.6%；商品「谷物」产量 +2.2%",
+      "effect_summary": "泛滥平原·农业产出 +5%；商品「谷物」产量 +2%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -19315,7 +19319,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「谷物」产量 +3.2%",
+      "effect_summary": "商品「谷物」产量 +2%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -19468,7 +19472,7 @@
         "status": "reviewed"
       },
       "effect_profile": "hydraulic",
-      "effect_summary": "水田作物·洪灾损失 -10%；商品「稻米」产量 +13.9%",
+      "effect_summary": "水田作物·洪灾损失 -10%；商品「稻米」产量 +10%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -19648,7 +19652,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.paddy_land",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         }
       ],
       "cost_points": 11000.0,
@@ -19660,7 +19665,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "可利用资源：水田承载力；商品「稻米」产量 +8.7%；水田承载力耗用 -10%；农本理念强度 +15%",
+      "effect_summary": "商品「稻米」产量 +6%；水田承载力耗用 -10%；农本理念强度 +15%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -19817,7 +19822,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "旱作作物·寒害损失 -10%；「主食加工」系列建筑产出 +17.4%；大宗粮农运输损耗 -8%",
+      "effect_summary": "旱作作物·寒害损失 -10%；「主食加工」系列建筑产出 +12%；大宗粮农运输损耗 -8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -20019,7 +20024,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：冷凉高地块茎田；高原·农业产出 +21.4%；山地·农业产出 +40%",
+      "effect_summary": "解锁建筑：冷凉高地块茎田；高原·农业产出 +15%；山地·农业产出 +28%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -20210,7 +20215,7 @@
         "status": "reviewed"
       },
       "effect_profile": "manufacturing",
-      "effect_summary": "「织布」系列建筑产出 +15%；商品「布料」产量 +8%",
+      "effect_summary": "「织布」系列建筑产出 +10%；商品「布料」产量 +6%；服装消费 +15%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -20382,7 +20387,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "商品「畜牧产品」产量 +10%；人口自然死亡率 -3%",
+      "effect_summary": "商品「畜牧产品」产量 +7%；人口自然死亡率 -3%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -20538,7 +20543,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：皮革；解锁建筑：制革工坊；制造部门产出 +19.2%",
+      "effect_summary": "解锁物资：皮革；解锁建筑：制革工坊；制造部门产出 +12%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -20953,7 +20958,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "商品「谷物」产量 +2.6%；商品「熟制主食」产量 +20.2%",
+      "effect_summary": "商品「谷物」产量 +2%；商品「熟制主食」产量 +14%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -21105,7 +21110,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：玻璃；解锁建筑：玻璃窑；制造部门产出 +17.1%；商品「原石」产量 +6%；商品「日用器皿」产量 +6%；易碎与精密品运输损耗 -6%",
+      "effect_summary": "解锁物资：玻璃；解锁建筑：玻璃窑；制造部门产出 +10%；商品「原石」产量 +4%；商品「日用器皿」产量 +4%；易碎与精密品运输损耗 -6%；日用百货消费 +12%；奢侈品消费 +12%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -21334,7 +21339,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "国内贸易容量 +12%；贸易速度 +6%",
+      "effect_summary": "国内贸易容量 +12%；贸易速度 +6%；全社会家庭消费 +6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -21655,7 +21660,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "山地·采掘产出 +12%；商品「铜矿石」产量 +12%；铜矿耗用 -10%",
+      "effect_summary": "山地·采掘产出 +8%；商品「铜矿石」产量 +8%；铜矿耗用 -10%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -21855,7 +21860,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁建筑：土法炼铜炉；「采铜」系列建筑产出 +20%；建筑「地表铜矿采集场」产出 -3%",
+      "effect_summary": "解锁建筑：土法炼铜炉；「采铜」系列建筑产出 +14%；建筑「地表铜矿采集场」产出 -3%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -22016,7 +22021,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "「制盐」系列建筑产出 +20%；商品「食盐」产量 +8%",
+      "effect_summary": "「制盐」系列建筑产出 +14%；商品「食盐」产量 +6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -22354,7 +22359,7 @@
         "status": "reviewed"
       },
       "effect_profile": "construction",
-      "effect_summary": "解锁建筑：黏土坑、石砌城墙；全国建设成本 -8%；全国建设耗时 -8%；商品「原石」产量 +8%",
+      "effect_summary": "解锁建筑：黏土坑、石砌城墙；全国建设成本 -8%；全国建设耗时 -8%；商品「原石」产量 +6%；住房消费 +15%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -22586,7 +22591,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "商品「铜工具」产量 +6%；商品「黄金」产量 +6%",
+      "effect_summary": "商品「铜工具」产量 +4%；商品「黄金」产量 +4%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -22774,7 +22779,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "国内贸易容量 +14%；贸易速度 +8%",
+      "effect_summary": "国内贸易容量 +14%；贸易速度 +8%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -22968,7 +22973,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁物资：珠宝；解锁建筑：金银器工坊；国内贸易容量 +16%；贸易速度 +8%",
+      "effect_summary": "解锁物资：珠宝；解锁建筑：金银器工坊；国内贸易容量 +16%；贸易速度 +8%；全社会家庭消费 +6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -23179,7 +23184,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场、运输枢纽；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；行政区辐射范围 +3.5 平原格；贸易运输损耗 -6%",
+      "effect_summary": "解锁物资：建筑构件；解锁建筑：石作工场、运输枢纽；国内贸易容量 +16%；贸易速度 +15%；全国建设耗时 -6%；行政区辐射范围 +3.5 平原格；贸易运输损耗 -6%；出行交通消费 +15%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -23823,7 +23828,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "「研究机构」系列建筑产出 +14%；科学领域研究效率 +10%；商品「科技值」产量 +8%",
+      "effect_summary": "「研究机构」系列建筑产出 +14%；科学领域研究效率 +10%；商品「科技值」产量 +6%；教育文化消费 +18%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -24351,7 +24356,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "「造纸」系列建筑产出 +13.6%；商品「纸张」产量 +8%",
+      "effect_summary": "「造纸」系列建筑产出 +10%；商品「纸张」产量 +6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -24730,7 +24735,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "商品「药材」产量 +6%",
+      "effect_summary": "商品「药材」产量 +4%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -24848,7 +24853,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "农业部门产出 +4%；商品「谷物」产量 +1.8%",
+      "effect_summary": "农业部门产出 +2%；商品「谷物」产量 +2%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -25021,7 +25026,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：佃作水田；建筑「佃作水田」产出 +16%；佃农满意度 +1%",
+      "effect_summary": "解锁建筑：佃作水田；建筑「佃作水田」产出 +11%；佃农满意度 +1%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -25218,7 +25223,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：铁矿；「采铁」系列建筑产出 +12%；工程领域研究效率 +8%",
+      "effect_summary": "探明资源：铁矿；「采铁」系列建筑产出 +8%；工程领域研究效率 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -25342,7 +25347,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "「采铁」系列建筑产出 +20%",
+      "effect_summary": "「采铁」系列建筑产出 +14%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -25616,7 +25621,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "开放装备：铁兵器；解锁物资：铁矿石、铁钢兵器、金属工具、锻铁；解锁建筑：兵器坊、块炼炉、地表铁矿采集场、铁制工具工坊；「采铁」系列建筑产出 +20%；「金属工具制造」系列建筑产出 +11.8%",
+      "effect_summary": "开放装备：铁兵器；解锁物资：铁矿石、铁钢兵器、金属工具、锻铁；解锁建筑：兵器坊、块炼炉、地表铁矿采集场、铁制工具工坊；「采铁」系列建筑产出 +14%；「金属工具制造」系列建筑产出 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -25849,7 +25854,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "可利用资源：煤炭",
+      "effect_summary": "探明资源：煤炭",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [
@@ -26305,7 +26310,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；国内贸易容量 +8%；建筑「书记学校」产出 +12.5%；行政区上限 +2；行政区辐射范围 +3.5 平原格",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2%；国内贸易容量 +8%；建筑「书记学校」产出 +9%；行政区上限 +2；行政区辐射范围 +3.5 平原格",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -26448,7 +26453,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "强化装备：战马；闪击参数 +10%；商品「马匹」产量 +8%",
+      "effect_summary": "强化装备：战马；闪击参数 +10%；商品「马匹」产量 +6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -27090,7 +27095,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "建筑「冷凉高地块茎田」产出 +28.5%",
+      "effect_summary": "建筑「冷凉高地块茎田」产出 +20%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -27188,7 +27193,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "绿洲·制造产出 +14%；工匠坊主满意度 +1.25%；商品「衣物」产量 +7.5%",
+      "effect_summary": "绿洲·制造产出 +10%；工匠坊主满意度 +1.25%；商品「衣物」产量 +5%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -27330,7 +27335,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "高原·采掘产出 +23.3%；高原·农业产出 -2.6%",
+      "effect_summary": "高原·采掘产出 +16%；高原·农业产出 -2.6%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -27437,7 +27442,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "丘陵·农业产出 +20%；丘陵·采掘产出 -5.8%",
+      "effect_summary": "丘陵·农业产出 +14%；丘陵·采掘产出 -5.8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -27568,7 +27573,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "温带草原·采掘产出 +10%；温带草原·农业产出 -4.1%；部队速度 +4%",
+      "effect_summary": "温带草原·采掘产出 +7%；温带草原·农业产出 -4.1%；部队速度 +4%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
       "expected_bindings": [],
@@ -28059,7 +28064,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "「造纸」系列建筑产出 +13.6%；商品「纸张」产量 +8%",
+      "effect_summary": "「造纸」系列建筑产出 +10%；商品「纸张」产量 +6%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -28660,7 +28665,7 @@
         "status": "reviewed"
       },
       "effect_profile": "foraging",
-      "effect_summary": "木材管护再生 +18%；木材耗用 -10%；商品「木材」产量 +6%",
+      "effect_summary": "木材管护再生 +18%；木材耗用 -10%；商品「木材」产量 +4%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -28823,7 +28828,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "商品「畜牧产品」产量 +3.5%",
+      "effect_summary": "商品「畜牧产品」产量 +2%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -29005,7 +29010,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "解锁建筑：水力锯木场；制造部门产出 +12%；采掘部门产出 +8%；全社会生产投入 -4%",
+      "effect_summary": "解锁建筑：水力锯木场；制造部门产出 +7%；采掘部门产出 +5%；全社会生产投入 -4%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -29172,7 +29177,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "制造部门产出 +10%；全国建设成本 -5%",
+      "effect_summary": "制造部门产出 +6%；全国建设成本 -5%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -29405,7 +29410,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "解锁物资：家具；解锁建筑：家具行会工坊、裁缝铺；制造部门产出 +12%；工匠坊主满意度 +1.2%",
+      "effect_summary": "解锁物资：家具；解锁建筑：家具行会工坊、裁缝铺；制造部门产出 +7%；工匠坊主满意度 +1.2%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -29629,7 +29634,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "解锁建筑：高炉厂；采掘部门产出 +8%",
+      "effect_summary": "解锁建筑：高炉厂；采掘部门产出 +5%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -29820,7 +29825,7 @@
         "status": "reviewed"
       },
       "effect_profile": "metallurgy",
-      "effect_summary": "丘陵·制造产出 +16.8%；商品「铁钢兵器」产量 +6%",
+      "effect_summary": "丘陵·制造产出 +12%；商品「铁钢兵器」产量 +4%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -30046,7 +30051,7 @@
         "status": "reviewed"
       },
       "effect_profile": "chemistry",
-      "effect_summary": "解锁物资：军用发射药、硫磺；解锁建筑：火药坊、硫矿；可利用资源：硫磺矿；采掘部门产出 +4.3%",
+      "effect_summary": "解锁物资：军用发射药、硫磺；解锁建筑：火药坊、硫矿；探明资源：硫磺矿；采掘部门产出 +3%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -30404,7 +30409,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "解锁物资：华服；解锁建筑：宫廷裁缝坊；商品「衣物」产量 +20.5%；「织布」系列建筑产出 +13.2%；商品「家具」产量 +6%",
+      "effect_summary": "解锁物资：华服；解锁建筑：宫廷裁缝坊；商品「衣物」产量 +14%；「织布」系列建筑产出 +9%；商品「家具」产量 +4%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -30966,7 +30971,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "研究成本 -8%；商品「典籍印刷品」产量 +8%",
+      "effect_summary": "研究成本 -8%；商品「典籍印刷品」产量 +6%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -31177,7 +31182,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "解锁建筑：特许大学；「研究机构」系列建筑产出 +16%；科学领域研究效率 +12%；社会领域研究效率 +10%",
+      "effect_summary": "解锁建筑：特许大学；「研究机构」系列建筑产出 +16%；科学领域研究效率 +12%；社会领域研究效率 +10%；教育文化消费 +22%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -31383,7 +31388,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "研究成本 -14%；研究机构产出 +12%",
+      "effect_summary": "研究成本 -14%；研究机构产出 +12%；信息通信消费 +20%；休闲娱乐消费 +15%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -31987,7 +31992,7 @@
         "status": "reviewed"
       },
       "effect_profile": "hydraulic",
-      "effect_summary": "人口自然死亡率 -3.6%；商品「建筑构件」产量 +6%",
+      "effect_summary": "人口自然死亡率 -3.6%；商品「建筑构件」产量 +4%；卫生清洁消费 +20%；住房消费 +12%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -32208,7 +32213,7 @@
         "status": "reviewed"
       },
       "effect_profile": "health",
-      "effect_summary": "解锁物资：清洁用品；解锁建筑：制皂工坊；人口自然死亡率 -3.6%；产业工人满意度 +1.2%",
+      "effect_summary": "解锁物资：清洁用品；解锁建筑：制皂工坊；人口自然死亡率 -3.6%；产业工人满意度 +1.2%；卫生清洁消费 +20%；医疗健康消费 +18%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -32857,7 +32862,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "解锁建筑：军需仓库；商品「熟制主食」产量 +4.9%；「主食加工」系列建筑产出 +8.4%；人口自然死亡率 -2.9%；大宗粮农运输损耗 -10%",
+      "effect_summary": "解锁建筑：军需仓库；商品「熟制主食」产量 +3%；「主食加工」系列建筑产出 +6%；人口自然死亡率 -2.9%；大宗粮农运输损耗 -10%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -33049,7 +33054,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "煤炭耗用 -8%；采掘部门产出 +7%",
+      "effect_summary": "煤炭耗用 -8%；采掘部门产出 +4%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -33242,7 +33247,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁建筑：煤矿；采掘部门产出 +12%；煤炭耗用 -8%",
+      "effect_summary": "解锁建筑：煤矿；采掘部门产出 +7%；煤炭耗用 -8%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -33472,7 +33477,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "山地·采掘产出 +7.5%",
+      "effect_summary": "山地·采掘产出 +5%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -33654,7 +33659,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "采掘部门产出 +5%",
+      "effect_summary": "采掘部门产出 +3%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -33963,7 +33968,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "商品「稻米」产量 +12.1%；三角洲·农业产出 +23.4%",
+      "effect_summary": "商品「稻米」产量 +8%；三角洲·农业产出 +16%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -34130,7 +34135,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "国内贸易容量 +15%；贸易速度 +12%",
+      "effect_summary": "国内贸易容量 +15%；贸易速度 +12%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -34317,7 +34322,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；贸易速度 +6%；本土行军 +33.8%；行政区上限 +3；行政区辐射范围 +6 平原格",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2%；贸易速度 +6%；本土行军 +33.8%；行政区上限 +3；行政区辐射范围 +6 平原格",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -34665,7 +34670,7 @@
         "status": "reviewed"
       },
       "effect_profile": "livestock",
-      "effect_summary": "解锁建筑：养马场；建筑「马匹繁育营地」产出 +15%；部队速度 +5%；草地·农业产出 +8.6%",
+      "effect_summary": "解锁建筑：养马场；建筑「马匹繁育营地」产出 +10%；部队速度 +5%；草地·农业产出 +6%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -34992,7 +34997,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "解锁建筑：军团营寨、区域供应站；补给消耗 -30%；背水一战参数 +8%；商品「弓箭」产量 +8%",
+      "effect_summary": "解锁建筑：军团营寨、区域供应站；补给消耗 -30%；背水一战参数 +8%；商品「弓箭」产量 +6%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [
@@ -35545,7 +35550,7 @@
         "status": "reviewed"
       },
       "effect_profile": "hydraulic",
-      "effect_summary": "山地·农业产出 +40%",
+      "effect_summary": "山地·农业产出 +28%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -35694,7 +35699,7 @@
         "status": "reviewed"
       },
       "effect_profile": "power",
-      "effect_summary": "平原·制造产出 +14.3%",
+      "effect_summary": "平原·制造产出 +10%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -35978,7 +35983,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "旱地承载力耗用 -4%；建筑「林缘轮垦谷田」产出 +12.5%；温带森林·农业产出 +12.5%",
+      "effect_summary": "旱地承载力耗用 -4%；建筑「林缘轮垦谷田」产出 +9%；温带森林·农业产出 +9%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36106,7 +36111,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "丘陵·农业产出 +20%；高原·农业产出 +2.6%",
+      "effect_summary": "丘陵·农业产出 +14%；高原·农业产出 +2%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36226,7 +36231,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "丘陵·采掘产出 +22.1%",
+      "effect_summary": "丘陵·采掘产出 +15%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36331,7 +36336,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "丘陵·采掘产出 +12%；温带森林·制造产出 +15.5%",
+      "effect_summary": "丘陵·采掘产出 +8%；温带森林·制造产出 +11%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36447,7 +36452,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "铁矿耗用 -10%；采掘部门产出 +10%",
+      "effect_summary": "铁矿耗用 -10%；采掘部门产出 +6%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36563,7 +36568,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "商品「马匹」贸易容量 +8%；商品「羊毛」贸易速度 +6.5%；建筑「养马场」产出 +10%",
+      "effect_summary": "商品「马匹」贸易容量 +8%；商品「羊毛」贸易速度 +6.5%；建筑「养马场」产出 +7%",
       "era_entry_milestone_id": "tech.kingdom_administration",
       "era_id": "empire",
       "expected_bindings": [],
@@ -36842,7 +36847,7 @@
         "status": "reviewed"
       },
       "effect_profile": "observation",
-      "effect_summary": "科学领域研究效率 +8%；采掘部门产出 +6%",
+      "effect_summary": "科学领域研究效率 +8%；采掘部门产出 +4%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -36968,7 +36973,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "热带雨林·农业产出 +8%",
+      "effect_summary": "热带雨林·农业产出 +6%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -37097,7 +37102,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "解锁物资：橡胶；解锁建筑：野生割胶营地；制造部门产出 +8%；国内贸易容量 +8%；织物与纸品运输损耗 -10%",
+      "effect_summary": "解锁物资：橡胶；解锁建筑：野生割胶营地；制造部门产出 +5%；国内贸易容量 +8%；织物与纸品运输损耗 -10%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -37256,7 +37261,7 @@
         "status": "reviewed"
       },
       "effect_profile": "craft",
-      "effect_summary": "可利用资源：种植园承载力；热带雨林·农业产出 +8.2%；商品「橡胶」产量 +8%",
+      "effect_summary": "探明资源：种植园承载力；热带雨林·农业产出 +6%；商品「橡胶」产量 +6%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -37553,7 +37558,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "研究成本 -12%；知识部门产出 +12%；商品「纸张」产量 +8%",
+      "effect_summary": "研究成本 -12%；知识部门产出 +12%；商品「纸张」产量 +6%；信息通信消费 +18%；教育文化消费 +18%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -38011,7 +38016,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "采掘部门产出 +12%；全社会自然资源耗用 -8%",
+      "effect_summary": "采掘部门产出 +7%；全社会自然资源耗用 -8%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -38171,7 +38176,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "全社会生产投入 -5%；国内贸易容量 +12%",
+      "effect_summary": "全社会生产投入 -5%；国内贸易容量 +12%；奢侈品消费 +18%；身份象征品消费 +18%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -38850,7 +38855,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "开启航道：深海运输走廊；商品「远洋船舶」产量 +26.5%",
+      "effect_summary": "开启航道：深海运输走廊；商品「远洋船舶」产量 +19%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -39373,7 +39378,7 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.plantation_land",
-          "summary_visible": true,
+          "summary_visible": false,
           "value": 1.0
         }
       ],
@@ -39386,7 +39391,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "解锁建筑：药材种植园；可利用资源：种植园承载力；国内贸易容量 +8%",
+      "effect_summary": "解锁建筑：药材种植园；国内贸易容量 +8%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -39778,7 +39783,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁建筑：金矿；裂谷·采掘产出 +40%；荒原·采掘产出 +31.1%",
+      "effect_summary": "解锁建筑：金矿；裂谷·采掘产出 +28%；荒原·采掘产出 +22%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -39942,7 +39947,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "盐滩·采掘产出 +22.8%；沙漠·采掘产出 +16%；商品「铜矿石」产量 +8%",
+      "effect_summary": "盐滩·采掘产出 +16%；沙漠·采掘产出 +11%；商品「铜矿石」产量 +6%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -40287,7 +40292,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "国内贸易容量 +20%；贸易速度 +12%",
+      "effect_summary": "国内贸易容量 +20%；贸易速度 +12%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -40531,7 +40536,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "解锁建筑：橡胶种植园；农业部门产出 +4%",
+      "effect_summary": "解锁建筑：橡胶种植园；农业部门产出 +2%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -40776,7 +40781,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁建筑：远洋渔场；建筑「远洋渔场」产出 +21.5%",
+      "effect_summary": "解锁建筑：远洋渔场；建筑「远洋渔场」产出 +15%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [
@@ -41446,7 +41451,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +18.3%；商品「植物纤维」产量 +8%",
+      "effect_summary": "社会领域研究效率 +18.3%；商品「植物纤维」产量 +6%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -41876,7 +41881,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "商品「衣物」产量 +5.6%",
+      "effect_summary": "商品「衣物」产量 +4%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -42022,7 +42027,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；国内贸易容量 +12%；贸易理念点 +8%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2%；国内贸易容量 +12%；贸易理念点 +8%；全社会家庭消费 +10%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -42657,7 +42662,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "商品「军用发射药」产量 +8%；商品「军用发射药」运输损耗 -25%",
+      "effect_summary": "商品「军用发射药」产量 +6%；商品「军用发射药」运输损耗 -25%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -42774,7 +42779,7 @@
         "status": "reviewed"
       },
       "effect_profile": "military",
-      "effect_summary": "商品「硫磺」产量 +12%；商品「军用发射药」产量 +10%",
+      "effect_summary": "商品「硫磺」产量 +8%；商品「军用发射药」产量 +7%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -42914,7 +42919,7 @@
         "status": "reviewed"
       },
       "effect_profile": "tools",
-      "effect_summary": "「金属工具制造」系列建筑产出 +12%；全国建设成本 -6%",
+      "effect_summary": "「金属工具制造」系列建筑产出 +8%；全国建设成本 -6%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -43256,7 +43261,7 @@
         "status": "reviewed"
       },
       "effect_profile": "crop",
-      "effect_summary": "热带雨林·制造产出 +40%",
+      "effect_summary": "热带雨林·制造产出 +28%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -43398,7 +43403,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "热带稀树草原·农业产出 +13%；热带稀树草原·制造产出 -5.5%",
+      "effect_summary": "热带稀树草原·农业产出 +9%；热带稀树草原·制造产出 -5.5%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],
@@ -44835,7 +44840,7 @@
         "status": "reviewed"
       },
       "effect_profile": "health",
-      "effect_summary": "社会领域研究效率 +7.3%；人口自然死亡率 -4.3%；产业工人满意度 +1.5%",
+      "effect_summary": "社会领域研究效率 +7.3%；人口自然死亡率 -4.3%；产业工人满意度 +1.5%；医疗健康消费 +22%；卫生清洁消费 +18%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [],
@@ -45814,7 +45819,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "解锁建筑：博学学会；农业领域研究效率 +8%；研究机构产出 +12%",
+      "effect_summary": "解锁建筑：博学学会；农业领域研究效率 +8%；研究机构产出 +12%；教育文化消费 +20%；休闲娱乐消费 +18%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [
@@ -46358,7 +46363,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +9.2%",
+      "effect_summary": "社会领域研究效率 +9.2%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [],
@@ -47897,7 +47902,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "商人税负容忍度 +17.5%；商人满意度 +1.25%",
+      "effect_summary": "商人税负容忍度 +17.5%；商人满意度 +1.25%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [],
@@ -48067,7 +48072,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；知识部门产出 +14.2%；学识理念强度 +8%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；知识部门产出 +14.2%；学识理念强度 +8%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [],
@@ -49079,7 +49084,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "国内贸易容量 +22%；贸易速度 +14%；织物与纸品运输损耗 -8%",
+      "effect_summary": "国内贸易容量 +22%；贸易速度 +14%；织物与纸品运输损耗 -8%；奢侈品消费 +20%；身份象征品消费 +20%",
       "era_entry_milestone_id": "tech.global_exchange",
       "era_id": "enlightenment",
       "expected_bindings": [],
@@ -50184,7 +50189,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "解锁建筑：蒸汽航运船坞；制造部门产出 +20%；采掘部门产出 +14%；商品「蒸汽机」产量 +15%",
+      "effect_summary": "解锁建筑：蒸汽航运船坞；制造部门产出 +20%；采掘部门产出 +14%；商品「蒸汽机」产量 +15%；家用能源消费 +22%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -50675,7 +50680,7 @@
         "status": "reviewed"
       },
       "effect_profile": "materials",
-      "effect_summary": "解锁建筑：建筑构件厂；全国建设耗时 -14%；全国建设成本 -10%；制造部门产出 +5%；商品「混凝土」产量 +18%",
+      "effect_summary": "解锁建筑：建筑构件厂；全国建设耗时 -14%；全国建设成本 -10%；制造部门产出 +5%；商品「混凝土」产量 +18%；住房消费 +25%；耐用消费品消费 +20%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -51438,7 +51443,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "解锁物资：铁路设备；解锁建筑：铁路设备厂；国内贸易容量 +35%；贸易速度 +30%；采掘部门产出 +10%；贸易运输损耗 -8%；耐久大宗矿材运输损耗 -10%",
+      "effect_summary": "解锁物资：铁路设备；解锁建筑：铁路设备厂；国内贸易容量 +35%；贸易速度 +30%；采掘部门产出 +10%；贸易运输损耗 -8%；耐久大宗矿材运输损耗 -10%；出行交通消费 +28%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -51748,7 +51753,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.sulfur",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         },
         {
           "attribute": "production_access",
@@ -51786,7 +51792,7 @@
         "status": "reviewed"
       },
       "effect_profile": "chemistry",
-      "effect_summary": "解锁物资：工业化学品；解锁建筑：玻璃厂、化学工场、深井盐矿、现代炸药厂；可利用资源：硫磺矿；制造部门产出 +14%；商品「清洁用品」产量 +6%；液体与危化品运输损耗 -12%",
+      "effect_summary": "解锁物资：工业化学品；解锁建筑：玻璃厂、化学工场、深井盐矿、现代炸药厂；制造部门产出 +14%；商品「清洁用品」产量 +6%；液体与危化品运输损耗 -12%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -52097,7 +52103,7 @@
         "status": "reviewed"
       },
       "effect_profile": "manufacturing",
-      "effect_summary": "解锁建筑：制衣厂、蒸汽纺织厂；「织布」系列建筑产出 +18%；商品「煤炭」生产投入 -6%；商品「植物纤维」产量 +6%",
+      "effect_summary": "解锁建筑：制衣厂、蒸汽纺织厂；「织布」系列建筑产出 +18%；商品「煤炭」生产投入 -6%；商品「植物纤维」产量 +6%；服装消费 +22%；日用百货消费 +18%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -52910,7 +52916,7 @@
         "status": "reviewed"
       },
       "effect_profile": "knowledge",
-      "effect_summary": "解锁建筑：造纸厂、机械印刷厂；「造纸」系列建筑产出 +24.9%",
+      "effect_summary": "解锁建筑：造纸厂、机械印刷厂；「造纸」系列建筑产出 +24.9%；信息通信消费 +22%；休闲娱乐消费 +20%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [
@@ -54175,7 +54181,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "制造部门产出 +5.5%；产业工人满意度 +1.8%；商品「衣物」产量 +7.5%",
+      "effect_summary": "制造部门产出 +5.5%；产业工人满意度 +1.8%；商品「衣物」产量 +7.5%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [],
@@ -55217,7 +55223,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "贸易理念点 +20%；商贸理念强度 +15%",
+      "effect_summary": "贸易理念点 +20%；商贸理念强度 +15%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [],
@@ -55537,7 +55543,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；制造部门产出 +8.2%；工造理念强度 +10%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +3.2%；制造部门产出 +8.2%；工造理念强度 +10%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.enlightenment_institutions",
       "era_id": "steam",
       "expected_bindings": [],
@@ -59188,7 +59194,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "解锁建筑：工业研究实验室；研究机构产出 +20%；知识部门产出 +15%",
+      "effect_summary": "解锁建筑：工业研究实验室；研究机构产出 +20%；知识部门产出 +15%；教育文化消费 +25%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [
@@ -59409,7 +59415,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "解锁物资：油气；解锁建筑：油田；可利用资源：石油；「石油开采」系列建筑产出 +22.5%",
+      "effect_summary": "解锁物资：油气；解锁建筑：油田；探明资源：石油；「石油开采」系列建筑产出 +22.5%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [
@@ -59788,7 +59794,7 @@
         "status": "reviewed"
       },
       "effect_profile": "health",
-      "effect_summary": "解锁物资：药品；解锁建筑：制药厂；人口自然死亡率 -4.3%；产业工人满意度 +1.2%",
+      "effect_summary": "解锁物资：药品；解锁建筑：制药厂；人口自然死亡率 -4.3%；产业工人满意度 +1.2%；医疗健康消费 +28%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [
@@ -60382,7 +60388,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "解锁物资：电气设备；解锁建筑：电气设备厂、电弧炉炼钢厂；制造部门产出 +18%；全社会经济产出 +8%",
+      "effect_summary": "解锁物资：电气设备；解锁建筑：电气设备厂、电弧炉炼钢厂；制造部门产出 +18%；全社会经济产出 +8%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [
@@ -60844,7 +60850,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "解锁物资：汽车、动力引擎；解锁建筑：汽车厂、发动机厂；贸易速度 +22%；国内贸易容量 +20%；制造部门产出 +12%",
+      "effect_summary": "解锁物资：汽车、动力引擎；解锁建筑：汽车厂、发动机厂；贸易速度 +22%；国内贸易容量 +20%；制造部门产出 +12%；出行交通消费 +30%；耐用消费品消费 +25%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [
@@ -61086,7 +61092,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "贸易速度 +12%；科学领域研究效率 +12%",
+      "effect_summary": "贸易速度 +12%；科学领域研究效率 +12%；信息通信消费 +28%；休闲娱乐消费 +28%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [],
@@ -61247,7 +61253,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "能源部门产出 +22%；制造部门产出 +14%；全社会生产投入 -5%",
+      "effect_summary": "能源部门产出 +22%；制造部门产出 +14%；全社会生产投入 -5%；家用能源消费 +30%；耐用消费品消费 +25%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [],
@@ -61790,7 +61796,7 @@
         "status": "reviewed"
       },
       "effect_profile": "manufacturing",
-      "effect_summary": "制造部门产出 +22%；全社会生产投入 -8%；全国建设成本 -8%",
+      "effect_summary": "制造部门产出 +22%；全社会生产投入 -8%；全国建设成本 -8%；日用百货消费 +25%；家政器皿消费 +22%；服装消费 +20%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [],
@@ -63653,7 +63659,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "国内贸易容量 +18%；全国建设成本 -8%；商贸理念强度 +12%",
+      "effect_summary": "国内贸易容量 +18%；全国建设成本 -8%；商贸理念强度 +12%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [],
@@ -63982,7 +63988,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；能源部门产出 +13.6%；热害损失 -6.5%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；能源部门产出 +13.6%；热害损失 -6.5%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.industrialization",
       "era_id": "electrical",
       "expected_bindings": [],
@@ -66450,7 +66456,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "可利用资源：铝土矿、稀土；采掘部门产出 +6.4%",
+      "effect_summary": "探明资源：铝土矿、稀土；采掘部门产出 +6.4%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -67496,7 +67502,7 @@
         "status": "reviewed"
       },
       "effect_profile": "health",
-      "effect_summary": "社会领域研究效率 +7.3%；人口自然死亡率 -3.6%；产业工人满意度 +2%；采掘工人满意度 +1.5%；商品「药品」产量 +8%",
+      "effect_summary": "社会领域研究效率 +7.3%；人口自然死亡率 -3.6%；产业工人满意度 +2%；采掘工人满意度 +1.5%；商品「药品」产量 +8%；医疗健康消费 +32%；卫生清洁消费 +25%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [],
@@ -67725,7 +67731,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "国内贸易容量 +32%；贸易速度 +24%；商品「纸张」产量 +8%；贸易运输损耗 -6%",
+      "effect_summary": "国内贸易容量 +32%；贸易速度 +24%；商品「纸张」产量 +8%；贸易运输损耗 -6%；全社会家庭消费 +10%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [],
@@ -68120,7 +68126,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "贸易运输损耗 -10%；耐久制成品运输损耗 -12%；织物与纸品运输损耗 -10%；耐久大宗矿材运输损耗 -8%",
+      "effect_summary": "贸易运输损耗 -10%；耐久制成品运输损耗 -12%；织物与纸品运输损耗 -10%；耐久大宗矿材运输损耗 -8%；出行交通消费 +28%；身份象征品消费 +25%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [],
@@ -68942,7 +68948,7 @@
         "status": "reviewed"
       },
       "effect_profile": "chemistry",
-      "effect_summary": "解锁物资：家用电器、塑料；解锁建筑：家用电器厂、塑料厂；商品「电气设备」产量 +8%；大宗粮农运输损耗 -8%",
+      "effect_summary": "解锁物资：家用电器、塑料；解锁建筑：家用电器厂、塑料厂；商品「电气设备」产量 +8%；大宗粮农运输损耗 -8%；日用百货消费 +28%；家政器皿消费 +25%；耐用消费品消费 +28%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -70256,7 +70262,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "解锁建筑：核电站；能源部门产出 +28%；全社会生产投入 -5%；商品「电气设备」产量 +8%",
+      "effect_summary": "解锁建筑：核电站；能源部门产出 +28%；全社会生产投入 -5%；商品「电气设备」产量 +8%；家用能源消费 +35%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -70580,7 +70586,7 @@
         "status": "reviewed"
       },
       "effect_profile": "chemistry",
-      "effect_summary": "解锁物资：防弹护具、合成纤维；解锁建筑：防弹护具厂、合成纤维厂、合成纤维织造厂；开放装备：防弹护甲；「织布」系列建筑产出 +18%；制造部门产出 +12%",
+      "effect_summary": "解锁物资：防弹护具、合成纤维；解锁建筑：防弹护具厂、合成纤维厂、合成纤维织造厂；开放装备：防弹护甲；「织布」系列建筑产出 +18%；制造部门产出 +12%；服装消费 +28%；奢侈品消费 +25%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [
@@ -71204,7 +71210,7 @@
         "status": "reviewed"
       },
       "effect_profile": "institution",
-      "effect_summary": "全社会家庭消费 +8%",
+      "effect_summary": "全社会家庭消费 +16%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [],
@@ -71559,7 +71565,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；能源部门产出 +10.8%；全国部队防御 +9%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；能源部门产出 +10.8%；全国部队防御 +9%；全社会家庭消费 +14%",
       "era_entry_milestone_id": "tech.electrical_society",
       "era_id": "atomic",
       "expected_bindings": [],
@@ -72755,7 +72761,7 @@
         "status": "reviewed"
       },
       "effect_profile": "automation",
-      "effect_summary": "解锁物资：计算机；解锁建筑：计算机厂",
+      "effect_summary": "解锁物资：计算机；解锁建筑：计算机厂；耐用消费品消费 +32%；教育文化消费 +30%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [
@@ -73129,7 +73135,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +9.2%",
+      "effect_summary": "社会领域研究效率 +9.2%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -73779,7 +73785,7 @@
         "status": "reviewed"
       },
       "effect_profile": "automation",
-      "effect_summary": "知识部门产出 +20%；贸易速度 +20%；科学领域研究效率 +18%；商品「通信与广播设备」产量 +8%",
+      "effect_summary": "知识部门产出 +20%；贸易速度 +20%；科学领域研究效率 +18%；商品「通信与广播设备」产量 +8%；信息通信消费 +38%；休闲娱乐消费 +32%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -74434,7 +74440,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "农业领域研究效率 +8%",
+      "effect_summary": "农业领域研究效率 +8%；医疗健康消费 +35%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -74803,7 +74809,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "国内贸易容量 +24%；全社会经济产出 +10%；全社会生产投入 -6%；商品「工业机械」产量 +8%",
+      "effect_summary": "国内贸易容量 +24%；全社会经济产出 +10%；全社会生产投入 -6%；商品「工业机械」产量 +8%；出行交通消费 +28%；奢侈品消费 +28%；身份象征品消费 +28%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -75043,7 +75049,7 @@
         "status": "reviewed"
       },
       "effect_profile": "trade",
-      "effect_summary": "国内贸易容量 +20%",
+      "effect_summary": "国内贸易容量 +20%；全社会家庭消费 +16%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -76110,7 +76116,8 @@
           "operation": "unlock",
           "status": "existing_binding",
           "subject": "resource.rare_earth",
-          "value": 1.0
+          "value": 1.0,
+          "summary_visible": false
         },
         {
           "attribute": "construction_and_production_access",
@@ -76148,7 +76155,7 @@
         "status": "reviewed"
       },
       "effect_profile": "resource",
-      "effect_summary": "可利用资源：稀土；采掘部门产出 +8.8%",
+      "effect_summary": "采掘部门产出 +8.8%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [
@@ -77494,7 +77501,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；知识部门产出 +21.1%；理念候选数量 +1",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；知识部门产出 +21.1%；理念候选数量 +1；全社会家庭消费 +14%",
       "era_entry_milestone_id": "tech.atomic_modernity",
       "era_id": "information",
       "expected_bindings": [],
@@ -79835,7 +79842,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "商品「家用电器」产量 +6%；商品「金属工具」产量 +6%",
+      "effect_summary": "商品「家用电器」产量 +6%；商品「金属工具」产量 +6%；全社会家庭消费 +14%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -80025,7 +80032,7 @@
         "status": "reviewed"
       },
       "effect_profile": "automation",
-      "effect_summary": "制造部门产出 +20%；全社会生产投入 -8%",
+      "effect_summary": "制造部门产出 +20%；全社会生产投入 -8%；耐用消费品消费 +38%；日用百货消费 +32%；服装消费 +28%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -80599,7 +80606,7 @@
         "status": "reviewed"
       },
       "effect_profile": "research",
-      "effect_summary": "农业领域研究效率 +22%；商品「药材」产量 +8%",
+      "effect_summary": "农业领域研究效率 +22%；商品「药材」产量 +8%；医疗健康消费 +38%；卫生清洁消费 +30%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -81055,7 +81062,7 @@
         "status": "reviewed"
       },
       "effect_profile": "energy",
-      "effect_summary": "商品「电气设备」产量 +6%",
+      "effect_summary": "商品「电气设备」产量 +6%；家用能源消费 +40%；住房消费 +35%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -81607,7 +81614,7 @@
         "status": "reviewed"
       },
       "effect_profile": "automation",
-      "effect_summary": "国内贸易容量 +40%；贸易速度 +32%；全社会生产投入 -8%；商品「远洋船舶」产量 +8%；贸易运输损耗 -4%",
+      "effect_summary": "国内贸易容量 +40%；贸易速度 +32%；全社会生产投入 -8%；商品「远洋船舶」产量 +8%；贸易运输损耗 -4%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -82316,7 +82323,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +9.2%",
+      "effect_summary": "社会领域研究效率 +9.2%；教育文化消费 +35%；休闲娱乐消费 +38%；信息通信消费 +35%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -82926,7 +82933,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +9.2%",
+      "effect_summary": "社会领域研究效率 +9.2%；奢侈品消费 +35%；身份象征品消费 +35%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -83316,7 +83323,7 @@
         "status": "reviewed"
       },
       "effect_profile": "milestone",
-      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；科学领域研究效率 +20%；理念理解速度 +8%",
+      "effect_summary": "时代晋升效果：全社会经济产出 +2.4%；科学领域研究效率 +20%；理念理解速度 +8%；全社会家庭消费 +16%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
       "expected_bindings": [],
@@ -84191,7 +84198,7 @@
         "status": "reviewed"
       },
       "effect_profile": "organization",
-      "effect_summary": "社会领域研究效率 +5%",
+      "effect_summary": "社会领域研究效率 +5%；出行交通消费 +20%；休闲娱乐消费 +18%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
       "expected_bindings": [],

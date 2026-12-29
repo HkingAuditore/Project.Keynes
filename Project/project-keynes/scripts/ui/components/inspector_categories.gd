@@ -216,7 +216,9 @@ static func _apply_category_block_patch(panel, data: Dictionary) -> void:
 			"_construction_workspace": panel._construction_workspace,
 			"_construction_entry_hint": panel._construction_entry_hint,
 			"_market_list": panel._market_list,
-			"_chart_controls": panel._chart_controls
+			"_chart_controls": panel._chart_controls,
+			"_list_sort_by_key": panel._state.list_sort_by_key,
+			"_list_last_rows": panel._state.list_last_rows,
 		},
 		panel._set_list_caption,
 		panel._apply_section_texts,

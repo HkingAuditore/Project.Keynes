@@ -387,8 +387,17 @@ static func _market_category(host, snapshot: Dictionary, building_snapshot: Dict
 			],
 		}],
 		"market_rows": rows,
-		"list_header": {"lead": "商品 · 全国共享库存" if national else "商品 · 市场库存", "indent": 39.0, "columns": [
-			{"text": "全国价格" if national else "市场价格", "width": 84.0}]},
+		"list_header": {
+			"lead": "商品",
+			"lead_sort_id": "name",
+			"lead_default_desc": false,
+			"lead_tooltip": "按商品名称排序",
+			"indent": 39.0,
+			"columns": [
+				{"id": "stock", "text": "库存", "width": 54.0, "default_desc": true, "tooltip": "按库存数量排序"},
+				{"id": "price", "text": "全国价格" if national else "市场价格", "width": 84.0, "default_desc": true, "tooltip": "按价格排序"},
+			],
+		},
 		# 物资详情逐单商路用：订单页只会在 committed generation 变化后失效。
 		"economy_generation": int(snapshot.get("economy_generation", -1)),
 		"sample_day": sample_day,

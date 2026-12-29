@@ -46,6 +46,7 @@ func _run() -> void:
 		_test_district_family_cap_4(catalog, false, scope)
 		_test_district_family_cap_4(catalog, true, scope, true)
 	_test_full_family_colonization_and_migration(catalog)
+	_test_sole_populated_territory_retains_one(catalog)
 
 	print("=== family cap & full migration: %d failures ===" % _failures.size())
 	quit(0 if _failures.is_empty() else 1)
@@ -463,6 +464,63 @@ func _test_full_family_colonization_and_migration(catalog: Dictionary) -> void:
 		_expect("cell-emptying full-family migration landed in owned cell 2", mig_landed)
 		var c1_after_pop := int(ext.get_population_cell_snapshot(1).population)
 		_expect("source cell 1 has 0 population after cell-emptying full migration (got %d)" % c1_after_pop, c1_after_pop == 0)
+
+
+func _test_sole_populated_territory_retains_one(catalog: Dictionary) -> void:
+	# 2 cells: cell 0 (sole owned & populated), cell 1 (unowned colonization target)
+	var f := _new_fixture(catalog, 2612095, 2, PackedInt32Array([0]), {
+		"family_founding_choice_mode": "PLAYER",
+		"family_milestone_populations": PackedInt64Array([1000]),
+	})
+	var ext: Object = f.ext
+	var country := int(f.country_handle)
+	var sigs: PackedStringArray = catalog.signature_keys
+	var forager := sigs.find("forager|default")
+	var stock := PackedInt64Array()
+	stock.resize(2 * (catalog.good_ids as PackedStringArray).size())
+	stock.fill(100000000)
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0]),
+		"signature_ids": PackedInt32Array([forager]),
+		"population": PackedInt64Array([40]),
+		"funds": PackedInt64Array([1000000000]),
+		"forced_named_cells": PackedInt32Array([0]),
+	}, {"stock": stock})
+	_expect("sole-territory fixture bootstraps", bool(boot.get("ok", false)))
+	_run_day(ext, 0)
+	var quotes: Dictionary = ext.get_family_colonization_quotes(country, 1, 0, 0, 0, 16)
+	var maxs: PackedInt64Array = quotes.get("maximum_populations", PackedInt64Array())
+	var toks: PackedInt64Array = quotes.get("quote_tokens", PackedInt64Array())
+	_expect("sole populated territory caravan quote retains at least 1 resident (max=%d)" % (
+		int(maxs[0]) if not maxs.is_empty() else -1),
+		not maxs.is_empty() and int(maxs[0]) == 39)
+	if maxs.is_empty():
+		return
+	var rejected: Dictionary = ext.start_family_colonization(
+		country, 0, 0, 1, 40, int(toks[0]), 1, 26120950)
+	_expect("sole populated territory refuses full 40-person evacuation",
+		not bool(rejected.get("ok", true)))
+	var started: Dictionary = ext.start_family_colonization(
+		country, 0, 0, 1, 39, int(toks[0]), 1, 26120951)
+	_expect("sole populated territory accepts 39-person caravan (code=%s)" % String(started.get("code", "")),
+		bool(started.get("ok", false)))
+	var landed := false
+	for d in range(1, 25):
+		var rep := _run_day(ext, d)
+		if bool(rep.get("fatal", false)):
+			_expect("sole-territory caravan day %d not fatal" % d, false)
+			return
+		if d == 1:
+			var overview: Dictionary = ext.get_country_economy_overview(country, "summary", -1, -1, 0, 16)
+			_expect("country overview reports in-transit population while caravan marches (got %s)" % str(
+				overview.get("transit_population", -1)),
+				int(overview.get("transit_population", 0)) == 39)
+		if int(ext.get_population_cell_snapshot(1).population) > 0:
+			landed = true
+			break
+	_expect("sole-territory caravan landed and source cell kept 1 resident",
+		landed and int(ext.get_population_cell_snapshot(0).population) == 1
+		and int(ext.get_population_cell_snapshot(1).population) == 39)
 
 
 func _test_excess_branches(ext: Object, country: int, scope: int) -> void:

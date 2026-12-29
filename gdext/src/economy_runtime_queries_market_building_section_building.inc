@@ -373,7 +373,7 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
             0, group.last_output - group.last_sold - group.last_discarded));
         last_resource.push_back(group.last_resource);
         last_resource_generated.push_back(group.last_resource_generated);
-        last_revenue.push_back(group.last_revenue);
+        last_revenue.push_back(building_display_revenue(group, snapshot_sat));
         last_input_cost.push_back(group.last_input_cost);
         last_wages_paid.push_back(group.last_wages_paid);
         last_wages_due.push_back(group.last_wages_due);

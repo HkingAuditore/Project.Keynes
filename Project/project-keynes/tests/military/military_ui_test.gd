@@ -568,13 +568,11 @@ func _peace_page() -> void:
 	_ws.set_model(Fixture.model(_session, false))
 	await _settle()
 	var page = _ws._situation._neighbors
-	_expect("neighbours with sightings and judgement", page.visible and _says("至少 1200 人", page) and _says("可以一战", page)
-		and _says("兵力未知", page) and _says("情报不明", page) and _says("停战至", page))
+	_expect("peace page hides neighbor table and declare button", page.visible
+		and not page._table.get_node("Columns").visible
+		and not page._empty.visible
+		and not page._rows_scroll.visible
+		and not _says("已见兵力", page)
+		and not _says("至少 1200 人", page)
+		and not _says("查看宣战", page))
 	await _shot("peace")
-	var count := _session.orders.size()
-	await _click(_find("查看宣战", page), "look")
-	_expect("terms before the declaration", _session.orders.size() == count and _says("对赤原宣战", page) and _says("可派军团", page)
-		and not _says("议和时按战争分提条件", page))
-	await _shot("peace_declare")
-	await _click(page._confirm, "declare")
-	_expect("declaration", _last()[0] == &"military.war.declare" and _last()[1].target == Fixture.ENEMY)

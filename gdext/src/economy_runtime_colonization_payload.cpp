@@ -204,11 +204,15 @@ bool NativeEconomyRuntime::extract_family_expedition_anonymous_lanes(
             if (a.people != b.people) return a.people > b.people;
             return a.stable < b.stable;
         });
+    const int64_t min_remaining =
+        cell_is_country_sole_populated_territory(source_cell) ? 1 : 0;
+    const int64_t effective_requested = std::min(
+        requested, std::max<int64_t>(0, cell_people - min_remaining));
     int64_t merchant_budget = merchant_pool;
-    if (cell_people > requested && merchant_pool > 0)
+    if (cell_people > effective_requested && merchant_pool > 0)
         merchant_budget = std::max<int64_t>(0, merchant_pool - 1);
     int64_t merchant_taken = 0;
-    int64_t remaining = requested;
+    int64_t remaining = effective_requested;
     for (const Candidate &candidate : candidates) {
         if (remaining <= 0) break;
         int64_t take = std::min(candidate.people, remaining);

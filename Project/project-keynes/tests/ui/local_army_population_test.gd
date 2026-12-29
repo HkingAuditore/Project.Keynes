@@ -235,6 +235,18 @@ func _test_refused_gates() -> void:
 	_expect("unconfigured military facade refused cleanly",
 		int(LocalArmyPopulation.for_cell(mil, 0, 10).population) == 0 \
 		and int(LocalArmyPopulation.for_country(mil, 10).population) == 0)
+	# 反例 6：非法 lane_consumption（天数<=0、人数不匹配、负收入、负支出、空需求）必须被拒绝
+	var bad_reports := [
+		{"population": 3, "consumption": {"days": 0, "people": 3, "income": 1000, "needs": [{"id": "produce", "cost": 100}]}},
+		{"population": 3, "consumption": {"days": 2, "people": 4, "income": 1000, "needs": [{"id": "produce", "cost": 100}]}},
+		{"population": 3, "consumption": {"days": 2, "people": 3, "income": -1, "needs": [{"id": "produce", "cost": 100}]}},
+		{"population": 3, "consumption": {"days": 2, "people": 3, "income": 1000, "needs": [{"id": "produce", "cost": -5}]}},
+		{"population": 3, "consumption": {"days": 2, "people": 3, "income": 1000, "needs": []}},
+		{"population": 3, "consumption": "bad"},
+	]
+	for bad in bad_reports:
+		_expect("invalid lane_consumption refused cleanly",
+			not bool(LocalArmyPopulation._lane_cashflow(bad).get("ok", false)))
 
 
 func _build_fixture() -> Dictionary:
@@ -761,5 +773,43 @@ func _test_national_dossier_history_gdp_and_movement() -> void:
 		and ledger2.cell_population(0) == 203 \
 		and ledger2.cell_population(1) == 50 \
 		and ledger2.national_population() == 256)
+
+	# 随军收支汇总：纯随军（合成士兵行）与混合驻防（已有士兵行）均应正确并入 income_per_day / expense_per_day
+	gen.military.army_records[0]["cell"] = 1
+	gen.military.army_records[0]["lane_consumption"] = {
+		"people": 3, "days": 2, "income": 120000, "satisfaction_q16": 40000,
+		"needs": [
+			{"id": "staple_food", "target": 3000, "filled": 3000, "state": true, "cost": 0},
+			{"id": "clothing", "target": 1000, "filled": 500, "state": false, "cost": 30000},
+			{"id": "produce", "target": 4000, "filled": 2000, "state": false, "cost": 18000},
+		],
+	}
+	dossier.begin_refresh()
+	dossier.scope_cell = 1
+	var syn_cf: Dictionary = dossier.strata_model(-1, "profession", "soldier").get("selected", {})
+	_expect("synthesized soldier row carries daily army income (2.0/person) and expense (0.8/person)",
+		absf(float(syn_cf.get("income_per_capita", 0.0)) - 2.0) < 0.0001 \
+		and absf(float(syn_cf.get("expense_per_capita", 0.0)) - 0.8) < 0.0001)
+	dossier.scope_cell = -1
+	dossier.begin_refresh()
+	var mixed_cf: Dictionary = dossier.strata_model(-1, "profession", "soldier").get("selected", {})
+	# 常驻 1 人（1.0/1.0）+ 随军 3 人（日收 6.0 / 日支 2.4）=> 总日收 7.0 / 总日支 3.4 => 人均 1.75 / 0.85
+	_expect("mixed soldier row folds army daily income (1.75/person) and expense (0.85/person)",
+		absf(float(mixed_cf.get("income_per_capita", 0.0)) - 1.75) < 0.0001 \
+		and absf(float(mixed_cf.get("expense_per_capita", 0.0)) - 0.85) < 0.0001)
+	var cf_army := LocalArmyPopulation.for_country(gen.military, 10)
+	var cf_summary := LocalArmyPopulation.apply_to_country_summary(
+		gen.economy.country_economy_overview(10, "summary"), cf_army)
+	_expect("country summary folds army daily income (+60000) and expense (+24000)",
+		int(cf_summary.get("income_per_day", 0)) == 2590000 \
+		and int(cf_summary.get("expense_per_day", 0)) == 2524000)
+
+	# 拒绝场景：缺少消费结算的部队不污染既有驻防收入，且合成行保持 0
+	gen.military.army_records[0].erase("lane_consumption")
+	dossier.begin_refresh()
+	var no_cf_mixed: Dictionary = dossier.strata_model(-1, "profession", "soldier").get("selected", {})
+	_expect("army without consumption keeps resident totals unchanged",
+		absf(float(no_cf_mixed.get("income_per_capita", 0.0)) - 0.25) < 0.0001 \
+		and absf(float(no_cf_mixed.get("expense_per_capita", 0.0)) - 0.25) < 0.0001)
 
 	clock.free()

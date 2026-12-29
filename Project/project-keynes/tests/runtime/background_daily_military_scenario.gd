@@ -75,6 +75,8 @@ func _init(host: WorldRuntimeHost, check: Callable, restored_day: int = 0) -> vo
 
 
 func _print_construction(receipt: Dictionary) -> void:
+	_check.call("an open country plan never settles a construction order as rejected",
+		receipt.get("code", "") != "country_economy_asset_country_plan_pending")
 	if int(receipt.get("sequence", -1)) > 920000:
 		print("BACKGROUND_MILITARY_CONSTRUCTION=" + JSON.stringify(receipt))
 

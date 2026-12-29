@@ -63,6 +63,29 @@ int32_t NativeEconomyRuntime::family_count_in_cell(int32_t cell) const {
     return static_cast<int32_t>(handles.size());
 }
 
+bool NativeEconomyRuntime::cell_is_country_sole_populated_territory(
+        int32_t cell) const {
+    if (_country_runtime == nullptr || cell < 0 || cell >= _cell_count.get())
+        return false;
+    const int64_t owner = country_reads().country_handle_for_cell(cell);
+    if (owner <= 0) return false;
+    const auto &store = population_store();
+    for (size_t page = 0; page < store.page_cell.size(); ++page) {
+        const int32_t other = store.page_cell[page];
+        if (other < 0 || other == cell || other >= _cell_count.get()) continue;
+        if (country_reads().country_handle_for_cell(other) != owner) continue;
+        const int32_t begin = static_cast<int32_t>(page * COHORT_PAGE_SIZE);
+        const int32_t end = begin + static_cast<int32_t>(COHORT_PAGE_SIZE);
+        for (int32_t slot = begin; slot < end; ++slot) {
+            if (store.active[static_cast<size_t>(slot)] != 0 &&
+                store.population[static_cast<size_t>(slot)] > 0) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 int64_t NativeEconomyRuntime::family_dispatchable_population_in_cell(
         uint64_t family_handle, int32_t cell) const {
     int32_t family = -1;
@@ -85,18 +108,25 @@ int64_t NativeEconomyRuntime::family_dispatchable_population_in_cell(
         civilians += edge.people;
         if (is_merchant_slot(slot)) merchants += edge.people;
     }
-    // 家族人口可全部迁走，军人不参与派遣；
+    // 家族人口在非国家唯一有人领土上可全部迁走，军人不参与派遣；
+    // 若该格是国家唯一有人领土，至少保留 1 名居民避免领土归零灭国；
     // 只在当地仍有其他人留下时，为本地市场保留最后一名商人。
     int64_t cell_people = 0, sat = 0;
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
         cell_people = saturating_add(cell_people,
             std::max<int64_t>(0, population_store().population[slot]), sat);
     });
-    if (civilians >= cell_people) return std::max<int64_t>(0, civilians);
+    const int64_t min_remaining =
+        cell_is_country_sole_populated_territory(cell) ? 1 : 0;
+    const int64_t max_outflow = std::max<int64_t>(0, cell_people - min_remaining);
+    const int64_t capped_civilians = std::min(civilians, max_outflow);
+    if (capped_civilians >= cell_people) return std::max<int64_t>(0, capped_civilians);
     const int64_t merchant_capacity = std::max<int64_t>(0,
         living_merchant_population(cell) - 1);
+    const int64_t non_merchants = std::max<int64_t>(0, civilians - merchants);
+    const int64_t max_merchants = std::min(merchants, merchant_capacity);
     return std::max<int64_t>(0,
-        civilians - std::max<int64_t>(0, merchants - merchant_capacity));
+        std::min(capped_civilians, non_merchants + max_merchants));
 }
 
 int64_t NativeEconomyRuntime::anonymous_population_in_cell(int32_t cell) const {
@@ -134,11 +164,20 @@ int64_t NativeEconomyRuntime::anonymous_dispatchable_in_cell(int32_t cell) const
             return;
         pool = saturating_add(pool, anonymous, sat);
     });
-    // 无家族人口可以整批迁走；只在"还有人留下"时才给商人队列留最后一人
+    // 无家族人口在非国家唯一有人领土上可以整批迁走；
+    // 若该格是国家唯一有人领土，至少保留 1 名居民避免领土归零灭国；
+    // 只要"还有人留下"就给商人队列留最后一人
     // （空格不需要商人，见 rebuild_merchant_ranges 的 population > 0 判断）。
-    if (pool < cell_people && merchant_people > 0 && merchant_pool >= merchant_people)
-        pool = std::max<int64_t>(0, pool - 1);
-    return pool;
+    const int64_t min_remaining =
+        cell_is_country_sole_populated_territory(cell) ? 1 : 0;
+    const int64_t max_outflow = std::max<int64_t>(0, cell_people - min_remaining);
+    const int64_t capped_pool = std::min(pool, max_outflow);
+    if (capped_pool < cell_people && merchant_people > 0 && merchant_pool >= merchant_people) {
+        const int64_t non_merchant_pool = std::max<int64_t>(0, pool - merchant_pool);
+        const int64_t allowed_merchant_pool = std::max<int64_t>(0, merchant_pool - 1);
+        return std::min(capped_pool, non_merchant_pool + allowed_merchant_pool);
+    }
+    return capped_pool;
 }
 
 bool NativeEconomyRuntime::colonization_target_owner_allowed(

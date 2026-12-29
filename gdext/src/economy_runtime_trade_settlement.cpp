@@ -545,25 +545,86 @@ bool NativeEconomyRuntime::dispatch_trade_candidates(std::string &error) {
         }
     }
     trade_profile.lap(trade_profile.sorting);
-    std::vector<int64_t> country_capacity(static_cast<size_t>(
-        std::max(0, _epoch_country_count)), 0);
-    for (int32_t country = 0; country < _epoch_country_count; ++country) {
-        const int64_t merchant_population = country < static_cast<int32_t>(
-                _epoch_country_merchant_population.size())
-            ? _epoch_country_merchant_population[static_cast<size_t>(country)] : 0;
-        const int64_t base_capacity = saturating_mul(
-            merchant_population, _trade_capacity_per_merchant_q16.get(),
-            _saturation_count);
-        // The factor deliberately does NOT scale the pool any more. Applying it
-        // in both places would multiply twice: a 2x card would mean 2x per
-        // order AND 2x the capacity to carry them.
-        country_capacity[static_cast<size_t>(country)] = saturating_add(
-            country_capacity[static_cast<size_t>(country)], base_capacity,
-            _saturation_count);
+    const int32_t market_count = std::max<int32_t>(0, market_store().market_count.get());
+    std::vector<int64_t> market_capacity(static_cast<size_t>(market_count), 0);
+    _trade_market_capacity_demand.assign(market_capacity.size(), 0);
+    _trade_market_capacity_shortfall.assign(market_capacity.size(), 0);
+    const bool use_market_merchants =
+        _market_merchant_offsets.size() == static_cast<size_t>(market_count) + 1U;
+    if (use_market_merchants) {
+        for (int32_t market = 0; market < market_count; ++market) {
+            const int32_t anchor = market_anchor_cell(market);
+            if (anchor < 0 ||
+                static_cast<size_t>(anchor) >= _epoch_cell_country.size() ||
+                _epoch_cell_country[static_cast<size_t>(anchor)] < 0 ||
+                _epoch_cell_country[static_cast<size_t>(anchor)] >= _epoch_country_count) {
+                continue;
+            }
+            int64_t merchant_population = 0;
+            for (int32_t k = _market_merchant_offsets[static_cast<size_t>(market)];
+                 k < _market_merchant_offsets[static_cast<size_t>(market) + 1U]; ++k) {
+                const int32_t slot = _market_merchant_slots[static_cast<size_t>(k)];
+                if (slot < 0 ||
+                    slot >= static_cast<int32_t>(population_store().population.size()) ||
+                    !is_merchant_slot(slot)) {
+                    continue;
+                }
+                merchant_population = saturating_add(
+                    merchant_population,
+                    std::max<int64_t>(0, population_store().population[slot]),
+                    _saturation_count);
+            }
+            // The trade factor deliberately does NOT scale the pool any more.
+            // Applying it in both places would multiply twice: a 2x card would
+            // mean 2x per order AND 2x the capacity to carry them.
+            market_capacity[static_cast<size_t>(market)] = saturating_mul(
+                merchant_population, _trade_capacity_per_merchant_q16.get(),
+                _saturation_count);
+        }
+    } else if (_merchant_offsets.size() == static_cast<size_t>(_cell_count.get()) + 1U) {
+        std::vector<int64_t> market_merchant_pop(static_cast<size_t>(market_count), 0);
+        const bool use_index = _merchant_nonempty_cells_valid;
+        const int32_t scan_count = use_index
+            ? static_cast<int32_t>(_merchant_nonempty_cells.size()) : _cell_count.get();
+        for (int32_t scan = 0; scan < scan_count; ++scan) {
+            const int32_t cell = use_index
+                ? _merchant_nonempty_cells[static_cast<size_t>(scan)] : scan;
+            if (cell < 0 || cell >= _cell_count.get() ||
+                static_cast<size_t>(cell) >= _epoch_cell_country.size()) continue;
+            const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
+            if (country < 0 || country >= _epoch_country_count) continue;
+            const int32_t market =
+                static_cast<size_t>(cell) < market_store().cell_to_market.size()
+                    ? market_store().cell_to_market[static_cast<size_t>(cell)]
+                    : cell;
+            if (market < 0 || market >= market_count) continue;
+            for (int32_t k = _merchant_offsets[static_cast<size_t>(cell)];
+                 k < _merchant_offsets[static_cast<size_t>(cell) + 1U]; ++k) {
+                const int32_t slot = _merchant_slots[static_cast<size_t>(k)];
+                if (slot < 0 ||
+                    slot >= static_cast<int32_t>(population_store().population.size()) ||
+                    !is_merchant_slot(slot)) {
+                    continue;
+                }
+                market_merchant_pop[static_cast<size_t>(market)] = saturating_add(
+                    market_merchant_pop[static_cast<size_t>(market)],
+                    std::max<int64_t>(0, population_store().population[slot]),
+                    _saturation_count);
+            }
+        }
+        for (int32_t market = 0; market < market_count; ++market) {
+            market_capacity[static_cast<size_t>(market)] = saturating_mul(
+                market_merchant_pop[static_cast<size_t>(market)],
+                _trade_capacity_per_merchant_q16.get(),
+                _saturation_count);
+        }
     }
-    _trade_capacity_available = std::accumulate(
-        country_capacity.begin(), country_capacity.end(), int64_t{0});
-    std::vector<int64_t> intent_country_capacity = country_capacity;
+    _trade_capacity_available = 0;
+    for (const int64_t cap : market_capacity) {
+        _trade_capacity_available = saturating_add(
+            _trade_capacity_available, cap, _saturation_count);
+    }
+    std::vector<int64_t> intent_market_capacity = market_capacity;
     std::vector<TradeCandidate> accepted;
     std::vector<int32_t> merchant_funds_touched;
     std::unordered_map<uint64_t, int64_t> source_remaining;

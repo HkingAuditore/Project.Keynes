@@ -170,6 +170,9 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_build_command(
     if (!coordinate_country_treasury_spend(
             cell, market, static_cast<int64_t>(cmd.target_handle), good_ids,
             treasury_used, market_used, total_cash, committed_cash, error)) {
+        // 国家日计划尚未提交，扣款请求还未分配。保留账本游标，等计划关闭后再处理原订单。
+        if (error == "country_economy_asset_country_plan_pending")
+            return false;
         if (error == "country_economy_asset_cash_insufficient")
             return reject("construction_treasury_cash_insufficient");
         return reject(error.empty() ? "construction_treasury_preflight_drift"

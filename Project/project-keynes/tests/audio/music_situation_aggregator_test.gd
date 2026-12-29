@@ -2,6 +2,7 @@ extends SceneTree
 
 const AggregatorScript = preload("res://scripts/audio/music_situation_aggregator.gd")
 const AudioPlatformScript = preload("res://scripts/audio/game_audio_platform.gd")
+const AudioServiceScript = preload("res://scripts/audio/game_audio_service.gd")
 
 var _failed := false
 
@@ -61,6 +62,7 @@ func _init() -> void:
 	_test_active_player_war_count()
 	_test_war_music_lifecycle()
 	_test_tension_music_lifecycle()
+	_test_suite_handoff_window()
 	_test_map_event_zoom_attenuation()
 	print("MUSIC_SITUATION_AGGREGATOR_TEST_OK=", not _failed)
 	quit(1 if _failed else 0)
@@ -345,6 +347,26 @@ func _test_tension_music_lifecycle() -> void:
 	_advance(agg_peace, 2.0)
 	_check(agg_peace.music_state() == AggregatorScript.MUSIC_STATE_EXPLORE,
 		"peace treaty ceremony does not preempt Explore before minimum hold expires")
+
+
+func _test_suite_handoff_window() -> void:
+	var stone_meta: Dictionary = AudioServiceScript.FMOD_SUITE_TIMELINE_MS[&"stone_age_suite"]
+	var explore_ends: Array = stone_meta["explore_ends"]
+	var state_ends: Array = stone_meta["state_ends"]
+	_check(AggregatorScript.STATE_MIN_HOLD_SECONDS >= 120.0,
+		"minimum state hold matches full track duration instead of cutting at 48s")
+	_check(not AudioServiceScript._is_suite_handoff_ready(0, 60000, 59500, explore_ends, state_ends),
+		"Explore mid-track position refuses premature handoff")
+	_check(AudioServiceScript._is_suite_handoff_ready(0, 147000, 146500, explore_ends, state_ends),
+		"Explore track 1 tail window allows natural handoff")
+	_check(AudioServiceScript._is_suite_handoff_ready(0, 295000, 294500, explore_ends, state_ends),
+		"Explore track 2 tail window allows natural handoff")
+	_check(not AudioServiceScript._is_suite_handoff_ready(2, 640000, 639500, explore_ends, state_ends),
+		"Tension mid-track position refuses premature handoff")
+	_check(AudioServiceScript._is_suite_handoff_ready(2, 700000, 699500, explore_ends, state_ends),
+		"Tension tail window allows natural handoff")
+	_check(AudioServiceScript._is_suite_handoff_ready(2, 583500, 702500, explore_ends, state_ends),
+		"wraparound drop triggers fallback handoff so state never stalls")
 
 
 func _test_map_event_zoom_attenuation() -> void:

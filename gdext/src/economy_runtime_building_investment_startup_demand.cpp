@@ -24,6 +24,8 @@ void NativeEconomyRuntime::begin_startup_demand_generation() {
     reset_local_startup_demand();
     _startup_remote_lanes.clear();
     _startup_remote_groups.clear();
+    _startup_remote_pools.clear();
+    _startup_remote_offers.clear();
     _startup_inbound_lanes.clear();
 }
 
@@ -73,6 +75,8 @@ int64_t NativeEconomyRuntime::startup_demand_scratch_bytes() const {
         _startup_demand_touched_keys.capacity() * sizeof(uint64_t) +
         _startup_remote_lanes.capacity() * sizeof(StartupRemoteLane) +
         _startup_remote_groups.capacity() * sizeof(StartupRemoteGroup) +
+        _startup_remote_pools.capacity() * sizeof(RemoteMarketDeficitPool) +
+        _startup_remote_offers.capacity() * sizeof(RemoteLaneDemandOffer) +
         _startup_inbound_lanes.capacity() * sizeof(StartupInboundLane) +
         _startup_remote_accumulator_scratch.capacity() *
             sizeof(StartupRemoteAccumulator));
@@ -92,6 +96,34 @@ int64_t NativeEconomyRuntime::remote_startup_demand_for(
     if (_epoch_trade_vision_gated && country == _epoch_player_country_slot &&
         _epoch_cell_visible.size() == static_cast<size_t>(_cell_count.get()) &&
         _epoch_cell_visible[static_cast<size_t>(cell)] == 0) return 0;
+    if (!_startup_remote_offers.empty() &&
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()) {
+        const int32_t market = market_store().cell_to_market[static_cast<size_t>(cell)];
+        if (market >= 0) {
+            const auto it = std::lower_bound(
+                _startup_remote_offers.begin(), _startup_remote_offers.end(),
+                std::pair<int32_t, int32_t>{market, good_id},
+                [](const RemoteLaneDemandOffer &lhs,
+                   const std::pair<int32_t, int32_t> &rhs) {
+                    return std::pair<int32_t, int32_t>{lhs.source_market, lhs.good_id} < rhs;
+                });
+            int64_t total_gross = 0;
+            int64_t sat = 0;
+            for (auto cur = it;
+                 cur != _startup_remote_offers.end() &&
+                 cur->source_market == market && cur->good_id == good_id; ++cur) {
+                if (cur->pool_index < 0 ||
+                    static_cast<size_t>(cur->pool_index) >= _startup_remote_pools.size()) continue;
+                const int64_t rem = _startup_remote_pools[
+                    static_cast<size_t>(cur->pool_index)].remaining_daily;
+                if (rem <= 0) continue;
+                const int32_t eta = std::max<int32_t>(1, cur->delivery_efficiency_q16);
+                const int64_t gross = mul_div_sat(rem, Q16_ONE, eta, sat);
+                total_gross = saturating_add(total_gross, std::max<int64_t>(1, gross), sat);
+            }
+            return total_gross;
+        }
+    }
     const auto group = std::lower_bound(
         _startup_remote_groups.begin(), _startup_remote_groups.end(),
         std::pair<int32_t, int32_t>{country, component},
@@ -117,6 +149,38 @@ void NativeEconomyRuntime::consume_remote_startup_demand(
         _epoch_cell_country.size() != static_cast<size_t>(_cell_count.get()) ||
         _trade_topology.component.size() != static_cast<size_t>(_cell_count.get()))
         return;
+    if (!_startup_remote_offers.empty() &&
+        static_cast<size_t>(cell) < market_store().cell_to_market.size()) {
+        const int32_t market = market_store().cell_to_market[static_cast<size_t>(cell)];
+        if (market >= 0) {
+            auto it = std::lower_bound(
+                _startup_remote_offers.begin(), _startup_remote_offers.end(),
+                std::pair<int32_t, int32_t>{market, good_id},
+                [](const RemoteLaneDemandOffer &lhs,
+                   const std::pair<int32_t, int32_t> &rhs) {
+                    return std::pair<int32_t, int32_t>{lhs.source_market, lhs.good_id} < rhs;
+                });
+            int64_t remaining_cap = daily_capacity;
+            int64_t sat = 0;
+            for (auto cur = it;
+                 cur != _startup_remote_offers.end() &&
+                 cur->source_market == market && cur->good_id == good_id &&
+                 remaining_cap > 0; ++cur) {
+                if (cur->pool_index < 0 ||
+                    static_cast<size_t>(cur->pool_index) >= _startup_remote_pools.size()) continue;
+                auto &pool = _startup_remote_pools[static_cast<size_t>(cur->pool_index)];
+                if (pool.remaining_daily <= 0) continue;
+                const int32_t eta = std::max<int32_t>(1, cur->delivery_efficiency_q16);
+                const int64_t deliverable = mul_div_sat(remaining_cap, eta, Q16_ONE, sat);
+                if (deliverable <= 0) continue;
+                const int64_t used_delivered = std::min(pool.remaining_daily, deliverable);
+                pool.remaining_daily = std::max<int64_t>(0, pool.remaining_daily - used_delivered);
+                const int64_t used_source = mul_div_sat(used_delivered, Q16_ONE, eta, sat);
+                remaining_cap = std::max<int64_t>(0, remaining_cap - std::max<int64_t>(1, used_source));
+            }
+            return;
+        }
+    }
     const int32_t country = _epoch_cell_country[static_cast<size_t>(cell)];
     const int32_t component = _trade_topology.component[static_cast<size_t>(cell)];
     const auto group = std::lower_bound(
@@ -153,9 +217,10 @@ void NativeEconomyRuntime::prepare_startup_demand() {
     _trade_active_keys.erase(std::unique(
         _trade_active_keys.begin(), _trade_active_keys.end()),
         _trade_active_keys.end());
-    // No second domestic market can buy through a remote component in
-    // national mode. Domestic signals are already available in every member.
-    if (national_market() || !_trade_topology.ready ||
+    // National mode has no second domestic market, but can still exchange
+    // cross-market demand across international lanes when lanes exist.
+    const bool has_lanes = !_trade_plan.lanes.empty();
+    if ((national_market() && !has_lanes) || !_trade_topology.ready ||
         _trade_topology.component.size() != static_cast<size_t>(_cell_count.get()) ||
         _epoch_cell_country.size() != static_cast<size_t>(_cell_count.get())) {
         _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
@@ -255,6 +320,8 @@ void NativeEconomyRuntime::prepare_startup_demand() {
         _startup_remote_accumulator_scratch;
     raw.clear();
     raw.reserve(_trade_active_keys.size());
+    std::vector<std::tuple<int32_t, int32_t, int64_t>> dest_deficits;
+    if (has_lanes) dest_deficits.reserve(_trade_active_keys.size());
     auto add_remote = [&](int32_t cell, int32_t good,
                           int64_t demand, int64_t available) {
         if (cell < 0 || cell >= _cell_count.get() || good < 0 ||
@@ -409,8 +476,12 @@ void NativeEconomyRuntime::prepare_startup_demand() {
                 if (cell_active[i] == 0) continue;
                 const int32_t good = static_cast<int32_t>(cell_goods[i]);
                 cell_deficit[i] = actual_deficit(cell, good);
-                if (cell_deficit[i] > 0 || cell_available[i] > 0) {
+                if (!national_market() && (cell_deficit[i] > 0 || cell_available[i] > 0)) {
                     add_remote(cell, good, cell_deficit[i], cell_available[i]);
+                }
+                if (has_lanes && cell_deficit[i] > cell_available[i]) {
+                    dest_deficits.emplace_back(
+                        market, good, cell_deficit[i] - cell_available[i]);
                 }
             }
         }
@@ -457,11 +528,18 @@ void NativeEconomyRuntime::prepare_startup_demand() {
             _startup_remote_lanes[begin].component, begin, end});
         begin = end;
     }
+    if (has_lanes) {
+        prepare_remote_lane_demand_offers(dest_deficits);
+    }
     _startup_demand_remote_lanes = static_cast<int64_t>(
-        _startup_remote_lanes.size());
+        _startup_remote_offers.empty()
+            ? _startup_remote_lanes.size()
+            : _startup_remote_offers.size());
     _startup_demand_scratch_bytes = startup_demand_scratch_bytes();
     _startup_demand_prepare_ms += elapsed_ms(started);
 }
+
+#include "economy_runtime_building_investment_remote_lanes.inc"
 
 int64_t NativeEconomyRuntime::market_flow_deficit_daily(
         int32_t cell, int32_t good_id, bool include_derived,

@@ -174,7 +174,8 @@ func play_modern_era_suite(era_index: int, from_intro: bool = true, population_r
 	if description == 0:
 		return false
 	var target_key := _era_suite_key(clamped)
-	if _music == 0 or _music_key != target_key:
+	var created := _music == 0 or _music_key != target_key
+	if created:
 		stop_music()
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
@@ -185,17 +186,19 @@ func play_modern_era_suite(era_index: int, from_intro: bool = true, population_r
 	var section := clampi(loop_section, 0, 3)
 	_last_camera_zoom_ratio = zoom
 	var start_ms: int = 0 if from_intro else int(MODERN_ERA_SECTION_MS.get(section, 0))
-	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Population", pop, true)
-	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "CameraZoom", zoom, true)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Population", pop, created)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "CameraZoom", zoom, created)
 	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "LoopSection", float(section), true)
-	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Tension", _last_tension, true)
-	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "War", _last_war, true)
-	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Ceremony", _last_ceremony, true)
-	_apply_music_volume(_music)
-	if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
-		stop_music()
-		return false
-	_ensure_suite_timeline_start(_music, start_ms)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Tension", _last_tension, created)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "War", _last_war, created)
+	ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music, "Ceremony", _last_ceremony, created)
+	if created:
+		_apply_music_volume(_music)
+		if int(ClassDB.class_call_static("StudioEventInstance", "start", _music)) != 0:
+			stop_music()
+			return false
+	if created or section > 0:
+		_ensure_suite_timeline_start(_music, start_ms)
 	return true
 
 
@@ -298,31 +301,165 @@ func set_active_suite_emotion(tension: float, war: float, ceremony: float,
 	return ok
 
 
-## 驱动 AoE4 式离散音乐状态与活跃度（触发 FMOD 量化间奏 Transition Region）。
-## 从非探索状态切回 Explore (0) 时轮换 ExploreEntry (0/1/2)，避免每次都重置回第 1 首探索曲开头。
+## Music_v5 组曲在 FMOD 工程 Metadata/Event 里的单曲与状态区终点（毫秒）。
+## explore_ends 为 3 首探索曲各自的终点，用于单曲尾声自然交棒与当前曲目索引追踪；
+## state_ends 顺序为 [探索总终点, 繁荣/庆典终点, 紧张终点, 战争终点]。
+const FMOD_SUITE_TIMELINE_MS := {
+	&"stone_age_suite": {
+		"explore_ends": [150047, 298094, 446141],
+		"state_ends": [446141, 582168, 703201, 839228],
+	},
+	&"agrarian_age_suite": {
+		"explore_ends": [150047, 298094, 446141],
+		"state_ends": [446141, 582168, 703201, 839228],
+	},
+	&"kingdom_age_suite": {
+		"explore_ends": [150047, 298094, 446089],
+		"state_ends": [446089, 582168, 703201, 839228],
+	},
+	&"empire_age_suite": {
+		"explore_ends": [150047, 298094, 446141],
+		"state_ends": [446141, 582168, 703201, 839228],
+	},
+	&"exploration_age_suite": {
+		"explore_ends": [150047, 298120, 446167],
+		"state_ends": [446167, 582246, 703279, 839306],
+	},
+	&"enlightenment_age_suite": {
+		"explore_ends": [144790, 285730, 424570],
+		"state_ends": [424570, 558060, 675450, 810500],
+	},
+	&"steam_age_suite": {
+		"explore_ends": [144890, 285530, 428620],
+		"state_ends": [428620, 561520, 676910, 804250],
+	},
+	&"electric_age_suite": {
+		"explore_ends": [144990, 285630, 420870],
+		"state_ends": [420870, 552660, 670410, 797610],
+	},
+	&"atomic_age_suite": {
+		"explore_ends": [136890, 276080, 414570],
+		"state_ends": [414570, 545660, 657200, 785740],
+	},
+	&"information_age_suite": {
+		"explore_ends": [142640, 279980, 421170],
+		"state_ends": [421170, 548810, 665510, 789900],
+	},
+	&"intelligence_age_suite": {
+		"explore_ends": [143640, 284990, 423130],
+		"state_ends": [423130, 547370, 654960, 785400],
+	},
+}
+## 尾声自然交棒提前量（毫秒）：在当前单曲最后 4.5s 触发 FMOD 交叉淡化，让前曲尾韵自然托起新曲。
+const FMOD_HANDOFF_LEAD_MS := 4500
+## 回绕兜底阈值（毫秒）：若帧卡顿导致错过尾声窗口，FMOD 内部回绕造成时间轴倒退超过 5s 时立刻交棒。
+const FMOD_WRAP_DETECT_DROP_MS := 5000
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if _native == null and _music != 0 and not _lifecycle_paused and FMOD_SUITE_TIMELINE_MS.has(_music_key):
+		_poll_fmod_suite_handoff()
+
+
+## 驱动离散音乐状态与活跃度：
+## - 紧急切入/切出战争 (state == 3) 或显式 ignore_seek_speed 时，立刻触发平滑交叉淡化；
+## - 常规局势切换（探索 / 繁荣 / 紧张 / 庆典）不打断正在播放的乐曲，排入 _pending_suite_state，
+##   等当前单曲播放至尾声自然交棒（含回绕兜底），避免音乐放到一半被重置。
 func set_active_suite_music_state(state: int, activity: float = -1.0,
 		ignore_seek_speed: bool = false) -> bool:
 	var clamped_state := clampi(state, 0, 4)
-	var prev_state := _last_music_state
 	_last_music_state = clamped_state
 	if activity >= 0.0:
 		_last_activity = clampf(activity, 0.0, 1.0)
+	var urgent := ignore_seek_speed or clamped_state == 3 or _active_suite_state == 3
 	if _native != null:
-		return _native.set_music_state(clamped_state)
+		return _native.set_music_state(clamped_state, urgent)
 	if _music == 0:
 		return false
-	if clamped_state == 0 and prev_state != 0:
+	if activity >= 0.0:
+		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
+			"Activity", _last_activity, urgent)
+	if not FMOD_SUITE_TIMELINE_MS.has(_music_key) or urgent:
+		_pending_suite_state = -1
+		return _commit_fmod_music_state(clamped_state, urgent)
+	var active_track := 1 if _active_suite_state == 4 else _active_suite_state
+	var target_track := 1 if clamped_state == 4 else clamped_state
+	if target_track == active_track:
+		_pending_suite_state = -1
+		return true
+	_pending_suite_state = clamped_state
+	return true
+
+
+func _commit_fmod_music_state(target_state: int, immediate: bool) -> bool:
+	if _music == 0:
+		return false
+	var prev_active := _active_suite_state
+	if target_state == 0 and prev_active != 0:
 		_explore_entry_index = (_explore_entry_index + 1) % 3
 		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
 			"ExploreEntry", float(_explore_entry_index), true)
-	# LoopRegion 在 FMOD 内部直接回绕，脚本无法稳定在终点采样；交棒交给已编排的交叉过渡。
-	var immediate := ignore_seek_speed or clamped_state == 3 or prev_state == 3
 	var ok := int(ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
-		"MusicState", float(clamped_state), immediate)) == 0
-	if activity >= 0.0:
-		ClassDB.class_call_static("StudioEventInstance", "set_parameter_by_name", _music,
-			"Activity", _last_activity, immediate)
+		"MusicState", float(target_state), immediate)) == 0
+	if ok:
+		_active_suite_state = target_state
+		_last_suite_timeline_ms = -1
+		_handoff_lock_until_ms = Time.get_ticks_msec() + 4000
 	return ok
+
+
+func _poll_fmod_suite_handoff() -> void:
+	if Time.get_ticks_msec() < _handoff_lock_until_ms:
+		return
+	var pos_ms := int(ClassDB.class_call_static("StudioEventInstance", "get_timeline_position", _music))
+	if pos_ms < 0:
+		return
+	var meta: Dictionary = FMOD_SUITE_TIMELINE_MS[_music_key]
+	var explore_ends: Array = meta["explore_ends"]
+	var state_ends: Array = meta["state_ends"]
+	if _active_suite_state == 0 and pos_ms < int(state_ends[0]):
+		_update_explore_entry_from_timeline(pos_ms, explore_ends)
+	var prev_pos := _last_suite_timeline_ms
+	_last_suite_timeline_ms = pos_ms
+	if _pending_suite_state < 0:
+		return
+	if int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name",
+			_music, "LoopSection")))) != 0:
+		return
+	if _is_suite_handoff_ready(_active_suite_state, pos_ms, prev_pos, explore_ends, state_ends):
+		var target := _pending_suite_state
+		_pending_suite_state = -1
+		_commit_fmod_music_state(target, true)
+
+
+func _update_explore_entry_from_timeline(pos_ms: int, explore_ends: Array) -> void:
+	if explore_ends.size() < 3:
+		return
+	# 相邻探索曲存在 2000ms 交叉重叠（Loop_B_Start = end_A - 2000），按曲目起点界定当前曲号。
+	if pos_ms < int(explore_ends[0]) - 2000:
+		_explore_entry_index = 0
+	elif pos_ms < int(explore_ends[1]) - 2000:
+		_explore_entry_index = 1
+	else:
+		_explore_entry_index = 2
+
+
+static func _is_suite_handoff_ready(active_state: int, pos_ms: int, prev_pos_ms: int,
+		explore_ends: Array, state_ends: Array) -> bool:
+	if prev_pos_ms >= 0 and pos_ms < prev_pos_ms - FMOD_WRAP_DETECT_DROP_MS:
+		return true
+	var track_idx := 1 if active_state == 4 else clampi(active_state, 0, 3)
+	if track_idx == 0:
+		for end_val in explore_ends:
+			var end_ms := int(end_val)
+			if pos_ms >= end_ms - FMOD_HANDOFF_LEAD_MS and pos_ms <= end_ms + 500:
+				return true
+		return false
+	if track_idx >= state_ends.size():
+		return true
+	var state_end := int(state_ends[track_idx])
+	return pos_ms >= state_end - FMOD_HANDOFF_LEAD_MS and pos_ms <= state_end + 500
 
 
 ## 启动石器时代交互式配乐组曲。
@@ -339,7 +476,8 @@ func play_stone_age_suite(from_intro: bool = true, population_ratio: float = 0.0
 	var description := _music_description(STONE_AGE_SUITE_EVENT)
 	if description == 0:
 		return false
-	if _music == 0 or _music_key != &"stone_age_suite":
+	var created := _music == 0 or _music_key != &"stone_age_suite"
+	if created:
 		stop_music()
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
@@ -357,8 +495,9 @@ func play_stone_age_suite(from_intro: bool = true, population_ratio: float = 0.0
 		set_stone_age_population(population_ratio, false)
 		set_stone_age_camera_zoom(camera_zoom_ratio, false)
 		set_stone_age_loop_section(loop_section, false)
-	var start_ms: int = STONE_AGE_INTRO_MS if from_intro else int(STONE_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 12800))
-	_ensure_suite_timeline_start(_music, start_ms)
+	if created or loop_section > 0:
+		var start_ms: int = STONE_AGE_INTRO_MS if from_intro else int(STONE_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 12800))
+		_ensure_suite_timeline_start(_music, start_ms)
 	return true
 
 
@@ -460,7 +599,8 @@ func play_agrarian_age_suite(from_intro: bool = true, population_ratio: float = 
 	var description := _music_description(AGRARIAN_AGE_SUITE_EVENT)
 	if description == 0:
 		return false
-	if _music == 0 or _music_key != &"agrarian_age_suite":
+	var created := _music == 0 or _music_key != &"agrarian_age_suite"
+	if created:
 		stop_music()
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
@@ -478,8 +618,9 @@ func play_agrarian_age_suite(from_intro: bool = true, population_ratio: float = 
 		set_agrarian_age_population(population_ratio, false)
 		set_agrarian_age_camera_zoom(camera_zoom_ratio, false)
 		set_agrarian_age_loop_section(loop_section, false)
-	var start_ms: int = AGRARIAN_AGE_INTRO_MS if from_intro else int(AGRARIAN_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 12000))
-	_ensure_suite_timeline_start(_music, start_ms)
+	if created or loop_section > 0:
+		var start_ms: int = AGRARIAN_AGE_INTRO_MS if from_intro else int(AGRARIAN_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 12000))
+		_ensure_suite_timeline_start(_music, start_ms)
 	return true
 
 
@@ -597,7 +738,8 @@ func play_kingdom_age_suite(from_intro: bool = true, population_ratio: float = 0
 	var description := _music_description(KINGDOM_AGE_SUITE_EVENT)
 	if description == 0:
 		return false
-	if _music == 0 or _music_key != &"kingdom_age_suite":
+	var created := _music == 0 or _music_key != &"kingdom_age_suite"
+	if created:
 		stop_music()
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
@@ -615,8 +757,9 @@ func play_kingdom_age_suite(from_intro: bool = true, population_ratio: float = 0
 		set_kingdom_age_population(population_ratio, false)
 		set_kingdom_age_camera_zoom(camera_zoom_ratio, false)
 		set_kingdom_age_loop_section(loop_section, false)
-	var start_ms: int = KINGDOM_AGE_INTRO_MS if from_intro else int(KINGDOM_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 16000))
-	_ensure_suite_timeline_start(_music, start_ms)
+	if created or loop_section > 0:
+		var start_ms: int = KINGDOM_AGE_INTRO_MS if from_intro else int(KINGDOM_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 16000))
+		_ensure_suite_timeline_start(_music, start_ms)
 	return true
 
 
@@ -722,7 +865,8 @@ func play_empire_age_suite(from_intro: bool = true, population_ratio: float = 0.
 	var description := _music_description(EMPIRE_AGE_SUITE_EVENT)
 	if description == 0:
 		return false
-	if _music == 0 or _music_key != &"empire_age_suite":
+	var created := _music == 0 or _music_key != &"empire_age_suite"
+	if created:
 		stop_music()
 		_music = int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
 		if _music == 0:
@@ -740,8 +884,9 @@ func play_empire_age_suite(from_intro: bool = true, population_ratio: float = 0.
 		set_empire_age_population(population_ratio, false)
 		set_empire_age_camera_zoom(camera_zoom_ratio, false)
 		set_empire_age_loop_section(loop_section, false)
-	var start_ms: int = EMPIRE_AGE_INTRO_MS if from_intro else int(EMPIRE_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 15000))
-	_ensure_suite_timeline_start(_music, start_ms)
+	if created or loop_section > 0:
+		var start_ms: int = EMPIRE_AGE_INTRO_MS if from_intro else int(EMPIRE_AGE_SECTION_MS.get(clampi(loop_section, 0, 3), 15000))
+		_ensure_suite_timeline_start(_music, start_ms)
 	return true
 
 
@@ -867,6 +1012,8 @@ func diagnostics() -> Dictionary:
 		"war": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "War") if _music != 0 else 0.0,
 		"ceremony": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Ceremony") if _music != 0 else 0.0,
 		"music_state": int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "MusicState")))) if _music != 0 else 0,
+		"active_suite_state": _active_suite_state,
+		"pending_suite_state": _pending_suite_state,
 		"explore_entry": int(round(float(ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "ExploreEntry")))) if _music != 0 else 0,
 		"population": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "Population") if _music != 0 else 0.0,
 		"camera_zoom": ClassDB.class_call_static("StudioEventInstance", "get_parameter_by_name", _music, "CameraZoom") if _music != 0 else 0.5,

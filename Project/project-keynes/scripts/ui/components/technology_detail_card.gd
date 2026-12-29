@@ -515,15 +515,21 @@ func _apply_territory_match(info: Dictionary) -> void:
 	var focus := String(info.get("focus_label", "专长地块"))
 	var cnt := int(info.get("count", 0))
 	var cells: PackedInt32Array = info.get("cells", PackedInt32Array())
+	var resource_only := bool(info.get("resource_only", false))
 	if cnt > 0 and not cells.is_empty():
 		_territory_cells = cells
 		_territory_button.disabled = false
-		_territory_button.text = "地图对照：%s（本国 %d 格）" % [focus, cnt]
-		_territory_button.tooltip_text = "侧边停靠并在左侧地图高亮契合该科技的本国地块"
+		_territory_button.text = ("资源分布：%s（本国 %d 格）" % [focus, cnt]
+			if resource_only else "地图对照：%s（本国 %d 格）" % [focus, cnt])
+		_territory_button.tooltip_text = (
+			"侧边停靠并在左侧地图高亮本国拥有该资源储量的地块" if resource_only
+			else "侧边停靠并在左侧地图高亮契合该科技的本国地块")
 	else:
 		_territory_button.disabled = true
-		_territory_button.text = "本国尚无契合领土：%s（0 格）" % focus
-		_territory_button.tooltip_text = "当前领土中暂无该科技专长的地形或资源地块"
+		_territory_button.text = ("本国尚无资源分布：%s（0 格）" % focus if resource_only
+			else "本国尚无契合领土：%s（0 格）" % focus)
+		_territory_button.tooltip_text = ("当前领土中暂未发现该资源" if resource_only
+			else "当前领土中暂无该科技专长的地形或资源地块")
 
 
 func _on_territory_pressed() -> void:

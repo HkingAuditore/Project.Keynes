@@ -135,6 +135,32 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
             derived_anchor_max = _epoch_derived_anchor_price[sig];
         }
     };
+    int64_t trade_export_demand = 0;
+    int64_t trade_import_supply = 0;
+    const bool has_trade_flows = !_trade_flows.cells.empty();
+    auto accumulate_trade_flow = [&](int32_t cell) {
+        if (!has_trade_flows || cell < 0) return;
+        size_t lo = 0;
+        size_t hi = _trade_flows.cells.size();
+        while (lo < hi) {
+            const size_t mid = lo + (hi - lo) / 2;
+            if (_trade_flows.cells[mid] < cell ||
+                (_trade_flows.cells[mid] == cell && _trade_flows.goods[mid] < good))
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        if (lo < _trade_flows.cells.size() &&
+            _trade_flows.cells[lo] == cell &&
+            _trade_flows.goods[lo] == good) {
+            trade_export_demand = saturating_add(
+                trade_export_demand,
+                std::max<int64_t>(0, _trade_flows.export_ema[lo]), sat);
+            trade_import_supply = saturating_add(
+                trade_import_supply,
+                std::max<int64_t>(0, _trade_flows.import_ema[lo]), sat);
+        }
+    };
     const bool has_market_cells =
         market >= 0 &&
         market < market_store().market_count.get() &&
@@ -144,19 +170,29 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
         const int32_t c_begin = _market_cell_offsets[static_cast<size_t>(market)];
         const int32_t c_end = _market_cell_offsets[static_cast<size_t>(market) + 1U];
         for (int32_t k = c_begin; k < c_end; ++k) {
-            accumulate_signal(market_signal_index(_market_cells[static_cast<size_t>(k)], good));
+            const int32_t cell = _market_cells[static_cast<size_t>(k)];
+            accumulate_signal(market_signal_index(cell, good));
+            accumulate_trade_flow(cell);
         }
+    } else if (has_trade_flows) {
+        accumulate_trade_flow(market_anchor_cell(market));
     }
     if (!any_signal && signal_index >= 0) {
         accumulate_signal(signal_index);
     }
     // A mine supplying another market must also be able to quote the mint floor.
     const int32_t face = monetary_face_value(good);
-    if (face > 0 && market >= 0 && market < static_cast<int32_t>(
-            _epoch_bullion_export_target.size()) && _epoch_bullion_export_target[market] > 0) {
-        const int64_t exports = std::max<int64_t>(1, _epoch_bullion_export_target[market] /
-            std::max(1, _epoch_days.get()));
-        out.business_demand = std::max(out.business_demand, exports);
+    if (face > 0) {
+        // Bullion uses the dedicated mint-export target rather than ordinary
+        // goods trade flows.
+        trade_export_demand = 0;
+        trade_import_supply = 0;
+        if (market >= 0 && market < static_cast<int32_t>(
+                _epoch_bullion_export_target.size()) && _epoch_bullion_export_target[market] > 0) {
+            const int64_t exports = std::max<int64_t>(1, _epoch_bullion_export_target[market] /
+                std::max(1, _epoch_days.get()));
+            out.business_demand = std::max(out.business_demand, exports);
+        }
     }
     // Frozen government procurement also participates in price formation.
     const int64_t signal_business_demand = out.business_demand;
@@ -168,12 +204,23 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
     // ranking only. Keep it out of real business demand so it cannot change
     // stock targets, procurement, sales, or owner vacancy.
     int64_t shadow_derived_pressure_q16 = 0;
+    // Open-market supply/demand balance: include cross-market export EMA in
+    // effective demand and import EMA in effective supply so export hubs are
+    // not misclassified as locally oversupplied and import markets see steady
+    // external inflows. Keep local_supply separate for cost-anchor confidence.
+    const int64_t local_supply = out.supply;
+    const int64_t effective_supply = saturating_add(
+        local_supply, trade_import_supply, sat);
+    out.supply = effective_supply;
     // market_store().demand_ema (passed as household_demand) already folds in
-    // desired business demand, but not government procurement. Use max on the
-    // business signal to avoid double-counting while always adding procurement.
-    const int64_t demand = saturating_add(
+    // desired business demand, but not government procurement or exports. Use
+    // max on the business signal to avoid double-counting while adding
+    // procurement and cross-market export demand.
+    const int64_t local_demand = saturating_add(
         std::max<int64_t>(out.household_demand, signal_business_demand),
         procurement_demand, sat);
+    const int64_t demand = saturating_add(
+        local_demand, trade_export_demand, sat);
     // A mine alone does not create a retail market for bullion.
     if (face > 0 && demand == 0 && shortage_q16 == 0) {
         out.adjustment_anchor_price = face;
@@ -181,7 +228,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
     }
     if (shadow_derived_quantity > 0) {
         const int64_t derived = shadow_derived_quantity;
-        const int64_t real_flow = saturating_add(demand, out.supply, sat);
+        const int64_t real_flow = saturating_add(demand, effective_supply, sat);
         // Demand conduction only: normalize derived against local flow and
         // apply the configured weight. No stock-gated pressure floor and no
         // later change_q16 clamp — inventory/excess still clear a glut.
@@ -199,9 +246,9 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
             Q16_ONE, sat);
     }
     out.derived_q16 = shadow_derived_pressure_q16;
-    const int64_t flow = saturating_add(demand, out.supply, sat);
+    const int64_t flow = saturating_add(demand, effective_supply, sat);
     out.excess_q16 = std::clamp<int64_t>(mul_div_sat(
-        saturating_sub(demand, out.supply, sat), Q16_ONE,
+        saturating_sub(demand, effective_supply, sat), Q16_ONE,
         std::max<int64_t>(GOODS_SCALE, flow), sat), -Q16_ONE, Q16_ONE);
     if (_good_storage_modes[good] == 0) {
         // Align pricing inventory horizon with the good's configured target
@@ -216,7 +263,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
         // Include shadow derived demand in the pricing inventory target only
         // while supply == 0; real merchant stock targets stay untouched.
         const int64_t price_inventory_demand =
-            (out.supply <= 0 && shadow_derived_quantity > 0)
+            (effective_supply <= 0 && shadow_derived_quantity > 0)
                 ? saturating_add(demand, shadow_derived_quantity, sat)
                 : demand;
         out.inventory_target = mul_div_sat(
@@ -231,7 +278,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
     const int64_t shadow_price_cap = std::max<int64_t>(
         default_price, derived_anchor_max);
     const bool quiet_shadow_overprice = shadow_derived_quantity > 0 &&
-        demand == 0 && out.supply <= 0 && stock <= 0 &&
+        demand == 0 && effective_supply <= 0 && stock <= 0 &&
         std::clamp<int64_t>(shortage_q16, 0, Q16_ONE) == 0 &&
         price > shadow_price_cap;
     if (quiet_shadow_overprice) {
@@ -245,7 +292,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
         anchor, saturating_mul(default_price, 4, sat));
     int64_t adjustment_anchor = std::max<int64_t>(
         default_price, bounded_cost_anchor);
-    const bool no_active_supply = out.supply <= 0 && stock <= 0;
+    const bool no_active_supply = effective_supply <= 0 && stock <= 0;
     if (derived_price_conduction_enabled() && (anchor <= 0 || no_active_supply) &&
         derived_anchor_max > 0) {
         const int64_t shadow = derived_anchor_max;
@@ -255,8 +302,11 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
     out.adjustment_anchor_price = std::max<int64_t>(1, adjustment_anchor);
     out.cost_anchor_price = anchor > 0 ? anchor : 0;
     if (any_signal && _good_monetary_issue_values[good] == 0 && anchor > 0) {
+        // Cost-anchor confidence uses local_supply (excluding import_ema) so an
+        // import-reliant market is not pulled up toward a tiny remnant of
+        // high-cost local producers, allowing comparative advantage to clear.
         const int64_t supply_confidence = std::min<int64_t>(Q16_ONE, mul_div_sat(
-            out.supply, Q16_ONE, std::max<int64_t>(GOODS_SCALE, demand), sat));
+            local_supply, Q16_ONE, std::max<int64_t>(GOODS_SCALE, demand), sat));
         // Upward cost anchoring requires active market supply so a stale anchor
         // cannot inflate an unsupplied lane. Downward anchoring keeps a floor
         // even when offered_supply_ema == 0 (e.g. all output is owner-retained)
@@ -275,7 +325,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
         demand > 0 && demand < GOODS_SCALE / 10 &&
         out.shortage_q16 == 0 && price > out.adjustment_anchor_price;
     if ((demand == 0 || residual_unsupplied_overprice) &&
-        out.supply == 0 && stock == 0 &&
+        effective_supply == 0 && stock == 0 &&
         (shadow_derived_quantity <= 0 || quiet_shadow_overprice)) {
         const int64_t reversion_target = demand == 0
             ? static_cast<int64_t>(_good_default_price[good])

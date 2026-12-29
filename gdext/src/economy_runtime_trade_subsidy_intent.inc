@@ -30,27 +30,29 @@
                 int64_t intent_high = std::min(clipped.quantity,
                     std::min(intent_source_it->second,
                         intent_destination_it->second));
+                const int64_t intent_src_cap =
+                    intent_market_capacity[static_cast<size_t>(source_market)];
+                const int64_t intent_dst_cap =
+                    intent_market_capacity[static_cast<size_t>(destination_market)];
+                const int64_t intent_combined_cap =
+                    saturating_add(intent_src_cap, intent_dst_cap, sat);
+                if (intent_combined_cap <= 0) intent_high = 0;
                 while (intent_low <= intent_high) {
                     const int64_t mid = intent_low +
                         (intent_high - intent_low) / 2;
                     TradeQuote quote;
                     int64_t total_work = 0;
-                    int64_t source_work = 0;
-                    int64_t destination_work = 0;
-                    quote_for_quantity(mid, quote, total_work, source_work,
-                        destination_work);
-                    const bool capacity_ok = total_work > 0 &&
-                        source_work <= intent_country_capacity[
-                            static_cast<size_t>(source_country)] &&
-                        destination_work <= intent_country_capacity[
-                            static_cast<size_t>(destination_country)];
+                    quote_for_quantity(mid, quote, total_work);
+                    const bool capacity_ok =
+                        total_work > 0 && total_work <= intent_combined_cap;
                     const bool cash_ok = quote.importer_outlay >= 0 &&
                         quote.importer_outlay <= intent_cash_it->second;
                     if (capacity_ok && cash_ok) {
                         intent_quantity = mid;
                         intent_quote = quote;
-                        intent_source_work = source_work;
-                        intent_destination_work = destination_work;
+                        split_market_work(total_work, intent_src_cap,
+                            intent_dst_cap, intent_source_work,
+                            intent_destination_work);
                         intent_low = mid + 1;
                     } else {
                         intent_high = mid - 1;

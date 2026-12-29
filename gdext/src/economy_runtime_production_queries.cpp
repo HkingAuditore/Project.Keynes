@@ -205,6 +205,80 @@ int64_t NativeEconomyRuntime::effective_building_output_quantity(
         utilization_q16, building_days, sat);
 }
 
+int64_t NativeEconomyRuntime::building_workforce_capacity_q16(
+        BuildingGroupConstRef group, int64_t &sat) const {
+    if (group.count <= 0 || group.type_id < 0 ||
+        group.type_id >= static_cast<int32_t>(_building_types.size())) {
+        return 0;
+    }
+    const BuildingType &type = _building_types[group.type_id];
+    const int64_t owner_slots = saturating_mul(
+        group.count, std::max<int64_t>(0, type.owner_slots_per_building), sat);
+    if (owner_slots <= 0) {
+        return 0;
+    }
+    const int64_t filled_owner = std::clamp<int64_t>(
+        group.filled_owner, 0, owner_slots);
+    if (filled_owner <= 0) {
+        return 0;
+    }
+    const int64_t owner_fill_q16 = std::clamp<int64_t>(
+        mul_div_sat(filled_owner, Q16_ONE, owner_slots, sat), 0, Q16_ONE);
+    if (type.employee_count <= 0) {
+        return owner_fill_q16;
+    }
+    int64_t total_slots = owner_slots;
+    int64_t effective_filled = filled_owner;
+    for (int32_t r = 0; r < type.employee_count; ++r) {
+        const JobRole &role = _building_employee_roles[type.employee_begin + r];
+        const int64_t role_slots = saturating_mul(
+            group.count, std::max<int64_t>(0, role.slots_per_building), sat);
+        if (role_slots <= 0) continue;
+        const int32_t role_index = group.employee_fill_begin + r;
+        const int64_t raw_filled = role_index >= 0 &&
+                role_index < static_cast<int32_t>(_building_employee_filled.size())
+            ? std::max<int64_t>(0, _building_employee_filled[role_index])
+            : 0;
+        const int64_t owner_backed_cap = mul_div_sat(
+            role_slots, filled_owner, owner_slots, sat);
+        const int64_t capped_filled = std::min<int64_t>(
+            raw_filled, std::min<int64_t>(role_slots, owner_backed_cap));
+        total_slots = saturating_add(total_slots, role_slots, sat);
+        effective_filled = saturating_add(effective_filled, capped_filled, sat);
+    }
+    if (total_slots <= 0) return owner_fill_q16;
+    return std::clamp<int64_t>(
+        mul_div_sat(effective_filled, Q16_ONE, total_slots, sat), 0, Q16_ONE);
+}
+
+int32_t NativeEconomyRuntime::smooth_planned_utilization_q16(
+        int32_t prev_q16, int32_t target_q16, int32_t elapsed_days,
+        int64_t &sat) {
+    const int64_t prev = std::clamp<int64_t>(prev_q16, 0, Q16_ONE);
+    const int64_t target = std::clamp<int64_t>(target_q16, 0, Q16_ONE);
+    if (prev == target) return static_cast<int32_t>(target);
+    const int32_t days = std::max<int32_t>(1, elapsed_days);
+    // Cadence-independent exponential damping (10% daily convergence,
+    // keep = 0.90/day -> ~41% over 5 days, ~96% over 30 days).
+    constexpr int64_t DAILY_KEEP_Q16 = 58982;
+    int64_t keep_q16 = Q16_ONE;
+    for (int32_t d = 0; d < days; ++d) {
+        keep_q16 = mul_div_sat(keep_q16, DAILY_KEEP_Q16, Q16_ONE, sat);
+    }
+    const int64_t diff = prev - target;
+    if (std::llabs(diff) <= 64) {
+        return static_cast<int32_t>(target);
+    }
+    const int64_t remaining = diff > 0
+        ? mul_div_sat(diff, keep_q16, Q16_ONE, sat)
+        : -mul_div_sat(-diff, keep_q16, Q16_ONE, sat);
+    int64_t next = target + remaining;
+    if (next == prev) {
+        next = diff > 0 ? prev - 1 : prev + 1;
+    }
+    return static_cast<int32_t>(std::clamp<int64_t>(next, 0, Q16_ONE));
+}
+
 int64_t NativeEconomyRuntime::effective_building_output_quantity_at(
         int32_t cell, int32_t output_factor_q16, int32_t good_id,
         int64_t base_quantity, int64_t utilization_q16, int64_t building_days,

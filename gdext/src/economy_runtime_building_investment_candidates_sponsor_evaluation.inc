@@ -96,10 +96,14 @@
                 const int64_t absorbed_quantity = mul_div_sat(
                     sellable_quantity, absorption_q16, Q16_ONE,
                     _saturation_count);
+                const int64_t effective_retail_price = (issue_value <= 0 && !government_research_output)
+                    ? blended_export_retail_price(cell, output.good_id, retail_price,
+                        absorbed_quantity, output_signal.remote_startup_demand, _saturation_count)
+                    : retail_price;
                 const int64_t settlement_price = issue_value > 0
                     ? issue_value
                     : government_research_output ? retail_price
-                    : mul_div_sat(retail_price,
+                    : mul_div_sat(effective_retail_price,
                         _good_merchant_buy_factor_q16[output.good_id], Q16_ONE,
                         _saturation_count);
                 const int64_t merchant_revenue = mul_div_sat(

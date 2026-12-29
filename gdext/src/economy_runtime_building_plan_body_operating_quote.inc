@@ -1,10 +1,4 @@
         const int32_t market = market_store().cell_to_market[group.cell];
-        // The production result is still constrained by the capacity that can
-        // actually operate in this cell. The planning quote itself is kept
-        // independent of current staffing so a vacant installed group can
-        // attract labour and recover instead of locking into zero demand.
-        const int64_t owner_slots = saturating_mul(
-            group.count, type.owner_slots_per_building, _saturation_count);
         // Epoch planning runs before the employment stage. A newly installed
         // or never-observed group therefore has no factual fill yet, but it
         // still needs a bounded nameplate prior so its first owner/employee
@@ -16,27 +10,7 @@
         // building-level attraction must not collapse merely because the same
         // vacancy caused the partial staffing in the first place.
         int64_t actual_workforce_capacity_q16 = !observed_capacity ? Q16_ONE
-            : owner_slots > 0
-                ? std::clamp<int64_t>(mul_div_sat(
-                    std::max<int64_t>(0, group.filled_owner), Q16_ONE,
-                    owner_slots, _saturation_count), 0, Q16_ONE)
-                : Q16_ONE;
-        for (int32_t r = 0; r < type.employee_count; ++r) {
-            const JobRole &role = _building_employee_roles[type.employee_begin + r];
-            const int64_t role_slots = saturating_mul(
-                group.count, role.slots_per_building, _saturation_count);
-            const int32_t role_index = group.employee_fill_begin + r;
-            const int64_t role_fill = role_index >= 0 && role_index <
-                    static_cast<int32_t>(_building_employee_filled.size())
-                ? std::max<int64_t>(0, _building_employee_filled[role_index]) : 0;
-            const int64_t role_capacity = !observed_capacity ? Q16_ONE
-                : role_slots > 0
-                ? std::clamp<int64_t>(mul_div_sat(
-                    role_fill, Q16_ONE, role_slots, _saturation_count),
-                    0, Q16_ONE) : Q16_ONE;
-            actual_workforce_capacity_q16 = std::min(actual_workforce_capacity_q16,
-                                              role_capacity);
-        }
+            : building_workforce_capacity_q16(group, _saturation_count);
         constexpr int64_t forecast_workforce_capacity_q16 = Q16_ONE;
         // Suspended recovery must quote the counterfactual full-capacity lot.
         // Scaling living cost by the emptied workforce collapses both sides of
@@ -208,20 +182,13 @@
                 role_index < static_cast<int32_t>(_building_role_contract_wage.size())
                     ? _building_role_contract_wage[role_index]
                     : 0;
-            const int32_t filled_index = role_index;
-            const int64_t filled = filled_index >= 0 && filled_index <
-                    static_cast<int32_t>(_building_employee_filled.size())
-                ? std::max<int64_t>(0, _building_employee_filled[filled_index]) : 0;
             // All quote terms (`revenue`, `input_cost`, `maintenance_cost`,
-            // `owner_living_cost`) are per-building-day. Recovery quotes a full
-            // single-building roster; active quotes normalize current group
-            // fill back to per-building-day so multi-building groups do not
-            // subtract the whole group's payroll from one building's revenue.
-            const int64_t role_wage_per_building = group.operating_state == 1
-                ? saturating_mul(role.slots_per_building, wage,
-                    _saturation_count)
-                : mul_div_sat(filled, wage, std::max<int64_t>(1, group.count),
-                    _saturation_count);
+            // `owner_living_cost_full`) are per-building-day at full capacity.
+            // Quote full-roster employee wages on the same basis so a throttled
+            // probe lot with 0-1 filled employees does not compare 32x-scaled
+            // full-capacity revenue against near-zero payroll.
+            const int64_t role_wage_per_building = saturating_mul(
+                role.slots_per_building, wage, _saturation_count);
             employee_wages = saturating_add(employee_wages,
                 role_wage_per_building, _saturation_count);
         }

@@ -620,11 +620,23 @@ int64_t NativeCountryRuntime::total_good(int32_t good_id) const {
     const auto worker = _simulation_host != nullptr &&
         _simulation_host->domain_is_worker_authoritative(RuntimeDomainId::COUNTRY)
         ? _simulation_host->country_economy_audit_snapshot() : nullptr;
-    const auto &_country_goods = worker ? worker->country_goods : this->_country_goods;
+    const size_t good_count = worker != nullptr
+        ? static_cast<size_t>(worker->good_count)
+        : _good_ids.size();
+    if (static_cast<size_t>(good_id) >= good_count) return 0;
+    const size_t country_count = worker != nullptr
+        ? static_cast<size_t>(worker->country_count)
+        : _countries.active.size();
+    const auto &active = worker != nullptr ? worker->country_active
+                                           : _countries.active;
+    const auto &goods = worker != nullptr ? worker->country_goods
+                                          : this->_country_goods;
     int64_t total = 0;
-    for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
-        if (_countries.active[slot] == 0) continue;
-        const int64_t value = _country_goods[slot * _good_ids.size() + static_cast<size_t>(good_id)];
+    for (size_t slot = 0; slot < country_count; ++slot) {
+        if (slot >= active.size() || active[slot] == 0) continue;
+        const size_t index = slot * good_count + static_cast<size_t>(good_id);
+        if (index >= goods.size()) continue;
+        const int64_t value = goods[index];
         if (value > 0 && total > std::numeric_limits<int64_t>::max() - value) return std::numeric_limits<int64_t>::max();
         total += value;
     }

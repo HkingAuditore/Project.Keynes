@@ -70,6 +70,9 @@
   Host 待决时以 `country_research_peer_results` 停泊。需求信号并入
   `epoch_procurement_demand_daily[_for_market]`；现金记 `NON_TAX_ERA_PROCUREMENT = 4`
   （`non_tax_outflow_kinds[4] = "era_procurement"`，PKEC schema 58 仍只持久前 4 槽，第 5 槽读档为 0）。
+- 电力等周期流量商品先满足生产和居民消费，晋升采购按预算购买当期余量。成交量计入
+  `cycle_flow_consumed` 和晋升国库进度。所有采购事务结算后、贸易前清空未售余量并计入
+  `cycle_flow_discarded`。暂停采购或没有预算时也会清空，余电不计入跨周期库存。
 - `trade_orders_total`：每个派发的贸易订单（国内 + 跨国）对来源国、目的国（不同国时）各 +1，
   transient，按 epoch 国家槽位 + handle 盖章。
 - 查询 `DCWorldExt.country_procurement_snapshot` 走 `committed_read`

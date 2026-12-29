@@ -266,6 +266,24 @@
                         0, Q16_ONE));
                 }
             }
+            const int32_t prev_planned_q16 = group.planned_utilization_q16;
+            bool has_market_shortage = false;
+            if (group.cell >= 0 && group.cell < _cell_count.get() &&
+                market >= 0 && market < market_store().market_count.get()) {
+                for (int32_t i = 0; i < type.output_count; ++i) {
+                    const GoodAmount &out = _building_outputs[type.output_begin + i];
+                    if (out.good_id < 0 || out.good_id >= market_store().good_count.get() ||
+                        out.quantity <= 0) continue;
+                    const int64_t out_lane = market_store().index(market, out.good_id);
+                    if (out_lane >= 0 &&
+                        out_lane < static_cast<int64_t>(
+                            market_store().last_shortage_q16.size()) &&
+                        market_store().last_shortage_q16[out_lane] > 0) {
+                        has_market_shortage = true;
+                        break;
+                    }
+                }
+            }
             group.planned_utilization_q16 = base_planned_q16;
             // Smooth inventory damping for profitable storable producers
             // (including survival food producers once shelves exceed target):
@@ -420,6 +438,27 @@
                     group.planned_utilization_q16 = static_cast<int32_t>(
                         std::clamp<int64_t>(best_damped_q16, min_damp_floor_q16, Q16_ONE));
                 }
+            }
+            // Smooth planned utilization against the persisted prior epoch's
+            // planned_utilization_q16 (zero new save fields, cadence-normalized)
+            // to eliminate bang-bang 3% <-> 100% oscillations.
+            // Bypasses:
+            //   1) Active market shortage (last_shortage_q16 > 0) on upward
+            //      recovery snaps immediately to target (100%).
+            //   2) Severe unprofitable solvency drop (base_planned_q16 == 0)
+            //      throttles immediately to probe floor.
+            //   3) Greenfield / unobserved groups or zero prior plan apply
+            //      target immediately.
+            const int32_t target_planned_q16 = group.planned_utilization_q16;
+            const bool bypass_smoothing =
+                !observed_capacity ||
+                prev_planned_q16 <= 0 ||
+                base_planned_q16 == 0 ||
+                (has_market_shortage && target_planned_q16 > prev_planned_q16);
+            if (!bypass_smoothing && target_planned_q16 != prev_planned_q16) {
+                group.planned_utilization_q16 = smooth_planned_utilization_q16(
+                    prev_planned_q16, target_planned_q16,
+                    cell_elapsed_days(cell), _saturation_count);
             }
             // Survival output is a bounded exception to pure cash-profit
             // gating. It may run only far enough to cover the frozen

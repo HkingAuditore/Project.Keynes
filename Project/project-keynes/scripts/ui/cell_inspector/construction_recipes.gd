@@ -758,8 +758,8 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1, c
 		"building_rows": rows,
 	}
 	if not rows.is_empty():
-		category["list_header"] = {"lead": "建筑 · 状况 · 岗位", "indent": 41.0, "columns": [
-			{"text": "数量", "width": 44.0}, {"text": "利润", "width": 78.0}]}
+		category["list_header"] = {"lead": "建筑 · 状况 · 岗位", "lead_sort_id": "name", "lead_default_desc": false, "lead_tooltip": "按建筑名称排序", "indent": 41.0, "columns": [
+			{"id": "count", "text": "数量", "width": 44.0, "default_desc": true, "tooltip": "按建筑数量排序"}, {"id": "profit", "text": "利润", "width": 78.0, "default_desc": true, "tooltip": "按本期利润排序"}]}
 	return category
 
 

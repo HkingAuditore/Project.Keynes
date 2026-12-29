@@ -517,6 +517,18 @@ Dictionary NativeEconomyRuntime::country_economy_overview(
         out["worst_need_population"] = pack_i64(worst_need_population);
         out["named_settlement_count"] = named_settlements;
         out["max_prosperity_tier"] = max_tier;
+        int64_t transit_population = 0;
+        if (scope_cell < 0) {
+            const auto &exps = family_expeditions_store();
+            for (size_t i = 0; i < exps.active.size(); ++i) {
+                if (exps.active[i] == 0) continue;
+                if (exps.country_handle[i] != static_cast<uint64_t>(country_handle)) continue;
+                if (exps.state[i] == EXPEDITION_PREPARING) continue;
+                add(transit_population,
+                    family_expedition_payload_people(static_cast<int32_t>(i)));
+            }
+        }
+        out["transit_population"] = transit_population;
         finish(out);
         return out;
     }

@@ -126,6 +126,19 @@ static func build_population(professions: Dictionary, summary: Dictionary) -> Di
 			"satisfaction": clampf(_at(satisfaction, row), 0.0, Q16) / Q16,
 			"living": _at(living, row) / Q16,
 		})
+	var transit_population := maxi(0, int(summary.get("transit_population", 0)))
+	if transit_population > 0:
+		var has_resident := int(summary.get("population", 0)) > 0
+		entries.append({
+			"id": "transit_colonists",
+			"name": "在途移民",
+			"icon": "population.heart",
+			"population": float(transit_population),
+			"satisfaction": clampf(float(summary.get("satisfaction_q16", 0)) / Q16, 0.0, 1.0) \
+				if has_resident else 0.5,
+			"living": float(summary.get("living_standard_level_q16", 0)) / Q16 \
+				if has_resident else 3.0,
+		})
 	if entries.is_empty():
 		return model
 	entries.sort_custom(func(a, b): return float(a.population) > float(b.population))
@@ -166,6 +179,9 @@ static func build_population(professions: Dictionary, summary: Dictionary) -> Di
 	model["ok"] = true
 	model["value"] = UITokens.format_compact_number_cn(total, 0)
 	model["meta"] = _satisfaction_meta(summary)
+	if transit_population > 0:
+		model["note"] = "含在途迁徙人口 %s 人" % UITokens.format_compact_number_cn(
+			float(transit_population), 0)
 	model["share_bar"] = {"segments": segments}
 	model["rows"] = rows
 	return model

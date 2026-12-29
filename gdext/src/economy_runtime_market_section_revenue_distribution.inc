@@ -180,18 +180,6 @@
             ++entry;
         }
     }
-    // Cycle-flow goods are services within this settlement. Unsold shelf
-    // remainder expires after both retail and retained-output reconciliation.
-    for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
-        if (_good_storage_modes[good] != 1) continue;
-        const int32_t index = market_store().index(market, good);
-        const int64_t remainder = std::max<int64_t>(0, market_store().stock[index]);
-        if (remainder <= 0) continue;
-        audit_touch_market_lane(static_cast<size_t>(index));
-        market_store().stock.write_scalar(index, 0, market_mutation_sink());
-        result.cycle_flow_discarded = saturating_add(
-            result.cycle_flow_discarded, remainder, sat);
-    }
     result.fallback_ms += elapsed_ms(fallback_start);
 
     const auto merchant_start = Clock::now();

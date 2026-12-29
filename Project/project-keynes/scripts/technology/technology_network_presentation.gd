@@ -88,7 +88,7 @@ static func effect_summary(node: Dictionary) -> String:
 		match String(effect.get("kind", "")):
 			"building": prefix = "解锁建筑"
 			"good": prefix = "解锁物资"
-			"resource": prefix = "可利用资源"
+			"resource": prefix = "探明资源"
 			# 运行时能力（例如水运航道）没有建筑/物资载体，但玩家需要知道它开了什么。
 			"runtime":
 				prefix = _runtime_unlock_prefix(String(effect.get("id", "")))

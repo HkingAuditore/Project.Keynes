@@ -11,7 +11,8 @@ const BUILDING_IDS = [
 ]
 
 const TECHNOLOGY_IDS := [
-	"tech.hunting", "tech.gathering", "tech.stone_knapping", "tech.fire_control",
+	"tech.hunting", "tech.gathering", "tech.stone_knapping", "tech.flint_identification",
+	"tech.fire_control",
 	"tech.deadwood_collection", "tech.ground_stone_tools",
 	"tech.communal_specialization", "tech.timber_sawing", "tech.gold_panning",
 	"tech.weaving", "tech.wild_flax_collection",

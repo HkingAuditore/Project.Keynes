@@ -199,9 +199,27 @@ bool NativeEconomyRuntime::advance_era_procurement(EraProcurementContinuation &c
 bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
     error.clear();
     if (_era_procurement_done) return true;
+    // Retail has first claim on cycle-flow output. Expire only the unsold
+    // remainder once all era purchases (including parked transfers) settle.
+    const auto finish = [&]() {
+        for (int32_t good = 0; good < market_store().good_count.get(); ++good) {
+            if (_good_storage_modes[good] != 1) continue;
+            for (const int32_t market : _epoch_market_ids) {
+                if (market < 0 || market >= market_store().market_count.get()) continue;
+                const size_t lane = market_store().index(market, good);
+                const int64_t remainder = market_store().stock[lane];
+                if (remainder <= 0) continue;
+                audit_touch_market_lane(lane);
+                market_store().stock.write_scalar(lane, 0, market_mutation_sink());
+                _cycle_flow_discarded = saturating_add(
+                    _cycle_flow_discarded, remainder, _saturation_count);
+            }
+        }
+        _era_procurement_done = true;
+    };
     if (_country_runtime == nullptr || !country_reads().economy_available() ||
         _country_procurement.empty()) {
-        _era_procurement_done = true;
+        finish();
         return true;
     }
     constexpr size_t CANDIDATES_PER_SLICE = 32;
@@ -236,7 +254,7 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
         _era_procurement_line_offsets[countries] =
             static_cast<int32_t>(_era_procurement_remaining.size());
         if (!any) {
-            _era_procurement_done = true;
+            finish();
             return true;
         }
         for (const int32_t market : _epoch_market_ids) {
@@ -290,6 +308,11 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
                 EraProcurementLine &line = found->second.era_goods[static_cast<size_t>(c.line)];
                 line.purchased_total = saturating_add(line.purchased_total,
                     c.quantity, _saturation_count);
+            }
+            // The service leaves this cycle as credited advancement progress.
+            if (_good_storage_modes[c.good] == 1) {
+                _cycle_flow_consumed = saturating_add(
+                    _cycle_flow_consumed, c.quantity, _saturation_count);
             }
             note_procurement_cash(handle, PROCUREMENT_CASH_ERA, c.cash);
             note_non_tax_outflow(handle, NON_TAX_ERA_PROCUREMENT, c.cash);
@@ -453,6 +476,6 @@ bool NativeEconomyRuntime::run_government_era_procurement(std::string &error) {
         settle();
     }
     if (_era_procurement_cursor >= _era_procurement_candidates.size())
-        _era_procurement_done = true;
+        finish();
     return true;
 }

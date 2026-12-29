@@ -559,9 +559,18 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		"metrics": local_metrics,
 		"cohort_rows": rows,
 		"class_discontent": snapshot.get("class_discontent", {}),
-		"list_header": {"lead": "阶层 · 族群 · 生活水平 · 满意度" if mixed_identity else "阶层 · 生活水平 · 满意度",
-			"indent": 41.0, "columns": [
-			{"text": "人口", "width": 54.0}, {"text": "存款/净收", "width": 72.0}]},
+		"list_header": {
+			"lead": "阶层 · 族群" if mixed_identity else "阶层",
+			"lead_sort_id": "name",
+			"lead_default_desc": false,
+			"lead_tooltip": "按阶层名称排序",
+			"indent": 41.0,
+			"columns": [
+				{"id": "satisfaction", "text": "满意", "width": 44.0, "default_desc": true, "tooltip": "按综合满意度排序"},
+				{"id": "population", "text": "人口", "width": 54.0, "default_desc": true, "tooltip": "按人口数量排序"},
+				{"id": "wealth", "text": "存款/净收", "width": 72.0, "default_desc": true, "tooltip": "按人均存款排序"},
+			],
+		},
 	}
 
 

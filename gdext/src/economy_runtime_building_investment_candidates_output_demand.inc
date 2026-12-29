@@ -236,6 +236,11 @@
             }
             const int64_t unit_price = std::max<int64_t>(1,
                 market_store().price[market_store().index(market, output.good_id)]);
+            const int64_t remote_net_price = remote_startup > 0
+                ? static_cast<int64_t>(remote_export_net_price_for(cell, output.good_id))
+                : 0;
+            const int64_t effective_unit_price = remote_net_price > unit_price
+                ? remote_net_price : unit_price;
             int64_t expected_absorption_q16 = 0;
             if (monetary_issue) {
                 expected_absorption_q16 = effective_unit_output > 0
@@ -263,7 +268,7 @@
                 effective_unit_output, expected_absorption_q16,
                 Q16_ONE, _saturation_count);
             const int64_t expected_price = monetary_issue
-                ? _good_monetary_issue_values[output.good_id] : unit_price;
+                ? _good_monetary_issue_values[output.good_id] : effective_unit_price;
             item.expected_cash_value = mul_div_sat(expected_quantity,
                 expected_price, GOODS_SCALE, _saturation_count);
             item.driver_strength_q16 = item.expected_cash_value;

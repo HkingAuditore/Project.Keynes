@@ -29,7 +29,10 @@ static func effect_items(definition: Dictionary) -> Array:
 			"good":
 				text = ("解锁物资 · %s" if attribute == "production_access" \
 					else "生产配方关联 · %s") % display_name
-			"resource": text = "可利用资源 · %s" % display_name
+			"resource":
+				if not bool(effect.get("summary_visible", true)):
+					continue
+				text = "探明资源 · %s" % display_name
 			"class": text = "阶层岗位 · %s" % display_name
 			"terrain": text = "地形专长 · %s" % display_name
 			"landform": text = "地貌专长 · %s" % display_name
@@ -46,11 +49,16 @@ static func effect_items(definition: Dictionary) -> Array:
 				icon = &"economy.building"
 			elif kind == "runtime":
 				icon = &"economy.building.transport"
-			items.append({
+			var item := {
 				"text": text,
 				"icon": icon,
 				"accent": UITokens.RESOURCE,
-			})
+			}
+			if kind == "resource":
+				item["tooltip"] = (
+					"在地图资源图层、地块详情和年报等资源界面中显示该资源；" +
+					"开采还需解锁对应的采集建筑。")
+			items.append(item)
 	var modifier_texts := {}
 	for term_value in definition.get("modifier_terms", []):
 		var term: Dictionary = term_value

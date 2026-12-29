@@ -473,6 +473,25 @@
         int64_t available = 0;
     };
 
+    // Shared cross-market deficit pool (domestic or international) consumed
+    // by Top-K connected source markets to prevent simultaneous overbuilding.
+    struct RemoteMarketDeficitPool {
+        int32_t dest_market = -1;
+        int32_t good_id = -1;
+        int64_t remaining_daily = 0;
+    };
+
+    // Directed lane offer linking a source market to a destination deficit pool
+    // with its net export price after iceberg transit loss and tariffs.
+    struct RemoteLaneDemandOffer {
+        int32_t source_market = -1;
+        int32_t good_id = -1;
+        int32_t pool_index = -1;
+        int32_t net_export_price = 0;
+        int32_t delivery_efficiency_q16 = Q16_ONE;
+        int32_t route_cost = 0;
+    };
+
     using PopulationStore = RuntimeEconomyPopulationStore;
 
 #include "economy_runtime_internal_market_types_topology.h"

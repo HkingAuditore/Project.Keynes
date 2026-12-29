@@ -19,6 +19,10 @@ const MAX_VOICES := 12
 ## 代码内置环境音衰减系数（约 -5.2 dB），避免海浪等环境底床盖过音乐与音效。
 const AMBIENCE_GAIN_TRIM := 0.55
 const MAX_STEREO_PAN := 0.85
+## 常规曲尾交棒提前量与等功率交叉淡化时长（秒）。
+const HANDOFF_LEAD_SECONDS := 4.5
+const HANDOFF_XFADE_SECONDS := 4.0
+const URGENT_XFADE_SECONDS := 2.8
 
 var music: AudioStreamPlayer
 var _music_xfade: AudioStreamPlayer
@@ -44,6 +48,8 @@ var _music_loader: Node = null
 var _pending_suite := -1
 var _active_era := -1
 var _music_state := 0
+var _pending_music_state := -1
+var _last_music_pos := -1.0
 var _explore_position := 0.0
 var _ambience_players: Dictionary = {}
 var _ambience_panners: Dictionary = {}
@@ -196,24 +202,30 @@ func play_music(key: StringName) -> bool:
 	return false
 
 
-func set_music_state(state: int) -> bool:
+func set_music_state(state: int, immediate: bool = true) -> bool:
 	if _active_era < 0:
 		return false
 	var target := clampi(state, 0, STATE_SUFFIXES.size() - 1) if state != 4 else 1
 	if target == _music_state:
+		_pending_music_state = -1
 		return true
 	if target != 0 and _state_stream(target) == null:
 		return false
+	var urgent := immediate or target == 3 or _music_state == 3
+	if not urgent:
+		_pending_music_state = target
+		return true
+	_pending_music_state = -1
 	if _music_state == 0:
 		_explore_position = music.get_playback_position()
-	return _play_state_track(target)
+	return _play_state_track(target, URGENT_XFADE_SECONDS)
 
 
 func _state_stream(state: int) -> AudioStreamOggVorbis:
 	return _stream(ROOT + "music/" + String(ERAS[_active_era]) + STATE_SUFFIXES[state] + ".ogg")
 
 
-func _play_state_track(target: int) -> bool:
+func _play_state_track(target: int, xfade_sec: float = HANDOFF_XFADE_SECONDS) -> bool:
 	var stream := _state_stream(target)
 	if stream == null:
 		return false
@@ -224,7 +236,7 @@ func _play_state_track(target: int) -> bool:
 		_music_xfade_tween.kill()
 		_music_xfade_tween = null
 	if _music_xfade != null and music.playing and is_inside_tree():
-		# Swap players so the old track fades out smoothly while the new track fades in.
+		# 等功率交叉淡化（sin/cos 曲线），避免线性交叉中点 -3 dB 能量塌陷。
 		var old_player := music
 		var new_player := _music_xfade
 		music = new_player
@@ -233,16 +245,16 @@ func _play_state_track(target: int) -> bool:
 		new_player.volume_db = _linear_to_volume_db(0.0)
 		new_player.play(start)
 		new_player.stream_paused = _lifecycle_paused
-		_music_xfade_tween = create_tween().set_parallel(true)
-		_music_xfade_tween.tween_method(func(v: float) -> void:
+		var duration := maxf(0.4, xfade_sec)
+		_music_xfade_tween = create_tween()
+		_music_xfade_tween.tween_method(func(t: float) -> void:
+			var angle := clampf(t, 0.0, 1.0) * PI * 0.5
 			if is_instance_valid(new_player):
-				new_player.volume_db = _linear_to_volume_db(v * _music_volume)
-		, 0.0, 1.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_music_xfade_tween.tween_method(func(v: float) -> void:
+				new_player.volume_db = _linear_to_volume_db(sin(angle) * _music_volume)
 			if is_instance_valid(old_player):
-				old_player.volume_db = _linear_to_volume_db(v * _music_volume)
-		, 1.0, 0.0, 2.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_music_xfade_tween.chain().tween_callback(func() -> void:
+				old_player.volume_db = _linear_to_volume_db(cos(angle) * _music_volume)
+		, 0.0, 1.0, duration)
+		_music_xfade_tween.tween_callback(func() -> void:
 			if is_instance_valid(old_player) and old_player != music:
 				old_player.stop()
 		)
@@ -253,7 +265,35 @@ func _play_state_track(target: int) -> bool:
 		music.play(start)
 		music.stream_paused = _lifecycle_paused
 	_music_state = target
+	_last_music_pos = start
 	return true
+
+
+func _poll_pending_music_state() -> void:
+	if _pending_music_state < 0 or _active_era < 0 or music == null or not music.playing or music.stream == null:
+		return
+	var pos := music.get_playback_position()
+	var prev_pos := _last_music_pos
+	_last_music_pos = pos
+	var length := music.stream.get_length()
+	var wrapped := prev_pos >= 0.0 and pos < prev_pos - 5.0
+	var in_tail := false
+	if _music_state == 0 and length > 240.0:
+		# 探索完整轨包含 3 首拼接曲，允许在每首单曲的尾声自然交棒。
+		var seg := length / 3.0
+		for i in range(1, 4):
+			var boundary := seg * float(i)
+			if pos >= boundary - HANDOFF_LEAD_SECONDS and pos <= boundary + 0.5:
+				in_tail = true
+				break
+	else:
+		in_tail = length > HANDOFF_LEAD_SECONDS and pos >= length - HANDOFF_LEAD_SECONDS
+	if wrapped or in_tail:
+		var target := _pending_music_state
+		_pending_music_state = -1
+		if _music_state == 0:
+			_explore_position = pos
+		_play_state_track(target, HANDOFF_XFADE_SECONDS)
 
 
 func play_cue(category: String, cue: StringName, era: int = 0, gain: float = 1.0, pitch: float = 1.0, pan: float = 0.0) -> bool:
@@ -367,7 +407,10 @@ func stop_soundscape() -> void:
 
 
 func _process(delta: float) -> void:
-	if _ambience_weights.is_empty() or _lifecycle_paused:
+	if _lifecycle_paused:
+		return
+	_poll_pending_music_state()
+	if _ambience_weights.is_empty():
 		return
 	_ambience_detail_timer -= delta
 	if _ambience_detail_timer > 0.0:
@@ -425,9 +468,9 @@ func stop_music() -> void:
 	_pending_suite = -1
 	_active_era = -1
 	_music_state = 0
+	_pending_music_state = -1
+	_last_music_pos = -1.0
 	_explore_position = 0.0
-	_active_era = -1
-	_pending_suite = -1
 
 
 ## Android is the platform that wants lifecycle muting. The forced-native Windows

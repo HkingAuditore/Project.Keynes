@@ -352,10 +352,7 @@
     auto desired_scale_for_group = [&](BuildingGroupConstRef group,
                                        const BuildingType &type,
                                        bool apply_climate) -> int64_t {
-        const int64_t owner_demand = saturating_mul(
-            group.count, type.owner_slots_per_building, _saturation_count);
-        int64_t scale = owner_demand > 0 ? std::min<int64_t>(Q16_ONE, mul_div_sat(
-            group.filled_owner, Q16_ONE, owner_demand, _saturation_count)) : 0;
+        int64_t scale = building_workforce_capacity_q16(group, _saturation_count);
         const int32_t group_index = static_cast<int32_t>(group.index);
         const int64_t planned_capacity_q16 = !apply_climate && group_index >= 0 &&
                 group_index < static_cast<int32_t>(

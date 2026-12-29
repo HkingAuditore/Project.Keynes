@@ -136,6 +136,73 @@ func _run_synthetic() -> void:
 	_expect("owner column length mismatch rejected",
 		not bool(short_owner_result.get("ok", true)))
 
+	# 时代轴：故意让建筑和物资的首次出现顺序乱序（并含未分类），
+	# 验证输出组序严格按 ERA_ORDER 排列且成员下标重映射正确。
+	var era_catalog := {
+		"technology_ids": PackedStringArray([
+			"t_stone", "t_agrarian", "t_kingdom", "t_empire",
+			"t_steam", "t_electrical", "t_atomic",
+		]),
+		"technology_era_ids": PackedStringArray([
+			"stone", "agrarian", "kingdom", "empire",
+			"steam", "electrical", "atomic",
+		]),
+		"technology_layout_lanes": PackedStringArray([
+			"lane", "lane", "lane", "lane", "lane", "lane", "lane",
+		]),
+		"building_type_ids": PackedStringArray([
+			"b_atomic", "b_unclassified", "b_kingdom", "b_steam",
+			"b_stone", "b_electrical", "b_empire", "b_agrarian",
+		]),
+		"building_technology_tag_offsets": PackedInt32Array([0, 1, 1, 2, 3, 4, 5, 6, 7]),
+		"building_technology_tags": PackedStringArray([
+			"t_atomic", "t_kingdom", "t_steam",
+			"t_stone", "t_electrical", "t_empire", "t_agrarian",
+		]),
+		"good_ids": PackedStringArray([
+			"g_atomic", "g_unclassified", "g_kingdom", "g_steam", "g_stone",
+		]),
+		"building_output_offsets": PackedInt32Array([0, 1, 2, 3, 4, 5, 5, 5, 5]),
+		"building_output_good_ids": PackedInt32Array([0, 1, 2, 3, 4]),
+	}
+	var b_era: Dictionary = TaxGroupMap.build_axis(
+		era_catalog, TaxGroupMap.AXIS_ERA, TaxGroupMap.SUBJECT_BUILDING)
+	_expect("building era axis builds", bool(b_era.get("ok", false)))
+	if bool(b_era.get("ok", false)):
+		var b_era_ids: PackedStringArray = b_era["group_ids"]
+		var b_era_idx: PackedInt32Array = b_era["member_group_indices"]
+		var b_era_counts: PackedInt32Array = b_era["group_counts"]
+		_expect("building era groups follow ERA_ORDER with unclassified last",
+			b_era_ids == PackedStringArray([
+				"stone", "agrarian", "kingdom", "empire",
+				"steam", "electrical", "atomic", TaxGroupMap.UNCLASSIFIED_ID,
+			]))
+		_expect("building era member indices remapped accurately",
+			b_era_ids[b_era_idx[0]] == "atomic"
+			and b_era_ids[b_era_idx[1]] == TaxGroupMap.UNCLASSIFIED_ID
+			and b_era_ids[b_era_idx[2]] == "kingdom"
+			and b_era_ids[b_era_idx[4]] == "stone"
+			and b_era_ids[b_era_idx[7]] == "agrarian"
+			and int(b_era_counts[0]) == 1
+			and int(b_era_counts[7]) == 1)
+
+	var g_era: Dictionary = TaxGroupMap.build_axis(
+		era_catalog, TaxGroupMap.AXIS_ERA, TaxGroupMap.SUBJECT_GOOD)
+	_expect("good era axis builds", bool(g_era.get("ok", false)))
+	if bool(g_era.get("ok", false)):
+		var g_era_ids: PackedStringArray = g_era["group_ids"]
+		var g_era_idx: PackedInt32Array = g_era["member_group_indices"]
+		_expect("good era groups follow ERA_ORDER with unclassified last",
+			g_era_ids == PackedStringArray([
+				"stone", "kingdom", "steam", "atomic", TaxGroupMap.UNCLASSIFIED_ID,
+			]))
+		_expect("good era member indices remapped accurately",
+			g_era_ids[g_era_idx[0]] == "atomic"
+			and g_era_ids[g_era_idx[1]] == TaxGroupMap.UNCLASSIFIED_ID
+			and g_era_ids[g_era_idx[2]] == "kingdom"
+			and g_era_ids[g_era_idx[3]] == "steam"
+			and g_era_ids[g_era_idx[4]] == "stone")
+
 
 func _run_real_catalog() -> void:
 	var compiled: Dictionary = EconomyCatalogScript.compile_native_catalog()
@@ -207,3 +274,27 @@ func _run_real_catalog() -> void:
 			cat_gids.has("staple_food") and cat_gids.has("meat_seafood")
 			and cat_gids.has("processed_food") and cat_gids.has("beverages_spices"))
 		print("    good_category groups=%d" % int(good_cat_axis["group_count"]))
+
+	# 时代轴：真实目录上的建筑与物资分组都必须严格按 ERA_ORDER 排列，未分类在末尾。
+	for subject in [TaxGroupMap.SUBJECT_BUILDING, TaxGroupMap.SUBJECT_GOOD]:
+		var era_axis: Dictionary = TaxGroupMap.build_axis(
+			compiled, TaxGroupMap.AXIS_ERA, subject)
+		_expect("%s era axis builds on real catalog" % subject, bool(era_axis.get("ok", false)))
+		if bool(era_axis.get("ok", false)):
+			var era_gids: PackedStringArray = era_axis["group_ids"]
+			var prev_rank := -1
+			var saw_unclassified := false
+			var order_ok := true
+			for gid_val in era_gids:
+				var gid := String(gid_val)
+				if gid == TaxGroupMap.UNCLASSIFIED_ID:
+					saw_unclassified = true
+					continue
+				var rank := TaxGroupMap.ERA_ORDER.find(gid)
+				if saw_unclassified or rank < 0 or rank <= prev_rank:
+					order_ok = false
+					break
+				prev_rank = rank
+			_expect("%s era axis groups strictly follow ERA_ORDER on real catalog" % subject,
+				order_ok)
+			print("    %s era groups=%s" % [subject, str(era_gids)])

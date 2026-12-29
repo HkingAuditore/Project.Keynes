@@ -281,6 +281,7 @@
     // settler party moves exactly these people; they never become family members.
     int64_t anonymous_population_in_cell(int32_t cell) const;
     int64_t anonymous_dispatchable_in_cell(int32_t cell) const;
+    bool cell_is_country_sole_populated_territory(int32_t cell) const;
     bool colonization_target_owner_allowed(uint64_t country_handle,
                                            int32_t cell) const;
     bool colonization_destination_family_allowed(uint64_t family_handle,

@@ -48,12 +48,15 @@ const POPULATION_THRESHOLDS := [0, 62, 188, 500, 1250, 3125, 7500, 18750, 46875,
 	112500, 250000]
 const BUILDING_THRESHOLDS := [0, 250, 500, 1000, 1750, 3000, 5000, 8000, 12500, 18750,
 	27500]
-const TRADE_ORDER_THRESHOLDS := [0, 250, 750, 2000, 5000, 11000, 22500, 45000, 90000,
-	175000, 350000]
+## v10（2026-12-29）：本时代贸易次数改为前低后高的递增曲线（相对旧值约 4×→50×），
+## 7 格王国→帝国 3400→51000，贴近实际存档中人口/科技进度节奏。
+const TRADE_ORDER_THRESHOLDS := [0, 1000, 7500, 30000, 100000, 275000, 675000,
+	1600000, 3600000, 8000000, 17500000]
 ## Total gate = national base above + per-cell requirement × currently owned cells.
 const POPULATION_PER_CELL := [0, 13, 25, 50, 94, 156, 250, 375, 563, 750, 1125]
 const BUILDINGS_PER_CELL := [0, 50, 75, 100, 125, 150, 175, 200, 225, 250, 300]
-const TRADE_ORDERS_PER_CELL := [0, 50, 100, 200, 400, 800, 1500, 3000, 6000, 12000, 24000]
+const TRADE_ORDERS_PER_CELL := [0, 200, 1000, 3000, 8000, 20000, 45000, 100000, 240000,
+	540000, 1200000]
 ## Scale the authored goods basket by 50× in the first transition up to 265× in the last.
 const PROCUREMENT_MULTIPLIERS := [0, 50, 60, 75, 90, 110, 135, 160, 190, 225, 265]
 

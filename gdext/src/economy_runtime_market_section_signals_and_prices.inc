@@ -175,8 +175,10 @@
             std::min<int64_t>(Q16_ONE - 1, shortage)), market_mutation_sink());
         int64_t bounded = 0;
         {
+            // Pending cycle-flow offers cannot carry over as inventory.
             const PricePressure pressure = price_pressure(
-                market, good, ema, market_store().stock[idx], shortage, signal_index, sat);
+                market, good, ema, _good_storage_modes[good] == 1 ? 0 : market_store().stock[idx],
+                shortage, signal_index, sat);
             if (pressure.glut_cost_damped) ++result.price_glut_cost_damp_hits;
             if (pressure.cost_q16 != 0) ++result.price_cost_anchor_hits;
             if (pressure.idle_q16 != 0) ++result.price_inactive_reversions;

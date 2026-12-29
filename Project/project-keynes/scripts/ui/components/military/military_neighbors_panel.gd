@@ -15,6 +15,7 @@ var _force := Kit.new_label("", Kit.BODY, Kit.INK, "strong")
 var _title := Kit.new_label("目前没有战争", Kit.TITLE, Kit.INK, "title")
 var _table := Kit.vbox(6)
 var _rows := Kit.vbox(0)
+var _rows_scroll: ScrollContainer
 var _empty := Kit.new_label("周围没有可以开战的国家", Kit.BODY, Kit.MUTED)
 var _campaigns := Campaigns.new()
 var _card := Kit.sheet()
@@ -44,9 +45,13 @@ func _init() -> void:
 		if index < 3: Kit.column(label, WIDTHS[index])
 		columns.add_child(label)
 	columns.name = "Columns"
+	columns.visible = false
 	_table.add_child(columns)
+	_empty.visible = false
 	_table.add_child(_empty)
-	_table.add_child(Kit.scroll(_rows))
+	_rows_scroll = Kit.scroll(_rows)
+	_rows_scroll.visible = false
+	_table.add_child(_rows_scroll)
 	_table.add_child(_campaigns)
 	add_child(_card)
 	_card.visible = false
@@ -89,19 +94,10 @@ func _show() -> void:
 	_force.text = "可派军团 %d 支 · %s 人" % [free[0], Kit.heads(free[1])] if free[0] else "没有可派的军团"
 	_table.visible = _picked == 0
 	_card.visible = _picked != 0
-	_empty.visible = rows.is_empty()
-	_table.get_node("Columns").visible = not rows.is_empty()
+	_empty.visible = false
+	_table.get_node("Columns").visible = false
+	_rows_scroll.visible = false
 	_campaigns.refresh(_vm)
-	Kit.rows(_rows, by_id.keys(), _make_row, func(line: Control, id: int):
-		var row: Dictionary = by_id[id]
-		var labels: Array = line.get_meta("labels")
-		line.get_meta("balance").visible = row.can_declare
-		line.get_meta("balance").display(int(free[1]), int(row.heads), row.sight)
-		Kit.say(labels[0], row.name)
-		Kit.say(labels[1], row.seen)
-		Kit.say(labels[2], row.judgement, Read.verdict_color(row.verdict))
-		Kit.say(labels[3], row.relation)
-		(line.get_meta("open") as Button).visible = row.can_declare)
 	if _picked:
 		_show_card(by_id[_picked], free, snap)
 

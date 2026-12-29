@@ -418,7 +418,8 @@ func _tooltip_for(item_index: int, part: String) -> String:
 		if bool(tm.get("territory_known", false)) and bool(tm.get("has_specialization", false)):
 			var cnt := int(tm.get("count", 0))
 			var focus := String(tm.get("focus_label", "专长地块"))
-			lines.append("· 本国契合领土：%d 格（%s）" % [cnt, focus])
+			lines.append(("· 本国资源分布：%d 格（%s）" if bool(tm.get("resource_only", false))
+				else "· 本国契合领土：%d 格（%s）") % [cnt, focus])
 		for item in _compass.multiplier_lines(definition, state):
 			lines.append("· " + String((item as Dictionary).get("text", "")))
 	for chunk in summary.replace("。", "；").split("；", false):
@@ -617,7 +618,9 @@ func _meta_text(technology: int, definition: Dictionary, state: int, fraction: f
 		var tm: Dictionary = _compass.territory_match(technology)
 		if bool(tm.get("territory_known", false)) and bool(tm.get("has_specialization", false)):
 			var cnt := int(tm.get("count", 0))
-			parts.append("契合 %d 格" % cnt if cnt > 0 else "本国 0 格")
+			var resource_only := bool(tm.get("resource_only", false))
+			parts.append(("分布 %d 格" % cnt if resource_only else "契合 %d 格" % cnt)
+				if cnt > 0 else "本国 0 格")
 	match state:
 		3:
 			var position := int(_queue_order.get(technology, -1))

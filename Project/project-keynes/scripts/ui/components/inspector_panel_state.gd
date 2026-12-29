@@ -44,3 +44,5 @@ var military_close_button: Button = null
 var military_workspace_ledger = null
 var military_button_hovered := false
 var build_button_hovered := false
+var list_sort_by_key: Dictionary = {}
+var list_last_rows: Dictionary = {}

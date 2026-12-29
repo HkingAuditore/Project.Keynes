@@ -27,6 +27,7 @@ func _init() -> void:
 	_test_consume_atomicity(compiled)
 	_test_era_procurement(compiled)
 	_test_substitutable_category_procurement(compiled)
+	_test_substitutable_category_procurement(compiled, false)
 	print("era procurement runtime: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
 
@@ -219,7 +220,7 @@ func _test_era_procurement(compiled: Dictionary) -> void:
 		and not bool(economy.country_procurement_snapshot(handle).get("era_active", true)))
 
 
-func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
+func _test_substitutable_category_procurement(compiled: Dictionary, procure := true) -> void:
 	var goods: PackedStringArray = compiled.good_ids
 	var adobe := goods.find("adobe_brick")
 	var raw_stone := goods.find("raw_stone")
@@ -258,6 +259,9 @@ func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
 	stock.fill(0)
 	stock[raw_stone] = 20000
 	stock[pottery] = 20000
+	var power := goods.find("electricity")
+	var engines := goods.find("engines")
+	stock[power] = 10000
 	_expect("D: merchant market bootstraps with raw_stone substitute only (no adobe_brick)",
 		bool(ext.bootstrap_economy({
 			"cell_indices": PackedInt32Array([0]),
@@ -265,6 +269,14 @@ func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
 			"population": PackedInt64Array([10]),
 			"funds": PackedInt64Array([0]),
 		}, {"stock": stock}).get("ok", false)))
+	if not procure:
+		var idle := _run_day(ext, 0)
+		_expect("D: without procurement all surplus electricity expires",
+			bool(idle.get("done", false)) and not bool(idle.get("fatal", false))
+			and int(idle.get("cycle_flow_discarded", -1)) == 10000
+			and _treasury_quantity(ext.get_country_treasury_snapshot(handle), power) == 0
+			and int(idle.get("goods_error", 1)) == 0)
+		return
 	# Gate refusal checks: malformed offsets, missing primary, overlapping candidates, bad good index.
 	_expect("D: refuses mismatched candidate_offsets length",
 		String(economy.set_era_procurement_target(handle, true,
@@ -287,8 +299,8 @@ func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
 		handle, true, 5000, 0, 0, 5).get("ok", false)))
 	_expect("D: valid substitutable category target queues",
 		bool(economy.set_era_procurement_target(handle, true,
-			PackedInt32Array([adobe, pottery]), PackedInt64Array([3000, 2000]), 0, 6,
-			PackedInt32Array([0, 2, 3]), PackedInt32Array([adobe, raw_stone, pottery])).get("ok", false)))
+			PackedInt32Array([adobe, pottery, power]), PackedInt64Array([3000, 2000, 4000]), 0, 6,
+			PackedInt32Array([0, 2, 3, 5]), PackedInt32Array([adobe, raw_stone, pottery, power, engines])).get("ok", false)))
 	var report := _run_day(ext, 0)
 	_expect("D: day settles cleanly", bool(report.get("done", false)) and not bool(report.get("fatal", false)))
 	var treasury: Dictionary = ext.get_country_treasury_snapshot(handle)
@@ -299,10 +311,17 @@ func _test_substitutable_category_procurement(compiled: Dictionary) -> void:
 	var lines: Array = snap.get("era_goods", [])
 	_expect("D: substitute raw_stone fulfills the adobe_brick masonry category",
 		bought_adobe == 0 and bought_stone == 3000 and bought_pottery == 2000
-		and lines.size() == 2
+		and lines.size() == 3
 		and int((lines[0] as Dictionary).get("treasury_stock", -1)) == 3000
 		and int((lines[0] as Dictionary).get("remaining", -1)) == 0
 		and int((lines[0] as Dictionary).get("purchased_total", -1)) == 3000)
+	_expect("D: electricity alone fulfills the power category before surplus expires",
+		_treasury_quantity(treasury, power) == 4000 and _treasury_quantity(treasury, engines) == 0
+		and lines.size() == 3 and int(lines[2].get("remaining", -1)) == 0
+		and int(report.get("cycle_flow_consumed", -1)) == 4000
+		and int(report.get("cycle_flow_discarded", -1)) == 6000)
+	_expect("D: cycle-flow procurement conserves goods and cash",
+		int(report.get("goods_error", 1)) == 0 and int(report.get("money_error", 1)) == 0)
 
 
 var _good_ids := PackedStringArray()

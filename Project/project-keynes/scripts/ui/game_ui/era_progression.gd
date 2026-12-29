@@ -186,7 +186,8 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 	var cash_raw := float(treasury.get("cash", 0))
 	var cash_valid = bool(treasury.get("ok", false)) and treasury.has("cash")
 	var population_valid = bool(economy.get("ok", false)) and economy.has("population")
-	var population := int(economy.get("population", 0))
+	var transit_population := maxi(0, int(economy.get("transit_population", 0)))
+	var population := int(economy.get("population", 0)) + transit_population
 	host._top_bar.set_country_status(cash_raw, cash_valid, population, population_valid)
 	var history = host._country_view_model.fiscal_history() if host._country_view_model != null else null
 	var flow: Dictionary = EconomyDossierViewModel.cashflow_from_history(history, fiscal) \

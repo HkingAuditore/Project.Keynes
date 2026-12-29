@@ -17,6 +17,11 @@ static func empty_entry() -> Dictionary:
 		"ok": false,
 		"population": 0,
 		"funds": 0,
+		"observed_population": 0,
+		"epoch_income": 0,
+		"epoch_expense": 0,
+		"income_per_day": 0,
+		"expense_per_day": 0,
 		"army_count": 0,
 		"ration_q16": Q16,
 		"satisfaction_q16": Q16,
@@ -30,6 +35,11 @@ static func empty_country() -> Dictionary:
 		"ok": false,
 		"population": 0,
 		"funds": 0,
+		"observed_population": 0,
+		"epoch_income": 0,
+		"epoch_expense": 0,
+		"income_per_day": 0,
+		"expense_per_day": 0,
 		"army_count": 0,
 		"ration_q16": Q16,
 		"satisfaction_q16": Q16,
@@ -144,6 +154,39 @@ static func for_cell(source, cell_idx: int, observer_handle: int = 0) -> Diction
 	}
 
 
+## 提取单支部队已结算的收支口径；字段缺失、天数非法、人数不匹配或负值时拒绝。
+static func _lane_cashflow(lane: Dictionary) -> Dictionary:
+	var report = lane.get("consumption", {})
+	if not (report is Dictionary):
+		return {"ok": false}
+	var report_dict: Dictionary = report
+	var days := int(report_dict.get("days", 0))
+	var count := int(report_dict.get("people", 0))
+	var needs = report_dict.get("needs", [])
+	if days <= 0 or count <= 0 or count != int(lane.get("population", 0)) \
+			or not (needs is Array) or (needs as Array).is_empty():
+		return {"ok": false}
+	var income := int(report_dict.get("income", 0))
+	if income < 0:
+		return {"ok": false}
+	var expense := 0
+	for raw in (needs as Array):
+		if not (raw is Dictionary):
+			return {"ok": false}
+		var cost := int((raw as Dictionary).get("cost", 0))
+		if cost < 0:
+			return {"ok": false}
+		expense += cost
+	return {
+		"ok": true,
+		"people": count,
+		"epoch_income": income,
+		"epoch_expense": expense,
+		"income_per_day": float(income) / float(days),
+		"expense_per_day": float(expense) / float(days),
+	}
+
+
 ## 全国在编部队统计：汇总归属该国且已落入经济人员通道的所有部队，并按所在格索引。
 static func for_country(source, country_handle: int) -> Dictionary:
 	var facade = resolve_military_facade(source)
@@ -154,6 +197,11 @@ static func for_country(source, country_handle: int) -> Dictionary:
 		return empty_country()
 	var total_pop := 0
 	var total_funds := 0
+	var total_observed := 0
+	var total_epoch_income := 0
+	var total_epoch_expense := 0
+	var total_income_day := 0.0
+	var total_expense_day := 0.0
 	var total_ration_weighted := 0
 	var army_count := 0
 	var cell_accum: Dictionary = {}
@@ -167,19 +215,36 @@ static func for_country(source, country_handle: int) -> Dictionary:
 			continue
 		var funds := int(lane.get("funds", 0))
 		var ration := int(lane.get("ration_q16", Q16))
+		var cashflow := _lane_cashflow(lane)
+		var cf_ok := bool(cashflow.get("ok", false))
 		total_pop += pop
 		total_funds += funds
 		total_ration_weighted += ration * pop
 		army_count += 1
+		if cf_ok:
+			total_observed += int(cashflow.get("people", 0))
+			total_epoch_income += int(cashflow.get("epoch_income", 0))
+			total_epoch_expense += int(cashflow.get("epoch_expense", 0))
+			total_income_day += float(cashflow.get("income_per_day", 0.0))
+			total_expense_day += float(cashflow.get("expense_per_day", 0.0))
 		var cell := int(lane.get("cell", -1))
 		if cell >= 0:
 			var bucket: Dictionary = cell_accum.get(cell, {
-				"ok": true, "population": 0, "funds": 0, "army_count": 0, "ration_weighted": 0,
+				"ok": true, "population": 0, "funds": 0, "army_count": 0,
+				"ration_weighted": 0, "observed_population": 0,
+				"epoch_income": 0, "epoch_expense": 0,
+				"income_per_day": 0.0, "expense_per_day": 0.0,
 			})
 			bucket["population"] = int(bucket["population"]) + pop
 			bucket["funds"] = int(bucket["funds"]) + funds
 			bucket["army_count"] = int(bucket["army_count"]) + 1
 			bucket["ration_weighted"] = int(bucket["ration_weighted"]) + ration * pop
+			if cf_ok:
+				bucket["observed_population"] = int(bucket["observed_population"]) + int(cashflow.get("people", 0))
+				bucket["epoch_income"] = int(bucket["epoch_income"]) + int(cashflow.get("epoch_income", 0))
+				bucket["epoch_expense"] = int(bucket["epoch_expense"]) + int(cashflow.get("epoch_expense", 0))
+				bucket["income_per_day"] = float(bucket["income_per_day"]) + float(cashflow.get("income_per_day", 0.0))
+				bucket["expense_per_day"] = float(bucket["expense_per_day"]) + float(cashflow.get("expense_per_day", 0.0))
 			cell_accum[cell] = bucket
 	var by_cell: Dictionary = {}
 	for cell_key in cell_accum.keys():
@@ -190,6 +255,11 @@ static func for_country(source, country_handle: int) -> Dictionary:
 			"ok": true,
 			"population": cpop,
 			"funds": int(bucket["funds"]),
+			"observed_population": int(bucket["observed_population"]),
+			"epoch_income": int(bucket["epoch_income"]),
+			"epoch_expense": int(bucket["epoch_expense"]),
+			"income_per_day": roundi(float(bucket["income_per_day"])),
+			"expense_per_day": roundi(float(bucket["expense_per_day"])),
 			"army_count": int(bucket["army_count"]),
 			"ration_q16": cration,
 			"satisfaction_q16": cration,
@@ -199,6 +269,11 @@ static func for_country(source, country_handle: int) -> Dictionary:
 		"ok": true,
 		"population": total_pop,
 		"funds": total_funds,
+		"observed_population": total_observed,
+		"epoch_income": total_epoch_income,
+		"epoch_expense": total_epoch_expense,
+		"income_per_day": roundi(total_income_day),
+		"expense_per_day": roundi(total_expense_day),
 		"army_count": army_count,
 		"ration_q16": avg_ration,
 		"satisfaction_q16": avg_ration,
@@ -255,6 +330,11 @@ static func apply_to_country_summary(summary: Dictionary, country_info: Dictiona
 	out["population"] = resident_pop + army_pop
 	if out.has("funds"):
 		out["funds"] = int(out.get("funds", 0)) + int(entry.get("funds", 0))
+	if int(entry.get("observed_population", 0)) > 0:
+		if out.has("income_per_day"):
+			out["income_per_day"] = int(out.get("income_per_day", 0)) + int(entry.get("income_per_day", 0))
+		if out.has("expense_per_day"):
+			out["expense_per_day"] = int(out.get("expense_per_day", 0)) + int(entry.get("expense_per_day", 0))
 	if resident_pop <= 0:
 		var ration := int(entry.get("ration_q16", Q16))
 		if out.has("satisfaction_q16"):
@@ -286,15 +366,21 @@ static func apply_to_country_professions(professions: Dictionary, country_info: 
 		professions.get("profession_stable_ids", PackedStringArray()))
 	var pops: PackedInt64Array = PackedInt64Array(raw_pops)
 	var army_funds := int(entry.get("funds", 0))
+	var has_cashflow := int(entry.get("observed_population", 0)) > 0
+	var army_epoch_income := int(entry.get("epoch_income", 0)) if has_cashflow else 0
+	var army_epoch_expense := int(entry.get("epoch_expense", 0)) if has_cashflow else 0
+	var army_income_day := int(entry.get("income_per_day", 0)) if has_cashflow else 0
+	var army_expense_day := int(entry.get("expense_per_day", 0)) if has_cashflow else 0
 	var soldier_row := stable_ids.find(SOLDIER_PROFESSION_ID)
 	if soldier_row >= 0 and soldier_row < pops.size():
 		pops[soldier_row] = int(pops[soldier_row]) + army_pop
 		out["population"] = pops
-		if out.has("funds"):
-			var funds_arr := PackedInt64Array(out.get("funds", PackedInt64Array()))
-			if soldier_row < funds_arr.size():
-				funds_arr[soldier_row] = int(funds_arr[soldier_row]) + army_funds
-				out["funds"] = funds_arr
+		_add_i64(out, "funds", soldier_row, army_funds)
+		if has_cashflow:
+			_add_i64(out, "epoch_income", soldier_row, army_epoch_income)
+			_add_i64(out, "epoch_expense", soldier_row, army_epoch_expense)
+			_add_i64(out, "income_per_day", soldier_row, army_income_day)
+			_add_i64(out, "expense_per_day", soldier_row, army_expense_day)
 		return out
 	# 本范围内无常驻士兵队列时，补出一条随军补给的士兵职业行。
 	var ration := int(entry.get("ration_q16", Q16))
@@ -315,10 +401,13 @@ static func apply_to_country_professions(professions: Dictionary, country_info: 
 	_append_i64(out, "cohort_count", army_count)
 	_append_i64(out, "cell_count", army_cells)
 	_append_i64(out, "funds", army_funds)
-	for zero_key in ["owner_employed", "employee_employed", "unemployed", "epoch_income",
-			"epoch_expense", "income_per_day", "expense_per_day", "tax_per_day",
-			"subsidy_per_day", "in_kind_income_per_day"]:
+	for zero_key in ["owner_employed", "employee_employed", "unemployed",
+			"tax_per_day", "subsidy_per_day", "in_kind_income_per_day"]:
 		_append_i64(out, zero_key, 0)
+	_append_i64(out, "epoch_income", army_epoch_income)
+	_append_i64(out, "epoch_expense", army_epoch_expense)
+	_append_i64(out, "income_per_day", army_income_day)
+	_append_i64(out, "expense_per_day", army_expense_day)
 	_append_i32(out, "satisfaction_q16", ration)
 	_append_i32(out, "survival_satisfaction_q16", ration)
 	# 口粮保障直接对应 0..3（赤贫..温饱）的展示生活档，避免把吃饱的部队标成「赤贫」。
@@ -628,6 +717,15 @@ static func apply_to_cohort_rows(rows: Array, snapshot: Dictionary, local_army: 
 	})
 	_apply_army_consumption(rows.back(), local_army, money_formatter, false)
 	return {"applied": true, "army_pop": army_pop, "army_funds": army_funds}
+
+
+static func _add_i64(target: Dictionary, key: String, index: int, delta: int) -> void:
+	if not target.has(key):
+		return
+	var arr := PackedInt64Array(target.get(key, PackedInt64Array()))
+	if index >= 0 and index < arr.size():
+		arr[index] = int(arr[index]) + delta
+		target[key] = arr
 
 
 static func _append_i64(target: Dictionary, key: String, value: int) -> void:

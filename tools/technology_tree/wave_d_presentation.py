@@ -78,7 +78,7 @@ def effect_summary(node: dict) -> str:
     for effect in node.get("content_effects", []):
         if str(effect.get("operation", "")) != "unlock" or effect.get("summary_visible", True) is False:
             continue
-        prefix = {"building": "解锁建筑", "good": "解锁物资", "resource": "可利用资源"}.get(
+        prefix = {"building": "解锁建筑", "good": "解锁物资", "resource": "探明资源"}.get(
             str(effect.get("kind", "")))
         if prefix is None:
             continue

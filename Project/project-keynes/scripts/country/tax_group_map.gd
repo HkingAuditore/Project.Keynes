@@ -420,7 +420,10 @@ static func _building_axis(catalog: Dictionary, axis: String) -> Dictionary:
 					else NO_OUTPUT_GROUP
 			"maturity_rank":
 				keys[building] = "rank_%d" % int(ranks[building])
-	return _group_from_keys(SUBJECT_BUILDING, axis, ids, keys, labels)
+	var grouped := _group_from_keys(SUBJECT_BUILDING, axis, ids, keys, labels)
+	if axis == AXIS_ERA:
+		return _order_groups(grouped, PackedStringArray(ERA_ORDER))
+	return grouped
 
 
 ## 物资 → 生产者建筑（good_index → PackedInt32Array）。
@@ -534,7 +537,10 @@ static func _good_axis(catalog: Dictionary, axis: String) -> Dictionary:
 				keys[good] = _majority_from_buildings(catalog, list, table, "family")
 			"sector":
 				keys[good] = _majority_sector(list, sectors)
-	return _group_from_keys(SUBJECT_GOOD, axis, ids, keys, labels)
+	var grouped := _group_from_keys(SUBJECT_GOOD, axis, ids, keys, labels)
+	if axis == AXIS_ERA:
+		return _order_groups(grouped, PackedStringArray(ERA_ORDER))
+	return grouped
 
 
 ## 物资 / 职业共用：从一组建筑里取出现最多的 lane 或产业。

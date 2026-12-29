@@ -242,51 +242,7 @@ bool EconomyTargetSelectorTests::run_building_chain_metrics(std::string &error) 
             }
         }
 
-        // 5. Probe recovery: a lot previously throttled to 2049 with profitable
-        //    probe sales (3,300 * 32 = 105,600 > 68,880) recovers to Q16_ONE.
-        {
-            auto rt = make_plan_rt();
-            rt->_building_planned_capacity_before_climate_q16 = {PROBE_FLOOR_Q16};
-            NativeEconomyRuntime::BuildingGroup g;
-            g.cell = 0;
-            g.type_id = 0;
-            g.owner_signature_id = 0;
-            g.count = 1;
-            g.filled_owner = 2;
-            g.planned_utilization_q16 = static_cast<int32_t>(PROBE_FLOOR_Q16);
-            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
-            g.last_capacity_q16 = PROBE_FLOOR_Q16;
-            g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
-            g.last_market_receipt = 3300;
-            g.last_output = g.last_sold = 92;
-            g.last_revenue = 3300;
-            g.last_input_cost = 2152;
-            rt->append_building_group(g);
-            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error))
-                return false;
-            if (rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
-                error = "throttled_probe_building_failed_to_recover";
-                return false;
-            }
-        }
-
-        // 6. Probe fully-retained zero-sale recovers without false suspension.
-        {
-            auto rt = make_plan_rt();
-            rt->_building_planned_capacity_before_climate_q16 = {PROBE_FLOOR_Q16};
-            NativeEconomyRuntime::BuildingGroup g;
-            g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 2;
-            g.planned_utilization_q16 = static_cast<int32_t>(PROBE_FLOOR_Q16);
-            g.last_observed_capacity_days_q16 = NativeEconomyRuntime::Q16_ONE;
-            g.last_capacity_q16 = PROBE_FLOOR_Q16; g.last_climate_capacity_q16 = NativeEconomyRuntime::Q16_ONE;
-            g.last_output = 92; g.last_sold = 0; g.last_discarded = 0; g.last_input_cost = 2152; g.severe_loss_cycles = 5;
-            rt->append_building_group(g);
-            if (!rt->prepare_building_economic_plan_body(0, 1, &cells, plan_result, error)) return false;
-            if (rt->building_view(0).operating_state != 0 || rt->building_view(0).severe_loss_cycles != 0 ||
-                rt->building_view(0).planned_utilization_q16 != NativeEconomyRuntime::Q16_ONE) {
-                error = "fully_retained_probe_building_falsely_suspended"; return false;
-            }
-        }
+        // 5-6 & 9-11 live in economy_runtime_building_metrics_tests_utilization_smoothing.inc.
         auto make_profitable_group = []() {
             NativeEconomyRuntime::BuildingGroup g;
             g.cell = 0; g.type_id = 0; g.owner_signature_id = 0; g.count = 1; g.filled_owner = 2;
@@ -371,6 +327,7 @@ bool EconomyTargetSelectorTests::run_building_chain_metrics(std::string &error) 
                 error = "vacant_empty_shelf_workshop_lost_merchant_revenue"; return false;
             }
         }
+#include "economy_runtime_building_metrics_tests_utilization_smoothing.inc"
     }
     return true;
 }

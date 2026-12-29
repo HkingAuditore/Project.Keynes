@@ -565,11 +565,11 @@ function buildPlaylistAdaptiveSuite(cfg) {
         cursor += sLen + sitGap;
     }
 
-    // Wire true 2.8s crossfade Transition Regions between all MusicStates
+    // Wire true 3.8s crossfade Transition Regions between all MusicStates
     // (source fades out smoothly while destination fades in — never a silent gap or hard cut).
     // Returning to Explore (state 0) routes through ExploreEntry (0/1/2) so the playlist
     // rotates across Loop_A/B/C instead of always restarting track 1 at 0.0s.
-    var xfadeLen = 2.8;
+    var xfadeLen = 3.8;
     function addCrossfadeTransition(srcBound, dstMarker, toStateVal, entryIdx) {
         var transReg = P.create("TransitionRegion");
         transReg.position = srcBound.start;

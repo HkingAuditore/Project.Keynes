@@ -546,6 +546,134 @@ bool EconomyTargetSelectorTests::run_producer_continuation(std::string &error) {
         error = "p7f_pricing_depends_on_epoch_days";
         return false;
     }
+
+    // P8a: Open-market pricing reflects cross-market export_ema in effective
+    // demand and pricing inventory target, and import_ema in effective supply
+    // while keeping cost_q16 confidence grounded in local_supply only.
+    rt->_epoch_days = 1;
+    rt->_market_signals.offered_supply_ema = {10000};
+    rt->_market_signals.business_demand_ema = {0};
+    rt->_market_signals.cost_anchor_price = {200};
+    rt->_epoch_offered_supply_ema.clear();
+    rt->_epoch_business_demand_ema.clear();
+    rt->_epoch_cost_anchor_price.clear();
+    rt->market_store().price = {100};
+    rt->_trade_flows.clear();
+    const auto p8_closed_export = rt->price_pressure(0, 0, 0, 10000, 0, 0, sat);
+    const int32_t flow0 = rt->trade_flow_index(0, 0, true);
+    if (flow0 < 0) {
+        error = "p8a_trade_flow_alloc_failed";
+        return false;
+    }
+    rt->_trade_flows.export_ema = {10000};
+    const auto p8_open_export = rt->price_pressure(0, 0, 0, 10000, 0, 0, sat);
+    if (p8_open_export.excess_q16 <= p8_closed_export.excess_q16 ||
+        p8_open_export.inventory_target <= p8_closed_export.inventory_target) {
+        error = "p8a_export_ema_not_reflected_in_pricing";
+        return false;
+    }
+    // Import-reliant market: tiny high-cost local supply (1000) vs large import
+    // (9000) must reduce upward cost-anchor confidence relative to full local
+    // supply (10000), allowing cheaper imports to clear.
+    rt->_trade_flows.export_ema = {0};
+    rt->_trade_flows.import_ema = {0};
+    rt->_market_signals.offered_supply_ema = {10000};
+    const auto p8_local_cost = rt->price_pressure(0, 0, 10000, 10000, 0, 0, sat);
+    rt->_market_signals.offered_supply_ema = {1000};
+    rt->_trade_flows.import_ema = {9000};
+    const auto p8_import_cost = rt->price_pressure(0, 0, 10000, 10000, 0, 0, sat);
+    if (p8_import_cost.cost_q16 >= p8_local_cost.cost_q16) {
+        error = "p8a_import_inflated_local_cost_anchor_confidence";
+        return false;
+    }
+
+    // P8b: Cross-market Top-K lane demand & net export price propagation
+    // (both domestic cross-market and international) with shared deficit
+    // consumption to prevent multi-market overbuilding.
+    {
+        auto rt2 = std::make_unique<NativeEconomyRuntime>();
+        rt2->_cell_count = 5;
+        rt2->_good_ids = {"ore"};
+        rt2->_good_default_price = {100};
+        rt2->_good_reference_max_price = {1000};
+        rt2->_good_storage_modes = {0};
+        rt2->_good_trade_enabled = {1};
+        rt2->_good_transit_loss_factor_q16 = {NativeEconomyRuntime::Q16_ONE};
+        rt2->_good_target_inventory_days_q16 = {NativeEconomyRuntime::Q16_ONE * 10};
+        rt2->market_store().market_count = 5;
+        rt2->market_store().good_count = 1;
+        rt2->market_store().cell_to_market = {0, 1, 2, 3, 4};
+        rt2->market_store().price = {100, 100, 100, 100, 300};
+        rt2->market_store().stock.assign(5, 0);
+        rt2->market_store().demand_ema.assign(5, 0);
+        rt2->market_store().last_shortage_q16.assign(5, 0);
+        rt2->_epoch_cell_country = {0, 0, 1, 1, 0};
+        rt2->_epoch_country_count = 2;
+        rt2->_trade_topology.ready = true;
+        rt2->_trade_topology.component = {0, 0, 0, 0, 0};
+        rt2->_trade_min_margin_q16 = 0;
+        rt2->_trade_speed_cost_per_day = 100;
+        rt2->_startup_demand_runtime_mode = 2;
+        rt2->_trade_plan.lanes.clear();
+        // 4 source markets (0,1 domestic; 2,3 foreign) -> dest market 4 with
+        // strictly ordered route costs (100 < 200 < 300 < 400).
+        for (int32_t src = 0; src < 4; ++src) {
+            const uint64_t key = rt2->trade_route_cache_key(src, 4, 0);
+            rt2->_trade_plan.lanes.emplace(
+                key, NativeEconomyRuntime::TradeLane{
+                    src, 4, (src + 1) * 100});
+        }
+        std::vector<std::tuple<int32_t, int32_t, int64_t>> deficits = {
+            {4, 0, 10000}
+        };
+        rt2->prepare_remote_lane_demand_offers(deficits);
+        const int32_t p0 = rt2->remote_export_net_price_for(0, 0);
+        const int32_t p1 = rt2->remote_export_net_price_for(1, 0);
+        const int32_t p2 = rt2->remote_export_net_price_for(2, 0);
+        const int32_t p3 = rt2->remote_export_net_price_for(3, 0);
+        // Top-K (K=3) keeps markets 0, 1, 2 (including cross-border market 2)
+        // and excludes market 3; net prices strictly decrease with route cost.
+        if (!(p0 > p1 && p1 > p2 && p2 > 0 && p3 == 0)) {
+            error = "p8b_topk_net_export_price_order_failed";
+            return false;
+        }
+        const int64_t d0_before = rt2->remote_startup_demand_for(0, 0);
+        const int64_t d2_before = rt2->remote_startup_demand_for(2, 0);
+        if (d0_before <= 0 || d2_before <= 0 || rt2->remote_startup_demand_for(3, 0) != 0) {
+            error = "p8b_topk_remote_demand_failed";
+            return false;
+        }
+        // Consuming full capacity in source 0 drains the shared pool for 1 & 2.
+        rt2->consume_remote_startup_demand(0, 0, d0_before + 1000);
+        if (rt2->remote_startup_demand_for(0, 0) != 0 ||
+            rt2->remote_startup_demand_for(2, 0) != 0 ||
+            rt2->remote_export_net_price_for(2, 0) != 0) {
+            error = "p8b_shared_pool_consumption_failed";
+            return false;
+        }
+    }
+
+    // P8c: Per-market trade capacity shortfall boosts merchant post income pool
+    // proportionally to active cross-market turnover on that market only, and
+    // stays zero when capacity is unconstrained.
+    rt->_epoch_cell_country = {0};
+    rt->_epoch_country_count = 1;
+    rt->_merchant_service_post_share_q16 = NativeEconomyRuntime::Q16_ONE;
+    rt->_trade_market_capacity_demand = {1000, 1000};
+    rt->_trade_market_capacity_shortfall = {0, 500};
+    rt->_trade_flows.export_ema = {5000};
+    rt->_trade_flows.import_ema = {0};
+    const int64_t inc_unconstrained =
+        rt->merchant_retail_owner_income_per_day(0, 1, 1, sat);
+    rt->_trade_market_capacity_shortfall = {500, 0};
+    const int64_t inc_constrained =
+        rt->merchant_retail_owner_income_per_day(0, 1, 1, sat);
+    if (rt->market_trade_capacity_shortfall_ratio_q16(0) != NativeEconomyRuntime::Q16_ONE / 2 ||
+        rt->market_trade_capacity_shortfall_ratio_q16(1) != 0 ||
+        inc_constrained <= inc_unconstrained) {
+        error = "p8c_trade_capacity_shortfall_merchant_post_failed";
+        return false;
+    }
     return true;
 }
 

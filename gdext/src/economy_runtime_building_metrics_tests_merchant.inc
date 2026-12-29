@@ -122,4 +122,57 @@
             error = "merchant_post_cached_stale_retail_pool";
             return false;
         }
+
+        // Regression 4: projected_owner_income_per_day must not return 0 for
+        // a merchant post with planned_utilization_q16 == 0 or vacant owner,
+        // and must remain invariant across multi-day cadence (days > 1).
+        mr._epoch_days = 5;
+        mr._merchant_household_retail_by_market = {2000000};
+        mr._market_merchant_population = {10};
+        const int64_t proj_staffed_5d = mr.projected_owner_income_per_day(mr.building_view(0), sat);
+        if (proj_staffed_5d != gross) {
+            error = "merchant_post_projected_income_zero_or_scaled_by_days";
+            return false;
+        }
+        const int64_t disp_rev_5d = mr.building_display_revenue(mr.building_view(0), sat);
+        if (disp_rev_5d != gross * 5) {
+            error = "merchant_post_display_revenue_missing";
+            return false;
+        }
+        mr.buildings_store().filled_owner.write_scalar(0, 0, mr.market_mutation_sink());
+        const int64_t proj_vacant = mr.projected_owner_income_per_day(mr.building_view(0), sat);
+        if (proj_vacant <= 0) {
+            error = "merchant_post_vacant_projected_income_zero";
+            return false;
+        }
+        // Regression 5: steady-state cross-market trade and B2B procurement
+        // turnover provide positive merchant post income even with zero
+        // household retail.
+        mr._merchant_household_retail_by_market = {0};
+        mr.market_store().demand_ema = {0};
+        mr._trade_flows.clear();
+        const int32_t tf0 = mr.trade_flow_index(0, 0, true);
+        if (tf0 < 0) {
+            error = "merchant_post_trade_flow_alloc_failed";
+            return false;
+        }
+        mr._trade_flows.export_ema = {5000};
+        const int64_t trade_only_inc = mr.merchant_retail_owner_income_per_day(0, 1, 0, sat);
+        if (trade_only_inc <= 0) {
+            error = "merchant_post_steady_trade_turnover_ignored";
+            return false;
+        }
+        mr._trade_flows.clear();
+        mr._market_signals.clear(1);
+        mr._market_signals.cell_offsets = {0, 1};
+        mr._market_signals.good_ids = {0};
+        mr._market_signals.business_demand_ema = {5000};
+        mr._market_signals.offered_supply_ema = {0};
+        mr._market_signals.realized_withdrawal_ema = {0};
+        mr._market_signals.cost_anchor_price = {0};
+        const int64_t b2b_only_inc = mr.merchant_retail_owner_income_per_day(0, 1, 0, sat);
+        if (b2b_only_inc <= 0) {
+            error = "merchant_post_b2b_turnover_ignored";
+            return false;
+        }
     }

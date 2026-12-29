@@ -97,6 +97,25 @@ func _check_models() -> void:
 		and String(empty_population.get("note", "")) == "professions_pending"
 		and (empty_population.get("rows", []) as Array).is_empty())
 
+	var summary_with_transit := _summary_stub()
+	summary_with_transit["transit_population"] = 40
+	var pop_with_transit := HudStatusViewModel.build_population(
+		_professions_stub(), summary_with_transit)
+	_check("人口卡计入在途移民并注明在途人数",
+		bool(pop_with_transit.get("ok", false))
+		and String(pop_with_transit.get("value", "")) == UITokens.format_compact_number_cn(7590.0, 0)
+		and String(pop_with_transit.get("note", "")).contains("40"))
+
+	var transit_only := HudStatusViewModel.build_population(
+		{"ok": true, "profession_stable_ids": PackedStringArray(), "population": PackedInt64Array()},
+		{"ok": true, "population": 0, "transit_population": 40})
+	var transit_rows: Array = transit_only.get("rows", [])
+	_check("常住为 0 但有在途移民时不显示横杠",
+		bool(transit_only.get("ok", false))
+		and String(transit_only.get("value", "")) == "40"
+		and transit_rows.size() == 1
+		and String(transit_rows[0].id) == "transit_colonists")
+
 
 func _check_card_scene() -> void:
 	root.content_scale_size = Vector2i.ZERO

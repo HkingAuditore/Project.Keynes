@@ -196,11 +196,13 @@ func compass_summary_text(limit: int = 4) -> String:
 func territory_match(tech_index: int) -> Dictionary:
 	if tech_index < 0 or tech_index >= _criteria_by_tech.size():
 		return {"has_specialization": false, "territory_known": has_territory(), "count": 0,
-			"total_owned": _owned_land_cells.size(), "cells": PackedInt32Array(), "focus_label": ""}
+			"total_owned": _owned_land_cells.size(), "cells": PackedInt32Array(),
+			"focus_label": "", "resource_only": false}
 	var criteria: Dictionary = _criteria_by_tech[tech_index]
 	if not bool(criteria.get("has_specialization", false)):
 		return {"has_specialization": false, "territory_known": has_territory(), "count": 0,
-			"total_owned": _owned_land_cells.size(), "cells": PackedInt32Array(), "focus_label": ""}
+			"total_owned": _owned_land_cells.size(), "cells": PackedInt32Array(),
+			"focus_label": "", "resource_only": false}
 	if not has_territory():
 		return {
 			"has_specialization": true,
@@ -210,6 +212,7 @@ func territory_match(tech_index: int) -> Dictionary:
 			"total_owned": 0,
 			"cells": PackedInt32Array(),
 			"focus_label": String(criteria.get("focus_label", "")),
+			"resource_only": bool(criteria.get("resource_only", false)),
 		}
 	if _match_cache.has(tech_index):
 		return _match_cache[tech_index]
@@ -223,6 +226,7 @@ func territory_match(tech_index: int) -> Dictionary:
 		"total_owned": _owned_land_cells.size(),
 		"cells": cells,
 		"focus_label": focus_label,
+		"resource_only": bool(criteria.get("resource_only", false)),
 	}
 	_match_cache[tech_index] = result
 	return result
@@ -436,6 +440,8 @@ static func _extract_criteria(definition: Dictionary) -> Dictionary:
 		"climates": climates,
 		"tile_flags": tile_flags,
 		"focus_label": focus_txt,
+		"resource_only": not resources.is_empty() and terrains.is_empty() \
+			and landforms.is_empty() and climates.is_empty() and tile_flags == 0,
 	}
 
 

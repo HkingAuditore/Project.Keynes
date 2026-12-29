@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 真实对局的界面验收：经济页对外税率的显示与提交、键盘操作、减少动态效果。
+## 真实对局的界面验收：外交工作台的键盘操作、减少动态效果。
 ## 按键经 Input 投递，与玩家敲键走同一条路。
 ##   godot --headless --path Project/project-keynes -s res://tests/game/diplomacy_live_ui_test.gd
 
@@ -37,44 +37,12 @@ func _run() -> void:
 	# 经济、外交章开局锁着；解锁条件另有 country_panel_access_test 覆盖。
 	for section in ["economy", "military", "diplomacy"]:
 		player.panel_access._opened[section] = true
-	await _tariff(ui, player, military, country)
 	clock.pause(true)
 	await _keyboard(ui)
 	await _reduced_motion(ui)
 	_finished = true
 	print("diplomacy live ui: %d failures" % _failures)
 	quit(0 if _failures == 0 and _finished else 1)
-
-
-func _tariff(ui, player, military, country: int) -> void:
-	_discover()
-	ui.open_country_section("economy", "market")
-	await _frames(20)
-	var section: Node = null
-	print("  panel=%s section=%s" % [ui._country_panel.is_panel_open(), ui._country_panel.current_section()])
-	for node in root.find_children("ForeignTariff", "", true, false):
-		if (node as Control).is_visible_in_tree():
-			section = node
-	_expect("the economy page shows foreign tariffs in a live game", section != null)
-	if section == null:
-		return
-	_expect("known countries and real goods are offered: %d, %d" % [section._country.item_count, section._good.item_count],
-		section._country.item_count >= 1 and section._good.item_count > 10 and not section._good.get_item_text(0).is_empty())
-	section._country.select(0)
-	section._good.select(3)
-	section._rate.select(section._rate.get_item_index(20000))
-	var target := int(section._country.get_selected_metadata())
-	var good: int = section._good.get_selected_id()
-	section._apply.pressed.emit()
-	_expect("submitting says when it takes effect: %s" % section._status.text, section._status.text.contains("次日生效"))
-	var slot := target & 0xffffffff
-	await _until(func() -> bool: return _relations(military, country)[slot].tariff_goods.has(good))
-	_expect("the rate reaches the simulation", int(_relations(military, country)[slot].tariff_goods.get(good, 0)) == 20000)
-	await _until(func() -> bool: return section._rows.has("%d:%d" % [slot, good]))
-	_expect("the page lists it", section._table.visible and section._rows.has("%d:%d" % [slot, good]))
-	section._on_row_action("%d:%d" % [slot, good], "clear")
-	await _until(func() -> bool: return not _relations(military, country)[slot].tariff_goods.has(good))
-	_expect("clearing removes it", not _relations(military, country)[slot].tariff_goods.has(good))
 
 
 func _keyboard(ui) -> void:

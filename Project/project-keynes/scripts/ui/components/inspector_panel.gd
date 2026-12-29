@@ -13,6 +13,7 @@ const SceneBindings = preload("res://scripts/ui/components/inspector_scene_bindi
 const InspectorTaxDrafts = preload("res://scripts/ui/components/inspector_tax_drafts.gd")
 const InspectorStructure = preload("res://scripts/ui/components/inspector_structure.gd")
 const InspectorCategoryPatch = preload("res://scripts/ui/components/inspector_category_patch.gd")
+const InspectorListSort = preload("res://scripts/ui/components/dossier/inspector_list_sort.gd")
 const InspectorMobileStack = preload("res://scripts/ui/components/inspector_mobile_stack.gd")
 const InspectorDistrictCard = preload("res://scripts/ui/components/inspector_district_card.gd")
 
@@ -430,12 +431,13 @@ func _build_military_ledger(host: Control, model: Dictionary) -> void:
 func _build_row_list(host: Control, data: Dictionary, row_key: String,
 		block_id: String) -> void:
 	var rows: Array = data.get(row_key, [])
+	_state.list_last_rows[row_key] = rows
+	var sort_state: Dictionary = _state.list_sort_by_key.get(row_key, {})
 	var header_spec: Dictionary = data.get("list_header", {})
+	var header: InspectorColumnHeader = null
 	if not header_spec.is_empty() and not rows.is_empty():
-		var header := ColumnHeaderScene.instantiate() as InspectorColumnHeader
-		header.lead_indent = float(header_spec.get("indent", header.lead_indent))
-		header.set_columns(String(header_spec.get("lead", "")),
-			header_spec.get("columns", []))
+		header = ColumnHeaderScene.instantiate() as InspectorColumnHeader
+		InspectorListSort.setup_header(header, header_spec, sort_state)
 		host.add_child(header)
 	var list: Control
 	match row_key:
@@ -462,8 +464,10 @@ func _build_row_list(host: Control, data: Dictionary, row_key: String,
 			list = _building_list
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.connect(&"details_requested", _request_object_detail)
-	list.call(&"set_rows", rows)
+	list.call(&"set_rows", InspectorListSort.sort_rows(row_key, rows,
+		String(sort_state.get("column", "")), bool(sort_state.get("descending", true))))
 	host.add_child(list)
+	InspectorListSort.bind_header(header, list, row_key, _state, rows)
 	if data.has("list_caption"):
 		var caption := NoteListScene.instantiate() as InspectorNoteList
 		host.add_child(caption)

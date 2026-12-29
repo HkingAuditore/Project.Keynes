@@ -49,9 +49,13 @@ func update_items(items: Array) -> void:
 		_labels[i].text = String(data.get("text", ""))
 		_labels[i].add_theme_color_override("font_color",
 			accent if data.has("action") else (UITokens.DOSSIER_OXBLOOD if clickable and not bool(data.get("met", false)) else UITokens.ARCHIVE_INK))
-		_rows[i].mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
+		var tooltip := String(data.get("tooltip", "")).strip_edges()
+		var has_tooltip := not tooltip.is_empty()
+		_rows[i].mouse_filter = (Control.MOUSE_FILTER_STOP if clickable
+			else (Control.MOUSE_FILTER_PASS if has_tooltip else Control.MOUSE_FILTER_IGNORE))
 		_rows[i].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
-		_rows[i].tooltip_text = String(data.get("action", "点击跳转查看该前置科技的条件")) if clickable else ""
+		_rows[i].tooltip_text = (String(data.get("action", "点击跳转查看该前置科技的条件"))
+			if clickable else tooltip)
 
 
 func _index_existing_rows() -> void:
