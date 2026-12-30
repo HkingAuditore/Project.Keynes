@@ -36,7 +36,6 @@ var _header_slots: Array = []
 
 func _init() -> void:
 	visible = false
-	z_index = 2
 	theme_type_variation = &"PKPaperPopup"
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH

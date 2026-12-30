@@ -26,6 +26,7 @@ static func _research_state_signature(owner: TechnologyWorkspace) -> int:
 		int(owner._research.get("progress_total", 0)),
 		int(owner._research.get("deferred_unallocated_points", 0)),
 		bool(owner._research.get("auto_purchase_enabled", false)),
+		owner._research.get("technology_previews", {}),
 		owner._research.get("technology_states", PackedInt32Array()),
 		owner._research.get("technology_progress", PackedInt64Array()),
 		owner._research.get("queue_offsets", PackedInt32Array()),
@@ -67,7 +68,7 @@ static func _apply_research(owner: TechnologyWorkspace, force: bool = false) -> 
 	if relations_changed or force:
 		owner._detail.subjects = TechnologyWorkspace.TechnologyDetails.public_subjects(owner, states)
 	if owner._state.compass != null:
-		owner._state.compass.sync_states(states)
+		owner._state.compass.sync_states(states, owner._research.get("technology_previews", {}))
 		if owner._available != null and owner._available.has_method("set_compass"):
 			owner._available.set_compass(owner._state.compass, owner._state.endowment_only)
 	if force or relations_changed or owner._tree.visible:

@@ -290,7 +290,7 @@
         int64_t building_days, int64_t &sat);
     int64_t effective_production_input_quantity(
         int32_t cell, int32_t good_id, int64_t base_quantity,
-        int64_t &sat, int32_t output_factor_q16 = Q16_ONE) const;
+        int64_t &sat, int32_t output_factor_q16, int32_t type_id) const;
     int64_t effective_resource_use_quantity(
         int32_t cell, int32_t resource_id, int64_t base_quantity,
         int64_t &sat) const;

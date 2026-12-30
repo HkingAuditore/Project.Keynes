@@ -52,7 +52,7 @@
                 const int64_t physical = effective_production_input_quantity(
                     group.cell, candidate.good_id,
                     physical_numerator / candidate.efficiency_q16,
-                    _saturation_count, group.output_factor_q16);
+                    _saturation_count, group.output_factor_q16, group.type_id);
                 const int64_t candidate_cost = mul_div_sat(
                     physical,
                     market_store().price[market_store().index(market, candidate.good_id)],

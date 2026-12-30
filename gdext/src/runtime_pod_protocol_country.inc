@@ -236,6 +236,8 @@ struct RuntimeCountryPodCatalog {
     std::vector<uint8_t> technology_effect_required;
     // hash_text("technology.<id>"): the worker's key for the Effect program.
     std::vector<uint64_t> technology_effect_key_hashes;
+    // Derived catalog data for the display projection, never serialized.
+    std::vector<uint64_t> technology_modifier_key_hashes;
     std::vector<int32_t> prerequisite_offsets;
     std::vector<int32_t> prerequisites;
     std::vector<int32_t> milestone_offsets;

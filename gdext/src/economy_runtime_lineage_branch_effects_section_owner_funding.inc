@@ -118,7 +118,7 @@
             const int64_t physical = effective_production_input_quantity(
                 group.cell, candidate.good_id,
                 physical_numerator / std::max<int32_t>(1, candidate.efficiency_q16),
-                sat, group.output_factor_q16);
+                sat, group.output_factor_q16, group.type_id);
             const int32_t idx = market_store().index(market, candidate.good_id);
             const int64_t stock = std::max<int64_t>(0, market_store().stock[idx]);
             const int64_t raw_capacity = physical > 0
@@ -175,7 +175,7 @@
             const int64_t physical = effective_production_input_quantity(
                 group.cell, candidate.good_id,
                 physical_numerator / std::max<int32_t>(1, candidate.efficiency_q16),
-                sat, group.output_factor_q16);
+                sat, group.output_factor_q16, group.type_id);
             const int64_t purchase_scale = std::clamp<int64_t>(eval_scale, 0, Q16_ONE);
             const int64_t quantity = mul_div_sat(physical, purchase_scale,
                 Q16_ONE, sat);

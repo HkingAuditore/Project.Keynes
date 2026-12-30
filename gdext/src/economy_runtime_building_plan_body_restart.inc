@@ -38,14 +38,14 @@
                         physical = saturating_add(physical, 1, _saturation_count);
                     physical = effective_production_input_quantity(
                         group.cell, candidate.good_id, physical,
-                        _saturation_count, group.output_factor_q16);
+                        _saturation_count, group.output_factor_q16, group.type_id);
                     const int64_t physical_numerator = saturating_add(
                         saturating_mul(item.quantity, Q16_ONE, _saturation_count),
                         candidate.efficiency_q16 - 1, _saturation_count);
                     const int64_t unit_physical = effective_production_input_quantity(
                         group.cell, candidate.good_id,
                         physical_numerator / std::max<int32_t>(1, candidate.efficiency_q16),
-                        _saturation_count, group.output_factor_q16);
+                        _saturation_count, group.output_factor_q16, group.type_id);
                     const int64_t candidate_cost = mul_div_sat(
                         unit_physical,
                         market_store().price[market_store().index(market, candidate.good_id)],

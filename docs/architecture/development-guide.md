@@ -254,3 +254,7 @@ python3 tools/ci/check_golden_determinism.py --godot $(which godot) --log-dir /t
 
 - 同步更新本目录对应页面；区分源码核查、构建、无界面运行、图形和其他平台验证。拆文件不是所有权迁移完成。
 - 报告里写实际跑过的命令和输出；未跑的写明未跑。构建改动了被追踪的二进制时列出来，不用版本还原覆盖现场。
+
+## 科技收益与生产投入
+
+科技数值的作者数据、目录编译、后台聚合与发布见 [科技约束](../systems/technology/constraints.md#科技收益预览与五类减免)。改动科技条目时运行 `python Project/project-keynes/tools/technology_tree/check_reduction_curves.py`，再用 Godot 执行 `res://tools/prebake_loading_catalogs.gd`。有意迁移解锁时先独立审查各时代和依赖关系，再更新冻结基线。

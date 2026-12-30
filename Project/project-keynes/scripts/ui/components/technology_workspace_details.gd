@@ -81,7 +81,7 @@ static func _relation_signature(host, relations: Dictionary) -> String:
 			parts.append("%d" % int((entry as Dictionary).get("state", 0)))
 		parts.append("/")
 	for entry in relations.get("snowball_items", []) as Array:
-		parts.append(String((entry as Dictionary).get("text", "")))
+		parts.append(str(hash(entry)))
 		parts.append("~")
 	var tm: Dictionary = relations.get("territory_match", {})
 	parts.append("%d:%d" % [1 if bool(tm.get("territory_known", false)) else 0, int(tm.get("count", -1))])

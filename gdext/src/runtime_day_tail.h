@@ -65,7 +65,18 @@ struct RuntimeCellLutFrame {
 
 godot::Array pack_runtime_receipts(const std::vector<RuntimeCommandReceipt> &receipts);
 
+struct ResearchPreview {
+    struct Row {
+        uint32_t technology, stat;
+        double current, projected, contribution, projected_contribution;
+        int limit; // 0 unchanged by limits, 1 partially clipped, 2 saturated
+    };
+    uint64_t country = 0;
+    std::vector<Row> rows;
+};
+
 struct RuntimeDayTail {
+    std::shared_ptr<const ResearchPreview> research_preview;
     int32_t resource_recovery_cells = 0;
     int32_t species_diffused_cells = 0;
     int64_t species_introductions_consumed = 0;

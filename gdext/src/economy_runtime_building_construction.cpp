@@ -654,6 +654,8 @@ bool NativeEconomyRuntime::apply_demolish_command(const Command &cmd, int32_t ow
                  count, before, buildings_store().group_units[group_id], cmd.sequence,
                  event_legs.empty() ? nullptr : &event_legs);
     _structural_touched_cells.push_back(cell);
+    if (buildings_store().group_units[group_id] <= 0)
+        note_building_group_emptied();
     return true;
 }
 

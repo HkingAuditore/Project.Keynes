@@ -853,6 +853,7 @@ bool EconomyTargetSelectorTests::run_prune_zero_group(
             error = "sync_owned_columns_left_zero_group_outside_epoch";
             return false;
         }
+#include "economy_runtime_building_metrics_tests_prune_zero.inc"
         rt._epoch_active = true;
     }
     NativeEconomyRuntime::BuildingPlanResult plan_result;

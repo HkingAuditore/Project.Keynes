@@ -239,6 +239,8 @@ bool NativeEconomyRuntime::run_building_plan_drain(int64_t &work_done,
     if (_stage != Stage::BUILDING_PLAN) {
         _stage = Stage::BUILDING_PLAN;
     }
+    _executed_stage = Stage::BUILDING_PLAN;
+    mark_live_substage("evaluate");
     const auto plan_started = Clock::now();
     _building_plan_phase = 0;
     _plan_evaluate_cursor = 0;
@@ -270,6 +272,7 @@ bool NativeEconomyRuntime::run_building_plan_drain(int64_t &work_done,
     const auto reserve_started = Clock::now();
     _building_plan_phase = 1;
     _building_cell_cursor = 0;
+    mark_live_substage("reserve");
     for (int guard = 0; guard < kMaxChunks && !_fatal; ++guard) {
         if (_building_cell_cursor >=
             static_cast<int32_t>(_epoch_building_cells.size())) {

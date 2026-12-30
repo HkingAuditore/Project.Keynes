@@ -548,6 +548,11 @@ func _check_narrow() -> void:
 	var model := set_relation(_fixture_model(), NEIGHBOUR_SLOT, 5, {"treaty_partners": {}})
 	var mounted: Dictionary = await _mount(Vector2(560, 900), model)
 	var ws: DiplomacyWorkspace = mounted.ws
+	var shade := ws.get_node("%Shade") as Control
+	_expect("diplomacy shade stays below later event modals", shade.z_index == 0 and shade.is_greater_than(ws.get_node("Root")))
+	for popup: Control in [ws.get_node("%Confirm"), ws._good_tariff_popup, ws._bilateral_trade_popup, ws._trade_table]:
+		_expect("%s draws above its shade without outranking later event modals" % popup.name,
+			popup.z_index == shade.z_index and popup.is_greater_than(shade))
 	_expect("narrow starts on the roster", ws.get_node("%RosterCard").visible and not ws.get_node("%SheetCard").visible)
 	(ws._rows_by_id[NEIGHBOUR_HANDLE] as Button).pressed.emit()
 	await process_frame

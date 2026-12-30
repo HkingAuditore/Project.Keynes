@@ -88,6 +88,7 @@
     // phases (working_capital and market_signals, where stock/prices/labor are
     // frozen within each phase). Disabled across stock-mutating phases.
     thread_local std::vector<uint32_t> cell_input_best_stamp;
+    thread_local std::vector<int32_t> cell_input_best_type;
     thread_local std::vector<int32_t> cell_input_best_factor;
     thread_local std::vector<int32_t> cell_input_best_candidate;
     thread_local std::vector<int64_t> cell_input_best_sat_delta;
@@ -99,6 +100,7 @@
         }
         if (cell_input_best_stamp.size() < _building_inputs.size()) {
             cell_input_best_stamp.resize(_building_inputs.size(), 0);
+            cell_input_best_type.resize(_building_inputs.size(), -1);
             cell_input_best_factor.resize(_building_inputs.size(), 0);
             cell_input_best_candidate.resize(_building_inputs.size(), -1);
             cell_input_best_sat_delta.resize(_building_inputs.size(), 0);
@@ -109,7 +111,7 @@
     auto select_input_candidate = [&](const ProductionInput &input,
                                       bool require_stock,
                                       int64_t effective_required,
-                                      int32_t output_factor_q16 = Q16_ONE) -> int32_t {
+                                      int32_t output_factor_q16, int32_t type_id) -> int32_t {
         size_t input_slot = _building_inputs.size();
         if (cell_input_select_cache_active && !require_stock &&
             !_building_inputs.empty()) {
@@ -118,6 +120,7 @@
                 static_cast<size_t>(offset) < cell_input_best_stamp.size()) {
                 input_slot = static_cast<size_t>(offset);
                 if (cell_input_best_stamp[input_slot] == cell_input_select_gen &&
+                    cell_input_best_type[input_slot] == type_id &&
                     cell_input_best_factor[input_slot] == output_factor_q16) {
                     _saturation_count = saturating_add(
                         _saturation_count, cell_input_best_sat_delta[input_slot],
@@ -146,7 +149,7 @@
                 const int64_t physical_required = effective_production_input_quantity(
                     cell, candidate.good_id,
                     physical_input_quantity(effective_required, candidate),
-                    _saturation_count, output_factor_q16);
+                    _saturation_count, output_factor_q16, type_id);
                 capacity_q16 = physical_required > 0 ? std::min<int64_t>(
                     Q16_ONE, mul_div_sat(
                         stock, Q16_ONE, physical_required, _saturation_count)) : Q16_ONE;
@@ -154,7 +157,7 @@
             const int64_t unit_physical = effective_production_input_quantity(
                 cell, candidate.good_id,
                 physical_input_quantity(GOODS_SCALE, candidate),
-                _saturation_count, output_factor_q16);
+                _saturation_count, output_factor_q16, type_id);
             const int64_t effective_price = goods_cost(market_store().price[market_store().index(market, candidate.good_id)], unit_physical, _saturation_count);
             // Empty-shelf substitutes must not rank by ghost ceiling prices
             // alone. Prefer the good whose preferred producer can already
@@ -192,6 +195,7 @@
         }
         if (input_slot < cell_input_best_stamp.size()) {
             cell_input_best_stamp[input_slot] = cell_input_select_gen;
+            cell_input_best_type[input_slot] = type_id;
             cell_input_best_factor[input_slot] = output_factor_q16;
             cell_input_best_candidate[input_slot] = best;
             cell_input_best_sat_delta[input_slot] =
@@ -223,7 +227,7 @@
             building_days, std::max<int64_t>(0, input.quantity),
             _saturation_count);
         const int32_t selected = select_input_candidate(
-            input, false, effective, group.output_factor_q16);
+            input, false, effective, group.output_factor_q16, group.type_id);
         if (selected < 0) {
             soft_input_policy.emplace(cache_key, 0);
             return false;
@@ -232,7 +236,7 @@
         const int64_t physical_input = effective_production_input_quantity(
             group.cell, candidate.good_id,
             physical_input_quantity(effective, candidate),
-            _saturation_count, group.output_factor_q16);
+            _saturation_count, group.output_factor_q16, group.type_id);
         const int64_t input_base_cost = goods_cost(
             physical_input,
             market_store().price[market_store().index(market, candidate.good_id)],
@@ -443,7 +447,7 @@
             const int64_t effective = saturating_mul(
                 building_days, item.quantity, _saturation_count);
             const int32_t selected = select_input_candidate(
-                item, require_stock, effective, group.output_factor_q16);
+                item, require_stock, effective, group.output_factor_q16, group.type_id);
             if (selected < 0) {
                 // Soft tools are optional: missing stock skips the buy and
                 // leaves throughput to soft_efficiency. Hard inputs abort.
@@ -457,7 +461,7 @@
             int64_t qty = scaled_input_quantity(
                 effective_production_input_quantity(cell, candidate.good_id,
                     physical_input_quantity(effective, candidate),
-                    _saturation_count, group.output_factor_q16), purchase_scale_q16);
+                    _saturation_count, group.output_factor_q16, group.type_id), purchase_scale_q16);
             if (selected_out != nullptr) (*selected_out)[input_index] = selected;
             if (quantities_out != nullptr) (*quantities_out)[input_index] = qty;
             if (require_stock && qty > 0) {

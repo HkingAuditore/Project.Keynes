@@ -31,6 +31,8 @@ var _shown := -2
 var _conditions: VBoxContainer
 var _effect_title: Button
 var _effects: InsightList
+var _preview_rows: Array = []
+var _expanded_stats := {}
 var _snowball_title: Label
 var _snowball_list: InsightList
 var _territory_button: Button
@@ -92,6 +94,7 @@ func _ready() -> void:
 		push_error("TechnologyDetailCard 必须通过 technology_detail_card.tscn 实例化。")
 		return
 	_header_icon.set_semantic(&"country.technology", UITokens.DOSSIER_UMBER)
+	_snowball_list.item_activated.connect(_toggle_contribution)
 	_action.pressed.connect(_on_action_pressed)
 	for title in [_effect_title, _condition_title, _hard_successor_title]:
 		title.theme_type_variation = &"PKDossierSection"
@@ -234,7 +237,10 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 		_snowball_title.visible = not snowball_items.is_empty()
 		_snowball_list.visible = not snowball_items.is_empty()
 		_snowball_list.set_meta("has_items", not snowball_items.is_empty())
-		_snowball_list.set_items(snowball_items)
+		if selection_changed:
+			_expanded_stats.clear()
+		_preview_rows = snowball_items
+		_render_previews()
 	_apply_territory_match(relations.get("territory_match", {}))
 	_territory_button.set_meta("has_match", _territory_button.visible)
 	var prerequisites: Array = relations.get("prerequisites", [])
@@ -268,6 +274,27 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	_restore_scroll.call_deferred(Vector2i.ZERO if selection_changed else saved_scroll)
 	if selection_changed and not UIAnimation.reduced_motion():
 		UIAnimation.crossfade(_detail_block, UITokens.ANIM_MED)
+
+
+func _toggle_contribution(item: Dictionary) -> void:
+	var index := int(item.get("preview_index", -1))
+	if index >= 0:
+		_expanded_stats[index] = not _expanded_stats.get(index, false)
+		_render_previews()
+
+
+func _render_previews() -> void:
+	var rows := []
+	for i in _preview_rows.size():
+		var item: Dictionary = _preview_rows[i].duplicate()
+		if item.has("contribution"):
+			item.preview_index = i
+			var expanded := bool(_expanded_stats.get(i, false))
+			item.text = ("▾ " if expanded else "▸ ") + String(item.text)
+			if expanded:
+				item.text += "\n" + String(item.contribution)
+		rows.append(item)
+	_snowball_list.set_items(rows)
 
 
 func refresh_conditions(items: Array) -> void:

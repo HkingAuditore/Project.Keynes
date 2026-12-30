@@ -141,6 +141,7 @@ void RuntimeModifierPodAuthority::rebuild_buckets(
     // Per-(bucket, source) add, only for the non-SUM policies. Keyed off the same
     // identity the main runtime uses, so the two aggregate identically.
     std::unordered_map<Key, std::vector<std::pair<uint64_t, double>>, KeyHash> by_source;
+    std::unordered_map<Key, double, KeyHash> technology_weights;
     for (size_t d = 0; d < state.domains.size(); ++d) {
         const DomainState &domain = state.domains[d];
         for (const auto &entry : domain.entries) {
@@ -162,7 +163,9 @@ void RuntimeModifierPodAuthority::rebuild_buckets(
                 const int32_t policy = term.stat_id >= 0 &&
                         term.stat_id < static_cast<int32_t>(_catalog.stats.size())
                     ? _catalog.stats[static_cast<size_t>(term.stat_id)].aggregate_policy : 0;
-                if (policy == 0) {
+                if (entry.source_type == 0x54454348ULL && _catalog.stats[key.stat].diminishing_technology && add < 0) {
+                    technology_weights[key] -= add;
+                } else if (policy == 0) {
                     bucket.sum_add += add;
                 } else {
                     const uint64_t identity =
@@ -207,6 +210,8 @@ void RuntimeModifierPodAuthority::rebuild_buckets(
         }
         bucket_it->second.sum_add = total;
     }
+    for (const auto &[key, weight] : technology_weights)
+        map.at(key).sum_add -= technology_discount(weight, _catalog.stats[key.stat].min_value);
     out.reserve(map.size());
     for (const auto &pair : map) out.push_back(pair.second);
     std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) {

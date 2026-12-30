@@ -6,6 +6,7 @@
 #endif
 #endif
 #include "native_simulation_host.h"
+#include "research_preview.h"
 #include "native_simulation_day_context.h"
 #include "runtime_module_descriptor.h"
 #include <cassert>
@@ -528,6 +529,16 @@ void NativeSimulationHost::publish_day(
             const auto old = previous && previous->day_tail ? previous->day_tail->modifier : nullptr;
             _executor_day_tail->modifier = old && old->generation == modifier.generation
                 ? old : std::make_shared<const RuntimeModifierPodSnapshot>(modifier);
+            const auto &country = _executor_day_tail->country.snapshot;
+            const auto player = confirmation_country();
+            if (country && player) {
+                const auto prior = previous && previous->day_tail
+                    ? previous->day_tail->research_preview : nullptr;
+                _executor_day_tail->research_preview = prior && prior->country == player &&
+                    old == _executor_day_tail->modifier && previous->day_tail->country.snapshot == country
+                    ? prior : project_research(player, *country, _country_pod_catalog, modifier,
+                        _modifier_pod_authority.catalog(), _modifier_definition_id_by_key_hash);
+            }
         }
         auto climate = std::make_shared<RuntimeClimateSnapshot>();
         capture_climate_display(*climate);

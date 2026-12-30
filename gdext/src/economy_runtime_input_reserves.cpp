@@ -224,7 +224,7 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
                 const int64_t physical = effective_production_input_quantity(
                     cell, candidate.good_id,
                     physical_numerator / candidate.efficiency_q16,
-                    _saturation_count, group.output_factor_q16);
+                    _saturation_count, group.output_factor_q16, group.type_id);
                 const int64_t available = std::max<int64_t>(0,
                     market_store().stock[market_store().index(market, candidate.good_id)] -
                     _production_input_reserve[signal]);
@@ -238,7 +238,7 @@ int64_t NativeEconomyRuntime::rebuild_production_input_reserves_for_cell(
                 const int64_t unit_physical = effective_production_input_quantity(
                     cell, candidate.good_id,
                     unit_numerator / candidate.efficiency_q16,
-                    _saturation_count, group.output_factor_q16);
+                    _saturation_count, group.output_factor_q16, group.type_id);
                 const int64_t effective_price = mul_div_sat(
                     market_store().price[market_store().index(market, candidate.good_id)],
                     unit_physical, GOODS_SCALE, _saturation_count);

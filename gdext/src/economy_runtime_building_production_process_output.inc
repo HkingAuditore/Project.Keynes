@@ -163,7 +163,7 @@
                 const int64_t effective = saturating_mul(
                     building_days, item.quantity, _saturation_count);
                 const int32_t selected = select_input_candidate(
-                    item, true, effective, group.output_factor_q16);
+                    item, true, effective, group.output_factor_q16, group.type_id);
                 if (selected < 0) {
                     if (intent_scale_q16 > 0) hard_input_stock_limited = true;
                     scale_q16 = 0;
@@ -173,7 +173,7 @@
                 const int64_t physical = effective_production_input_quantity(
                     cell, candidate.good_id,
                     physical_input_quantity(effective, candidate),
-                    _saturation_count, group.output_factor_q16);
+                    _saturation_count, group.output_factor_q16, group.type_id);
                 int64_t raw_capacity_q16 = Q16_ONE;
                 if (physical > 0) {
                     raw_capacity_q16 = std::min<int64_t>(Q16_ONE, mul_div_sat(
@@ -193,7 +193,7 @@
                         const int64_t effective = saturating_mul(
                             building_days, item.quantity, _saturation_count);
                         const int32_t pref = select_input_candidate(
-                            item, false, effective, group.output_factor_q16);
+                            item, false, effective, group.output_factor_q16, group.type_id);
                         if (pref < 0) continue;
                         const InputCandidate &candidate = _building_input_candidates[pref];
                         const int64_t funded_eff = mul_div_sat(
@@ -201,7 +201,7 @@
                         const int64_t funded_phys = effective_production_input_quantity(
                             cell, candidate.good_id,
                             physical_input_quantity(funded_eff, candidate),
-                            _saturation_count, group.output_factor_q16);
+                            _saturation_count, group.output_factor_q16, group.type_id);
                         const int64_t stock = std::max<int64_t>(
                             0, market_store().stock[market_store().index(market, candidate.good_id)]);
                         const int64_t shortfall = std::max<int64_t>(0, funded_phys - stock);
@@ -278,7 +278,7 @@
                 const int64_t need_at_activity = mul_div_sat(
                     effective, scale_q16, Q16_ONE, _saturation_count);
                 const int32_t selected = select_input_candidate(
-                    item, true, effective, group.output_factor_q16);
+                    item, true, effective, group.output_factor_q16, group.type_id);
                 int64_t coverage_q16 = 0;
                 const bool soft_purchase_enabled = required >= Q16_ONE ||
                     (soft_budget_scale_q16 > 0 &&
@@ -289,7 +289,7 @@
                     const int64_t physical = effective_production_input_quantity(
                         cell, candidate.good_id,
                         physical_input_quantity(need_at_activity, candidate),
-                        _saturation_count, group.output_factor_q16);
+                        _saturation_count, group.output_factor_q16, group.type_id);
                     const int64_t funded_physical = mul_div_sat(
                         physical, soft_budget_scale_q16, Q16_ONE,
                         _saturation_count);
@@ -314,13 +314,13 @@
                         : Q16_ONE;
                 } else if (soft_purchase_enabled && selected < 0 && need_at_activity > 0) {
                     const int32_t pref = select_input_candidate(
-                        item, false, effective, group.output_factor_q16);
+                        item, false, effective, group.output_factor_q16, group.type_id);
                     if (pref >= 0) {
                         const InputCandidate &candidate = _building_input_candidates[pref];
                         const int64_t physical = effective_production_input_quantity(
                             cell, candidate.good_id,
                             physical_input_quantity(need_at_activity, candidate),
-                            _saturation_count, group.output_factor_q16);
+                            _saturation_count, group.output_factor_q16, group.type_id);
                         const int64_t funded_physical = mul_div_sat(
                             physical, soft_budget_scale_q16, Q16_ONE, _saturation_count);
                         const int64_t unit_price = std::max<int64_t>(
@@ -437,13 +437,13 @@
                         const int64_t effective = saturating_mul(building_days,
                             item.quantity, _saturation_count);
                         const int32_t available = select_input_candidate(
-                            item, true, effective, group.output_factor_q16);
+                            item, true, effective, group.output_factor_q16, group.type_id);
                         int64_t available_scale = 0;
                         if (available >= 0) {
                             const auto &candidate = _building_input_candidates[available];
                             const int64_t physical = effective_production_input_quantity(cell,
                                 candidate.good_id, physical_input_quantity(effective, candidate),
-                                _saturation_count, group.output_factor_q16);
+                                _saturation_count, group.output_factor_q16, group.type_id);
                             available_scale = physical > 0 ? std::min<int64_t>(Q16_ONE,
                                 mul_div_sat(market_store().stock[market_store().index(market, candidate.good_id)],
                                     Q16_ONE, physical, _saturation_count)) : Q16_ONE;

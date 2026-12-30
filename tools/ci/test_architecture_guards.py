@@ -1131,9 +1131,9 @@ class GuardsTest(unittest.TestCase):
                 json.dumps(broken))
             version_errors = saves.cpp_section_violations(root)
             self.assertIn(
-                "country version mismatch: registry 17 != source 22", version_errors)
+                "country version mismatch: registry 17 != source 23", version_errors)
             self.assertIn(
-                "technology version mismatch: registry 17 != source 22", version_errors)
+                "technology version mismatch: registry 17 != source 23", version_errors)
             (root / "tools/ci/cpp_save_section_contracts.json").write_text(
                 json.dumps(registry))
             broken = json.loads(json.dumps(registry))

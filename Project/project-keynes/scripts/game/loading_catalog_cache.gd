@@ -8,6 +8,7 @@ class_name LoadingCatalogCache
 ## 缓存不命中的代价：新开游戏要现场编译 effect/economy 目录，实测多花 4–5 秒。
 ## 不命中的原因一定会在下面的 push_warning 里写明（清单缺失 / 指纹不一致 /
 ## 快照文件缺失 / 加载失败 / economy 快照 ok=false），照着提示重烘即可。
+const RuleCompiler = preload("res://scripts/economy/technology_catalog_rule_compiler.gd")
 const ResourceRequest = preload("res://scripts/game/loading_resource_request.gd")
 const DIRECTORY := "res://data/loading_catalog_v1/"
 const PREBAKE_SCRIPT := "res://tools/prebake_loading_catalogs.gd"
@@ -57,6 +58,14 @@ static func invalidate() -> void:
 	_technology.clear()
 	_research.clear()
 
+# Export builds skip source fingerprinting. Never interpret old additive
+# values as reduction weights or pair columns from different schemas.
+static func _compatible_reductions(economy: Variant, technology: Variant) -> bool:
+	for columns in [economy, technology]:
+		if not columns is Dictionary or columns.get("technology_reduction_schema") != RuleCompiler.REDUCTION_SCHEMA:
+			return false
+	return true
+
 static func prepare(ext: Object, frame_gate = null, directory: String = DIRECTORY) -> void:
 	if _ready:
 		return
@@ -87,6 +96,9 @@ static func prepare(ext: Object, frame_gate = null, directory: String = DIRECTOR
 		paths.append(directory.path_join(filename))
 	var resources: Array[Resource] = await _load_snapshots(paths, frame_gate)
 	if resources.size() != SNAPSHOT_FILES.size():
+		return
+	if not _compatible_reductions(resources[0].get("columns"), resources[3].get("columns")):
+		_miss("科技减免目录版本不兼容")
 		return
 	_economy = resources[0].get("columns")
 	_effect = resources[1]

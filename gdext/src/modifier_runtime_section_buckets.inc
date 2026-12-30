@@ -49,6 +49,7 @@ void ModifierRuntime::rebuild_bucket(int32_t domain, const BucketKey &key,
     std::vector<std::pair<uint64_t, double>> by_source;
     if (stat.aggregate_policy != AGGREGATE_SUM)
         by_source.reserve(bucket.members.size());
+    double weight = 0;
     std::vector<Contribution> live;
     live.reserve(bucket.members.size());
     for (const Contribution contribution : bucket.members) {
@@ -61,7 +62,10 @@ void ModifierRuntime::rebuild_bucket(int32_t domain, const BucketKey &key,
         const int32_t stacks = store.stacks[contribution.instance];
         const int32_t magnitude = store.magnitude_q16[contribution.instance];
         const double add = scaled_add(term, stacks, magnitude);
-        if (stat.aggregate_policy == AGGREGATE_SUM) {
+        if (stat.diminishing_technology && add < 0 &&
+                store.source_type[contribution.instance] == 0x54454348ULL) {
+            weight -= add;
+        } else if (stat.aggregate_policy == AGGREGATE_SUM) {
             bucket.sum_add += add;
         } else {
             // Source identity is (source_type, source_id), which is what the
@@ -82,6 +86,7 @@ void ModifierRuntime::rebuild_bucket(int32_t domain, const BucketKey &key,
         else bucket.product_nonzero *= factor;
         live.push_back(contribution);
     }
+    if (weight > 0) bucket.sum_add -= technology_discount(weight, stat.min_value);
     if (stat.aggregate_policy != AGGREGATE_SUM) {
         // Merge equal sources: sort by identity, then fold adjacent runs. O(m log
         // m) instead of the O(m x sources) the per-member linear scan would cost.
@@ -158,7 +163,8 @@ void ModifierRuntime::add_instance_to_buckets(int32_t domain, uint32_t index) {
         // row may displace a larger one and change the aggregate in a way no
         // delta can express. Rebuilding here is O(members) on a bucket that is
         // about to be read anyway, and only for the stats that opted in.
-        if (_stats[static_cast<size_t>(term.stat_id)].aggregate_policy != AGGREGATE_SUM) {
+        if (_stats[term.stat_id].diminishing_technology ||
+                _stats[term.stat_id].aggregate_policy != AGGREGATE_SUM) {
             rebuild_bucket(domain, key, bucket);
             continue;
         }
@@ -195,7 +201,8 @@ void ModifierRuntime::remove_instance_from_buckets(int32_t domain, uint32_t inde
                 return entry.instance == index && entry.term == term_offset;
             }), bucket.members.end());
         if (bucket.members.empty()) store.buckets.erase(it);
-        else if (_stats[static_cast<size_t>(term.stat_id)].aggregate_policy != AGGREGATE_SUM)
+        else if (_stats[term.stat_id].diminishing_technology ||
+                _stats[term.stat_id].aggregate_policy != AGGREGATE_SUM)
             rebuild_bucket(domain, key, bucket);
         else if (++bucket.mutations_since_rebuild >= BUCKET_REBUILD_INTERVAL ||
                  !std::isfinite(bucket.sum_add) || !std::isfinite(bucket.product_nonzero))

@@ -14,6 +14,15 @@ const CONDITION_AT_LEAST := 12
 const CONDITION_NOT := 13
 
 
+const REDUCTION_STATS := [
+	"country.production.input_factor", "country.research.cost_factor",
+	"country.construction.cost_factor", "country.construction.time_factor",
+	"country.population.death_factor",
+]
+const REDUCTION_SCHEMA := 1
+const WEIGHT_SCALE := 16777216.0
+
+
 static func _compile_explicit_modifier_term_ir(nodes: Array) -> Dictionary:
 	var offsets := PackedInt32Array([0])
 	var stat_keys := PackedStringArray()
@@ -30,12 +39,22 @@ static func _compile_explicit_modifier_term_ir(nodes: Array) -> Dictionary:
 			if stat_key.is_empty() or operation < 0 or operation > 3 or not is_finite(value):
 				return {"ok": false, "reason": "technology_modifier_term_invalid",
 					"id": String(node.get("id", ""))}
+			# Public value is the reference-era budget share. Only the binary
+			# fixed-point weight enters the technology modifier bucket.
+			if term.has("reduction_weight") or stat_key in REDUCTION_STATS:
+				var weight := float(term.get("reduction_weight", 0.0))
+				if stat_key not in REDUCTION_STATS or operation != 0 or value >= 0.0 \
+						or not is_finite(weight) or weight < 1.0 / WEIGHT_SCALE or weight > 1000.0:
+					return {"ok":false, "reason":"technology_reduction_weight_invalid",
+						"id":String(node.get("id", ""))}
+				value = -roundf(weight * WEIGHT_SCALE) / WEIGHT_SCALE
 			stat_keys.append(stat_key)
 			operations.append(operation)
 			values.append(value)
 		offsets.append(stat_keys.size())
 	return {
 		"ok": true,
+		"technology_reduction_schema": REDUCTION_SCHEMA,
 		"technology_modifier_term_offsets": offsets,
 		"technology_modifier_term_stat_keys": stat_keys,
 		"technology_modifier_term_operations": operations,

@@ -300,6 +300,9 @@ bool NativeCountryRuntime::export_pod_catalog(
         out.technology_effect_required[technology] =
             technology < _technology_modifier_definition_keys.size() &&
             !_technology_modifier_definition_keys[technology].empty() ? 1u : 0u;
+    out.technology_modifier_key_hashes.clear();
+    for (const auto &key : _technology_modifier_definition_keys)
+        out.technology_modifier_key_hashes.push_back(key.empty() ? 0 : runtime_text_hash(key.c_str()));
     out.technology_effect_key_hashes.resize(out.technology_count, 0);
     for (size_t technology = 0; technology < out.technology_count; ++technology)
         out.technology_effect_key_hashes[technology] =

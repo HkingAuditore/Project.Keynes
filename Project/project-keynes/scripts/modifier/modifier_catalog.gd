@@ -217,6 +217,17 @@ func _compile_native_catalog(context) -> Dictionary:
 		out.stat_persistable.append(1)
 		stat_domains_by_id.append(1)
 		stat_allowed_operations_by_id.append(15)
+		var input_key := StringName("country.input.family.%s_factor" % String(family_id))
+		if stat_ids.has(input_key):
+			return {"ok":false, "reason":"modifier_stat_key_invalid_or_duplicate"}
+		stat_ids[input_key] = out.stat_keys.size()
+		out.stat_keys.append(String(input_key))
+		out.stat_domains.append(1)
+		out.stat_min_values.append(0.70)
+		out.stat_max_values.append(8.0)
+		out.stat_persistable.append(1)
+		stat_domains_by_id.append(1)
+		stat_allowed_operations_by_id.append(15)
 	# Good factors target the physical product/input/household good instead of
 	# whichever building family happens to handle it. All three sets are country
 	# stats frozen to dense Q16 tables at the economy epoch boundary.
@@ -236,7 +247,7 @@ func _compile_native_catalog(context) -> Dictionary:
 			stat_ids[good_key] = out.stat_keys.size()
 			out.stat_keys.append(String(good_key))
 			out.stat_domains.append(1)
-			out.stat_min_values.append(0.0)
+			out.stat_min_values.append(0.50 if pattern == "country.input.good.%s_factor" else 0.0)
 			out.stat_max_values.append(8.0)
 			out.stat_persistable.append(1)
 			stat_domains_by_id.append(1)

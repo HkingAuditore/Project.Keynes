@@ -11,8 +11,7 @@ bool NativeEconomyRuntime::commit_ready_construction(
     if (_pending_building_topology_rebuild) {
         // Sort kit-appended groups into the compact lane before lower_bound
         // treats the current size as a fully ordered prefix.
-        rebuild_building_role_storage();
-        refresh_building_modifier_factors();
+        prune_empty_building_groups(&changed_cells, true);
         _pending_building_topology_rebuild = false;
         changed = true;
     }
@@ -184,29 +183,16 @@ bool NativeEconomyRuntime::commit_ready_construction(
     }
     changed = erase_ready_pending_construction(_current_day.get()) > 0 || changed;
     if (prune_empty_groups || topology_changed) {
-        for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {
-            const auto group = building_view(pk_row);
-            if (group.count > 0) continue;
-            // rebuild_building_role_storage() strips every zero-count row and
-            // rebuilds _building_cell_offsets. Any zero-count row observed here
-            // must trigger that rebuild even when it has no live modifier
-            // identity to retire; otherwise it stays inside the cell range and
-            // aborts the next BUILDING_PLAN with building_economic_plan_group_invalid.
-            if (_modifier_runtime != nullptr) {
-                modifier_api::retire_building_identity(
-                    *_modifier_runtime, group.cell, group.type_id,
-                    group.owner_signature_id, _current_day.get());
-            }
-            changed_cells.push_back(group.cell);
+        // rebuild_building_role_storage() strips every zero-count row and
+        // rebuilds _building_cell_offsets. Any zero-count row observed here
+        // must trigger that rebuild even when it has no live modifier
+        // identity to retire; otherwise it stays inside the cell range and
+        // aborts the next BUILDING_PLAN with building_economic_plan_group_invalid.
+        if (prune_empty_building_groups(&changed_cells, topology_changed)) {
             topology_changed = true;
             changed = true;
-            ++_building_structure_removed_groups;
         }
-    }
-    if (topology_changed) {
-        ++_building_structure_topology_rebuilds;
-        rebuild_building_role_storage();
-        refresh_building_modifier_factors();
+        if (topology_changed) _pending_building_topology_rebuild = false;
     }
     for (const PendingConstruction &pending : sponsored_completed) {
         int32_t family = -1;

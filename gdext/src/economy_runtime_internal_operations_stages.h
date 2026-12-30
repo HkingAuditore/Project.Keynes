@@ -44,6 +44,10 @@
     void initialize_building_role_span(BuildingGroupRef group);
     void release_building_role_span(BuildingGroupConstRef group);
     void rebuild_building_role_storage();
+    bool prune_empty_building_groups(std::vector<int32_t> *changed_cells = nullptr,
+                                     bool force_rebuild = false);
+    void note_building_group_emptied();
+    void flush_pending_building_topology_rebuild();
     void rebuild_building_cell_offsets();
     void rebuild_building_visual_snapshot();
     void publish_building_visual_changes(

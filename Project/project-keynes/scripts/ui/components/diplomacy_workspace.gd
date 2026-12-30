@@ -113,9 +113,9 @@ func _ready() -> void:
 		row.reasons_requested.connect(_toggle_reasons)
 	for button in [_declare_button, _peace_button, _gift_button, _trade_table_button, _locate_button, _war_button]:
 		UIAnimation.bind_tactile_button(button)
+	# 外交弹窗按节点顺序绘制，与触摸命中顺序一致，避免盖住后续的事件和暂停菜单。
 	_trade_table = TradeTableScript.new()
 	_trade_table.name = "DiplomacyTradeTable"
-	_trade_table.z_index = 3
 	_trade_table.submitted.connect(func(target_h: int, items: Array, btn: Button) -> void:
 		_commands.submit_trade(target_h, items, btn))
 	_trade_table.locate_cell_requested.connect(func(cell: int) -> void: locate_cell_requested.emit(cell))

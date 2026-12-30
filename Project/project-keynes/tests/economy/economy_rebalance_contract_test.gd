@@ -101,6 +101,7 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 
 	var new_in_goods := PackedInt32Array()
 	var new_in_qty := PackedInt64Array()
+	var new_bonus := PackedInt32Array()
 	var new_in_req := PackedInt32Array()
 	var new_in_cat := PackedStringArray()
 	var new_in_minq := PackedInt32Array()
@@ -115,6 +116,7 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 			for sg in soft_goods:
 				new_in_goods.append(int(sg))
 				new_in_qty.append(10)
+				new_bonus.append(0)
 				new_in_req.append(45056) # 0.6875 each * 4 = 2.75
 				new_in_cat.append("")
 				new_in_minq.append(0)
@@ -125,6 +127,7 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 			for edge in range(int(in_off[b]), int(in_off[b + 1])):
 				new_in_goods.append(in_goods[edge])
 				new_in_qty.append(in_qty[edge])
+				new_bonus.append(catalog.building_input_bonus_q16[edge])
 				new_in_req.append(in_req[edge])
 				new_in_cat.append(in_cat[edge])
 				new_in_minq.append(in_minq[edge])
@@ -137,6 +140,7 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 	catalog.building_input_offsets = new_in_off
 	catalog.building_input_good_ids = new_in_goods
 	catalog.building_input_quantities = new_in_qty
+	catalog.building_input_bonus_q16 = new_bonus
 	catalog.building_input_required_q16 = new_in_req
 	catalog.building_input_category_ids = new_in_cat
 	catalog.building_input_min_quality_levels = new_in_minq
@@ -155,7 +159,7 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 	ext.configure_economy(catalog, source_profile, 1, seed)
 	_seed_all_resources(ext, catalog, 1000000000.0)
 	var sigs: PackedStringArray = catalog.signature_keys
-	var hunter := sigs.find("hunter|default")
+	var hunter := sigs.find("forager|default")
 	var merch := sigs.find("merchant|default")
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
@@ -188,8 +192,8 @@ func _run_multi_soft_case(source_catalog: Dictionary, source_profile: Dictionary
 
 func _test_additive_tech_and_input_coupling(source_catalog: Dictionary,
 		source_profile: Dictionary) -> void:
-	# Compare an industrial building (coke_ovens, hard input = coal) with
-	# zero tech bonuses vs ALL 467 technologies unlocked, and a third run that
+	# Compare an industrial building (steam_steel_works, hard inputs = iron ore and coal) with
+	# prerequisite closure vs all technologies unlocked, and a third run that
 	# stacks one extra +4.0 city-good output add on top of all-tech.
 	# Verify:
 	# 1. All-tech output multiplier stays additive (not the 15x-41x multiplicative
@@ -197,8 +201,8 @@ func _test_additive_tech_and_input_coupling(source_catalog: Dictionary,
 	#    push the measured multiplier past 4.0x instead of clamping there.
 	# 2. All-tech physical input strictly increases above base (input coupling > 1.0x).
 	# 3. Net material efficiency strictly improves (all_tech output/input > base output/input).
-	var bid := (source_catalog.building_type_ids as PackedStringArray).find("coke_ovens")
-	_expect("coke_ovens exists in catalog", bid >= 0)
+	var bid := (source_catalog.building_type_ids as PackedStringArray).find("steam_steel_works")
+	_expect("steam_steel_works exists in catalog", bid >= 0)
 	var base_run := _run_industrial_tech_case(source_catalog, source_profile, bid, false, 6011)
 	var tech_run := _run_industrial_tech_case(source_catalog, source_profile, bid, true, 6012)
 	var over_cap_run := _run_industrial_tech_case(
@@ -207,21 +211,21 @@ func _test_additive_tech_and_input_coupling(source_catalog: Dictionary,
 	var b_in := float(base_run.get("input", 0))
 	var t_out := float(tech_run.get("output", 0))
 	var t_in := float(tech_run.get("input", 0))
-	_expect("coke_ovens base and full-tech runs produce and consume with zero ledger error",
+	_expect("steam_steel_works base and full-tech runs produce and consume with zero ledger error",
 		b_out > 0.0 and b_in > 0.0 and t_out > 0.0 and t_in > 0.0 and
 		bool(base_run.get("ledgers_ok", false)) and bool(tech_run.get("ledgers_ok", false)))
 	var out_ratio := t_out / maxf(1.0, b_out)
 	var in_ratio := t_in / maxf(1.0, b_in)
 	var base_yield := b_out / maxf(1.0, b_in)
 	var tech_yield := t_out / maxf(1.0, t_in)
-	var tech_in_factor := float(tech_run.get("country_input_factor", 1.0))
-	print("  tech-coupling coke_ovens: out_mult=%.3fx in_mult=%.3fx net_eff_gain=%.3fx input_factor=%.3f" % [
+	var tech_in_factor := float(tech_run.get("country_input_factor", -1.0))
+	print("  tech-coupling steam_steel_works: out_mult=%.3fx in_mult=%.3fx net_eff_gain=%.3fx input_factor=%.3f" % [
 		out_ratio, in_ratio, tech_yield / maxf(0.0001, base_yield), tech_in_factor])
 	_expect("all-tech additive output multiplier exceeds the naive 1.2x floor",
 		out_ratio > 1.20 and bool(tech_run.get("ledgers_ok", false)))
 	var c_out := float(over_cap_run.get("output", 0))
 	var c_ratio := c_out / maxf(1.0, b_out)
-	print("  tech-coupling coke_ovens +4.0 city-good add: out_mult=%.3fx" % c_ratio)
+	print("  tech-coupling steam_steel_works +4.0 city-good add: out_mult=%.3fx" % c_ratio)
 	# The old code clamped the pooled factor at 4.0x here; the capped run must land
 	# strictly above the ceiling, which can only happen if the clamp is gone.
 	_expect("no 4.0x output ceiling: an extra +4.0 city-good add reaches output > 4.0x",
@@ -234,18 +238,15 @@ func _test_additive_tech_and_input_coupling(source_catalog: Dictionary,
 		tech_yield > base_yield * 1.10)
 
 
-func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dictionary,
-		bid: int, unlock_all_tech: bool, seed: int,
-		extra_city_good_output_add: float = 0.0) -> Dictionary:
-	var catalog := source_catalog.duplicate(true)
+func _activate_technologies(ext: Object, catalog: Dictionary, seed: int, unlock_all_tech: bool, baseline) -> Dictionary:
 	var goods: PackedStringArray = catalog.good_ids
-	var ext := _new_ext(catalog)
 	var modifiers = ModifierFacadeScript.new()
 	modifiers.configure(ext, 4)
 	var effect_catalog: Resource = EffectDomainCatalogScript.build()
 	ext.configure_effects(effect_catalog.compile_native_catalog())
 	var country = CountryFacadeScript.new()
-	var cfg_country: Dictionary = country.configure(ext, 1, seed, load("res://data/country/default_country.tres"), source_catalog, null, modifiers.compiled_catalog())
+	var cfg_country: Dictionary = country.configure(ext, 1, seed, load("res://data/country/default_country.tres"), catalog, null, modifiers.compiled_catalog())
+	_expect("country configures", bool(cfg_country.get("ok", false)))
 	if not bool(cfg_country.get("ok", false)):
 		print("  [DEBUG] country.configure failed: ", cfg_country)
 	var tech_ids: PackedStringArray = catalog.technology_ids
@@ -254,7 +255,7 @@ func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dicti
 		for ti in range(tech_ids.size()):
 			tech_indices.append(ti)
 	else:
-		for tid in ["tech.coke_smelting", "tech.coal_mining", "tech.mining"]:
+		for tid in baseline:
 			var ti := tech_ids.find(tid)
 			if ti >= 0:
 				tech_indices.append(ti)
@@ -271,6 +272,7 @@ func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dicti
 		"treasury_good_indices": PackedInt32Array([points_good]),
 		"treasury_quantities": PackedInt64Array([1000000]),
 	})
+	_expect("country bootstraps", bool(boot_country.get("ok", false)))
 	if not bool(boot_country.get("ok", false)):
 		print("  [DEBUG] country.bootstrap failed: ", boot_country)
 	ext.run_country_slice({"day_index": 0})
@@ -281,11 +283,41 @@ func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dicti
 	ext.dispatch_effect_native_modifier()
 	ext.run_modifier_daily(0)
 	ext.ack_effect_native_modifier()
+	return {"country":country, "modifiers":modifiers}
+
+
+func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dictionary,
+		bid: int, unlock_all_tech: bool, seed: int,
+		extra_city_good_output_add: float = 0.0) -> Dictionary:
+	var catalog := source_catalog.duplicate(true)
+	var goods: PackedStringArray = catalog.good_ids
+	var ext := _new_ext(catalog)
+	# Unlock the real upstream producers too. Tags alone cannot make a
+	# recursive input chain producible on the national market.
+	var baseline := PackedStringArray()
+	var pending := [catalog.technology_ids.find("tech.coke_smelting")]
+	while not pending.is_empty():
+		var index := int(pending.pop_back())
+		var key := String(catalog.technology_ids[index])
+		if baseline.has(key):
+			continue
+		baseline.append(key)
+		for j in range(catalog.technology_prerequisite_offsets[index], catalog.technology_prerequisite_offsets[index + 1]):
+			pending.append(catalog.technology_prerequisites[j])
+	var setup := _activate_technologies(ext, catalog, seed, unlock_all_tech, baseline)
+	var country = setup.country
+	var modifiers = setup.modifiers
 	if extra_city_good_output_add > 0.0:
 		_apply_city_good_output_add(ext, modifiers, catalog, bid,
 			extra_city_good_output_add)
 	var handle := int(country.cell_summary(0).get("country_handle", 0))
 	var in_factor := float(ext.evaluate_modifier_stat(1, handle, 0, "country.production.input_factor", 1.0))
+	if unlock_all_tech:
+		_expect("global technology curve reaches 19% savings", is_equal_approx(in_factor, 0.81))
+		_expect("steelmaking has independent 24% savings", is_equal_approx(
+			float(ext.evaluate_modifier_stat(1, handle, 0, "country.input.family.steelmaking_factor", 1.0)), 0.76))
+		_expect("coal has independent 42% savings", is_equal_approx(
+			float(ext.evaluate_modifier_stat(1, handle, 0, "country.input.good.coal_factor", 1.0)), 0.58))
 	ext.configure_economy(catalog, source_profile, 1, seed)
 	_seed_all_resources(ext, catalog, 1000000000.0)
 	var sigs: PackedStringArray = catalog.signature_keys
@@ -297,11 +329,11 @@ func _run_industrial_tech_case(source_catalog: Dictionary, source_profile: Dicti
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(100000000)
-	# Zero soft tools so we isolate pure hard-input + tech output/input coupling!
-	for tg in ["chipped_stone_tools", "copper_tools", "bronze_tools", "tools", "precision_tools"]:
-		var ti := goods.find(tg)
-		if ti >= 0:
-			stock[ti] = 0
+	for edge in range(catalog.building_input_offsets[bid], catalog.building_input_offsets[bid + 1]):
+		if catalog.building_input_required_q16[edge] >= 65536:
+			continue
+		for ci in range(catalog.building_input_candidate_offsets[edge], catalog.building_input_candidate_offsets[edge + 1]):
+			stock[catalog.building_input_candidate_good_ids[ci]] = 0
 	ext.bootstrap_economy({
 		"cell_indices": PackedInt32Array([0, 0, 0, 0, 0]),
 		"signature_ids": PackedInt32Array([owner, worker, eng, mgr, merch]),
@@ -401,49 +433,42 @@ func _test_tech_progress_consumption_scaling(source_catalog: Dictionary,
 		source_catalog, source_profile, "industrial_worker|default", false, 8101)
 	var late_worker := _run_tech_cohort_case(
 		source_catalog, source_profile, "industrial_worker|default", true, 8102)
+	# Modern durables require a savings reserve in addition to knowledge.
+	# Keep the original like-for-like 4x spending comparison separate.
+	var affluent := _run_tech_cohort_case(
+		source_catalog, source_profile, "industrial_worker|default", true, 8104, 1024)
 	var early_forager := _run_tech_cohort_case(
 		source_catalog, source_profile, "forager|default", false, 8103)
 	print("  tech-consumption scaling: early_worker_spend=", early_worker.expense,
 		" late_worker_spend=", late_worker.expense,
-		" late_worker_modern_qty=", late_worker.modern_qty,
+		" late_worker_modern_qty=", late_worker.modern_qty, " affluent_qty=", affluent.modern_qty,
 		" early_forager_spend=", early_forager.expense,
 		" early_forager_sat=", early_forager.satisfaction_q16)
 	_expect("tech-consumption early/late runs conserve ledgers",
-		bool(early_worker.ledgers_ok) and bool(late_worker.ledgers_ok) and
+		bool(early_worker.ledgers_ok) and bool(late_worker.ledgers_ok) and bool(affluent.ledgers_ok) and
 		bool(early_forager.ledgers_ok))
 	_expect("late-tech industrial_worker spends >= 2.5x as much as early-tech industrial_worker",
 		float(late_worker.expense) >= float(maxi(1, early_worker.expense)) * 2.5)
 	_expect("late-tech industrial_worker activates modern consumer goods (durable/telecom/luxury)",
-		int(late_worker.modern_qty) > 0)
+		int(late_worker.modern_qty) > 0 and int(affluent.modern_qty) > 0)
 	_expect("early-tech forager keeps healthy satisfaction (>= 0.85) with scaled living_target",
 		int(early_forager.satisfaction_q16) >= 55705)
 
 
 func _run_tech_cohort_case(source_catalog: Dictionary, source_profile: Dictionary,
-		signature_key: String, all_tech: bool, seed: int) -> Dictionary:
+		signature_key: String, all_tech: bool, seed: int, savings: int = 4) -> Dictionary:
 	var catalog := source_catalog.duplicate(true)
 	var goods: PackedStringArray = catalog.good_ids
 	var ext := _new_ext(catalog)
-	var water := PackedByteArray([0])
-	var starting := PackedStringArray()
-	if all_tech:
-		for id in catalog.get("technology_ids", PackedStringArray()):
-			starting.append(id)
-	else:
-		starting = PackedStringArray(StartPolicy.TECHNOLOGY_IDS)
-	var country_profile := {
-		"country_runtime_mode": "ACTIVE",
-		"starting_technology_ids": starting,
-	}
-	ext.configure_country(catalog, country_profile, 1, seed)
-	var boot: Dictionary = ext.bootstrap_country({}, water)
-	_expect("tech-consumption test country bootstraps (%s)" % signature_key,
-		bool(boot.get("ok", false)))
+	var setup := _activate_technologies(ext, catalog, seed, all_tech, StartPolicy.TECHNOLOGY_IDS)
+	var handle := int(setup.country.cell_summary(0).get("country_handle", 0))
+	var consumption := float(ext.evaluate_modifier_stat(1, handle, 0, "country.household.consumption_factor", 1.0))
+	_expect("consumption bonuses reflect activated knowledge", consumption > 1.0 if all_tech else is_equal_approx(consumption, 1.0))
 	ext.configure_economy(catalog, source_profile, 1, seed)
 	var sigs: PackedStringArray = catalog.signature_keys
 	var sig_idx := sigs.find(signature_key)
 	var pop := 100
-	var funds := pop * 100000 * 4
+	var funds := pop * 100000 * savings
 	var stock := PackedInt64Array()
 	stock.resize(goods.size())
 	stock.fill(1000000000)

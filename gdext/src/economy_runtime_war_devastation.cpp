@@ -115,6 +115,7 @@ bool NativeEconomyRuntime::apply_military_war_devastation_command(
             salvage_by_good.emplace_back(good_id, qty);
         };
 
+        bool removed_empty_group = false;
         for (const GroupRef &ref : groups) {
             const int64_t before = buildings_store().group_units[ref.group_id];
             if (before <= 0) continue;
@@ -134,6 +135,8 @@ bool NativeEconomyRuntime::apply_military_war_devastation_command(
             } else {
                 remove_civil_units(ref.group_id, remove_count, false);
             }
+            if (buildings_store().group_units[ref.group_id] <= 0)
+                removed_empty_group = true;
             _structural_touched_cells.push_back(cell);
             total_buildings_destroyed = saturating_add(total_buildings_destroyed, remove_count, sat);
 
@@ -162,6 +165,7 @@ bool NativeEconomyRuntime::apply_military_war_devastation_command(
                 }
             }
         }
+        if (removed_empty_group) note_building_group_emptied();
 
         std::sort(salvage_by_good.begin(), salvage_by_good.end());
         for (const auto &[good_id, qty] : salvage_by_good) {

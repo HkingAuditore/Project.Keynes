@@ -316,6 +316,28 @@ bool RuntimeModifierPodAuthority::self_test(std::string &error) {
             return fail("modifier_pod_aggregate_top2_self_test_failed");
     }
 
+    {
+        RuntimeModifierPodCatalog reductions;
+        reductions.stats = {{1, 0.8, 4.0, 1, 0, 0, true}};
+        reductions.definitions = {{1, 1, POLICY_UNIQUE_SOURCE, 1, -1, 0, 1},
+                                  {1, 1, POLICY_UNIQUE_SOURCE, 1, -1, 1, 1}};
+        reductions.terms = {{0, -1.0, 1.0}, {0, 0.0, 1.05}};
+        RuntimeModifierPodAuthority probe;
+        if (!probe.configure(reductions, error)) return false;
+        auto first = apply;
+        first.domain = 1; first.definition_id = 0; first.duration_days = -1;
+        first.scope = 2; first.source_type = 0x54454348ULL; first.source_id = 1;
+        first.magnitude_q16 = Q16_ONE; first.stacks = 1; first.effective_day = 0;
+        auto second = first;
+        second.sequence = second.request_id = 2; second.source_id = 2;
+        auto policy = second;
+        policy.sequence = policy.request_id = 3; policy.definition_id = 1; policy.source_type = 99;
+        RuntimeModifierPodSnapshot result;
+        if (!probe.plan_day(0, 1, {first, second, policy}, {}, result, acks, report, error) ||
+            result.buckets.size() != 1 || std::abs(result.buckets[0].sum_add + 0.4 / 3) > 1e-10 ||
+            std::abs(result.buckets[0].product_factor - 1.05) > 1e-10)
+            return fail("modifier_pod_technology_curve");
+    }
     error.clear();
     return true;
 }

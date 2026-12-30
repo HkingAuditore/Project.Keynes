@@ -11,6 +11,12 @@ const ROOT_ID := "tech.early_knowledge_institution"
 const ROOT_NAME := "思考"
 const TIER_RATIO := [0.55, 1.0, 1.8]
 const TIER_TOLERANCE := 0.06
+const TIER_UNITS := {
+	"stone": 400, "agrarian": 4500, "kingdom": 20000, "empire": 100000,
+	"exploration": 400000, "enlightenment": 1800000, "steam": 7000000,
+	"electrical": 28000000, "atomic": 100000000, "information": 380000000,
+	"intelligent": 1200000000,
+}
 
 const BUDGETS := {
 	"country.economy_output_factor": 1.00,
@@ -123,21 +129,15 @@ func _init() -> void:
 				failures += 1
 				continue
 			values[float(node.get("cost_points", 0.0))] = true
-		var distinct: Array = values.keys()
-		distinct.sort()
-		if distinct.is_empty():
-			continue
-		if distinct.size() == 1:
-			continue
-		var unit := float(distinct[distinct.size() - 2])
-		for tier_index in range(3):
-			var expected: float = TIER_RATIO[tier_index] * unit
-			var best := 1 << 60
-			for candidate in distinct:
-				best = mini(best, absi(int(candidate) - int(expected)))
-			if float(best) > expected * TIER_TOLERANCE:
-				_fail("%s cost tier %d has no value near %.0f" % [era_id, tier_index, expected])
-				failures += 1
+		# 农业时代突破档同时有 8000 与 8100。按设计基准检查每一个数值。
+		var unit := float(TIER_UNITS.get(era_id, 0.0))
+		if not _valid_cost_tiers(values.keys(), unit):
+			_fail("%s expected three cost tiers around unit %.0f, got %s" % [era_id, unit, values.keys()])
+			failures += 1
+
+	if _valid_cost_tiers([2500, 8000, 8100], 4500.0) or _valid_cost_tiers([2500, 4500, 8100, 14400], 4500.0):
+		_fail("tier validator accepted a missing middle tier or an outlier")
+		failures += 1
 
 	# ---- 4. 通道预算
 	var totals := {}
@@ -240,3 +240,20 @@ func _init() -> void:
 	print("V5 CONTRACT nodes=%d geo_nodes=%d rule_terms=%d failures=%d" % [
 		nodes.size(), geo_nodes, rule_terms, failures])
 	quit(0 if failures == 0 else 1)
+
+
+func _valid_cost_tiers(costs: Array, unit: float) -> bool:
+	if unit <= 0.0:
+		return false
+	var seen := {}
+	for cost in costs:
+		var matched := false
+		for ratio in TIER_RATIO:
+			var expected := unit * float(ratio)
+			if absf(float(cost) - expected) <= expected * TIER_TOLERANCE:
+				seen[ratio] = true
+				matched = true
+				break
+		if not matched:
+			return false
+	return seen.size() == TIER_RATIO.size()

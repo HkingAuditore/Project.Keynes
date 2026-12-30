@@ -232,8 +232,34 @@ Dictionary DCWorldExt::get_country_treasury_snapshot(int64_t handle) const {
 }
 
 Dictionary DCWorldExt::get_country_research_snapshot(int64_t handle) const {
-    return _country_runtime == nullptr ? country_unavailable()
-        : country_query_runtime()->research_snapshot(handle);
+    if (!_country_runtime) return country_unavailable();
+    auto *runtime = country_query_runtime();
+    Dictionary result = runtime->research_snapshot(handle);
+    auto tail = _runtime_display_commit.day_tail;
+    // Headless consumers may observe a published commit without draining
+    // display batches. Never join a different day to the Country replica.
+    if (!tail && _runtime_host) {
+        RuntimeCommit published;
+        if (_runtime_host->poll_commit(0, published)) tail = published.day_tail;
+    }
+    Dictionary previews;
+    result["technology_previews"] = Dictionary();
+    if (!tail || !tail->research_preview || tail->research_preview->country != uint64_t(handle) ||
+        !_modifier_runtime || !tail->country.snapshot || _country_query_snapshot != tail->country.snapshot)
+        return result;
+    const auto *catalog = static_cast<const ModifierRuntime *>(_modifier_runtime);
+    const PackedInt32Array states = result.get("technology_states", PackedInt32Array());
+    for (const auto &row : tail->research_preview->rows) {
+        if (row.technology >= states.size() || states[row.technology] < 2) continue;
+        Dictionary stats = previews.get(int(row.technology), Dictionary());
+        PackedFloat64Array values;
+        for (double value : {row.current, row.projected, row.contribution,
+                row.projected_contribution, double(row.limit)}) values.push_back(value);
+        stats[String::utf8(catalog->display_stat_key(row.stat))] = values;
+        previews[int(row.technology)] = stats;
+    }
+    result["technology_previews"] = previews;
+    return result;
 }
 
 Dictionary DCWorldExt::get_country_research_signal_snapshot(int64_t handle) const {
@@ -344,7 +370,8 @@ Dictionary DCWorldExt::get_country_ui_snapshot(int64_t handle,
     revisions["country_generation"] = static_cast<int64_t>(runtime->generation());
 
     if ((section_mask & 1) != 0) {
-        Dictionary research = runtime->research_snapshot(handle);
+        Dictionary research = get_country_research_snapshot(handle);
+        revisions["technology_previews"] = research.get("technology_previews", Dictionary()).hash();
         out["research"] = research;
         out["research_signals"] = runtime->research_signal_snapshot(handle);
         // Progress-only days must bust the GDScript section cache even when

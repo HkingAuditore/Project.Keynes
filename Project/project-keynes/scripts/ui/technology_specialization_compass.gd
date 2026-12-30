@@ -26,6 +26,8 @@ var _river_land_cells := PackedInt32Array()
 var _adjacent_water_cells := PackedInt32Array()
 var _match_cache: Dictionary = {}
 
+var _published := false
+var _previews: Dictionary = {}
 var _states_signature := 0
 var _stat_add: Dictionary = {}
 var _stat_mul: Dictionary = {}
@@ -80,8 +82,8 @@ func sync_territory(model: Dictionary) -> bool:
 	return true
 
 
-func sync_states(states: PackedInt32Array) -> bool:
-	var sig := hash(states)
+func sync_states(states: PackedInt32Array, previews: Variant = null) -> bool:
+	var sig := hash([states, previews])
 	if sig == _states_signature and not _stat_mult.is_empty():
 		return false
 	_states_signature = sig
@@ -89,6 +91,20 @@ func sync_states(states: PackedInt32Array) -> bool:
 	_stat_mul.clear()
 	_stat_mult.clear()
 	_top_specs_cache.clear()
+	_previews.clear()
+	_published = previews is Dictionary
+	if _published:
+		for index in previews:
+			if index < 0 or index >= mini(states.size(), _definitions.size()) or states[index] < 2:
+				continue
+			var rows: Dictionary = previews[index]
+			_previews[_definitions[index].get("id", "")] = rows
+			for stat in rows:
+				if is_multiplier_stat(stat):
+					_stat_mult[stat] = rows[stat][0]
+		_build_top_specializations()
+		return true
+	# Standalone catalog fixtures have no published country.
 	var limit := mini(states.size(), _definitions.size())
 	for idx in range(limit):
 		if int(states[idx]) < 5:
@@ -120,7 +136,7 @@ static func is_multiplier_stat(stat: String) -> bool:
 
 
 static func is_inverse_good_stat(stat: String) -> bool:
-	return stat.contains("loss_factor") or stat.contains("stress_factor") \
+	return stat.ends_with("input_factor") or stat.begins_with("country.input.") or stat.contains("loss_factor") or stat.contains("stress_factor") \
 		or stat.contains("cost_factor") or stat.contains("time_factor") \
 		or stat.contains("use_factor") or stat.contains("consumption_factor") \
 		or stat.contains("death_factor") or stat.contains("casualty_factor") \
@@ -157,6 +173,11 @@ func multiplier_lines(definition: Dictionary, state: int) -> Array:
 		var subject := NetworkPresentation.modifier_effect_subject(term)
 		if subject.is_empty():
 			continue
+		if _published:
+			var rows: Dictionary = _previews.get(definition.get("id", ""), {})
+			if rows.has(stat):
+				items.append(_preview_item(subject, stat, rows[stat], mastered))
+			continue
 		var cur := current_multiplier(stat)
 		var after := projected_multiplier_for_tech(stat, definition, mastered)
 		if not mastered and is_equal_approx(cur, after):
@@ -175,6 +196,31 @@ func multiplier_lines(definition: Dictionary, state: int) -> Array:
 			"accent": UITokens.DOSSIER_VERDIGRIS if beneficial else UITokens.CLIMATE,
 		})
 	return items
+
+
+static func _preview_item(subject: String, stat: String, row: PackedFloat64Array, mastered: bool) -> Dictionary:
+	var cur := row[0]
+	var after := row[1]
+	var limit := int(row[4])
+	var lower := is_inverse_good_stat(stat)
+	var clipped := limit == 2 and not mastered
+	var color := UITokens.DOSSIER_VERDIGRIS if (after < cur if lower else after > cur) else UITokens.ARCHIVE_INK
+	var text := subject + "：当前 ×%.2f" % cur
+	var detail := "科技累计系数 ×%.2f" % row[2]
+	if clipped:
+		color = Color("727272")
+		text += "（已达下限）" if lower else "（已达上限）"
+	elif not mastered and cur != after:
+		var digits := 2
+		while digits < 8 and String.num(cur, digits) == String.num(after, digits):
+			digits += 1
+		text = "%s：当前 ×%.*f → 掌握后 ×%.*f" % [subject, digits, cur, digits, after]
+		if limit == 1:
+			text += "（部分生效）"
+	if not mastered:
+		detail += " → ×%.2f" % row[3]
+	return {"text":text, "icon":&"metric.technology", "accent":color,
+		"action":"点击展开或收起科技贡献", "contribution":detail}
 
 
 func top_specializations(limit: int = 5) -> Array[Dictionary]:

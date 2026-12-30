@@ -274,7 +274,7 @@
                 }
                 physical_daily = effective_production_input_quantity(
                     cell, candidate.good_id, physical_daily,
-                    _saturation_count, target_output_factor_q16);
+                    _saturation_count, target_output_factor_q16, type_id);
                 const int64_t input_index = market_store().index(
                     market, candidate.good_id);
                 const int32_t input_signal = market_signal_index(

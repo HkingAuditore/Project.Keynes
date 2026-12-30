@@ -409,6 +409,7 @@ bool NativeEconomyRuntime::capture_country_epoch(
     _epoch_country_family_output_factor_q16.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _building_upgrade_family_ids.size(), Q16_ONE);
+    _epoch_country_family_input_factor_q16.assign(_epoch_country_family_output_factor_q16.size(), Q16_ONE);
     _epoch_country_good_output_factor_q16.assign(
         static_cast<size_t>(std::max(0, _epoch_country_count)) *
             _good_ids.size(), Q16_ONE);

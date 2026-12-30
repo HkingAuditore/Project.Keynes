@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "modifier_api.h"
 
 #include <godot_cpp/variant/array.hpp>
 #include <godot_cpp/variant/variant.hpp>
@@ -503,6 +504,44 @@ void NativeEconomyRuntime::rebuild_building_role_storage() {
     const auto labor_started = Clock::now();
     rebuild_labor_signals();
     _building_structure_labor_cache_ms += elapsed_ms(labor_started);
+}
+
+bool NativeEconomyRuntime::prune_empty_building_groups(
+        std::vector<int32_t> *changed_cells, bool force_rebuild) {
+    bool removed_any = false;
+    for (size_t pk_row = 0; pk_row < building_count(); ++pk_row) {
+        const auto group = building_view(pk_row);
+        if (group.count > 0) continue;
+        if (_modifier_runtime != nullptr) {
+            modifier_api::retire_building_identity(
+                *_modifier_runtime, group.cell, group.type_id,
+                group.owner_signature_id, _current_day.get());
+        }
+        if (changed_cells != nullptr) changed_cells->push_back(group.cell);
+        removed_any = true;
+        ++_building_structure_removed_groups;
+    }
+    if (removed_any || force_rebuild) {
+        ++_building_structure_topology_rebuilds;
+        rebuild_building_role_storage();
+        refresh_building_modifier_factors();
+    }
+    return removed_any;
+}
+
+void NativeEconomyRuntime::note_building_group_emptied() {
+    if (_epoch_active) {
+        _pending_building_topology_rebuild = true;
+    } else {
+        prune_empty_building_groups(nullptr, false);
+        _pending_building_topology_rebuild = false;
+    }
+}
+
+void NativeEconomyRuntime::flush_pending_building_topology_rebuild() {
+    if (!_pending_building_topology_rebuild) return;
+    prune_empty_building_groups(nullptr, true);
+    _pending_building_topology_rebuild = false;
 }
 
 void NativeEconomyRuntime::rebuild_building_cell_offsets() {

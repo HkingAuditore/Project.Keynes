@@ -315,6 +315,7 @@
     std::vector<int32_t> _import_tax_stat_ids;
     std::vector<int32_t> _export_tax_stat_ids;
     std::vector<int32_t> _country_family_output_stat_ids;
+    std::vector<int32_t> _country_family_input_stat_ids;
     std::vector<int32_t> _country_good_output_stat_ids;
     std::vector<int32_t> _country_good_input_stat_ids;
     std::vector<int32_t> _country_good_consumption_stat_ids;
@@ -508,6 +509,7 @@
     std::vector<int32_t> _epoch_country_sector_output_factor_q16;
     std::vector<int32_t> _epoch_country_research_output_factor_q16;
     std::vector<int32_t> _epoch_country_family_output_factor_q16;
+    std::vector<int32_t> _epoch_country_family_input_factor_q16;
     std::vector<int32_t> _epoch_country_good_output_factor_q16;
     std::vector<int32_t> _epoch_country_good_input_factor_q16;
     std::vector<int32_t> _epoch_country_good_consumption_factor_q16;

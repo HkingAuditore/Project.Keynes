@@ -86,7 +86,7 @@ Dictionary ModifierRuntime::explain(int32_t domain, uint64_t entity_handle,
     PackedInt32Array scopes, stacks, magnitudes;
     PackedFloat64Array adds, factors;
     PackedStringArray definitions;
-    double sum_add = 0.0, product_factor = 1.0;
+    double sum_add = 0.0, product_factor = 1.0, technology_weight = 0.0;
     const Store &store = _stores[domain];
     for (uint32_t index = 0; index < store.active.size(); ++index) {
         if (store.active[index] == 0) continue;
@@ -107,6 +107,8 @@ Dictionary ModifierRuntime::explain(int32_t domain, uint64_t entity_handle,
             scopes.push_back(store.scope[index]);
             stacks.push_back(store.stacks[index]);
             magnitudes.push_back(store.magnitude_q16[index]);
+            if (_stats[sid].diminishing_technology && add < 0 &&
+                    store.source_type[index] == 0x54454348ULL) technology_weight -= add;
             adds.push_back(add);
             factors.push_back(factor);
             sum_add += add;
@@ -140,6 +142,12 @@ Dictionary ModifierRuntime::explain(int32_t domain, uint64_t entity_handle,
                 derived_factor = slot->zero_factor_count > 0 ? 0.0 : slot->product_nonzero;
             }
         }
+    }
+    if (technology_weight > 0) {
+        const double scale = (1.0 - _stats[sid].min_value) / (1.0 + technology_weight);
+        sum_add += technology_weight - technology_discount(technology_weight, _stats[sid].min_value);
+        for (int64_t i = 0; i < adds.size(); ++i)
+            if (definitions[i].begins_with("technology.") && adds[i] < 0) adds.set(i, adds[i] * scale);
     }
     const double total_add = sum_add + derived_add;
     const double total_factor = product_factor * derived_factor;

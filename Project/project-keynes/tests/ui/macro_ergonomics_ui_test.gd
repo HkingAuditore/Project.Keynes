@@ -126,12 +126,12 @@ class MockEconomyFacade:
 		var tid := int(type_ids[0]) if not type_ids.is_empty() else -1
 		if tid == 0 and cell_idx in [10, 11]:
 			return {
-				"quotes": [{
+				"items": [{
 					"eligible": true,
 					"cash_required": 150000 if cell_idx == 11 else 220000,
 				}]
 			}
-		return {"quotes": [{"eligible": false, "reason_code": "construction_conditions_failed"}]}
+		return {"items": [{"eligible": false, "reason_code": "construction_conditions_failed"}]}
 
 
 func _initialize() -> void:
@@ -302,8 +302,9 @@ func _test_inline_dossier_policy_and_refusals() -> void:
 	btn_build.pressed.emit()
 	_check(controller.commands.size() == cmd_before + 1
 		and controller.commands[-1].type == PlayerController.COMMAND_CONSTRUCTION_BUILD
-		and int(controller.commands[-1].payload.get("cell", -1)) == 11
-		and String(controller.commands[-1].payload.get("building_id", "")) == "farm",
+		and int(controller.commands[-1].payload.get("cell_idx", -1)) == 11
+		and String(controller.commands[-1].payload.get("building_id", "")) == "farm"
+		and controller.commands[-1].payload.get("ownership_policy") == &"treasury_sponsored_private",
 		"2nd click on '确认建造' dispatches COMMAND_CONSTRUCTION_BUILD on lowest-cash eligible cell")
 
 	# MarketPage detail card omits inline policy/action buttons
@@ -439,6 +440,25 @@ func _test_technology_compass_and_endowment_filter() -> void:
 		and String(lines[0].text).contains("×1.68"),
 		"Snowball multiplier shows ×1.15 -> ×1.40 plus compound agriculture sector ×1.68")
 
+	var input_key := "country.production.input_factor"
+	var logistics := {"id":"tech.automated_logistics", "modifier_terms":[
+		{"stat":input_key, "operation":0, "value":-0.06}]}
+	var previews := {0:{input_key:PackedFloat64Array([0.8, 0.8, 0.0045, -0.0555, 2])}}
+	compass.set_catalog([logistics], 1)
+	compass.sync_states(PackedInt32Array([2]), previews)
+	var limited := compass.multiplier_lines(logistics, 2)
+	_check(limited.size() == 1 and "已达下限" in limited[0].text and "×0.00" not in limited[0].text,
+		"Published floor wins over raw technology sum")
+	previews[0][input_key] = PackedFloat64Array([0.83, 0.8, 0.83, 0.77, 1])
+	compass.sync_states(PackedInt32Array([2]), previews)
+	var partial := compass.multiplier_lines(logistics, 2)
+	_check(partial.size() == 1 and "部分生效" in partial[0].text and "×0.83" in partial[0].text,
+		"External changes invalidate the projection without a technology change")
+	previews[0][input_key] = PackedFloat64Array([0.804, 0.801, 0.804, 0.801, 0])
+	compass.sync_states(PackedInt32Array([2]), previews)
+	var tiny := compass.multiplier_lines(logistics, 2)
+	_check(tiny.size() == 1 and "×0.804" in tiny[0].text and "下限" not in tiny[0].text,
+		"Small improvements do not round to a false floor")
 	# End-to-end TechnologyWorkspace UI check
 	var host := Control.new()
 	host.size = Vector2(1280, 720)

@@ -316,7 +316,7 @@ int64_t NativeEconomyRuntime::effective_building_output_quantity_at(
 
 int64_t NativeEconomyRuntime::effective_production_input_quantity(
         int32_t cell, int32_t good_id, int64_t base_quantity,
-        int64_t &sat, int32_t output_factor_q16) const {
+        int64_t &sat, int32_t output_factor_q16, int32_t type_id) const {
     int64_t quantity = std::max<int64_t>(0, base_quantity);
     if (quantity <= 0) return 0;
     const int64_t throughput_scale = throughput_input_scale_q16(
@@ -341,6 +341,13 @@ int64_t NativeEconomyRuntime::effective_production_input_quantity(
         PRODUCTION_INPUT_FACTOR_MIN_Q16,
         _epoch_country_production_input_factor_q16[country]);
     quantity = mul_div_sat(quantity, country_input_factor_q16, Q16_ONE, sat);
+    if (static_cast<size_t>(type_id) < _building_upgrade_family_indices.size()) {
+        const auto family = static_cast<size_t>(_building_upgrade_family_indices[type_id]);
+        const size_t width = _building_upgrade_family_ids.size();
+        const size_t row = static_cast<size_t>(country) * width + family;
+        if (family < width && row < _epoch_country_family_input_factor_q16.size())
+            quantity = mul_div_sat(quantity, _epoch_country_family_input_factor_q16[row], Q16_ONE, sat);
+    }
     const size_t index = static_cast<size_t>(country) * _good_ids.size() + good_id;
     if (index >= _epoch_country_good_input_factor_q16.size()) return quantity;
     return mul_div_sat(quantity, _epoch_country_good_input_factor_q16[index],

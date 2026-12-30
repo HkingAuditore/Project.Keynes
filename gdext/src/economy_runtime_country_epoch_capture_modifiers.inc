@@ -66,6 +66,10 @@
                         _epoch_country_handles[static_cast<size_t>(country)]));
             for (size_t family = 0;
                  family < _country_family_output_stat_ids.size(); ++family) {
+                _epoch_country_family_input_factor_q16[
+                    static_cast<size_t>(country) * _country_family_input_stat_ids.size() + family] =
+                    modifier_factor_q16(modifier_api::effective_value(*_modifier_runtime,
+                        ModifierApi::COUNTRY, _country_family_input_stat_ids[family], country_handle, 0, 1.0));
                 _epoch_country_family_output_factor_q16[
                     static_cast<size_t>(country) *
                         _country_family_output_stat_ids.size() + family] =

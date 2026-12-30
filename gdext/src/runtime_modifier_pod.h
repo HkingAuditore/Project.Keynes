@@ -42,8 +42,14 @@ struct RuntimeModifierPodStat {
     // predates the fields decodes as before.
     int32_t aggregate_policy = 0;
     int32_t source_cap = 0;
+    bool diminishing_technology = false;
 };
 
+// Weights are compiled to binary fixed-point fractions. Ordinary policy and
+// ideology contributions stay linear even when sharing a technology stat.
+inline double technology_discount(double weight, double floor) {
+    return (1.0 - floor) * (weight / (1.0 + weight));
+}
 struct RuntimeModifierPodDefinition {
     int32_t version = 1;
     int32_t domain = 0;

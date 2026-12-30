@@ -141,6 +141,8 @@ static func modifier_effect_subject(term: Dictionary) -> String:
 	if parts.size() == 4:
 		var target := parts[3].trim_suffix("_factor")
 		match ".".join(parts.slice(0, 3)):
+			"country.input.family":
+				return "「%s」系列建筑生产投入" % PRODUCTION_FAMILY_NAMES.get(target, subject)
 			"country.output.family":
 				return "「%s」系列建筑产出" % PRODUCTION_FAMILY_NAMES.get(target, subject)
 			"country.output.building":
@@ -246,6 +248,8 @@ static func modifier_delta_text(delta: float, stat: String) -> String:
 
 
 static func modifier_delta(term: Dictionary) -> String:
+	if term.has("reduction_weight"):
+		return "降低（边际递减）"
 	return modifier_delta_text(modifier_delta_fraction(term), String(term.get("stat", "")))
 
 

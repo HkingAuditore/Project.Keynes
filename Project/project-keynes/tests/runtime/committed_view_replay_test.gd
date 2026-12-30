@@ -265,16 +265,16 @@ func _run() -> void:
 				and registry.corps[0].actual_heads == 4 and registry.corps[0].army_handles[0] == armies[0].handle)
 			if armies.size() == 1 and registry.corps.size() == 1:
 				var army_handle := int(armies[0].handle)
-				var target := -1
-				for direction in range(6):
-					var candidate := host.get_current_map().neighbor_index(cell, direction)
-					var route: Dictionary = military.preview_path(army_handle, candidate)
-					if bool(route.get("ok", false)):
-						_expect("military predicts seven days to the adjacent rough cell",
-							int(route.get("days", -1)) == 7 and route.get("cells") == PackedInt32Array([candidate]))
-						march_target = candidate
-						target = candidate
-						break
+				# Seed 20260727 starts at 340. The first passable neighbour (300)
+				# takes eleven days. Pin the westward seven-day leg independently
+				# of the ETA returned by the code under test.
+				var target := host.get_current_map().neighbor_index(cell, 3)
+				var route: Dictionary = military.preview_path(army_handle, target)
+				_expect("military fixture uses the 340 to 339 westward leg",
+					cell == 340 and target == 339 and bool(route.get("ok", false)))
+				_expect("military predicts seven days to the adjacent rough cell",
+					int(route.get("days", -1)) == 7 and route.get("cells") == PackedInt32Array([target]))
+				march_target = target
 				_expect("military move has a passable route", target >= 0)
 				if target >= 0:
 					var move: Dictionary = military.submit([{"op": "corps.move", "country": handle, "corps_id": registry.corps[0].id,

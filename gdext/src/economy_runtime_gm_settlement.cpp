@@ -315,6 +315,7 @@ bool NativeEconomyRuntime::apply_gm_adjust_building(
     int64_t remaining = delta == std::numeric_limits<int64_t>::min()
         ? current_total : std::min(-delta, current_total);
     int64_t removed = 0;
+    bool removed_empty_group = false;
     for (const int32_t g : matching_groups) {
         if (remaining <= 0) break;
         const int64_t before = std::max<int64_t>(0, buildings_store().group_units[g]);
@@ -350,6 +351,8 @@ bool NativeEconomyRuntime::apply_gm_adjust_building(
             _investment_employment_cells.push_back(cell);
             _building_handle_index_clean = false;
         }
+        if (buildings_store().group_units[g] <= 0)
+            removed_empty_group = true;
         mark_building_visual_cell(cell);
         _structural_touched_cells.push_back(cell);
         trace_append(EVENT_BUILDING_DEMOLISHED, static_cast<int32_t>(_stage),
@@ -360,6 +363,7 @@ bool NativeEconomyRuntime::apply_gm_adjust_building(
         remaining -= take;
         removed = saturating_add(removed, take, _saturation_count);
     }
+    if (removed_empty_group) note_building_group_emptied();
     settled_value = -removed;
     return true;
 }

@@ -78,6 +78,9 @@ public:
     double effective_value_with_front(int32_t domain, int32_t stat_id,
         uint64_t entity_handle, uint64_t group_handle, double base_value,
         const DerivedCellFront *front) const;
+    const char *display_stat_key(uint32_t id) const {
+        return id < _stats.size() ? _stats[id].key.c_str() : "";
+    }
     int32_t stat_id_for_key(const std::string &key) const { return stat_id(key); }
     void effective_values(int32_t domain, const int32_t *stat_ids,
                           uint64_t entity_handle, const int32_t *base_values,
@@ -297,6 +300,7 @@ private:
         // Only read by TOP_N_SOURCES. 0 means "no cap", which is why AGGREGATE_SUM
         // can leave it alone.
         int32_t source_cap = 0;
+        bool diminishing_technology = false;
     };
     struct TermDefinition { int32_t stat_id = -1; double add = 0.0; double factor = 1.0; };
     struct Definition {

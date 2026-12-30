@@ -110,6 +110,12 @@ const FAMILIES := [
 		"consumer": "economy_runtime epoch freeze -> per-resource city regeneration",
 	},
 	{
+		"id": &"input_family",
+		"pattern": "country.input.family.%s_factor",
+		"dimensions": ["building_family"],
+		"consumer": "economy_runtime epoch freeze -> producer family input",
+	},
+	{
 		"id": &"output_family",
 		"pattern": "country.output.family.%s_factor",
 		"dimensions": ["building_family"],

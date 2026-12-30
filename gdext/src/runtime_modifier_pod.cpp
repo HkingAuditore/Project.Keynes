@@ -147,6 +147,7 @@ bool RuntimeModifierPodAuthority::configure(const RuntimeModifierPodCatalog &cat
         expected_hash = hash_value(expected_hash, stat.persistable);
         expected_hash = hash_value(expected_hash, stat.aggregate_policy);
         expected_hash = hash_value(expected_hash, stat.source_cap);
+        if (stat.diminishing_technology) expected_hash = hash_value(expected_hash, uint8_t{1});
     }
     for (const RuntimeModifierPodDefinition &definition : catalog.definitions) {
         if (definition.version <= 0 || definition.domain < 0 || definition.domain >= 4 ||

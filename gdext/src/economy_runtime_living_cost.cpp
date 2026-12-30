@@ -404,6 +404,11 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
     thread_local std::vector<int64_t> cache;
     thread_local std::vector<int64_t> cpi_current_cache;
     thread_local std::vector<int64_t> cpi_ref_cache;
+    // Equal shelf prices and stock can still yield different baskets when
+    // countries unlock different goods. Compare the actual frozen basis,
+    // including zero scores for unavailable variants, across cells/worlds.
+    thread_local std::vector<int64_t> cached_scores, cached_variant_prices;
+    thread_local std::vector<int64_t> cached_need_sums, cached_need_environment;
     thread_local std::vector<int32_t> cached_prices;
     thread_local int64_t cached_catalog_hash = 0;
     // 世界难度系数乘的是 `_needs` 而不是目录，所以它不进 `_catalog_hash`。
@@ -471,6 +476,8 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         cached_snow == _environment_snow_q16[cell] &&
         cached_weather == _environment_weather_q16[cell] &&
         cached_stock_presence == stock_presence &&
+        cached_scores == variant_scores && cached_variant_prices == variant_prices &&
+        cached_need_sums == need_score_sums && cached_need_environment == need_environment &&
         std::equal(cached_prices.begin(), cached_prices.end(), price_begin);
     if (!same_basis) {
         cached_prices.assign(price_begin, price_begin + market_store().good_count.get());
@@ -482,6 +489,10 @@ void NativeEconomyRuntime::compute_cell_living_costs_from_basis(
         cached_snow = _environment_snow_q16[cell];
         cached_weather = _environment_weather_q16[cell];
         cached_stock_presence = stock_presence;
+        cached_scores = variant_scores;
+        cached_variant_prices = variant_prices;
+        cached_need_sums = need_score_sums;
+        cached_need_environment = need_environment;
         cache.assign(_plans.size() * _ethnicity_ids.size(), -1);
         cpi_current_cache.assign(_ethnicity_ids.size(), -1);
         cpi_ref_cache.assign(_ethnicity_ids.size(), -1);

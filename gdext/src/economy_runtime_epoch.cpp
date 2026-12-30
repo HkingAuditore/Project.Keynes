@@ -169,11 +169,7 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     refresh_cell_activity_tiers(day_index);
     _rolling_phase = cycle_phase(day_index, _market_cycle_start_day.get(),
                                  locked_market_cycle_days());
-    if (_pending_building_topology_rebuild) {
-        rebuild_building_role_storage();
-        refresh_building_modifier_factors();
-        _pending_building_topology_rebuild = false;
-    }
+    flush_pending_building_topology_rebuild();
     _epoch_market_ids.clear();
     _epoch_settlement_cells.clear();
     _epoch_building_cells.clear();
@@ -384,6 +380,10 @@ bool NativeEconomyRuntime::finish_epoch_start_after_fiscal(
             _pending_construction_cell_indices[pending_cursors[cell]++] = pending_index;
     }
     _epoch_begin_construction_csr_ms = elapsed_ms(construction_csr_started);
+    // A deferred removal may arrive between start_epoch() and fiscal finalize
+    // (e.g. while parked on Country peer results). Compact before recovery
+    // apply and BUILDING_PLAN read _building_cell_offsets.
+    flush_pending_building_topology_rebuild();
     const auto recovery_apply_started = Clock::now();
     // Recovery outcomes are committed only when this cell becomes due again.
     // This keeps employment and the published operating state on the same

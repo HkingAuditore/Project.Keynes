@@ -59,6 +59,10 @@ bool ModifierRuntime::compile_catalog(const Dictionary &catalog,
             return false;
         }
         stats.push_back({key, domain, lo, hi, stat_persistable[i] != 0, policy, cap});
+        stats.back().diminishing_technology = domain == COUNTRY && (
+            key == "country.production.input_factor" || key == "country.research.cost_factor" ||
+            key == "country.construction.cost_factor" || key == "country.construction.time_factor" ||
+            key == "country.population.death_factor");
     }
 
     const PackedStringArray definition_keys = catalog.get(
@@ -238,6 +242,7 @@ bool ModifierRuntime::export_pod_catalog(RuntimeModifierPodCatalog &out,
         pod.persistable = stat.persistable ? 1u : 0u;
         pod.aggregate_policy = stat.aggregate_policy;
         pod.source_cap = stat.source_cap;
+        pod.diminishing_technology = stat.diminishing_technology;
         out.stats.push_back(pod);
     }
     for (const Definition &definition : _definitions) {

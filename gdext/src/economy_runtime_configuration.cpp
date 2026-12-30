@@ -168,9 +168,12 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
         out["reason"] = "modifier_city_stat_missing";
         return out;
     }
+    _country_family_input_stat_ids.clear();
     _country_family_output_stat_ids.clear();
     _country_family_output_stat_ids.reserve(_building_upgrade_family_ids.size());
     for (const std::string &family_id : _building_upgrade_family_ids) {
+        _country_family_input_stat_ids.push_back(_modifier_runtime
+            ? modifier_api::stat_id_for_key(*_modifier_runtime, "country.input.family." + family_id + "_factor") : -1);
         const std::string key = "country.output.family." + family_id + "_factor";
         _country_family_output_stat_ids.push_back(_modifier_runtime != nullptr
             ? modifier_api::stat_id_for_key(*_modifier_runtime, key) : -1);
@@ -334,6 +337,8 @@ Dictionary NativeEconomyRuntime::configure(const Dictionary &catalog, const Dict
         }
     }
     if (_modifier_runtime != nullptr && (std::any_of(
+            _country_family_input_stat_ids.begin(), _country_family_input_stat_ids.end(),
+            [](int32_t id) { return id < 0; }) || std::any_of(
             _country_family_output_stat_ids.begin(),
             _country_family_output_stat_ids.end(),
             [](int32_t id) { return id < 0; }) || std::any_of(

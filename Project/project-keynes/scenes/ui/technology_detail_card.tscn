@@ -99,7 +99,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-text = "专精累计乘数"
+text = "当前国家效果 · 点击查看科技贡献"
 theme_type_variation = &"PKDossierKicker"
 
 [node name="SnowballList" parent="Column/Scroll/Body/DetailBlock" instance=ExtResource("5_insights")]

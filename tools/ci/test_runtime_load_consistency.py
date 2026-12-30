@@ -36,8 +36,12 @@ def command_result():
 class LoadEvidenceTests(unittest.TestCase):
     def test_process_snapshot_sorts_cpu_without_bsd_only_ps_flag(self):
         listing = "PID PPID %CPU COMM\n1 0 2.0 idle\n2 0 90.0 busy process\n"
-        with patch("check_runtime_load_consistency.subprocess.check_output", return_value=listing) as ps:
+        # Keep this parser test independent of the host's POSIX load API.
+        with patch("check_runtime_load_consistency.os.getloadavg", create=True,
+                   return_value=(1.0, 2.0, 3.0)), patch(
+                "check_runtime_load_consistency.subprocess.check_output", return_value=listing) as ps:
             result = load_snapshot()
+        self.assertEqual(result["load_average"], (1.0, 2.0, 3.0))
         ps.assert_called_once_with(["ps", "-Ao", "pid,ppid,pcpu,comm"], text=True)
         self.assertEqual(result["top_processes"], listing.splitlines()[:1] + listing.splitlines()[1:][::-1])
 
