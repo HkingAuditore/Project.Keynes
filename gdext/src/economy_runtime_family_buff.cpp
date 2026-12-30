@@ -25,8 +25,6 @@ namespace {
 constexpr int32_t kManufacturingSector = 2;
 constexpr int32_t kDominantShareFloorQ16 = NativeEconomyRuntime::Q16_ONE * 70 / 100;
 constexpr int32_t kMonopolyShareFloorQ16 = NativeEconomyRuntime::Q16_ONE * 60 / 100;
-constexpr int32_t kSpecializedDominantBonusQ16 = 3932; // +6%
-constexpr int32_t kSpecializedOtherPenaltyQ16 = 1966; // -3%
 constexpr int32_t kVersatileCraftsBonusQ16 = NativeEconomyRuntime::Q16_ONE;
 constexpr int32_t kCompleteChainBonusQ16 = NativeEconomyRuntime::Q16_ONE;
 constexpr int32_t kMonopolyBonusQ16 = NativeEconomyRuntime::Q16_ONE;
@@ -231,17 +229,32 @@ void NativeEconomyRuntime::grant_family_effect_to_branches(
     }
     const int32_t magnitude = family_effect_prestige_magnitude_q16(chosen, prestige);
     if (key == kEffectRetain)
-        apply_family_split_policy_flags(family_index, FAMILY_FLAG_SPLIT_RETAIN_ONLY, 0);
+        apply_family_split_policy_flags(family_index,
+            static_cast<uint16_t>((families_store().flags[family_index] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION)) |
+                FAMILY_FLAG_SPLIT_RETAIN_ONLY), 0);
     else if (key == kEffectAbsorb) {
         const int32_t q7 = static_cast<int32_t>(std::clamp<int64_t>(
             static_cast<int64_t>(magnitude) * 128 / Q16_ONE, 128, 255));
-        apply_family_split_policy_flags(family_index, FAMILY_FLAG_SPLIT_BONUS_WEIGHT,
+        apply_family_split_policy_flags(family_index,
+            static_cast<uint16_t>((families_store().flags[family_index] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION)) |
+                FAMILY_FLAG_SPLIT_BONUS_WEIGHT),
             static_cast<uint8_t>(q7));
     } else if (key == kEffectBreakPast)
-        apply_family_split_policy_flags(family_index, FAMILY_FLAG_SPLIT_REPLACE, 0);
-    else if (key == kEffectSplitDowry)
         apply_family_split_policy_flags(family_index,
-            FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION, 0);
+            static_cast<uint16_t>((families_store().flags[family_index] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION)) |
+                FAMILY_FLAG_SPLIT_REPLACE), 0);
+    else if (key == kEffectSplitDowry) {
+        const uint16_t existing_flags = families_store().flags[family_index];
+        const uint8_t existing_weight = static_cast<uint8_t>(
+            (existing_flags >> FAMILY_FLAG_SPLIT_WEIGHT_SHIFT) & 0xFFu);
+        apply_family_split_policy_flags(family_index,
+            static_cast<uint16_t>((existing_flags & FAMILY_FLAG_SPLIT_MODE_MASK) |
+                FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION),
+            existing_weight);
+    }
     for (int32_t branch = 0; branch < static_cast<int32_t>(
             family_influences().active.size()); ++branch) {
         if (family_influences().active[branch] == 0 ||

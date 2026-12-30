@@ -66,6 +66,21 @@ Dictionary NativeEconomyRuntime::fatal_witness_report() const {
     const bool construction_first = _construction_fatal_row.valid &&
         (reason.empty() || reason.rfind("building_construction_", 0) == 0);
     if (construction_first) return construction_witness(_construction_fatal_row);
+    if (_building_plan_fatal_row.valid &&
+        (reason.empty() || reason.rfind("building_economic_plan_", 0) == 0)) {
+        const BuildingPlanFatalRow &row = _building_plan_fatal_row;
+        Dictionary witness;
+        witness["reason"] = String::utf8(row.reason.c_str());
+        witness["active_cell"] = row.active_cell;
+        witness["cell"] = row.cell >= 0 ? row.cell : row.active_cell;
+        witness["group_index"] = row.group_index;
+        witness["type_id"] = row.type_id;
+        witness["owner_signature_id"] = row.owner_signature_id;
+        witness["count"] = row.count;
+        witness["building_count"] = row.building_count;
+        witness["building_type_count"] = row.building_type_count;
+        return witness;
+    }
     if (_investment_fatal_row.valid) {
         const InvestmentFatalRow &row = _investment_fatal_row;
         Dictionary witness;

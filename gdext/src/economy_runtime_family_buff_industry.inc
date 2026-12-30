@@ -302,24 +302,21 @@ void NativeEconomyRuntime::rebuild_family_owned_output_csr() {
                 stats->dominant_sector_id < 0)
                 continue;
             static constexpr int32_t kSpecMainBonusQ16[6] = {
-                3277, 3277, 5898, 8520, 11141, 14418
+                9175, 9175, 14418, 19661, 26214, 34079
             };
             static constexpr int32_t kSpecOtherPenaltyQ16[6] = {
-                1311, 1311, 1966, 2621, 3277, 3932
+                3277, 3277, 4588, 6554, 8520, 11141
             };
+            const int32_t main_bonus = (magnitude > 0 && magnitude < Q16_ONE)
+                ? magnitude
+                : kSpecMainBonusQ16[prestige];
+            const int32_t other_penalty = kSpecOtherPenaltyQ16[prestige];
             for (int32_t sector = 0; sector < 5; ++sector) {
-                if (magnitude != Q16_ONE && magnitude != kSpecMainBonusQ16[prestige]) {
-                    const int32_t bonus = sector == stats->dominant_sector_id
-                        ? kSpecializedDominantBonusQ16 : -kSpecializedOtherPenaltyQ16;
-                    append_row(family, cell, 1, sector,
-                        bonus_factor_q16(magnitude, bonus));
-                } else {
-                    const int32_t delta = sector == stats->dominant_sector_id
-                        ? kSpecMainBonusQ16[prestige]
-                        : -kSpecOtherPenaltyQ16[prestige];
-                    append_row(family, cell, 1, sector,
-                        clamp_factor_q16(static_cast<int64_t>(Q16_ONE) + delta));
-                }
+                const int32_t delta = sector == stats->dominant_sector_id
+                    ? main_bonus
+                    : -other_penalty;
+                append_row(family, cell, 1, sector,
+                    clamp_factor_q16(static_cast<int64_t>(Q16_ONE) + delta));
             }
         } else if (binding.definition_key == kEffectVersatile) {
             if (stats->distinct_sector_count < 3) continue;

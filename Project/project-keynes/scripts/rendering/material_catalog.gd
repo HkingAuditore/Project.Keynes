@@ -105,6 +105,22 @@ const ENTRIES: Array[Dictionary] = [
 		"description": "Political borders, frontier grain, and ribbon styling.",
 	},
 	{
+		"id": &"district_border",
+		"label": "District Borders",
+		"category": "Borders & Fog",
+		"material_path": "res://materials/district_border_material.tres",
+		"shader_path": "res://shaders/district_border.gdshader",
+		"description": "Administrative map ink seams and watercolor edges.",
+	},
+	{
+		"id": &"district_surface",
+		"label": "District Highlight",
+		"category": "Borders & Fog",
+		"material_path": "res://materials/district_surface_material.tres",
+		"shader_path": "res://shaders/district_surface.gdshader",
+		"description": "District hover and planning outlines.",
+	},
+	{
 		"id": &"data_overlay",
 		"label": "Data Overlay",
 		"category": "Borders & Fog",
@@ -408,6 +424,8 @@ const RUNTIME_PREFIXES: Array[String] = [
 
 const RUNTIME_ONLY_BY_MATERIAL: Dictionary = {
 	&"world_sky": [&"day_weight"],
+	&"district_border": [&"seam_world_width", &"bevel_world_width", &"border_field", &"warp_scale", &"warp_tiled"],
+	&"district_surface": [&"opacity", &"fill_alpha", &"shadow", &"border_field", &"warp_scale", &"warp_tiled"],
 	&"country_border": [
 		&"frontier_pulse_center", &"frontier_pulse_age", &"frontier_pulse_radius",
 		&"thematic_overlay", &"border_world_width", &"cell_mesh", &"border_field", &"warp_scale", &"warp_tiled", &"frontier_wrap_period",

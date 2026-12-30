@@ -70,6 +70,22 @@ Dictionary AdvisoryCouncil::evaluate(int64_t owner, int64_t date, int64_t year_d
         push(95, make_hint("era:ready", "era", 95, "ready", "era"));
     }
 
+    // Rule 1b: Stratum unrest (protest=2, demonstration=3, rebellion=4).
+    const Dictionary unrest = facts.get("unrest", Dictionary());
+    const int64_t unrest_cell = int64_t(unrest.get("cell", -1));
+    const int64_t unrest_stage = int64_t(unrest.get("stage", 0));
+    if (unrest_cell >= 0 && unrest_stage >= 2) {
+        const int prio = unrest_stage >= 4 ? 92 : (unrest_stage >= 3 ? 88 : 78);
+        Dictionary meta;
+        meta["stage"] = unrest_stage;
+        meta["org_percent"] = unrest.get("org_percent", 0);
+        meta["sat_percent"] = unrest.get("sat_percent", 0);
+        if (unrest.has("profession_id")) meta["profession_id"] = unrest["profession_id"];
+        push(prio, make_hint("people:unrest:" + String::num_int64(unrest_cell) + ":" + String::num_int64(unrest_stage),
+            "people", prio, "stratum_unrest", "population", unrest_cell,
+            int64_t(unrest.get("profession", -1)), meta));
+    }
+
     // Rule 2: Research queue idle or war_bands available to study.
     const Dictionary studies = facts.get("studies", Dictionary());
     const PackedInt32Array research_options = facts.get("research_options", PackedInt32Array());
@@ -111,6 +127,53 @@ Dictionary AdvisoryCouncil::evaluate(int64_t owner, int64_t date, int64_t year_d
         meta["percent"] = shortage.get("percent", 0);
         push(75, make_hint("money:shortage:" + String::num_int64(good_id), "money", 75,
             "shortage", "market", shortage_cell, good_id, meta));
+    }
+
+    // Rule 4b: Investment stalled (no pending construction and >= 50% of civil building units blocked).
+    const Dictionary inv_stalled = facts.get("investment_stalled", Dictionary());
+    const int64_t inv_cell = int64_t(inv_stalled.get("cell", capital));
+    const int64_t inv_reason = int64_t(inv_stalled.get("reason", -1));
+    if (inv_cell >= 0 && !inv_stalled.is_empty() && inv_reason >= 0) {
+        Dictionary meta;
+        meta["blocked_units"] = inv_stalled.get("blocked_units", 0);
+        meta["total_units"] = inv_stalled.get("total_units", 0);
+        meta["percent"] = inv_stalled.get("percent", 0);
+        push(64, make_hint("money:investment_stalled:" + String::num_int64(inv_reason), "money", 64,
+            "investment_stalled", "industry", inv_cell, inv_reason, meta));
+    }
+
+    // Rule 4c: Extreme market price anomaly (high >= +50% or low <= -35% vs cost anchor).
+    const Dictionary price_alert = facts.get("price_alert", Dictionary());
+    const int64_t price_cell = int64_t(price_alert.get("cell", capital));
+    const int64_t price_good = int64_t(price_alert.get("good", -1));
+    if (price_cell >= 0 && !price_alert.is_empty() && price_good >= 0) {
+        const bool is_high = bool(price_alert.get("high", true));
+        Dictionary meta;
+        meta["percent"] = price_alert.get("percent", 0);
+        meta["price"] = price_alert.get("price", 0);
+        meta["anchor"] = price_alert.get("anchor", 0);
+        const String reason = is_high ? String("price_high") : String("price_low");
+        const String id = (is_high ? String("money:price_high:") : String("money:price_low:")) + String::num_int64(price_good);
+        push(62, make_hint(id, "money", 62, reason, "market", price_cell, price_good, meta));
+    }
+
+    // Rule 4d: Export advantage against a visible foreign market (>= +25% price spread).
+    const Dictionary export_adv = facts.get("export_advantage", Dictionary());
+    const int64_t exp_cell = int64_t(export_adv.get("cell", capital));
+    const int64_t exp_good = int64_t(export_adv.get("good", -1));
+    const int64_t exp_owner = int64_t(export_adv.get("owner", 0));
+    if (exp_cell >= 0 && !export_adv.is_empty() && exp_good >= 0 && exp_owner > 0) {
+        Dictionary meta;
+        meta["good"] = exp_good;
+        meta["owner"] = exp_owner;
+        meta["partner_cell"] = export_adv.get("partner_cell", -1);
+        meta["spread_percent"] = export_adv.get("spread_percent", 0);
+        meta["local_price"] = export_adv.get("local_price", 0);
+        meta["foreign_price"] = export_adv.get("foreign_price", 0);
+        const String action = diplomacy ? String("trade_country") : String("market");
+        const int64_t subject = diplomacy ? exp_owner : exp_good;
+        push(56, make_hint("money:export_advantage:" + String::num_int64(exp_good) + ":" + String::num_int64(exp_owner),
+            "money", 56, "export_advantage", action, exp_cell, subject, meta));
     }
 
     // Rule 5: Focus city unemployed > 0 and vacancies == 0 (shortage-aware build/expand,
@@ -156,11 +219,36 @@ Dictionary AdvisoryCouncil::evaluate(int64_t owner, int64_t date, int64_t year_d
     }
 
     // Rule 6: Colonizable frontier cell available (higher priority before 2nd settlement).
+    const Dictionary resource_discovery = facts.get("resource_discovery", Dictionary());
+    const int64_t disc_cell = int64_t(resource_discovery.get("cell", -1));
+    const String disc_resource_id = String(resource_discovery.get("resource_id", "")).strip_edges();
+    const bool has_disc = disc_cell >= 0 && !disc_resource_id.is_empty();
+    const bool disc_owned = has_disc && bool(resource_discovery.get("owned", false));
+    const int64_t disc_owner = disc_owned ? int64_t(resource_discovery.get("owner", 0)) : 0;
+    const bool emit_disc = has_disc && (!disc_owned || disc_owner > 0);
+    if (emit_disc) {
+        Dictionary meta;
+        meta["resource_id"] = disc_resource_id;
+        meta["source"] = resource_discovery.get("source", capital);
+        meta["owned"] = disc_owned;
+        if (disc_owned) {
+            meta["owner"] = disc_owner;
+        } else {
+            meta["travel"] = resource_discovery.get("travel", 0);
+            meta["maximum"] = resource_discovery.get("maximum", 0);
+        }
+        const String id = (disc_owned ? "land:resource_trade:" : "land:resource_colonize:") + disc_resource_id;
+        const String reason = disc_owned ? "resource_trade" : "resource_colonize";
+        const String action = disc_owned ? (diplomacy ? "trade_country" : "geography") : "site";
+        const int64_t subject = disc_owned ? disc_owner : -1;
+        push(60, make_hint(id, "land", 60, reason, action, disc_cell, subject, meta));
+    }
+
     const Array frontier = facts.get("frontier", Array());
     if (capital >= 0 && !frontier.is_empty()) {
         const Dictionary site = frontier[0];
         const int64_t target = int64_t(site.get("cell", -1));
-        if (target >= 0) {
+        if (target >= 0 && !(emit_disc && !disc_owned && target == disc_cell)) {
             Dictionary meta;
             meta["travel"] = site.get("travel", 0);
             meta["source"] = site.get("source", capital);
@@ -247,8 +335,9 @@ Dictionary AdvisoryCouncil::evaluate(int64_t owner, int64_t date, int64_t year_d
     industry_picks["finance_type"] = finance_type;
     result["industry_picks"] = industry_picks;
 
-    // Keep frontier & research_source minimal metadata for safe route re-validation.
+    // Keep frontier, resource_discovery & research_source minimal metadata for safe route re-validation.
     result["frontier"] = frontier;
+    if (emit_disc) result["resource_discovery"] = resource_discovery;
     if (!research_source.is_empty()) result["research_source"] = research_source;
     return result;
 }

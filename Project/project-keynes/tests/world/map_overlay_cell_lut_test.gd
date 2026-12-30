@@ -104,9 +104,79 @@ func _run() -> void:
 		int(occupancy.get("stats", {}).get("count", 0)) == 1)
 
 	_check_runtime_refresh(map, world)
+	_check_cell_field_overlay()
 	_check_colonization_suitability()
 	print("=== map overlay cell LUT: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
+
+
+func _check_cell_field_overlay() -> void:
+	var source := FileAccess.get_file_as_string(DataOverlayLayer.SHADER_PATH)
+	_expect("data_overlay shader source loads", not source.is_empty())
+	for variant in [
+		{"label": "non_tiled", "prefix": "", "warp_uniform": "terrain_surface_tex", "has_legacy_index": true},
+		{"label": "tiled", "prefix": "#define MAP_VISUAL_TILED\n", "warp_uniform": "visual_warp_tiles", "has_legacy_index": false},
+	]:
+		var shader := Shader.new()
+		shader.code = String(variant.prefix) + source
+		var names := {}
+		for entry in shader.get_shader_uniform_list():
+			names[String(entry.get("name", ""))] = true
+		_expect("data_overlay %s compiles with cell field uniforms" % variant.label,
+			names.has("use_cell_field") and names.has("hex_size") and names.has("map_dims")
+			and names.has("offset_to_index_tex") and names.has("terrain_warp_layer_bound")
+			and names.has(String(variant.warp_uniform))
+			and names.has("border_field_tex") and names.has("border_warp_scale")
+			and names.has("map_index_atlas") == bool(variant.has_legacy_index))
+
+	_expect("offset lookup refuses null map",
+		DataOverlayLayer.build_offset_to_index_image(null) == null)
+	var empty_map := MapData.new(0, 0)
+	_expect("offset lookup refuses empty map",
+		DataOverlayLayer.build_offset_to_index_image(empty_map) == null)
+
+	var map := MapData.new(3, 2)
+	var c0 := HexCell.new(2, 0)
+	var c1 := HexCell.new(0, 1)
+	var c2 := HexCell.new(1, 0)
+	map.set_cell(c0)
+	map.set_cell(c1)
+	map.set_cell(c2)
+	map.rebuild_soa_from_cells()
+	var img := DataOverlayLayer.build_offset_to_index_image(map)
+	_expect("offset lookup matches map dimensions", img != null and img.get_size() == Vector2i(3, 2))
+	if img != null:
+		var raw := img.get_data()
+		var read_id := func(col: int, row: int) -> int:
+			var o := (row * 3 + col) * 2
+			return int(raw[o]) | (int(raw[o + 1]) << 8)
+		var o0 := HexUtils.cube_to_offset(c0.q, c0.r)
+		var o1 := HexUtils.cube_to_offset(c1.q, c1.r)
+		var o2 := HexUtils.cube_to_offset(c2.q, c2.r)
+		_expect("offset lookup encodes reordered cell indices",
+			read_id.call(o0.x, o0.y) == c0.index
+			and read_id.call(o1.x, o1.y) == c1.index
+			and read_id.call(o2.x, o2.y) == c2.index)
+		_expect("offset lookup marks empty slot as 0xFFFF", read_id.call(0, 0) == 65535)
+
+	var layer := DataOverlayLayer.new()
+	root.add_child(layer)
+	var world := WorldData.new()
+	world.boundary_warp_range = 1.6
+	layer.configure_cell_field(map, null, 22.0)
+	_expect("configure_cell_field refuses null world",
+		not bool(layer._shader_mat.get_shader_parameter("use_cell_field")))
+	layer.configure_cell_field(map, world, 0.0)
+	_expect("configure_cell_field refuses non-positive hex_size",
+		not bool(layer._shader_mat.get_shader_parameter("use_cell_field")))
+	layer.configure_cell_field(map, world, 22.0)
+	_expect("configure_cell_field binds analytic field parameters",
+		bool(layer._shader_mat.get_shader_parameter("use_cell_field"))
+		and is_equal_approx(float(layer._shader_mat.get_shader_parameter("hex_size")), 22.0)
+		and layer._shader_mat.get_shader_parameter("map_dims") == Vector2(3, 2)
+		and not bool(layer._shader_mat.get_shader_parameter("terrain_warp_layer_bound"))
+		and is_equal_approx(float(layer._shader_mat.get_shader_parameter("border_warp_scale")), 0.0))
+	layer.free()
 
 
 func _check_colonization_suitability() -> void:

@@ -378,10 +378,12 @@ func _on_export_log_pressed() -> void:
 	var ok := bool(res.get("ok", false))
 	var action := String(res.get("action", ""))
 	if _failure_log_path_label != null:
+		var incident_count := int(res.get("incident_count", 0))
+		var suffix := ("（含 %d 个事故包）" % incident_count) if incident_count > 0 else ""
 		if ok and action == "android_share":
-			_failure_log_path_label.text = "已导出完整日志并调起分享：%s" % String(res.get("bundle_path", ""))
+			_failure_log_path_label.text = "已导出完整诊断包%s并调起分享：%s" % [suffix, String(res.get("bundle_path", ""))]
 		elif ok and action == "open_dir":
-			_failure_log_path_label.text = "已导出完整日志并打开目录：%s" % String(res.get("log_dir", ""))
+			_failure_log_path_label.text = "已导出完整诊断日志%s并打开目录：%s" % [suffix, String(res.get("log_dir", ""))]
 		elif not ok:
 			_failure_log_path_label.text = String(res.get("error", "导出日志失败"))
 	if _export_log_button != null:

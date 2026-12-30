@@ -126,9 +126,11 @@ func _on_gm_open_log_dir_pressed() -> void:
 	elif LogExportServiceScript.is_android_platform() or OS.has_feature("mobile"):
 		var res := LogExportServiceScript.export_and_present_logs()
 		if bool(res.get("ok", false)):
+			var incident_count := int(res.get("incident_count", 0))
+			var suffix := ("（含 %d 个事故包）" % incident_count) if incident_count > 0 else ""
 			if _open_log_dir_label != null:
 				_open_log_dir_label.text = "分享日志文件 · 已调起分享"
-			_append_gm_output("已导出完整日志并调起分享：%s" % String(res.get("bundle_path", "")), false)
+			_append_gm_output("已导出完整诊断包%s并调起分享：%s" % [suffix, String(res.get("bundle_path", ""))], false)
 		else:
 			if _open_log_dir_label != null:
 				_open_log_dir_label.text = "分享日志文件 · 失败"

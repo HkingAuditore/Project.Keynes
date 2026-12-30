@@ -379,17 +379,19 @@ static func _collect_commands(report: Dictionary, epoch_id: int,
 static func _resolve_cell(context: Dictionary, fatal_context: Dictionary) -> int:
 	if context.has("cell"):
 		return int(context.cell)
-	for key in ["construction_row", "investment_row"]:
+	for key in ["construction_row", "investment_row", "building_plan_row"]:
 		var row := _as_dict(fatal_context.get(key, {}))
-		if row.has("cell"):
+		if row.has("cell") and int(row.cell) >= 0:
 			return int(row.cell)
+		if row.has("active_cell") and int(row.active_cell) >= 0:
+			return int(row.active_cell)
 	return -1
 
 
 static func _resolve_type_id(context: Dictionary, fatal_context: Dictionary) -> int:
 	if context.has("type_id"):
 		return int(context.type_id)
-	for key in ["construction_row", "investment_row"]:
+	for key in ["construction_row", "investment_row", "building_plan_row"]:
 		var row := _as_dict(fatal_context.get(key, {}))
 		if row.has("type_id"):
 			return int(row.type_id)

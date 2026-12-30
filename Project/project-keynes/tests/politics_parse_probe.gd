@@ -24,6 +24,15 @@ func _init() -> void:
 				or event.options[0].outcomes[0].probability_q16 != 40000:
 			print("[FAIL] invalid unrest event or success probability")
 			ok = false
+		var ok_outcome = event.options[0].outcomes[0]
+		var fail_outcome = event.options[0].outcomes[1]
+		if ok_outcome.effect_descriptions.is_empty() or fail_outcome.effect_descriptions.is_empty() \
+				or ok_outcome.costly or not fail_outcome.costly \
+				or "0.5%" not in "；".join(ok_outcome.effect_descriptions) \
+				or "0.5%" not in event.options[0].tooltip_hint \
+				or "失败不扣国库" not in event.options[0].tooltip_hint:
+			print("[FAIL] invalid unrest outcome descriptions, costly flag, or tooltip")
+			ok = false
 	for pair in [[def, ["农户", "税负"]], [soldier, ["军士", "营中", "欠饷"]],
 			[merchant, ["商人", "商会", "商税", "通行规费"]]]:
 		for term in pair[1]:

@@ -189,6 +189,18 @@ bool NativeEconomyRuntime::evaluate_building_plan_range(
             _saturation_count);
         if (!task_result.ok && !_fatal) {
             error = task_result.error.empty() ? "building_plan_failed" : task_result.error;
+            if (task_result.failed_group_index >= 0 || task_result.failed_active_cell >= 0) {
+                _building_plan_fatal_row.valid = true;
+                _building_plan_fatal_row.active_cell = task_result.failed_active_cell;
+                _building_plan_fatal_row.cell = task_result.failed_cell;
+                _building_plan_fatal_row.group_index = task_result.failed_group_index;
+                _building_plan_fatal_row.type_id = task_result.failed_type_id;
+                _building_plan_fatal_row.owner_signature_id = task_result.failed_owner_signature_id;
+                _building_plan_fatal_row.count = task_result.failed_count;
+                _building_plan_fatal_row.building_count = static_cast<int64_t>(building_count());
+                _building_plan_fatal_row.building_type_count = static_cast<int64_t>(_building_types.size());
+                _building_plan_fatal_row.reason = error;
+            }
             fail(task_result.error.empty()
                 ? "building_plan_failed"
                 : task_result.error);

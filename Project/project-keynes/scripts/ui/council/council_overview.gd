@@ -31,6 +31,7 @@ var _bar: Control
 var _card_ids: Array = []
 var _card_refs: Dictionary = {}
 var _layout_key: Array = []
+var _settings_service: Node = null
 
 
 func mount(manager: GameUIManager, controller: PlayerController) -> void:
@@ -53,8 +54,29 @@ func mount(manager: GameUIManager, controller: PlayerController) -> void:
 	_build_popover()
 
 	resized.connect(_place_all)
+	_bind_settings()
 	session.published.connect(_on_published)
 	_on_published(session.frame)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_settings_service) and _settings_service.has_signal("settings_changed"):
+		if _settings_service.settings_changed.is_connected(_on_settings_changed):
+			_settings_service.settings_changed.disconnect(_on_settings_changed)
+	_settings_service = null
+
+
+func _bind_settings() -> void:
+	_settings_service = get_node_or_null("/root/GameSettings")
+	if _settings_service != null and _settings_service.has_method("values"):
+		session.set_enabled(bool(_settings_service.values().get("advisor_enabled", true)))
+	if _settings_service != null and _settings_service.has_signal("settings_changed"):
+		if not _settings_service.settings_changed.is_connected(_on_settings_changed):
+			_settings_service.settings_changed.connect(_on_settings_changed)
+
+
+func _on_settings_changed(settings: Dictionary) -> void:
+	session.set_enabled(bool(settings.get("advisor_enabled", true)))
 
 
 func _build_entry(hud: Control) -> void:
@@ -231,7 +253,7 @@ func _card_style(padding: int, border: int, radius: int) -> StyleBoxFlat:
 
 
 func _available() -> bool:
-	return (is_instance_valid(player) and ui._map != null and _bar.is_visible_in_tree()
+	return (is_instance_valid(player) and session.enabled and ui._map != null and _bar.is_visible_in_tree()
 		and not ui._loading_overlay.visible and not player.clan_guide.dawn
 		and not ui.is_player_workspace_open() and not Routes.editing_dispatch(ui)
 		and not ui.is_narrative_event_modal_open() and not ui.is_era_ceremony_playing()
@@ -372,6 +394,14 @@ func close() -> void:
 
 
 func _on_published(_frame: Dictionary) -> void:
+	if not session.enabled:
+		if visible:
+			close()
+		entry.hide()
+		_bubble.hide()
+		_bubble_hint = {}
+		_badge_pill.hide()
+		return
 	var hints: Array = session.active_hints()
 	var count := hints.size()
 	_badge_pill.visible = count > 0
@@ -555,10 +585,14 @@ func _activate_hint(hint: Dictionary) -> void:
 	var action := String(hint.get("action", ""))
 	var cell := int(hint.get("cell", -1))
 	var subject := int(hint.get("subject", -1))
-	if action == "site" and not session.frame.get("frontier", []).any(func(site): return int(site.get("cell", -1)) == cell):
-		_status.text = "该地点的条件已变化，请查看最新建议。"
-		_status.show()
-		return
+	if action == "site":
+		var disc: Dictionary = session.frame.get("resource_discovery", {})
+		var valid_frontier: bool = session.frame.get("frontier", []).any(func(site): return int(site.get("cell", -1)) == cell)
+		var valid_resource: bool = not disc.is_empty() and not bool(disc.get("owned", false)) and int(disc.get("cell", -1)) == cell
+		if not valid_frontier and not valid_resource:
+			_status.text = "该地点的条件已变化，请查看最新建议。"
+			_status.show()
+			return
 	var err := Routes.locate(ui, player, action, cell, subject)
 	if not err.is_empty():
 		_status.text = err

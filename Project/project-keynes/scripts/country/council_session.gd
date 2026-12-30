@@ -4,6 +4,7 @@ extends RefCounted
 signal published(frame: Dictionary)
 
 var frame: Dictionary = {}
+var enabled := true
 var muted := false
 var dismissed: Dictionary = {}
 var _country: CountryFacade
@@ -45,6 +46,8 @@ func accept(view: Dictionary) -> void:
 
 
 func active_hints() -> Array:
+	if not enabled:
+		return []
 	var result: Array = []
 	for hint in frame.get("hints", []):
 		if not hint is Dictionary:
@@ -59,7 +62,7 @@ func active_hints() -> Array:
 
 
 func pop_new_bubble_hint() -> Dictionary:
-	if muted:
+	if not enabled or muted:
 		return {}
 	for hint in active_hints():
 		var id := String(hint.get("id", ""))
@@ -77,6 +80,13 @@ func dismiss(id: String) -> void:
 	published.emit(frame)
 
 
+func set_enabled(value: bool) -> void:
+	if enabled == value:
+		return
+	enabled = value
+	published.emit(frame)
+
+
 func set_muted(value: bool) -> void:
 	if muted == value:
 		return
@@ -85,6 +95,8 @@ func set_muted(value: bool) -> void:
 
 
 func technology_note(id: int) -> String:
+	if not enabled:
+		return ""
 	var picks: Dictionary = frame.get("tech_picks", {})
 	if picks.is_empty():
 		return ""
@@ -99,6 +111,8 @@ func technology_note(id: int) -> String:
 
 
 func industry_note(cell: int, id: int) -> String:
+	if not enabled:
+		return ""
 	var picks: Dictionary = frame.get("industry_picks", {})
 	if picks.is_empty() or int(picks.get("cell", -1)) != cell:
 		return ""

@@ -38,6 +38,10 @@
                                      int64_t &sat) const;
     int64_t trade_arbitrage_stock_cap(int32_t market, int32_t good,
                                       int64_t &sat) const;
+    int64_t trade_relative_spread_stock_cap(int32_t market, int32_t good,
+                                            int64_t source_price,
+                                            int64_t destination_price,
+                                            int64_t &sat) const;
     int64_t trade_export_floor(int32_t market, int32_t good,
                                int64_t &sat) const;
     int32_t trade_delivery_efficiency_q16(int32_t source_country,

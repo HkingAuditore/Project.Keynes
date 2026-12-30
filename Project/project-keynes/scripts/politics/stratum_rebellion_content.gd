@@ -36,15 +36,16 @@ static func build(stage: int, profession_name: String, settlement_name: String,
 	def.body_text = _body(stage, profession_name, settlement_name, profession_key)
 	for i in range(actions.size()):
 		var action := int(actions[i])
-		var option := _option(stage, action, costs[i] if i < costs.size() else 0)
+		var cost_bp: int = int(costs[i]) if i < costs.size() else 0
+		var option := _option(stage, action)
 		var probs: PackedInt32Array = probabilities.get(i, PackedInt32Array([32768, 32768]))
 		var success_prob := int(probs[0]) if probs.size() > 0 else 32768
 		var failure_prob := int(probs[1]) if probs.size() > 1 else 65536 - success_prob
 		option.outcomes = [
-			_outcome(true, stage, action, success_prob),
-			_outcome(false, stage, action, failure_prob),
+			_outcome(true, stage, action, success_prob, cost_bp),
+			_outcome(false, stage, action, failure_prob, cost_bp),
 		]
-		option.tooltip_hint = _tooltip(stage, action, success_prob)
+		option.tooltip_hint = _tooltip(stage, action, success_prob, cost_bp)
 		def.options.append(option)
 	return def
 
@@ -80,13 +81,23 @@ static func option_text(stage: int, action: int) -> String:
 		_: return "暂且静观其变"
 
 
-static func _option(stage: int, action: int, cost_bp: int) -> NarrativeOption:
+static func _option(stage: int, action: int) -> NarrativeOption:
 	var option := NarrativeOptionScript.new()
 	option.option_id = StringName("rebellion_%d_%d" % [stage, action])
 	option.text = option_text(stage, action)
-	if cost_bp > 0:
-		option.tooltip_hint = "耗费国库约 %d%%" % int(round(cost_bp / 100.0))
 	return option
+
+
+static func _format_cost_bp(cost_bp: int) -> String:
+	if cost_bp <= 0:
+		return "{unrest_cost}"
+	var whole := cost_bp / 100
+	var frac := cost_bp % 100
+	if frac == 0:
+		return "%d%%" % whole
+	if frac % 10 == 0:
+		return "%d.%d%%" % [whole, frac / 10]
+	return "%d.%02d%%" % [whole, frac]
 
 
 static func _title(stage: int, settlement: String) -> String:
@@ -138,13 +149,56 @@ static func _merchant_body(stage: int, profession: String, settlement: String) -
 			return "%s的商业寡头与%s出资组织武装商团，强行接管了城防与税关要冲。起事者宣告废除中央税令，企图将本地变为不受朝廷节制的自治商埠，国家主权已遭公然挑衅。" % [settlement, profession]
 
 
-static func _outcome(success: bool, stage: int, action: int, probability: int) -> NarrativeOutcome:
+static func _outcome(success: bool, stage: int, action: int, probability: int,
+		cost_bp: int = 0) -> NarrativeOutcome:
 	var outcome := NarrativeOutcomeScript.new()
 	outcome.probability_q16 = clampi(probability, 1, 65535)
 	outcome.outcome_title = _outcome_title(success, stage, action)
 	outcome.outcome_narrative = _outcome_narrative(success, stage, action)
+	outcome.costly = (not success) or action == ACTION_ABANDON
+	outcome.effect_descriptions = _outcome_effect_descriptions(success, stage, action, cost_bp)
 	outcome.effects = []
 	return outcome
+
+
+static func _outcome_effect_descriptions(success: bool, stage: int, action: int,
+		cost_bp: int) -> PackedStringArray:
+	var lines := PackedStringArray()
+	if success:
+		match action:
+			ACTION_CONCEDE:
+				var drop := 45 if stage >= 3 else (35 if stage == 2 else 25)
+				lines.append("组织度 -%d%%" % drop)
+				lines.append("阶段 -1，冷却 180 天")
+				lines.append("耗费国库 %s（转给该阶层）" % _format_cost_bp(cost_bp))
+			ACTION_BRIBE:
+				var drop := 30 if stage >= 2 else 15
+				lines.append("组织度 -%d%%" % drop)
+				lines.append("阶段 -1，冷却 120 天")
+				lines.append("耗费国库 %s（转给该阶层）" % _format_cost_bp(cost_bp))
+			ACTION_REPRESS:
+				var drop := 70 if stage >= 4 else (35 if stage == 3 else (25 if stage == 2 else 20))
+				var trauma := 10 if stage >= 3 else 5
+				lines.append("组织度 -%d%%，创伤 +%d%%" % [drop, trauma])
+				lines.append("阶段 -1，冷却 180 天")
+			ACTION_AMNESTY:
+				lines.append("组织度与阶段归零")
+				lines.append("冷却 240 天")
+			ACTION_ABANDON:
+				lines.append("组织度与阶段归零")
+				lines.append("该地脱离统治并准备独立")
+			ACTION_IGNORE:
+				lines.append("不掷骰，转入局势恶化")
+	else:
+		var rise := 4 if stage >= 3 else (3 if stage == 2 else 2)
+		lines.append("组织度 +%d%%" % rise)
+		if action == ACTION_REPRESS:
+			lines.append("创伤 +10%")
+		if stage >= 4 and (action == ACTION_REPRESS or action == ACTION_AMNESTY or action == ACTION_ABANDON):
+			lines.append("该地脱离统治并准备独立（非首都）")
+		else:
+			lines.append("10 天后再次检定")
+	return lines
 
 
 static func _outcome_title(success: bool, stage: int, action: int) -> String:
@@ -188,13 +242,14 @@ static func _outcome_narrative(success: bool, stage: int, action: int) -> String
 			return "地方局势暂时恢复稳定。"
 
 
-static func _tooltip(stage: int, action: int, success_q16: int) -> String:
+static func _tooltip(stage: int, action: int, success_q16: int, cost_bp: int = 0) -> String:
 	var percent := int(round(float(success_q16) * 100.0 / 65536.0))
+	var cost_text := _format_cost_bp(cost_bp)
 	match action:
 		ACTION_CONCEDE:
-			return "成功率约 %d%%；成则组织度回落，败则对方更硬" % percent
+			return "成功率约 %d%%；成功耗费国库约 %s 并降低阶段，失败不扣国库" % [percent, cost_text]
 		ACTION_BRIBE:
-			return "成功率约 %d%%；花钱分化，成则缓一缓" % percent
+			return "成功率约 %d%%；成功耗费国库约 %s 分化瓦解，失败不扣国库" % [percent, cost_text]
 		ACTION_REPRESS:
 			if stage >= 4:
 				return "成功率约 %d%%；败则此城脱离并进入战争" % percent

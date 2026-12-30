@@ -264,8 +264,6 @@ func _connect_static_actions() -> void:
 
 	for entry in [
 		[%ModeBackButton, "返回", "back", 15],
-		[%ChooseDawnButton, "进入教学", "play", 16],
-		[%ChooseCustomButton, "开始配置", "world", 16],
 		[%DawnBackButton, "返回", "back", 15],
 		[%DawnPrimaryActionButton, "开始战役", "play", 16],
 		[%DawnRestartButton, "重新开始", "plus", 14],
@@ -281,6 +279,8 @@ func _connect_static_actions() -> void:
 		[%BrowsePkmapButton, "浏览…", "world", 14],
 	]:
 		_decorate_text_button(entry[0], entry[1], entry[2], entry[3])
+	_bind_mode_card_button(%ChooseDawnButton)
+	_bind_mode_card_button(%ChooseCustomButton)
 	IconButton.apply(%RandomSeedButton, &"action.refresh", 15, "随机地图种子")
 	IconButton.apply(_random_country_button, &"action.refresh", 14, "随机国家名称")
 
@@ -568,6 +568,54 @@ func _bind_paper_slip_button(button: Button, content: Control) -> void:
 	button.focus_exited.connect(func() -> void: animate_slip.call(false, false))
 	button.button_down.connect(func() -> void: animate_slip.call(true, true))
 	button.button_up.connect(func() -> void: animate_slip.call(button.is_hovered(), false))
+
+
+func _bind_mode_card_button(button: Button) -> void:
+	if button == null or button.has_meta("_mode_card_bound"):
+		return
+	button.set_meta("_mode_card_bound", true)
+	var surface := button.get_node_or_null("CardSurface") as Control
+	var title := button.get_node_or_null("Margin/VBox/Title") as Label
+	var update_visual := func(hovered: bool, pressed: bool) -> void:
+		if not is_instance_valid(button):
+			return
+		var active := hovered or button.has_focus()
+		if title != null and is_instance_valid(title):
+			if active or pressed:
+				title.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+			else:
+				title.remove_theme_color_override("font_color")
+		if surface == null or not is_instance_valid(surface):
+			return
+		var target_modulate := Color(0.94, 0.91, 0.86, 1.0) if pressed \
+			else (Color(1.06, 1.03, 0.97, 1.0) if active else Color.WHITE)
+		if button.has_meta("_mode_card_tween"):
+			var old_t = button.get_meta("_mode_card_tween")
+			if old_t is Tween and (old_t as Tween).is_valid():
+				(old_t as Tween).kill()
+			button.remove_meta("_mode_card_tween")
+		if UIAnimation.reduced_motion():
+			surface.modulate = target_modulate
+			return
+		var tw := button.create_tween()
+		button.set_meta("_mode_card_tween", tw)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(surface, "modulate", target_modulate, UITokens.ANIM_FAST)
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(button):
+				button.remove_meta("_mode_card_tween")
+		)
+	button.mouse_entered.connect(func() -> void:
+		if not TouchUI.is_touch() and button.is_visible_in_tree():
+			button.grab_focus()
+		update_visual.call(true, button.is_pressed())
+	)
+	button.mouse_exited.connect(func() -> void: update_visual.call(false, false))
+	button.focus_entered.connect(func() -> void: update_visual.call(button.is_hovered(), false))
+	button.focus_exited.connect(func() -> void: update_visual.call(button.is_hovered(), false))
+	button.button_down.connect(func() -> void: update_visual.call(true, true))
+	button.button_up.connect(func() -> void: update_visual.call(
+		button.is_hovered() and not TouchUI.is_touch(), false))
 
 
 func _decorate_text_button(button: Button, text_value: String, icon: String, font_size: int) -> void:

@@ -11,6 +11,7 @@ func _init() -> void:
 	catalog.erase("ok")
 	_prepare_catalog(catalog)
 	_test_split_choice(catalog)
+	_test_split_policy_absorb_and_retain(catalog)
 	_test_newly_acquired_player_cell(catalog)
 	print("=== family split choice runtime: %d failures ===" % failures)
 	quit(0 if failures == 0 else 1)
@@ -67,6 +68,7 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		print("bootstrap diagnostic=", boot)
 		return
 	var parent := int(initial.family_handles[0])
+	var parent_traits := _trait_key_set(ext.get_family_traits(parent))
 	_expect("committed parent matches the chosen starter", initial.stable_ids[0] == starter.candidates[1].stable_id
 		and _owns_proposal(ext, 0, parent, starter.candidates[1])
 		and ext.get_family_founding_offers(0, 16).total == 0)
@@ -86,6 +88,8 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		String(offer.get("kind", "")) == "SPLIT" and cards.size() == 3
 		and int(offer.get("source_family_handle", 0)) == parent
 		and cards.all(func(card: Dictionary) -> bool: return String(card.get("surname", "")) == surname))
+	_expect("default split deduplicates newly added traits across the three cards",
+		_no_duplicate_added_traits(parent_traits, cards))
 	var before: Dictionary = ext.get_family_cell_snapshot(1, 0, 64)
 	_expect("pending proposals create no new family", int(before.total) == 1
 		and int(before.family_handles[0]) == parent)
@@ -136,6 +140,185 @@ func _test_split_choice(catalog: Dictionary) -> void:
 		and (after.family_handles as PackedInt64Array).has(child))
 
 # The registry includes dormant cores, unlike the active branch modifier view.
+func _trait_key_set(snapshot: Dictionary) -> Dictionary:
+	var out := {}
+	for k in (snapshot.get("trait_keys", PackedStringArray()) as PackedStringArray):
+		out[String(k)] = true
+	return out
+
+func _effect_key_set(keys: PackedStringArray) -> Dictionary:
+	var out := {}
+	for k in keys:
+		out[String(k)] = true
+	return out
+
+func _parent_effect_keys(ext: Object, cell: int, handle: int) -> PackedStringArray:
+	var country := int(ext.get_country_cell_summary(cell).country_handle)
+	for row in ext.get_country_family_registry(country).branches:
+		if row.family_handle == handle and row.cell == cell:
+			return PackedStringArray(row.effect_keys)
+	return PackedStringArray()
+
+func _no_duplicate_added_traits(parent_traits: Dictionary, cards: Array) -> bool:
+	var seen_added := {}
+	for card: Dictionary in cards:
+		for k in (card.get("trait_keys", PackedStringArray()) as PackedStringArray):
+			var key := String(k)
+			if parent_traits.has(key):
+				continue
+			if seen_added.has(key):
+				return false
+			seen_added[key] = true
+	return true
+
+func _setup_split_policy_fixture(catalog: Dictionary, seed_value: int) -> Dictionary:
+	_fixture_cells = 2
+	_foreign_target = false
+	var ext := _new_ext(catalog)
+	_configure_country(ext, catalog, seed_value)
+	ext.configure_economy(catalog, _split_profile(), 2, seed_value)
+	ext.start_runtime_worker({"simulation_thread_mode": "OFF", "economy_production_writer": "compact_slice"})
+	var owner := (catalog.signature_keys as PackedStringArray).find("forager|default")
+	var merchant := (catalog.signature_keys as PackedStringArray).find("merchant|default")
+	var building := (catalog.building_type_ids as PackedStringArray).find("gathering_ground")
+	var stock := PackedInt64Array()
+	stock.resize(_fixture_cells * (catalog.good_ids as PackedStringArray).size())
+	stock.fill(100000000)
+	var boot: Dictionary = ext.bootstrap_economy({
+		"cell_indices": PackedInt32Array([0, 0]),
+		"signature_ids": PackedInt32Array([owner, merchant]),
+		"population": PackedInt64Array([600, 100]),
+		"funds": PackedInt64Array([1000000000000000, 1000000000000000]),
+	}, {
+		"founder_family_cells": PackedInt32Array([0]),
+		"founder_family_building_type_ids": PackedInt32Array([building]),
+		"founder_family_owner_signature_ids": PackedInt32Array([owner]),
+		"stock": stock,
+		"building_cells": PackedInt32Array([0, 1]),
+		"building_type_ids": PackedInt32Array([building, building]),
+		"building_owner_signature_ids": PackedInt32Array([owner, owner]),
+		"building_counts": PackedInt64Array([300, 300]),
+	})
+	if not bool(boot.get("ok", false)):
+		return {}
+	var starter: Dictionary = ext.get_family_founding_offers(0, 16).offers[0]
+	ext.submit_family_founding_choice(starter.offer_id, starter.generation, 0, 0, 1)
+	_run_day(ext, 0)
+	var initial: Dictionary = ext.get_family_cell_snapshot(0, 0, 64)
+	if int(initial.get("total", 0)) != 1:
+		return {}
+	return {"ext": ext, "parent": int(initial.family_handles[0]), "owner": owner}
+
+func _open_split_with_policy(catalog: Dictionary, seed_value: int, policy_flag: int) -> Dictionary:
+	var fx := _setup_split_policy_fixture(catalog, seed_value)
+	if fx.is_empty():
+		return {}
+	var ext: Object = fx.ext
+	var parent: int = fx.parent
+	var owner: int = fx.owner
+	var submitted: Dictionary = ext.submit_economy_commands({
+		"opcodes": PackedInt32Array([23]), # COMMAND_FAMILY_SET_SPLIT_POLICY
+		"effective_days": PackedInt64Array([1]),
+		"sequences": PackedInt64Array([2]),
+		"target_handles": PackedInt64Array([parent]),
+		"i32_0": PackedInt32Array([policy_flag]),
+		"i32_1": PackedInt32Array([0]),
+		"i64_0": PackedInt64Array([192 if policy_flag == 2 else 0]),
+		"i64_1": PackedInt64Array([0]),
+	})
+	if not bool(submitted.get("ok", false)):
+		return {}
+	_run_day(ext, 1)
+	var parent_traits := _trait_key_set(ext.get_family_traits(parent))
+	var parent_effects := _effect_key_set(_parent_effect_keys(ext, 0, parent))
+	_move_owner(ext, owner, 150, 5, 3)
+	_run_day(ext, 2)
+	var offers: Dictionary = ext.get_family_founding_offers(0, 16)
+	if int(offers.get("total", 0)) != 1:
+		return {}
+	return {
+		"offer": offers.offers[0],
+		"parent_traits": parent_traits,
+		"parent_effects": parent_effects,
+	}
+
+func _test_split_policy_absorb_and_retain(catalog: Dictionary) -> void:
+	# retain_lineage (flag=1): prestige 0/I keeps round(total * 70%) traits, adds 0 traits/effects.
+	var retain := _open_split_with_policy(catalog, SPLIT_SEED + 1, 1)
+	_expect("retain_lineage split fixture opens offer", not retain.is_empty())
+	if not retain.is_empty():
+		var p_traits: Dictionary = retain.parent_traits
+		var p_effects: Dictionary = retain.parent_effects
+		var expected_keep: int = maxi(0, (p_traits.size() * 70 + 50) / 100)
+		var retain_ok := true
+		for card: Dictionary in retain.offer.candidates:
+			var c_traits: PackedStringArray = card.get("trait_keys", PackedStringArray())
+			var c_effects: PackedStringArray = card.get("effect_keys", PackedStringArray())
+			if c_traits.size() != expected_keep:
+				retain_ok = false
+			for t in c_traits:
+				if not p_traits.has(String(t)):
+					retain_ok = false
+			for e in c_effects:
+				if not p_effects.has(String(e)):
+					retain_ok = false
+		_expect("retain_lineage tier 0/I keeps round(70%) parent traits and adds nothing", retain_ok)
+		var saw_retained_effect := false
+		for offset in range(1, 6):
+			var r := _open_split_with_policy(catalog, SPLIT_SEED + 200 + offset, 1)
+			if r.is_empty():
+				continue
+			for card: Dictionary in r.offer.candidates:
+				for e in (card.get("effect_keys", PackedStringArray()) as PackedStringArray):
+					if r.parent_effects.has(String(e)):
+						saw_retained_effect = true
+		_expect("retain_lineage retains dormant parent effects", saw_retained_effect)
+	# absorb_all (flag=2): prestige 0/I keeps all parent content and adds exactly 1 trait OR effect.
+	var saw_trait_gain := false
+	var saw_effect_gain := false
+	var absorb_ok := true
+	var dedup_ok := true
+	for offset in range(1, 6):
+		var absorb := _open_split_with_policy(catalog, SPLIT_SEED + 100 + offset, 2)
+		if absorb.is_empty():
+			absorb_ok = false
+			continue
+		var p_traits: Dictionary = absorb.parent_traits
+		var p_effects: Dictionary = absorb.parent_effects
+		var cards: Array = absorb.offer.candidates
+		if cards.size() != 3:
+			absorb_ok = false
+			continue
+		if not _no_duplicate_added_traits(p_traits, cards):
+			dedup_ok = false
+		for card: Dictionary in cards:
+			var c_traits := _trait_key_set({"trait_keys": card.get("trait_keys", PackedStringArray())})
+			var c_effects := _effect_key_set(PackedStringArray(card.get("effect_keys", PackedStringArray())))
+			if c_traits.size() > 64:
+				absorb_ok = false
+			for t in p_traits.keys():
+				if not c_traits.has(t):
+					absorb_ok = false
+			for e in p_effects.keys():
+				if not c_effects.has(e):
+					absorb_ok = false
+			var dt := c_traits.size() - p_traits.size()
+			var de := c_effects.size() - p_effects.size()
+			if dt + de != 1 or dt < 0 or de < 0:
+				print("absorb diag offset=", offset, " dt=", dt, " de=", de,
+					" p_t=", p_traits.size(), " c_t=", c_traits.size(),
+					" p_e=", p_effects.keys(), " c_e=", c_effects.keys())
+				absorb_ok = false
+			if dt == 1:
+				saw_trait_gain = true
+			if de == 1:
+				saw_effect_gain = true
+	_expect("absorb_all tier 0/I retains parent content and adds exactly 1 trait or effect", absorb_ok)
+	_expect("absorb_all tier 0/I can roll both new traits and new effects", saw_trait_gain and saw_effect_gain)
+	if not (saw_trait_gain and saw_effect_gain):
+		print("absorb saw_trait_gain=", saw_trait_gain, " saw_effect_gain=", saw_effect_gain)
+	_expect("absorb_all deduplicates newly added traits across the three cards", dedup_ok)
+
 func _owns_proposal(ext: Object, cell: int, handle: int, proposal: Dictionary) -> bool:
 	var country := int(ext.get_country_cell_summary(cell).country_handle)
 	for row in ext.get_country_family_registry(country).branches:

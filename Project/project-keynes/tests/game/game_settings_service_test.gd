@@ -94,6 +94,7 @@ func _run() -> void:
 		and is_equal_approx(float(validated.ambience_volume), 0.0))
 	_check_audio_migration_and_form(service)
 	_check_autosave_frequency(service)
+	_check_advisor_setting(service)
 	_check_graphics_options(service)
 	_check_map_frame_limit(service)
 	_check_global_ai_preference(service)
@@ -143,6 +144,34 @@ func _check_autosave_frequency(service: Node) -> void:
 		and String(freq_payload.get("autosave_frequency", "")) == "year_5")
 	form.free()
 	service.update({"autosave_enabled": true, "autosave_frequency": "year"}, false)
+
+
+func _check_advisor_setting(service: Node) -> void:
+	_expect("advisor is enabled by default",
+		bool(service.DEFAULTS.get("advisor_enabled", false)))
+	var saved: Dictionary = service.update({"advisor_enabled": false}, true)
+	_expect("advisor_enabled persists", bool(saved.get("ok", false)))
+	var cfg := ConfigFile.new()
+	_expect("advisor_enabled written to settings.cfg",
+		cfg.load("user://settings.cfg") == OK
+		and cfg.has_section_key("settings", "advisor_enabled")
+		and not bool(cfg.get_value("settings", "advisor_enabled", true)))
+	service._settings = service.DEFAULTS.duplicate(true)
+	_expect("advisor_enabled reloads",
+		bool(service.load_settings().get("ok", false))
+		and not bool(service.values().get("advisor_enabled", true)))
+	var form := preload("res://scenes/ui/game_settings_form.tscn").instantiate() as BoxContainer
+	root.add_child(form)
+	var toggle := form.find_child("AdvisorEnabled", true, false) as CheckBox
+	form.configure({"advisor_enabled": false}, false)
+	_expect("form reflects disabled advisor toggle", toggle != null and not toggle.button_pressed)
+	_expect("form payload emits advisor_enabled false",
+		not bool(form.build_payload().get("advisor_enabled", true)))
+	toggle.button_pressed = true
+	_expect("form payload emits advisor_enabled true after toggle",
+		bool(form.build_payload().get("advisor_enabled", false)))
+	form.free()
+	service.update({"advisor_enabled": true}, false)
 
 
 func _check_audio_migration_and_form(service: Node) -> void:

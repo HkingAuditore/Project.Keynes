@@ -354,13 +354,14 @@ void RuntimeNarrative::unrest(const NarrativeDay &input,
         const auto &actions = _catalog.unrest_actions[stage_index];
         Array probabilities, costs, action_list;
         for (int32_t action : actions) {
-            const auto odds = input.unrest_odds(item.cell, item.profession, action);
+            const auto odds = input.unrest_odds(item.cell, item.profession, action,
+                input.country.treasury_cash);
             const int32_t probability = action == IGNORE ? 0 : action == ABANDON ? 65536 : odds.probability;
             PackedInt32Array pair;
             pair.push_back(probability);
             pair.push_back(65536 - probability);
             probabilities.push_back(pair);
-            costs.push_back(odds.cost_bp);
+            costs.push_back((action == 0 || action == 1) ? odds.cost_bp : 0);
             action_list.push_back(action);
         }
         const auto &profession = input.professions[item.profession];

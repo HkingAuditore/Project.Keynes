@@ -217,8 +217,9 @@ NarrativeDay NativeSimulationHost::sample_narrative_day(int64_t day) const {
         [economy](int32_t cell, std::vector<NarrativeUnrestRow> &rows) {
             return economy && economy_api::narrative_unrest_rows(*economy, cell, rows);
         },
-        [economy](int32_t cell, int32_t profession, int32_t action) {
-            return economy ? economy_api::narrative_unrest_odds(*economy, cell, profession, action)
+        [economy](int32_t cell, int32_t profession, int32_t action, int64_t treasury_cash) {
+            return economy ? economy_api::narrative_unrest_odds(
+                    *economy, cell, profession, action, treasury_cash)
                 : NarrativeUnrestOdds{};
         },
         economy ? economy_api::narrative_professions(*economy) : empty};

@@ -148,8 +148,10 @@
         auto destination_it = destination_remaining.find(destination_key);
         if (destination_it == destination_remaining.end()) {
             int64_t destination_sat = same_destination ? pre->target_sat : 0;
-            const int64_t target = same_destination ? pre->target :
-                import_target(destination_market, candidate.good, destination_sat);
+            int64_t target = std::max(same_destination ? pre->target :
+                import_target(destination_market, candidate.good, destination_sat),
+                trade_relative_spread_stock_cap(destination_market, candidate.good,
+                    candidate.source_price, candidate.destination_price, destination_sat));
             const int64_t inbound = incoming.quantity(destination_market, candidate.good, &destination_sat);
             const int64_t destination_stock = market_store().stock[market_store().index(
                 destination_market, candidate.good)];

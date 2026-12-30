@@ -50,6 +50,21 @@ Dictionary NativeEconomyRuntime::fatal_context_report() const {
         row["source_drained"] = _investment_fatal_row.source_drained;
         out["investment_row"] = row;
     }
+    if (_building_plan_fatal_row.valid) {
+        Dictionary row;
+        row["reason"] = String::utf8(_building_plan_fatal_row.reason.c_str());
+        row["active_cell"] = _building_plan_fatal_row.active_cell;
+        row["cell"] = _building_plan_fatal_row.cell >= 0
+            ? _building_plan_fatal_row.cell
+            : _building_plan_fatal_row.active_cell;
+        row["group_index"] = _building_plan_fatal_row.group_index;
+        row["type_id"] = _building_plan_fatal_row.type_id;
+        row["owner_signature_id"] = _building_plan_fatal_row.owner_signature_id;
+        row["count"] = _building_plan_fatal_row.count;
+        row["building_count"] = _building_plan_fatal_row.building_count;
+        row["building_type_count"] = _building_plan_fatal_row.building_type_count;
+        out["building_plan_row"] = row;
+    }
     if (_construction_fatal_row.valid) {
         // Same reason as the investment row: a BUILDING_COMMIT
         // building_construction_preflight_*_drift stop has no cursor, so the

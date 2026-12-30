@@ -200,8 +200,17 @@ bool narrative_unrest_rows(const NativeEconomyRuntime &economy, int32_t cell,
     return economy.narrative_unrest_rows(cell, out);
 }
 NarrativeUnrestOdds narrative_unrest_odds(const NativeEconomyRuntime &economy,
-        int32_t cell, int32_t profession, int32_t action) {
-    return economy.calculate_mobilization_odds(cell, profession, action, 0, nullptr);
+        int32_t cell, int32_t profession, int32_t action, int64_t treasury_cash) {
+    const NarrativeUnrestOdds quote =
+        economy.calculate_mobilization_odds(cell, profession, action, 0, nullptr);
+    if ((action == 0 || action == 1) && quote.cost_bp > 0 && treasury_cash > 0) {
+        const int64_t min_treasury = (10000 + int64_t(quote.cost_bp) - 1) / quote.cost_bp;
+        if (treasury_cash >= min_treasury) {
+            return economy.calculate_mobilization_odds(
+                cell, profession, action, quote.cost_bp, nullptr);
+        }
+    }
+    return quote;
 }
 bool settle_narrative_unrest(NativeEconomyRuntime &economy, int32_t cell,
         int32_t profession, int32_t action, bool success) {

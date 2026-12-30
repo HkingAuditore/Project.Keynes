@@ -378,7 +378,7 @@ static func _find_military_building_index(player: PlayerController, _cell: int, 
 
 
 static func _complete_lodge(tree: SceneTree, frames, player: PlayerController, clock: WorldClock, guide) -> bool:
-	var idx := _find_military_building_index(player, guide.home, Dawn.REQUIRED_BUILDINGS[0])
+	var idx := _find_military_building_index(player, guide.home, "warrior_lodge")
 	if idx < 0:
 		push_warning("[dawn-bootstrap] warrior_lodge military index not found")
 		return false

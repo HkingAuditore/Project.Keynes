@@ -34,9 +34,22 @@ var _alpha: float = 0.7
 var _has_valid_shader: bool = false
 var _has_valid_texture: bool = false
 var _use_cell_lut: bool = false
+var _use_cell_field: bool = false
+var _offset_to_index_tex: ImageTexture
+var _cell_field_params: Dictionary = {}
 var _vector_mode_uses_arrows: bool = false
 var _transition: Tween
 var _visual_tiles = null
+static var _empty_array_tex: Texture2DArray = null
+
+static func _get_empty_array_texture() -> Texture2DArray:
+	if _empty_array_tex == null:
+		var img := Image.create(1, 1, false, Image.FORMAT_RG8)
+		img.fill(Color(0.5, 0.5, 0.0, 1.0))
+		var arr := Texture2DArray.new()
+		arr.create_from_images([img])
+		_empty_array_tex = arr
+	return _empty_array_tex
 
 func _ready() -> void:
 	# z_index=5：盖住地形、建筑和天气，留在国界(6)、悬停(8)、选中(10)、迷雾(12)之下。
@@ -76,6 +89,12 @@ func _ensure_nodes() -> void:
 	_shader_mat.set_shader_parameter("overlay_lut", DataOverlayBaker.get_empty_texture())
 	_shader_mat.set_shader_parameter("lut_dims", Vector2(1.0, 1.0))
 	_shader_mat.set_shader_parameter("use_cell_lut", false)
+	_shader_mat.set_shader_parameter("use_cell_field", false)
+	_shader_mat.set_shader_parameter("offset_to_index_tex", DataOverlayBaker.get_empty_texture())
+	_shader_mat.set_shader_parameter("border_field_tex", _get_empty_array_texture())
+	_shader_mat.set_shader_parameter("border_warp_scale", 0.0)
+	_shader_mat.set_shader_parameter("terrain_warp_layer_bound", false)
+	_shader_mat.set_shader_parameter("terrain_surface_tex", _get_empty_array_texture())
 	_mesh_inst.material = _shader_mat
 	_has_valid_shader = true
 
@@ -198,6 +217,101 @@ func configure_cell_lut(map_index_atlas: Texture2D, lut_dims: Vector2i) -> void:
 	_update_visibility()
 
 
+static func build_offset_to_index_image(map: MapData) -> Image:
+	if map == null or map.width <= 0 or map.height <= 0:
+		return null
+	var mw := map.width
+	var mh := map.height
+	var buf := PackedByteArray()
+	buf.resize(mw * mh * 2)
+	buf.fill(0xFF)
+	for cell in map.all_cells():
+		if cell == null:
+			continue
+		var ci := int(cell.index)
+		if ci < 0 or ci >= 65535:
+			continue
+		var off := HexUtils.cube_to_offset(cell.q, cell.r)
+		if off.y < 0 or off.y >= mh:
+			continue
+		var col := posmod(off.x, mw)
+		var base := (off.y * mw + col) * 2
+		buf[base] = ci & 0xFF
+		buf[base + 1] = (ci >> 8) & 0xFF
+	return Image.create_from_data(mw, mh, false, Image.FORMAT_RG8, buf)
+
+
+## Enables analytic hex cell evaluation so overlay edges stay smooth at every zoom.
+func configure_cell_field(map: MapData, world: WorldData, hex_size: float) -> void:
+	_ensure_nodes()
+	if _shader_mat == null:
+		return
+	var img := build_offset_to_index_image(map)
+	if img == null or world == null or hex_size <= 0.0:
+		_use_cell_field = false
+		_offset_to_index_tex = null
+		_cell_field_params.clear()
+		_shader_mat.set_shader_parameter("use_cell_field", false)
+		_shader_mat.set_shader_parameter("terrain_warp_layer_bound", false)
+		_shader_mat.set_shader_parameter("border_warp_scale", 0.0)
+		return
+	var dims := img.get_size()
+	if _offset_to_index_tex == null or _offset_to_index_tex.get_size() != Vector2(dims):
+		_offset_to_index_tex = ImageTexture.create_from_image(img)
+	else:
+		_offset_to_index_tex.update(img)
+	var tiled := _visual_tiles_active()
+	var warp_tiles: Texture2DArray = world.visual_tiles.boundary_warp \
+		if tiled and world.visual_tiles != null else null
+	var surface: Texture2DArray = world.terrain_surface_tex if not tiled else null
+	var terrain_warp_bound := (warp_tiles != null) if tiled \
+		else (bool(world.terrain_warp_layer_bound) and surface != null and int(surface.get_layers()) >= 7)
+	var border_tex: Texture2DArray = null
+	var border_scale := 0.0
+	if world.border_field != null and world.border_field.texture != null:
+		border_tex = world.border_field.texture
+		border_scale = float(world.border_field.amplitude)
+	_use_cell_field = true
+	_cell_field_params = {
+		"hex_size": hex_size,
+		"map_dims": Vector2(dims.x, dims.y),
+		"terrain_warp_bound": terrain_warp_bound,
+		"terrain_warp_range": float(world.boundary_warp_range),
+		"terrain_warp_amp": MapBaker.WARP_AMP,
+		"warp_tiles": warp_tiles,
+		"surface": surface,
+		"border_tex": border_tex,
+		"border_scale": border_scale,
+	}
+	_push_cell_field_uniforms()
+
+
+func _push_cell_field_uniforms() -> void:
+	if _shader_mat == null:
+		return
+	_shader_mat.set_shader_parameter("use_cell_field", _use_cell_field)
+	if not _use_cell_field or _cell_field_params.is_empty():
+		return
+	var tiled := _visual_tiles_active()
+	var empty_arr := _get_empty_array_texture()
+	_shader_mat.set_shader_parameter("hex_size", float(_cell_field_params["hex_size"]))
+	_shader_mat.set_shader_parameter("map_dims", _cell_field_params["map_dims"])
+	_shader_mat.set_shader_parameter("offset_to_index_tex",
+		_offset_to_index_tex if _offset_to_index_tex != null else DataOverlayBaker.get_empty_texture())
+	_shader_mat.set_shader_parameter("terrain_warp_layer_bound", bool(_cell_field_params["terrain_warp_bound"]))
+	_shader_mat.set_shader_parameter("terrain_warp_range", float(_cell_field_params["terrain_warp_range"]))
+	_shader_mat.set_shader_parameter("terrain_warp_amp", float(_cell_field_params["terrain_warp_amp"]))
+	if tiled:
+		var wt: Texture2DArray = _cell_field_params["warp_tiles"]
+		_shader_mat.set_shader_parameter("visual_warp_tiles", wt if wt != null else empty_arr)
+	else:
+		var st: Texture2DArray = _cell_field_params["surface"]
+		_shader_mat.set_shader_parameter("terrain_surface_tex", st if st != null else empty_arr)
+	var bt: Texture2DArray = _cell_field_params["border_tex"]
+	_shader_mat.set_shader_parameter("border_field_tex", bt if bt != null else empty_arr)
+	_shader_mat.set_shader_parameter("border_warp_scale", float(_cell_field_params["border_scale"]))
+
+
 func configure_visual_tiles(tiles) -> void:
 	var was_tiled := _visual_tiles_active()
 	_visual_tiles = tiles
@@ -214,6 +328,7 @@ func configure_visual_tiles(tiles) -> void:
 				shader.code = "#define MAP_VISUAL_TILED\n" + shader.code
 			_shader_mat.shader = shader
 	_push_visual_tile_uniforms()
+	_push_cell_field_uniforms()
 
 
 func _visual_tiles_active() -> bool:

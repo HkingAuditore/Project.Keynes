@@ -742,7 +742,7 @@ void sample_narrative_cell(const NativeEconomyRuntime &, NarrativeCellView &, bo
 std::vector<NarrativeEconomyNotice> narrative_economy_notices(
     const NativeEconomyRuntime &, int64_t day, uint64_t country);
 bool narrative_unrest_rows(const NativeEconomyRuntime &, int32_t cell, std::vector<NarrativeUnrestRow> &);
-NarrativeUnrestOdds narrative_unrest_odds(const NativeEconomyRuntime &, int32_t cell, int32_t profession, int32_t action);
+NarrativeUnrestOdds narrative_unrest_odds(const NativeEconomyRuntime &, int32_t cell, int32_t profession, int32_t action, int64_t treasury_cash);
 bool settle_narrative_unrest(NativeEconomyRuntime &, int32_t cell, int32_t profession, int32_t action, bool success);
 godot::Dictionary settle_narrative_unrest_batch(NativeEconomyRuntime &, const godot::Array &items,
                                                 int32_t policy);

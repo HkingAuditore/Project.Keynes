@@ -482,11 +482,28 @@ int64_t NativeEconomyRuntime::trade_arbitrage_stock_cap(
     }
     const int64_t price_mult_q16 = std::clamp<int64_t>(
         mul_div_sat(current_price, Q16_ONE, default_price, sat),
-        Q16_ONE, saturating_mul(Q16_ONE, 4, sat));
+        Q16_ONE, saturating_mul(Q16_ONE, 2, sat));
     const int64_t adjusted_daily = mul_div_sat(base_daily, price_mult_q16, Q16_ONE, sat);
-    const int64_t cap = mul_div_sat(
-        adjusted_daily, _good_target_inventory_days_q16[good], Q16_ONE, sat);
+    const int64_t arb_days_q16 = std::min<int64_t>(
+        _good_target_inventory_days_q16[good], saturating_mul(30, Q16_ONE, sat));
+    const int64_t cap = mul_div_sat(adjusted_daily, arb_days_q16, Q16_ONE, sat);
     return std::max<int64_t>(0, cap);
+}
+
+int64_t NativeEconomyRuntime::trade_relative_spread_stock_cap(
+        int32_t market, int32_t good, int64_t source_price,
+        int64_t destination_price, int64_t &sat) const {
+    if (market < 0 || market >= market_store().market_count.get() || good < 0 ||
+        good >= market_store().good_count.get() || _good_storage_modes[good] != 0 ||
+        source_price <= 0 || destination_price < saturating_mul(source_price, 2, sat)) {
+        return 0;
+    }
+    const int64_t daily = std::max<int64_t>(
+        0, market_store().demand_ema[market_store().index(market, good)]);
+    if (daily <= 0) return 0;
+    const int64_t spread_days_q16 = std::min<int64_t>(
+        _good_target_inventory_days_q16[good], saturating_mul(30, Q16_ONE, sat));
+    return std::max<int64_t>(0, mul_div_sat(daily, spread_days_q16, Q16_ONE, sat));
 }
 
 int64_t NativeEconomyRuntime::trade_escrow_cash() const {

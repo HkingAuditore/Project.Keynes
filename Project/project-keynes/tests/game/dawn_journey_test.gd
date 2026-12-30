@@ -183,14 +183,17 @@ func _choose_idea() -> bool:
 	if not await _click_button(ideas._offer_button, "draw ideology cards"): return false
 	while (not ideas._offer_layer.is_visible_in_tree() or ideas._offer_anim_busy or ideas._draw_waiting()) and Time.get_ticks_msec() < until: await process_frame
 	if not check(ideas.offer_choice_summaries().size() >= 2, "compare published ideology choices"): return false
+	var paid_generation := int(ideas._snapshot.get("offer_generation", 0))
 	if not await _click_button(ideas._dismiss_button, "put choices aside"): return false
-	while (not player.player_confirmation_reason().is_empty() or not book.coach.instruction.text.contains("查看候选")) and Time.get_ticks_msec() < until: await process_frame
-	if not check(ideas._offer_button.text == "查看候选" and book.coach.instruction.text.contains("查看候选") and not book.coach._metrics("ideology").contains("暂不可抽取"), "return to the same paid offer without drawing twice"): return false
+	until = Time.get_ticks_msec() + 5000
+	while (not player.player_confirmation_reason().is_empty() or not book.coach.cue_label.text.contains("查看候选")) and Time.get_ticks_msec() < until: await process_frame
+	if not check(ideas._offer_button.text == "查看候选" and book.coach.cue_label.text.contains("查看候选") and not book.coach._metrics("ideology").contains("暂不可抽取"), "return to the same paid offer without drawing twice"): return false
 	await capture("idea-return")
 	if not await _click_button(ideas._offer_button, "reopen existing choices"): return false
 	until = Time.get_ticks_msec() + 5000
 	while (not ideas._offer_layer.is_visible_in_tree() or ideas._offer_anim_busy) and Time.get_ticks_msec() < until: await process_frame
 	var confirm: Button = ideas._state.confirm_offer_button
+	if not check(paid_generation > 0 and int(ideas._snapshot.get("offer_generation", 0)) == paid_generation, "reopened same paid offer generation"): return false
 	if not check(confirm.disabled and not guide.completed.has("ideology"), "viewing choices is not confirmation"): return false
 	var card: Control = ideas._choice(0)
 	if not await _click_point(card.get_global_transform_with_canvas() * (card.size * 0.5), "choose a card"): return false
@@ -235,9 +238,9 @@ func _fieldwork() -> bool:
 		var population := panel.find_child("EconomySegment_population", true, false) as Button
 		if not await _click_button(population, "look in the wrong segment"): return false
 		var limit := Time.get_ticks_msec() + 5000
-		while (not book.coach.bubble_panel.visible or book.coach.instruction.text != "点物资") and Time.get_ticks_msec() < limit: await process_frame
+		while (not book.coach.bubble_panel.visible or not book.coach.cue_label.text.contains("物资")) and Time.get_ticks_msec() < limit: await process_frame
 		var goods := panel.find_child("EconomySegment_market", true, false) as Button
-		if not check(book.coach.bubble_panel.visible and book.coach.instruction.text == "点物资" and book.coach._highlight_rect.has_point(goods.get_global_rect().get_center()), "caption and frame both identify the goods tab"): return false
+		if not check(book.coach.bubble_panel.visible and book.coach.cue_label.text.contains("物资") and book.coach._highlight_rect.has_point(goods.get_global_rect().get_center()), "caption and frame both identify the goods tab"): return false
 		if not await _click_button(goods, "return to the indicated goods segment"): return false
 	else:
 		if not panel.visible or panel._cell_index != guide.new_cell:
@@ -266,7 +269,7 @@ func _fieldwork() -> bool:
 	var answer: int = 2 if bar.left_text == bar.right_text else (0 if bar.left_value > bar.right_value else 1)
 	await capture("fieldwork-read")
 	if not await _click_button(book.coach.answers.get_child((answer + 1) % 3), "try a mistaken reading"): return false
-	if not check(guide.current().id == "fieldwork" and book.coach.instruction.text.contains("再看"), "explain which figures to reread"): return false
+	if not check(guide.current().id == "fieldwork" and book.coach.misread and book.coach.reason_label.text.contains("总需求") and book.coach.reason_label.text.contains("市场供给"), "explain which figures to reread"): return false
 	await capture("fieldwork-hint")
 	if not await _click_button(book.coach.answers.get_child(answer), "compare the displayed daily flows"): return false
 	return check(guide.completed.has("fieldwork") and guide.current().id == "recap" and String(guide.feedback.get("recap", "")).contains(row.name), "verified independent reading")
@@ -351,7 +354,7 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	await capture("harvest")
 	if not await _click_button(book.coach.primary, "pause and investigate the market"): return
 	if not check(clock.paused and guide.current().id == "market", "time to read the market"): return
-	for id in ["market", "consumer", "treasury", "tax", "review", "dispatch", "land", "settlement", "politics", "district"]:
+	for id in ["market", "consumer", "treasury", "tax", "review", "dispatch", "land", "settlement", "politics"]:
 		var starts := {"market":2, "treasury":3, "dispatch":4, "politics":5}
 		if starts.has(id) and not await enter_chapter(starts[id]): return
 		if not check(guide.current().id == id, "reached " + id + " got " + guide.current().id): return
@@ -360,7 +363,7 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 			await process_frame
 			check(not book.coach.instruction.text.contains("丘陵") and not book.coach.reason_label.text.contains("丘陵"), "dispatch uses real settlement name instead of landform")
 			if ui._country_panel.is_panel_open():
-				check(book.coach.instruction.text.contains("关闭国家面板"), "dispatch guides closing country panel first")
+				check(book.coach.cue_label.text.contains("关闭国家面板"), "dispatch guides closing country panel first")
 				ui.close_country_panel()
 				await process_frame
 				await process_frame
@@ -499,11 +502,23 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	while not guide.completed.has("technology") and Time.get_ticks_msec() < tech_until: await process_frame
 	clock.pause(true)
 	if not check(guide.completed.has("technology"), "confirmed technology"): return
+	if not check(guide.current().id == "knowledge", "knowledge-building lesson follows research"): return
+	await book._locate()
+	var knowledge_until := Time.get_ticks_msec() + 8000
+	while not Routes.target(ui, guide, "knowledge") is Button and Time.get_ticks_msec() < knowledge_until: await process_frame
+	if not await _click_button(Routes.target(ui, guide, "knowledge"), "build early knowledge institution"): return
+	if not await _resume_wait("knowledge"): return
+	knowledge_until = Time.get_ticks_msec() + 20000
+	while not guide.completed.has("knowledge") and Time.get_ticks_msec() < knowledge_until: await process_frame
+	clock.pause(true)
+	if not check(guide.completed.has("knowledge") and guide.current().id == "military", "knowledge building committed before military page"): return
 	await root.get_node("GameSave").wait_for_pending_io()
 	await book._locate()
 	await process_frame
 	await process_frame
 	await root.get_node("GameSave").wait_for_pending_io()
+	var military_until := Time.get_ticks_msec() + 8000
+	while not book.coach._seen() and Time.get_ticks_msec() < military_until: await process_frame
 	if not check(book.coach._seen(), "military tab"): return
 	book.coach._advance()
 	var military = player._military_facade()

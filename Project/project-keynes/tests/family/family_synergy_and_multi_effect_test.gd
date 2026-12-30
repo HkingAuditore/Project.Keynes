@@ -87,6 +87,7 @@ func _run_all() -> void:
 	_test_neighbor_spatial_synergies(compiled, catalog, effect_ir, mod_ir)
 	_test_admin_district_synergies(compiled, catalog, effect_ir, mod_ir)
 	_test_behavioral_flywheel_and_save_refusals(compiled, catalog, effect_ir, mod_ir)
+	_test_split_policy_flag_merge_and_effect_fixes(mod_ir)
 	await _test_multi_effect_founding_ui()
 
 	print("=== family synergy & multi-effect: %d checks, %d failures ===" % [_checks, _failures])
@@ -546,6 +547,81 @@ func _test_corrupt_founding_save_refusals(
 	_expect("Rule 6 refusal: flywheel 0 stacks with non-negative expiry_day is rejected",
 		not bool(r_expiry.get("ok", true))
 		and String(r_expiry.get("reason", "")) == "save_family_flywheel_state_invalid")
+
+
+func _test_split_policy_flag_merge_and_effect_fixes(mod_ir: Dictionary) -> void:
+	# 1. absorb_all + split_dowry are compatible; neither may clear the other's split flags.
+	var merge_pack := _focused_catalogs(["absorb_all", "split_dowry"])
+	var found_dual := false
+	for seed_off in range(30):
+		var mext := _setup_world(merge_pack.catalog, merge_pack.effect_ir, mod_ir, 1, 760100 + seed_off, "PLAYER", [0], [0])
+		_bootstrap_multi_cell_founder(mext, merge_pack.catalog, 1, 0, "gathering_ground", "gathering_ground", 220, 80, 1)
+		var offers: Array = mext.get_family_founding_offers(0, 8).get("offers", [])
+		if offers.is_empty():
+			continue
+		var offer: Dictionary = offers[0]
+		var dual_idx := -1
+		var cands: Array = offer.get("candidates", [])
+		for ci in cands.size():
+			var ek: PackedStringArray = cands[ci].get("effect_keys", PackedStringArray())
+			if ek.has("family.effect.absorb_all") and ek.has("family.effect.split_dowry"):
+				dual_idx = ci
+				break
+		if dual_idx < 0:
+			continue
+		found_dual = true
+		mext.submit_family_founding_choice(int(offer.offer_id), int(offer.generation), dual_idx, 0, 1)
+		_step_day(mext, 0)
+		_promote_branch_prestige(mext, 0)
+		_step_day(mext, 10)
+		var rfh := int((mext.get_family_cell_snapshot(0, 0, 8).family_handles as PackedInt64Array)[0])
+		var rflags := int(mext.get_family_snapshot(rfh).get("flags", 0))
+		if (rflags & (2 | 8 | 16)) != (2 | 8 | 16):
+			print("merge diag flags=", rflags, " effects=", mext.get_family_branch_effects(rfh, 0).get("effect_definition_keys", []))
+		_expect("absorb_all and split_dowry keep both mode and gift flags simultaneously",
+			(rflags & (2 | 8 | 16)) == (2 | 8 | 16))
+		break
+	_expect("found a dual absorb_all + split_dowry candidate", found_dual)
+
+	# 2. one_industry_city tier I: dominant sector +12%, non-dominant sectors -5% (not legacy -2%).
+	var opack := _single_effect_catalogs("one_industry_city")
+	var oext := _setup_world(opack.catalog, opack.effect_ir, mod_ir, 1, 760102, "AUTO", [0], [0])
+	_bootstrap_multi_cell_founder(oext, opack.catalog, 1, 0, "gathering_ground", "gathering_ground", 220, 80)
+	_promote_branch_prestige(oext, 0)
+	_step_day(oext, 10)
+	var eff: Dictionary = oext.get_cell_sector_output_efficiency(0)
+	var totals: PackedInt32Array = eff.get("total_q16", PackedInt32Array())
+	var dom_f := float(totals[0]) / float(Q16_ONE) if totals.size() >= 5 else 1.0
+	var oth_f := float(totals[1]) / float(Q16_ONE) if totals.size() >= 5 else 1.0
+	_expect("one_industry_city tier I applies +12% dominant and -5% other sectors",
+		totals.size() >= 5 and absf(dom_f - 1.12) < 0.015 and absf(oth_f - 0.95) < 0.015)
+
+	# 3. specialized_industry tier I: dominant owned building output ~+14% (not legacy +0.84%).
+	var spack := _single_effect_catalogs("specialized_industry")
+	var sext := _setup_world(spack.catalog, spack.effect_ir, mod_ir, 1, 760103, "AUTO", [0], [0])
+	_bootstrap_multi_cell_founder(sext, spack.catalog, 1, 0, "gathering_ground", "gathering_ground", 220, 80, 1)
+	var spday := _promote_branch_prestige(sext, 0)
+	_step_day(sext, spday + 1)
+	var srep := _step_day(sext, spday + 2)
+	var bpage: Dictionary = sext.get_building_cell_snapshot(0)
+	var spec_out := int((bpage.get("last_output", PackedInt64Array()) as PackedInt64Array)[0]) if (bpage.get("last_output", PackedInt64Array()) as PackedInt64Array).size() > 0 else 0
+	var npack := _focused_catalogs([])
+	var next := _setup_world(npack.catalog, npack.effect_ir, mod_ir, 1, 760103, "AUTO", [0], [0])
+	_bootstrap_multi_cell_founder(next, npack.catalog, 1, 0, "gathering_ground", "gathering_ground", 220, 80, 1)
+	var npday := _promote_branch_prestige(next, 0)
+	_step_day(next, npday + 1)
+	_step_day(next, npday + 2)
+	var nbpage: Dictionary = next.get_building_cell_snapshot(0)
+	var base_out := int((nbpage.get("last_output", PackedInt64Array()) as PackedInt64Array)[0]) if (nbpage.get("last_output", PackedInt64Array()) as PackedInt64Array).size() > 0 else 0
+	var spec_caps: Array = Array(bpage.get("capacity_q16", []))
+	var base_caps: Array = Array(nbpage.get("capacity_q16", []))
+	var spec_cap := int(spec_caps[0]) if not spec_caps.is_empty() else 0
+	var base_cap := int(base_caps[0]) if not base_caps.is_empty() else 0
+	var spec_per_cap := float(spec_out) / float(spec_cap) if spec_cap > 0 else 0.0
+	var base_per_cap := float(base_out) / float(base_cap) if base_cap > 0 else 0.0
+	var spec_ratio := spec_per_cap / base_per_cap if base_per_cap > 0.0 else 0.0
+	_expect("specialized_industry tier I raises owned dominant sector output per capacity (~1.14x, not ~1.008x)",
+		base_per_cap > 0.0 and absf(spec_ratio - 1.14) < 0.02)
 
 
 func _test_multi_effect_founding_ui() -> void:

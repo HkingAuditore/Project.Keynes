@@ -98,7 +98,8 @@ static func prepare(opt_dict: Dictionary, make_button: Callable) -> Dictionary:
 			pct_badge.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
 			pct_badge.add_theme_font_size_override("font_size", 14)
 			pct_badge.add_theme_color_override("font_color",
-				UITokensScript.DOSSIER_VERDIGRIS if prob_pct >= 50 else UITokensScript.DOSSIER_UMBER)
+				UITokensScript.DOSSIER_OXBLOOD if bool(od.get("costly", false)) \
+				else (UITokensScript.DOSSIER_VERDIGRIS if prob_pct >= 50 else UITokensScript.DOSSIER_UMBER))
 			branch_row.add_child(pct_badge)
 
 			var branch_eff := UIControlParts.label()

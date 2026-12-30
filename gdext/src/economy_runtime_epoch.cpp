@@ -169,6 +169,11 @@ bool NativeEconomyRuntime::start_epoch(int64_t day_index, std::string &error) {
     refresh_cell_activity_tiers(day_index);
     _rolling_phase = cycle_phase(day_index, _market_cycle_start_day.get(),
                                  locked_market_cycle_days());
+    if (_pending_building_topology_rebuild) {
+        rebuild_building_role_storage();
+        refresh_building_modifier_factors();
+        _pending_building_topology_rebuild = false;
+    }
     _epoch_market_ids.clear();
     _epoch_settlement_cells.clear();
     _epoch_building_cells.clear();

@@ -16,15 +16,15 @@ static func locate(ui: GameUIManager, player: PlayerController, action: String, 
 	match action:
 		"era":
 			ui._on_era_indicator_pressed()
-		"treasury", "tax", "market", "industry", "strata":
+		"treasury", "tax", "industry", "strata":
 			ui.open_country_section("economy", action)
-			if action in ["market", "industry"] and cell >= 0:
+			if action == "industry" and cell >= 0:
 				var dossier := ui._country_panel._economy_dossier
 				dossier.set_scope(cell)
-				if action == "industry" and subject >= 0:
+				if subject >= 0:
 					dossier.focus_industry_building(subject)
-		"politics", "ideology", "districts", "military", "corps", "diplomacy", "technology":
-			var section: String = {"ideology": "politics", "districts": "politics", "corps": "military"}.get(action, action)
+		"politics", "ideology", "districts", "military", "corps", "diplomacy", "trade_country", "technology":
+			var section: String = {"ideology": "politics", "districts": "politics", "corps": "military", "trade_country": "diplomacy"}.get(action, action)
 			var reason: String = player.panel_access.lock_reason(section)
 			if not reason.is_empty():
 				return reason
@@ -33,11 +33,20 @@ static func locate(ui: GameUIManager, player: PlayerController, action: String, 
 				ui._country_panel._politics_workspace.select_tab(action)
 			if action == "corps":
 				ui._country_panel._military_workspace.select_chapter("corps")
+			if action == "trade_country":
+				var workspace = ui._country_panel._diplomacy_workspace
+				if workspace != null:
+					if subject > 0:
+						workspace.focus_country(subject)
+					workspace.select_tab("market")
 			if action == "technology" and subject >= 0:
 				ui._country_panel._technology_workspace._focus_technology.call_deferred(subject)
 		"progress":
 			ui._open_dispatch_progress()
-		"dispatch", "site", "population", "buildings", "geography", "families", "producer", "build_pick":
+		"dispatch", "site", "population", "market", "buildings", "geography", "families", "producer", "build_pick":
+			if action == "market" and cell < 0:
+				ui.open_country_section("economy", "market")
+				return ""
 			if cell < 0 or cell >= ui._map.cell_count():
 				return "地点已失效，请查看最新建议。"
 			var search := ""
@@ -53,6 +62,8 @@ static func locate(ui: GameUIManager, player: PlayerController, action: String, 
 			if action == "dispatch":
 				ui._open_colonization_target(-1, 0, cell)
 				return ""
+			if action in ["market", "population"] and ui._country_panel != null and ui._country_panel.is_panel_open():
+				ui.close_country_panel()
 			player.focus_cell(cell)
 			if action == "site":
 				ui._open_colonization_target(cell)
@@ -62,12 +73,14 @@ static func locate(ui: GameUIManager, player: PlayerController, action: String, 
 				player.select_cell(ui._map.cell_at(cell))
 			if panel._cell_index != cell:
 				return "请先结束当前地图操作。"
+			if action in ["market", "population"]:
+				panel.close_detail(false)
 			var can_build := bool(player.panel_access.council.frame.get("can_build_civil", true))
 			if not can_build and action in ["producer", "build_pick"]:
 				panel.select_economy_segment("buildings")
 			elif action == "producer" or (action == "build_pick" and not search.is_empty()):
 				panel.open_construction_for_building("", search)
-			elif action in ["population", "buildings", "build_pick"]:
+			elif action in ["population", "market", "buildings", "build_pick"]:
 				panel.select_economy_segment("buildings" if action == "build_pick" else action)
 			else:
 				panel.select_tab(action)

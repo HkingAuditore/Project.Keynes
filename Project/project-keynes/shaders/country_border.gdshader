@@ -9,8 +9,11 @@ render_mode blend_mix, unshaded;
 uniform float ribbon_world_width = 13.6;
 // 当前期望的世界线宽，由 GDScript 每帧按 zoom 推送。
 uniform float border_world_width = 3.6;
+uniform float border_width_scale : hint_range(0.1, 1.5, 0.01) = 0.65;
+uniform float border_min_px : hint_range(0.5, 5.0, 0.1) = 2.3;
+uniform float border_max_px : hint_range(1.0, 12.0, 0.1) = 5.5;
 // 深色外套在总线宽里的占比（靠国界线一侧）。
-uniform float outline_ratio : hint_range(0.0, 0.9) = 0.46;
+uniform float outline_ratio : hint_range(0.0, 0.9) = 0.28;
 uniform vec4 outline_color : source_color = vec4(0.05, 0.028, 0.012, 1.0);
 uniform sampler2D frontier_grain : repeat_enable, filter_linear_mipmap;
 uniform vec2 frontier_pulse_center = vec2(-100000.0);
@@ -43,7 +46,7 @@ void fragment() {
 	float screen_radius = hex_size / pixel_world;
 	float far_view = 1.0 - smoothstep(16.0, 76.0, screen_radius);
 	float aa = pixel_world * 0.82;
-	float w = clamp(border_world_width * 0.43, 1.55 * pixel_world, 3.65 * pixel_world);
+	float w = clamp(border_world_width * border_width_scale, border_min_px * pixel_world, max(border_min_px, border_max_px) * pixel_world);
 	if (thematic_overlay) { w *= 0.72; }
 	float wash_width = min(ribbon_world_width * 0.78, w * 3.2);
 	float extent = max(wash_width, w + aa);

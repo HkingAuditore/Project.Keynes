@@ -497,6 +497,12 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
             error = "building_economic_plan_group_invalid";
             result.ok = false;
             result.error = error;
+            result.failed_active_cell = cell;
+            result.failed_cell = group.cell;
+            result.failed_group_index = group_index;
+            result.failed_type_id = group.type_id;
+            result.failed_owner_signature_id = group.owner_signature_id;
+            result.failed_count = group.count;
             publish_result();
             return false;
         }

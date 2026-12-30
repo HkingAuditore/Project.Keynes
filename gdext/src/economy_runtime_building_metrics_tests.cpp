@@ -794,6 +794,25 @@ bool EconomyTargetSelectorTests::run_prune_zero_group(
     rt.append_building_group(dead);
     rt._building_cell_offsets = {0, 1};
     rt._building_active_cells = {0};
+    // Verify BUILDING_PLAN rejects the stale zero-count row with full scene fields.
+    {
+        NativeEconomyRuntime::BuildingPlanResult bad_result;
+        std::string bad_error;
+        std::vector<int32_t> plan_cells = {0};
+        if (rt.prepare_building_economic_plan_body(0, 1, &plan_cells, bad_result, bad_error)) {
+            error = "building_plan_accepted_zero_group";
+            return false;
+        }
+        if (bad_error != "building_economic_plan_group_invalid" ||
+            bad_result.failed_active_cell != 0 ||
+            bad_result.failed_cell != 0 ||
+            bad_result.failed_group_index != 0 ||
+            bad_result.failed_type_id != 0 ||
+            bad_result.failed_count != 0) {
+            error = "building_plan_zero_group_diagnostics_mismatch";
+            return false;
+        }
+    }
     std::vector<int32_t> changed_cells;
     if (!rt.commit_ready_construction(changed_cells, true)) {
         error = "commit_ready_construction_zero_group_did_not_report_change";
@@ -802,6 +821,39 @@ bool EconomyTargetSelectorTests::run_prune_zero_group(
     if (rt.building_count() != 0) {
         error = "commit_ready_construction_left_unregistered_zero_group";
         return false;
+    }
+    // Verify sync_owned_columns_to_production() prunes zero-count groups when
+    // called outside an active epoch instead of leaving tombstones for the next
+    // BUILDING_PLAN.
+    {
+        NativeEconomyRuntime::BuildingGroup live;
+        live.cell = 0;
+        live.type_id = 0;
+        live.owner_signature_id = 0;
+        live.count = 1;
+        rt.append_building_group(live);
+        rt._building_cell_offsets = {0, 1};
+        rt._building_active_cells = {0};
+        rt._epoch_active = false;
+        rt._pending_building_topology_rebuild = false;
+        RuntimeEconomyOwnedState owned;
+        owned.population.funds = rt.population_store().funds;
+        owned.population.epoch_income = rt.population_store().epoch_income;
+        owned.population.epoch_expense = rt.population_store().epoch_expense;
+        owned.population.population = rt.population_store().population;
+        owned.population.owner_employed = rt.population_store().owner_employed;
+        owned.population.employee_employed = rt.population_store().employee_employed;
+        owned.market.stock = rt.market_store().stock;
+        owned.building.captured = true;
+        owned.buildings.group_units.assign(1, 0);
+        if (!rt.sync_owned_columns_to_production(owned, error)) {
+            return false;
+        }
+        if (rt.building_count() != 0 || rt._pending_building_topology_rebuild) {
+            error = "sync_owned_columns_left_zero_group_outside_epoch";
+            return false;
+        }
+        rt._epoch_active = true;
     }
     NativeEconomyRuntime::BuildingPlanResult plan_result;
     std::vector<int32_t> plan_cells = {0};

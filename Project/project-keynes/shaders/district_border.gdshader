@@ -8,6 +8,8 @@ render_mode blend_mix, unshaded;
 // 每格的样式低六位为行政区内部边，高两位为外国和有治所辖区。
 uniform float seam_world_width = 1.15;
 uniform float bevel_world_width = 3.8;
+uniform float seam_width_scale : hint_range(0.5, 2.5, 0.05) = 1.45;
+uniform float bevel_width_scale : hint_range(0.5, 2.0, 0.05) = 1.2;
 uniform float foreign_width_scale : hint_range(0.2, 1.0) = 0.65;
 uniform vec4 seam_color : source_color = vec4(0.16, 0.11, 0.07, 0.84);
 uniform vec4 foreign_seam_color : source_color = vec4(0.16, 0.15, 0.14, 0.26);
@@ -37,8 +39,8 @@ void fragment() {
 	float has_bevel = float((flags.y >> 7) & 1);
 	float has_seam = float((flags.y >> edge) & 1);
 	float w_scale = mix(1.0, foreign_width_scale, is_foreign);
-	float sw = max(seam_world_width * w_scale, 0.001);
-	float bw = max(bevel_world_width * w_scale, 0.001);
+	float sw = min(seam_world_width * seam_width_scale, hex_size * 0.12) * w_scale;
+	float bw = clamp(bevel_world_width * bevel_width_scale * w_scale, sw * 1.4, hex_size * 0.24 * w_scale);
 	float aa = pixel * 0.75;
 	if (d > (bw + aa) * 2.45) { discard; }
 	float dn = border_distance(d, world_pos, -normal, max(pixel, sw), warp);

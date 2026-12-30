@@ -61,7 +61,15 @@ bool NativeEconomyRuntime::build_family_split_offer(
     offer.source_family_handle = parent_handle;
     offer.milestone_population = _family_split_population_threshold.get();
     offer.created_day = _current_day.get();
+    static constexpr int32_t kFoundingMaxTraitsPerCard = 64; // Match persistence guard.
+    static constexpr int32_t kRetainKeepPercent[6] = {
+        70, 70, 78, 86, 93, 100
+    };
+    static constexpr int32_t kBreakReplacePercent[6] = {
+        50, 50, 40, 30, 20, 10
+    };
     std::vector<int32_t> used_effects;
+    std::vector<int32_t> used_traits;
     for (int32_t card = 0; card < FAMILY_FOUNDING_CARD_COUNT; ++card) {
         uint64_t identity = 1469598103934665603ULL;
         identity = trace_hash_mix(identity, static_cast<uint64_t>(_seed.get()));
@@ -85,10 +93,6 @@ bool NativeEconomyRuntime::build_family_split_offer(
         const bool replace_all =
             !retain_only && !bonus_weight &&
             (split_flags & FAMILY_FLAG_SPLIT_REPLACE) != 0;
-        const int32_t weight_num = bonus_weight
-            ? std::max<int32_t>(128, static_cast<int32_t>(
-                split_flags >> FAMILY_FLAG_SPLIT_WEIGHT_SHIFT))
-            : 128;
         int32_t parent_prestige = 0;
         std::vector<int32_t> parent_effect_ids;
         for (int32_t b = 0; b < static_cast<int32_t>(
@@ -98,6 +102,17 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 continue;
             parent_prestige = std::max(parent_prestige,
                 static_cast<int32_t>(family_influences().prestige_level[b]));
+        }
+        std::vector<int32_t> founding_effect_ids;
+        family_founding_effects_for(families_store().stable_id[parent],
+            founding_effect_ids);
+        for (int32_t eid : founding_effect_ids) {
+            if (eid >= 0 && eid < static_cast<int32_t>(_family_effect_source_kinds.size()) &&
+                _family_effect_source_kinds[static_cast<size_t>(eid)] == 1 &&
+                std::find(parent_effect_ids.begin(), parent_effect_ids.end(), eid) ==
+                    parent_effect_ids.end()) {
+                parent_effect_ids.push_back(eid);
+            }
         }
         for (const FamilyEffectBinding &binding : _family_effect_bindings) {
             int32_t b = -1;
@@ -138,9 +153,6 @@ bool NativeEconomyRuntime::build_family_split_offer(
         }
         const int32_t tier = std::clamp(parent_prestige, 0, 5);
         if (retain_only) {
-            static constexpr int32_t kRetainKeepPercent[6] = {
-                60, 60, 70, 80, 90, 100
-            };
             const int32_t keep_pct = kRetainKeepPercent[tier];
             const int32_t total = static_cast<int32_t>(parent_traits.size());
             const int32_t target_keep = keep_pct >= 100 ? total
@@ -167,9 +179,6 @@ bool NativeEconomyRuntime::build_family_split_offer(
                     roll.strength_q16, roll.core});
             }
         } else if (replace_all) {
-            static constexpr int32_t kBreakReplacePercent[6] = {
-                50, 50, 40, 30, 20, 10
-            };
             const int32_t replace_pct = kBreakReplacePercent[tier];
             const int32_t total = static_cast<int32_t>(parent_traits.size());
             int32_t to_replace = (total * replace_pct + 50) / 100;
@@ -224,14 +233,51 @@ bool NativeEconomyRuntime::build_family_split_offer(
             return (family_trait_technology_unlocked(trait_id, cell) &&
                 family_trait_origin_gates_allow(trait_id, cell));
         };
+        std::vector<int32_t> card_added_traits;
+        auto add_one_trait = [&](int32_t add_index) -> bool {
+            if (static_cast<int32_t>(child_traits.size()) >= kFoundingMaxTraitsPerCard)
+                return false;
+            std::vector<int32_t> candidates;
+            int64_t total_weight = 0;
+            for (int32_t attempt = 0; attempt < 2 && candidates.empty(); ++attempt) {
+                const bool avoid_used = attempt == 0;
+                total_weight = 0;
+                for (int32_t trait_id = 0; trait_id < static_cast<int32_t>(
+                        _family_trait_ids.size()); ++trait_id) {
+                    if (!legal_trait(trait_id)) continue;
+                    if (avoid_used && std::find(used_traits.begin(), used_traits.end(),
+                            trait_id) != used_traits.end())
+                        continue;
+                    candidates.push_back(trait_id);
+                    total_weight += std::max<int32_t>(1, _family_trait_weights[trait_id]);
+                }
+            }
+            if (candidates.empty() || total_weight <= 0) return false;
+            int64_t roll = static_cast<int64_t>(trace_hash_mix(identity,
+                0x4144440000ULL + static_cast<uint64_t>(add_index)) %
+                static_cast<uint64_t>(total_weight));
+            int32_t chosen = candidates.back();
+            for (int32_t trait_id : candidates) {
+                const int64_t weight = std::max<int32_t>(1,
+                    _family_trait_weights[trait_id]);
+                if (roll < weight) { chosen = trait_id; break; }
+                roll -= weight;
+            }
+            const int32_t lo = _family_trait_strength_min_q16[chosen];
+            const int32_t hi = _family_trait_strength_max_q16[chosen];
+            const int32_t step = _family_trait_strength_step_q16[chosen];
+            const int32_t steps = std::max(0, (hi - lo) / step);
+            const int32_t strength = lo + step * static_cast<int32_t>(
+                trace_hash_mix(identity, 0x535452454e475448ULL +
+                    static_cast<uint64_t>(add_index)) % static_cast<uint64_t>(steps + 1));
+            child_traits.push_back({uint64_t{0}, chosen, strength, 0});
+            card_added_traits.push_back(chosen);
+            return true;
+        };
         int32_t additions = 0;
-        if (retain_only) {
+        if (retain_only || bonus_weight) {
+            // absorb_all allocates trait/effect slots together below.
             additions = 0;
-        } else if (bonus_weight) {
-            static constexpr int32_t kAbsorbExtraTraits[6] = {
-                1, 1, 1, 2, 3, 4
-            };
-            additions = kAbsorbExtraTraits[tier];
         } else if (replace_all) {
             static constexpr int32_t kBreakExtraTraits[6] = {
                 0, 0, 1, 1, 2, 3
@@ -245,38 +291,7 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 trace_hash_mix(identity, 0x414444434f554e54ULL) % 2ULL);
         }
         for (int32_t add = 0; add < additions; ++add) {
-            std::vector<int32_t> candidates;
-            int64_t total_weight = 0;
-            for (int32_t trait_id = 0; trait_id < static_cast<int32_t>(
-                    _family_trait_ids.size()); ++trait_id) {
-                if (!legal_trait(trait_id)) continue;
-                candidates.push_back(trait_id);
-                int64_t weight = std::max<int32_t>(1, _family_trait_weights[trait_id]);
-                if (bonus_weight)
-                    weight = std::max<int64_t>(1, weight * weight_num / 128);
-                total_weight += weight;
-            }
-            if (candidates.empty() || total_weight <= 0) break;
-            int64_t roll = static_cast<int64_t>(trace_hash_mix(identity,
-                0x4144440000ULL + static_cast<uint64_t>(add)) %
-                static_cast<uint64_t>(total_weight));
-            int32_t chosen = candidates.back();
-            for (int32_t trait_id : candidates) {
-                int64_t weight = std::max<int32_t>(1,
-                    _family_trait_weights[trait_id]);
-                if (bonus_weight)
-                    weight = std::max<int64_t>(1, weight * weight_num / 128);
-                if (roll < weight) { chosen = trait_id; break; }
-                roll -= weight;
-            }
-            const int32_t lo = _family_trait_strength_min_q16[chosen];
-            const int32_t hi = _family_trait_strength_max_q16[chosen];
-            const int32_t step = _family_trait_strength_step_q16[chosen];
-            const int32_t steps = std::max(0, (hi - lo) / step);
-            const int32_t strength = lo + step * static_cast<int32_t>(
-                trace_hash_mix(identity, 0x535452454e475448ULL +
-                    static_cast<uint64_t>(add)) % static_cast<uint64_t>(steps + 1));
-            child_traits.push_back({uint64_t{0}, chosen, strength, 0});
+            if (!add_one_trait(add)) break;
         }
 
         FamilyFoundingCandidate candidate;
@@ -284,20 +299,28 @@ bool NativeEconomyRuntime::build_family_split_offer(
         candidate.surname_id = families_store().surname_id[parent];
         candidate.culture_group_id = families_store().culture_group_id[parent];
         candidate.founders = people;
-        for (const auto &roll : child_traits) {
-            candidate.trait_ids.push_back(roll.trait_id);
-            candidate.trait_strength_q16.push_back(roll.strength_q16);
-        }
+        auto add_one_effect = [&](uint64_t salt) -> bool {
+            if (static_cast<int32_t>(candidate.effect_ids.size()) >=
+                    FAMILY_MAX_EFFECTS_PER_FAMILY)
+                return false;
+            std::vector<int32_t> blocked = candidate.effect_ids;
+            std::sort(blocked.begin(), blocked.end());
+            int32_t added = roll_single_random_pool_family_effect(
+                trace_hash_mix(identity, salt), cell, blocked, used_effects);
+            if (added < 0 && !used_effects.empty())
+                added = roll_single_random_pool_family_effect(
+                    trace_hash_mix(identity, salt), cell, blocked, {});
+            if (added < 0) return false;
+            candidate.effect_ids.push_back(added);
+            return true;
+        };
         // Freeze a complete proposal; the UI never rolls traits or effects.
         if (retain_only) {
-            static constexpr uint64_t kRetainKeepPercent[6] = {
-                60, 60, 70, 80, 90, 100
-            };
             for (size_t idx = 0; idx < parent_effect_ids.size() &&
                  static_cast<int32_t>(candidate.effect_ids.size()) <
                      FAMILY_MAX_EFFECTS_PER_FAMILY; ++idx) {
                 if (trace_hash_mix(identity, 0x4b454550454646ULL + idx) % 100ULL <
-                        kRetainKeepPercent[tier]) {
+                        static_cast<uint64_t>(kRetainKeepPercent[tier])) {
                     candidate.effect_ids.push_back(parent_effect_ids[idx]);
                 }
             }
@@ -307,31 +330,41 @@ bool NativeEconomyRuntime::build_family_split_offer(
                         FAMILY_MAX_EFFECTS_PER_FAMILY)
                     candidate.effect_ids.push_back(peid);
             }
-            if ((tier >= 2 || candidate.effect_ids.empty()) &&
-                static_cast<int32_t>(candidate.effect_ids.size()) <
-                    FAMILY_MAX_EFFECTS_PER_FAMILY) {
-                std::vector<int32_t> blocked = candidate.effect_ids;
-                std::sort(blocked.begin(), blocked.end());
-                int32_t added = roll_single_random_pool_family_effect(
-                    trace_hash_mix(identity, 0x4142534f52424546ULL),
-                    cell, blocked, used_effects);
-                if (added < 0 && !used_effects.empty())
-                    added = roll_single_random_pool_family_effect(
-                        trace_hash_mix(identity, 0x4142534f52424546ULL),
-                        cell, blocked, {});
-                if (added >= 0) candidate.effect_ids.push_back(added);
+            // Match absorb_all copy per prestige tier:
+            // I (0/1): 1 new trait or effect;
+            // II (2): 1 new trait and 1 new effect;
+            // III/IV/V (3/4/5): 2/3/4 new items (trait or effect each).
+            if (tier == 2) {
+                add_one_trait(0);
+                add_one_effect(0x4142534f52424546ULL);
+            } else {
+                const int32_t total_new = tier <= 1 ? 1 : (tier - 1);
+                int32_t trait_added_index = 0;
+                for (int32_t slot = 0; slot < total_new; ++slot) {
+                    const uint64_t effect_salt =
+                        0x4142534f52424546ULL + static_cast<uint64_t>(slot);
+                    const bool prefer_effect =
+                        (trace_hash_mix(identity, 0x4142534f52424b49ULL +
+                            static_cast<uint64_t>(slot)) % 2ULL) != 0;
+                    if (prefer_effect) {
+                        if (!add_one_effect(effect_salt)) {
+                            if (!add_one_trait(trait_added_index++)) break;
+                        }
+                    } else {
+                        if (!add_one_trait(trait_added_index++)) {
+                            if (!add_one_effect(effect_salt)) break;
+                        }
+                    }
+                }
             }
         } else if (replace_all && !parent_effect_ids.empty()) {
-            static constexpr uint64_t kBreakReplacePercent[6] = {
-                50, 50, 40, 30, 20, 10
-            };
             for (size_t idx = 0; idx < parent_effect_ids.size() &&
                  static_cast<int32_t>(candidate.effect_ids.size()) <
                      FAMILY_MAX_EFFECTS_PER_FAMILY; ++idx) {
                 const int32_t peid = parent_effect_ids[idx];
                 const bool do_replace =
                     trace_hash_mix(identity, 0x42524b454646ULL + idx) % 100ULL <
-                        kBreakReplacePercent[tier];
+                        static_cast<uint64_t>(kBreakReplacePercent[tier]);
                 if (!do_replace) {
                     candidate.effect_ids.push_back(peid);
                     continue;
@@ -354,10 +387,16 @@ bool NativeEconomyRuntime::build_family_split_offer(
                 static_cast<uint64_t>(child_stable), cell, false, {},
                 used_effects, candidate.effect_ids);
         }
+        for (const auto &roll : child_traits) {
+            candidate.trait_ids.push_back(roll.trait_id);
+            candidate.trait_strength_q16.push_back(roll.strength_q16);
+        }
         // Match the canonical effect order persisted by set_family_founding_effects.
         std::sort(candidate.effect_ids.begin(), candidate.effect_ids.end());
         candidate.effect_id = candidate.effect_ids.empty()
             ? -1 : candidate.effect_ids[0];
+        for (int32_t tid : card_added_traits)
+            used_traits.push_back(tid);
         for (int32_t eid : candidate.effect_ids)
             used_effects.push_back(eid);
         for (int32_t p = _family_owned_offsets[parent]; p < _family_owned_offsets[parent + 1]; ++p) {

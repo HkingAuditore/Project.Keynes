@@ -441,6 +441,21 @@ bool NativeEconomyRuntime::compile_catalog(const Dictionary &catalog, std::strin
             _building_required_technology_tags, _building_type_ids.size(),
             _building_all_technology_offsets, _building_all_required_technologies,
             "building_required_technology_catalog_invalid")) return false;
+    _resource_discovery_offsets.clear();
+    _resource_discovery_technologies.clear();
+    if (catalog.has("building_resource_technology_tag_offsets") &&
+            catalog.has("building_resource_technology_tags")) {
+        const std::vector<int32_t> res_tag_offsets =
+            packed_i32(catalog, "building_resource_technology_tag_offsets");
+        const std::vector<std::string> res_tags =
+            packed_strings(catalog, "building_resource_technology_tags");
+        if (!res_tag_offsets.empty()) {
+            if (!compile_technology_tags(res_tag_offsets, res_tags,
+                    _resource_ids.size(), _resource_discovery_offsets,
+                    _resource_discovery_technologies,
+                    "resource_discovery_technology_catalog_invalid")) return false;
+        }
+    }
     _building_technology_practice_masks.assign(_building_type_ids.size(), 0);
     auto type_has_technology = [&](size_t type, const char *wanted) {
         const auto wanted_it = std::find(_technology_ids.begin(), _technology_ids.end(), wanted);

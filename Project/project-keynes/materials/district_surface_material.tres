@@ -1,0 +1,24 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://b1vsl21t7nbm8"]
+
+[ext_resource type="Shader" uid="uid://bie87qfi0wvsx" path="res://shaders/district_surface.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/hex_size = 22.0
+shader_parameter/warp_scale = 0.0
+shader_parameter/warp_tiled = false
+shader_parameter/visual_domain_origin = Vector2(0, 0)
+shader_parameter/visual_domain_size = Vector2(1, 1)
+shader_parameter/visual_grid_size = Vector2(1, 1)
+shader_parameter/visual_interior_size = Vector2(1, 1)
+shader_parameter/visual_layer_size = Vector2(1, 1)
+shader_parameter/visual_logical_resolution = Vector2(1, 1)
+shader_parameter/visual_gutter_px = 2.0
+shader_parameter/district_rim_scale = 2.2500000260771
+shader_parameter/opacity = 1.0
+shader_parameter/fill_alpha = 0.15
+shader_parameter/shadow = false

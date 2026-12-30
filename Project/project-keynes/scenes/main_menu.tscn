@@ -48,6 +48,8 @@ shader_parameter/is_primary = 0.0
 shader_parameter/hover_amount = 0.0
 shader_parameter/press_amount = 0.0
 
+[sub_resource type="StyleBoxEmpty" id="ModeCardEmpty"]
+
 [node name="MainMenu" type="Control" unique_id=803862313]
 layout_mode = 3
 anchors_preset = 15
@@ -323,123 +325,160 @@ text = "选择开局方式"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 18
+theme_override_constants/separation = 32
 
-[node name="ModeDawnCard" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
+[node name="ChooseDawnButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 250)
+custom_minimum_size = Vector2(0, 196)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
+tooltip_text = "进入新手教学"
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("ModeCardEmpty")
+theme_override_styles/hover = SubResource("ModeCardEmpty")
+theme_override_styles/pressed = SubResource("ModeCardEmpty")
+theme_override_styles/hover_pressed = SubResource("ModeCardEmpty")
+theme_override_styles/disabled = SubResource("ModeCardEmpty")
+theme_override_styles/focus = SubResource("ModeCardEmpty")
+
+[node name="CardSurface" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme_type_variation = &"PKArchivePanel"
 
-[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard"]
-layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 16
+[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 24
 
-[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin"]
+[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox/KickerRow"]
+[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox/KickerRow"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKDossierKicker"
 text = "推荐新玩家"
 
-[node name="ModeDawnStatus" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox/KickerRow"]
+[node name="ModeDawnStatus" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox/KickerRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
 theme_type_variation = &"PKDossierCaption"
 horizontal_alignment = 2
 text = "未开始"
 
-[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKArchiveTitle"
 theme_override_font_sizes/font_size = 22
 text = "新手教学"
 
-[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 
-[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseDawnButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKDossierBody"
 autowrap_mode = 2
 text = "《氏族的黎明》河谷教学，支持分章练习。"
 
-[node name="Spacer" type="Control" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ChooseDawnButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+[node name="ChooseCustomButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-theme_type_variation = &"PKSealPrimaryButton"
-text = "进入教学"
-
-[node name="ModeCustomCard" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 250)
+custom_minimum_size = Vector2(0, 196)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
+tooltip_text = "开始配置自定义世界"
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("ModeCardEmpty")
+theme_override_styles/hover = SubResource("ModeCardEmpty")
+theme_override_styles/pressed = SubResource("ModeCardEmpty")
+theme_override_styles/hover_pressed = SubResource("ModeCardEmpty")
+theme_override_styles/disabled = SubResource("ModeCardEmpty")
+theme_override_styles/focus = SubResource("ModeCardEmpty")
+
+[node name="CardSurface" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme_type_variation = &"PKArchivePanel"
 
-[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard"]
-layout_mode = 2
-theme_override_constants/margin_left = 18
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_right = 18
-theme_override_constants/margin_bottom = 16
+[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 24
 
-[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin"]
+[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox/KickerRow"]
+[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin/VBox/KickerRow"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKDossierKicker"
 text = "自由沙盒"
 
-[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKArchiveTitle"
 theme_override_font_sizes/font_size = 22
 text = "自定义世界"
 
-[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 
-[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ChooseCustomButton/Margin/VBox"]
 layout_mode = 2
+mouse_filter = 2
 theme_type_variation = &"PKDossierBody"
 autowrap_mode = 2
 text = "自由配置地图、难度与邻国。"
-
-[node name="Spacer" type="Control" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
-layout_mode = 2
-size_flags_vertical = 3
-
-[node name="ChooseCustomButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
-layout_mode = 2
-theme_type_variation = &"PKSealPrimaryButton"
-text = "开始配置"
 
 [node name="ModeActions" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column"]
 custom_minimum_size = Vector2(0, 44)

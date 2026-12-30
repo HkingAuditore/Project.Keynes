@@ -275,11 +275,7 @@ bool EffectRuntime::resolve_family_effect_group(
                 member.program_id < static_cast<int32_t>(_definitions.size()) &&
                 _definitions[static_cast<size_t>(member.program_id)].key ==
                     "family.effect.century_shop") {
-                static constexpr int32_t kCenturyShopMaxStacks[6] = {
-                    2, 2, 3, 4, 5, 6
-                };
-                const int32_t tier_cap =
-                    kCenturyShopMaxStacks[std::clamp(member.level, 0, 5)];
+                const int32_t tier_cap = std::max(1, member.max_stacks);
                 const int32_t elapsed_decades = _current_day > 0
                     ? std::max<int32_t>(1,
                         static_cast<int32_t>(_current_day / 3650))

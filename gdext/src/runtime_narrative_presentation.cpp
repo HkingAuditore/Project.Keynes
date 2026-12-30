@@ -88,6 +88,18 @@ String narrative_percent(double fraction) {
     return String::num_int64(std::lround(fraction * 100.0));
 }
 
+String format_cost_bp(int32_t bp) {
+    if (bp <= 0) return text("0%");
+    const int32_t whole = bp / 100;
+    const int32_t frac = bp % 100;
+    if (frac == 0) return String::num_int64(whole) + text("%");
+    if (frac % 10 == 0) {
+        return String::num_int64(whole) + text(".") + String::num_int64(frac / 10) + text("%");
+    }
+    return String::num_int64(whole) + text(".") +
+        (frac < 10 ? text("0") : String()) + String::num_int64(frac) + text("%");
+}
+
 String narrative_format(const String &raw, const Dictionary &ctx) {
     const double temp = ctx.get("temperature", 15.0);
     auto family = String(ctx.get("primary_family_name", "")).strip_edges();
@@ -324,6 +336,9 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
         option["index"] = i;
         option["option_id"] = source.get("option_id", "");
         option["text"] = narrative_format(source.get("text", ""), ctx);
+        const Array meta_costs = meta.get("cost_bps", Array());
+        const int32_t option_cost_bp = rebellion && i < meta_costs.size() ? int32_t(meta_costs[i]) : 0;
+        const String cost_text = format_cost_bp(option_cost_bp);
         if (rebellion) {
             if (i == 3 || (int32_t(meta.get("stage", 0)) == 4 && i == 2))
                 option["tooltip_hint"] = source.get("tooltip_hint", "");
@@ -332,7 +347,8 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
                 // published tariff and chance are substituted here.
                 const auto probability = narrative_percent(probabilities[0] / 65536.0);
                 option["tooltip_hint"] = String(source.get("tooltip_hint", ""))
-                    .replace("{unrest_chance}", probability);
+                    .replace("{unrest_chance}", probability)
+                    .replace("{unrest_cost}", cost_text);
             }
         } else {
             option["tooltip_hint"] = narrative_format(source.get("tooltip_hint", ""), ctx);
@@ -344,11 +360,24 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
             const Dictionary authored = outcomes[j];
             const int32_t probability = j < probabilities.size() ? probabilities[j] : 65536;
             const Array effects = authored.get("effects", Array());
-            const Array descriptions = authored.get("effect_descriptions", Array());
+            const Array raw_descriptions = authored.get("effect_descriptions", Array());
+            Array descriptions;
+            if (rebellion && !raw_descriptions.is_empty()) {
+                for (int64_t k = 0; k < raw_descriptions.size(); ++k) {
+                    const String line = String(raw_descriptions[k]).replace("{unrest_cost}", cost_text);
+                    descriptions.push_back(line);
+                }
+            } else {
+                descriptions = raw_descriptions;
+            }
             Array lines;
-            for (int64_t k = 0; k < effects.size(); ++k)
-                lines.push_back(label(k < descriptions.size() ? String(descriptions[k]) :
-                    String(Dictionary(effects[k]).get("custom_label", "")), ctx));
+            const int64_t line_count = std::max<int64_t>(effects.size(), descriptions.size());
+            for (int64_t k = 0; k < line_count; ++k) {
+                const String raw_line = k < descriptions.size() ? String(descriptions[k]) :
+                    String(Dictionary(effects[k]).get("custom_label", ""));
+                const String rendered = label(raw_line, ctx);
+                if (!rendered.is_empty()) lines.push_back(rendered);
+            }
             PackedStringArray packed_lines;
             for (int64_t k = 0; k < lines.size(); ++k) packed_lines.push_back(lines[k]);
             Dictionary path;
@@ -356,6 +385,7 @@ bool RuntimeNarrative::enqueue(const NarrativeDefinition &def, const NarrativeDa
             path["probability_percent"] = int32_t(std::lround(probability * 100.0 / 65536.0));
             path["outcome_title"] = narrative_format(authored.get("outcome_title", ""), ctx);
             path["outcome_narrative"] = narrative_format(authored.get("outcome_narrative", ""), ctx);
+            path["costly"] = bool(authored.get("costly", false));
             path["effect_summaries"] = packed_lines;
             path["effects"] = effects;
             path["effect_descriptions"] = descriptions;
@@ -579,9 +609,10 @@ Dictionary RuntimeNarrative::begin_choice(const NarrativeDay &input, const Dicti
         const Array costs = meta.get("cost_bps", Array());
         const int32_t action = option < actions.size() ? int32_t(actions[option]) : -1;
         const int32_t bp = option < costs.size() ? int32_t(costs[option]) : 0;
-        const int64_t amount = input.country.treasury_cash * bp / 10000;
+        const int64_t amount = (bp > 0 && input.country.treasury_cash > 0)
+            ? input.country.treasury_cash * bp / 10000 : 0;
         const int64_t cohort = _choice_context.get("primary_cohort_handle", 0);
-        if ((action == 0 || action == 1) && amount > 0 && cohort != 0) {
+        if (rolled == 0 && (action == 0 || action == 1) && amount > 0 && cohort != 0) {
             Dictionary concession;
             concession["cohort"] = cohort;
             concession["amount"] = amount;

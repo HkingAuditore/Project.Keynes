@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS := {
 	"ambience_volume": 0.7,
 	"autosave_enabled": true,
 	"autosave_frequency": "year",
+	"advisor_enabled": true,
 	"event_pause_mask": 255,
 }
 const AUTOSAVE_LABELS := ["关闭", "每季", "每年", "每 2 年", "每 5 年", "每 10 年"]
@@ -58,6 +59,7 @@ var _signals_bound := false
 @onready var _ambience_volume: HSlider = %AmbienceVolume
 @onready var _autosave_frequency: OptionButton = %AutosaveFrequency
 @onready var _event_pause = %EventPauseOptions
+@onready var _advisor_enabled: CheckBox = %AdvisorEnabled
 @onready var _ai_settings_button: Button = %AiSettingsButton
 
 
@@ -160,6 +162,8 @@ func configure(current: Dictionary, touch_profile: bool, initial_event_mask: int
 		_ambience_volume_value_label.text = "%d%%" % int(round(ambience_vol * 100.0))
 	if _reduce_motion != null:
 		_reduce_motion.button_pressed = bool(merged.get("reduce_motion", false))
+	if _advisor_enabled != null:
+		_advisor_enabled.button_pressed = bool(merged.get("advisor_enabled", true))
 	var autosave_selected := "off" if not bool(merged.get("autosave_enabled", true)) \
 		else String(merged.get("autosave_frequency", "year"))
 	if autosave_selected not in AUTOSAVE_VALUES:
@@ -204,6 +208,8 @@ func build_payload() -> Dictionary:
 		payload["ambience_volume"] = _ambience_volume.value
 	if _reduce_motion != null:
 		payload["reduce_motion"] = _reduce_motion.button_pressed
+	if _advisor_enabled != null:
+		payload["advisor_enabled"] = _advisor_enabled.button_pressed
 	if _autosave_frequency != null and _autosave_frequency.selected >= 0:
 		var autosave_value := String(_autosave_frequency.get_selected_metadata())
 		if autosave_value == "off":

@@ -270,6 +270,12 @@
     struct BuildingPlanResult {
         bool ok = true;
         std::string error;
+        int32_t failed_active_cell = -1;
+        int32_t failed_cell = -1;
+        int32_t failed_group_index = -1;
+        int32_t failed_type_id = -1;
+        int32_t failed_owner_signature_id = -1;
+        int64_t failed_count = 0;
         int64_t saturation_count = 0;
         int64_t merchant_credit_budget = 0;
         int64_t merchant_credit_committed = 0;

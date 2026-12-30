@@ -18,7 +18,7 @@ struct NarrativeDay {
     std::function<uint64_t(int32_t)> owner;
     std::function<int32_t(uint64_t)> territory_count;
     std::function<bool(int32_t, std::vector<NarrativeUnrestRow> &)> unrest_rows;
-    std::function<NarrativeUnrestOdds(int32_t, int32_t, int32_t)> unrest_odds;
+    std::function<NarrativeUnrestOdds(int32_t, int32_t, int32_t, int64_t)> unrest_odds;
     const std::vector<std::string> &professions;
 };
 

@@ -45,6 +45,7 @@ const DEFAULTS := {
 	"ambience_volume": 0.7,
 	"autosave_enabled": true,
 	"autosave_frequency": "year",
+	"advisor_enabled": true,
 	"ai_narrative_enabled": false,
 	"event_pause_mask": 255,
 	"ai_llm_base_url": "https://api.deepseek.com/v1/chat/completions",
@@ -315,6 +316,7 @@ func _validate() -> void:
 	_settings.autosave_frequency = normalize_autosave_frequency(
 		_settings.get("autosave_frequency", DEFAULTS.autosave_frequency))
 	_settings.reduce_motion = bool(_settings.reduce_motion)
+	_settings.advisor_enabled = bool(_settings.get("advisor_enabled", DEFAULTS.advisor_enabled))
 	_settings.event_pause_mask = clampi(int(_settings.event_pause_mask), 0, 65535)
 	_settings.ai_narrative_enabled = bool(_settings.get("ai_narrative_enabled", DEFAULTS.ai_narrative_enabled))
 	var llm_url := String(_settings.get("ai_llm_base_url", DEFAULTS.ai_llm_base_url)).strip_edges()

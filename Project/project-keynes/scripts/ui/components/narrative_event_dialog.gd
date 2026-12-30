@@ -698,13 +698,14 @@ func show_outcome(resolution: Dictionary) -> void:
 	var summaries: PackedStringArray = PackedStringArray(
 		resolution.get("applied_summaries", record.get("applied_effects_summary", []))
 	)
+	var outcome_color := UITokensScript.DOSSIER_OXBLOOD if bool(outcome.get("costly", false)) else UITokensScript.DOSSIER_VERDIGRIS
 	for line in summaries:
 		var chip := UIControlParts.label()
 		chip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		chip.text = String(line)
 		chip.add_theme_font_override("font", UITokensScript.dossier_font("sans_strong"))
 		chip.add_theme_font_size_override("font_size", 14)
-		chip.add_theme_color_override("font_color", UITokensScript.DOSSIER_VERDIGRIS)
+		chip.add_theme_color_override("font_color", outcome_color)
 		_outcome_effects_vbox.add_child(chip)
 
 	var crisis_results: Array = record.get("crisis_results", [])

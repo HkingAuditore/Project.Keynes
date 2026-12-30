@@ -267,6 +267,14 @@ unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("3_event_pause")
 
+[node name="AdvisorSeparator" type="HSeparator" parent="AudioCard/AudioCol"]
+layout_mode = 2
+
+[node name="AdvisorEnabled" type="CheckBox" parent="AudioCard/AudioCol"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "显示顾问提示"
+
 [node name="AiSeparator" type="HSeparator" parent="AudioCard/AudioCol"]
 layout_mode = 2
 

@@ -585,7 +585,15 @@ const DOCS: Dictionary = {
 	&"normal_enabled": "启用森林冠层立体法线光照",
 	&"shadow_enabled": "启用森林冠层投射阴影",
 
-	# Country Borders
+	# Country and district borders
+	&"border_width_scale": "国界宽度系数（应用像素上下限前）",
+	&"border_min_px": "国界单侧最小宽度（像素）",
+	&"border_max_px": "国界单侧最大宽度（像素，不低于最小宽度）",
+	&"outline_ratio": "国界深色描边占比",
+	&"seam_width_scale": "行政区划地图分界墨线宽度倍率",
+	&"bevel_width_scale": "行政区划地图水彩收边宽度倍率",
+	&"foreign_width_scale": "外国行政区相对线宽",
+	&"district_rim_scale": "行政区悬停和规划轮廓宽度倍率",
 	&"border_world_width": "国界线基础宽度",
 	&"border_screen_width": "国界线屏幕像素宽度",
 	&"frontier_grain": "国界线纸面颗粒质感",

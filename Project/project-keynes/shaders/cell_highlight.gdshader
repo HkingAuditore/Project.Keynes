@@ -36,7 +36,7 @@ void fragment() {
 	d = border_distance(d, source, quadrant * normal, pixel_world * 1.5, warp);
 	float aa = pixel_world * 0.75;
 	float half_width = clamp(line_width * 0.42, aa, 1.25 * pixel_world);
-	if (hovering) { half_width = 0.62 * pixel_world; }
+	if (hovering) { half_width = 1.86 * pixel_world; }
 	float ink = 1.0 - smoothstep(half_width, half_width + (hovering ? 0.5 : 1.3) * pixel_world + aa, abs(d));
 	float gold = 1.0 - smoothstep(half_width - aa, half_width + aa, abs(d));
 	float glint = 1.0 - smoothstep(0.0, 0.65 * pixel_world + aa, abs(d));

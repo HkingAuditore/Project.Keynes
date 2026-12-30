@@ -465,9 +465,22 @@ bool NativeEconomyRuntime::sync_owned_columns_to_production(
         families_store().flags = owned.families.family_flags;
     if (owned.building.captured &&
         owned.buildings.group_units.size() == building_count()) {
-        for (size_t i = 0; i < building_count(); ++i)
-            buildings_store().group_units.write_scalar(i, owned.buildings.group_units[i]);
+        bool has_empty_group = false;
+        for (size_t i = 0; i < building_count(); ++i) {
+            const int64_t units = owned.buildings.group_units[i];
+            buildings_store().group_units.write_scalar(i, units);
+            if (units <= 0) has_empty_group = true;
+        }
         _building_handle_index_clean = false;
+        if (has_empty_group) {
+            if (_epoch_active) {
+                _pending_building_topology_rebuild = true;
+            } else {
+                rebuild_building_role_storage();
+                refresh_building_modifier_factors();
+                _pending_building_topology_rebuild = false;
+            }
+        }
     }
     return true;
 }

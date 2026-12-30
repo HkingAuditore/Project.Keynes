@@ -21,7 +21,7 @@ const Cells = preload("res://scripts/rendering/border_cells.gd")
 const RIBBON_WIDTH_RATIO: float = 0.55
 
 
-# 内部省界单侧屏幕半宽（双侧合计约 2.3px @ zoom=1，随缩放轻微增长并夹限），
+# 内部省界单侧屏幕半宽（材质倍率前双侧合计约 2.3px @ zoom=1，随缩放轻微增长并夹限），
 # 始终比外圈国界（CountryBorderLayer）更细、更克制。
 const SEAM_SCREEN_HALF_WIDTH: float = 1.15
 const SEAM_WIDTH_ZOOM_EXP: float = 0.20
@@ -202,8 +202,7 @@ func _ensure_nodes() -> void:
 
 	var sh := load(SHADER_PATH) as Shader
 	if sh != null:
-		_shader_mat = ShaderMaterial.new()
-		_shader_mat.shader = sh
+		_shader_mat = MaterialSyncHub.create_runtime_material(&"district_border", sh, SHADER_PATH)
 		_border_mesh_inst.material = _shader_mat
 	else:
 		push_warning("DataOverlayDistrictBorders: failed to load shader '%s'" % SHADER_PATH)

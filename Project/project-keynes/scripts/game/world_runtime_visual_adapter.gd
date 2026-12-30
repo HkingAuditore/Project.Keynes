@@ -53,6 +53,11 @@ func _bind_renderer_and_camera(host, safe_area: Rect2) -> void:
 			host._world_data.enum_atlas_tex,
 			host._world_data.lut_dims
 		)
+		host._map_overlay_layer.configure_cell_field(
+			host._current_map,
+			host._world_data,
+			host.hex_size
+		)
 	if host._renderer.has_method("set_map_baker") and host._generator != null and "_baker" in host._generator:
 		host._loading_visual_step("_renderer.set_map_baker(_generator._baker)")
 		host._renderer.set_map_baker(host._generator._baker)

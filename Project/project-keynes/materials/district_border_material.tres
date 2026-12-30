@@ -1,0 +1,29 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dvfl6435d4xhm"]
+
+[ext_resource type="Shader" uid="uid://unm7hul5j63k" path="res://shaders/district_border.gdshader" id="1_shader"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/hex_size = 22.0
+shader_parameter/warp_scale = 0.0
+shader_parameter/warp_tiled = false
+shader_parameter/visual_domain_origin = Vector2(0, 0)
+shader_parameter/visual_domain_size = Vector2(1, 1)
+shader_parameter/visual_grid_size = Vector2(1, 1)
+shader_parameter/visual_interior_size = Vector2(1, 1)
+shader_parameter/visual_layer_size = Vector2(1, 1)
+shader_parameter/visual_logical_resolution = Vector2(1, 1)
+shader_parameter/visual_gutter_px = 2.0
+shader_parameter/seam_world_width = 1.15
+shader_parameter/bevel_world_width = 3.8
+shader_parameter/seam_width_scale = 2.2500000260771
+shader_parameter/bevel_width_scale = 1.80000001937156
+shader_parameter/foreign_width_scale = 0.65
+shader_parameter/seam_color = Color(0.16, 0.11, 0.07, 0.84)
+shader_parameter/foreign_seam_color = Color(0.16, 0.15, 0.14, 0.26)
+shader_parameter/bevel_alpha = 0.34
+shader_parameter/foreign_bevel_alpha = 0.1

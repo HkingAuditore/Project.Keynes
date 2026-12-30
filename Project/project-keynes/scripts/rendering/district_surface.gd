@@ -2,14 +2,14 @@ extends Node2D
 
 # VERTEX 始终是抬升前的世界坐标，只有绘制矩阵跟随动画，扭曲场不随动画滑动。
 const Cells = preload("res://scripts/rendering/border_cells.gd")
-var mat := ShaderMaterial.new()
+var mat: ShaderMaterial
 var mesh: ArrayMesh
 var offsets := PackedFloat32Array()
 var transform_local := Transform2D.IDENTITY
 
 
 func _init() -> void:
-	mat.shader = preload("res://shaders/district_surface.gdshader")
+	mat = MaterialSyncHub.create_runtime_material(&"district_surface", preload("res://shaders/district_surface.gdshader"))
 	material = mat
 	show_behind_parent = true
 

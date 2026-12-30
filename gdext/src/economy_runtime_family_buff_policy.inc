@@ -129,7 +129,7 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 (magnitude > Q16_ONE &&
                  metrics[FAMILY_METRIC_FAMILY_CASH_PER_CAPITA_VS_CELL_Q16] > Q16_ONE)) {
                 static constexpr int32_t kWealthyInvestFactorQ16[6] = {
-                    68813, 68813, 72090, 75366, 78643, 85197
+                    75366, 75366, 83886, 93061, 103547, 114688
                 };
                 static constexpr int32_t kWealthyBirthFactorQ16[6] = {
                     63570, 63570, 62259, 60948, 59638, 57672
@@ -153,7 +153,7 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 58982, 58982, 52429, 45875, 39322, 32768
             };
             static constexpr int32_t kBullyInvestFactorQ16[6] = {
-                78643, 78643, 91750, 104858, 117965, 131072
+                91750, 91750, 101581, 111411, 121242, 131072
             };
             mix_family_factor(_family_purchase_factor_q16[
                 static_cast<size_t>(family)], kBullyPayFactorQ16[prestige]);
@@ -207,7 +207,7 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
             if (share >= kOneIndustryShareFloorQ16 && sector >= 0 && sector < 5 &&
                 _epoch_cell_sector_output_factor_q16.size() == sector_span) {
                 static constexpr int32_t kOneIndustryOtherPenaltyQ16[6] = {
-                    1311, 1311, 1966, 2621, 3277, 3932
+                    3277, 3277, 5243, 7209, 9830, 12452
                 };
                 const int32_t dom_factor = magnitude <= Q16_ONE
                     ? clamp_factor_q16(static_cast<int64_t>(Q16_ONE) + magnitude)
@@ -224,17 +224,31 @@ void NativeEconomyRuntime::rebuild_family_policy_scalars() {
                 stamp_cell(cell);
             }
         } else if (binding.definition_key == kEffectRetain) {
-            apply_family_split_policy_flags(family, FAMILY_FLAG_SPLIT_RETAIN_ONLY, 0);
+            const uint16_t keep_gifts = families_store().flags[static_cast<size_t>(family)] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION);
+            apply_family_split_policy_flags(family,
+                static_cast<uint16_t>(keep_gifts | FAMILY_FLAG_SPLIT_RETAIN_ONLY), 0);
         } else if (binding.definition_key == kEffectAbsorb) {
             const int32_t q7 = static_cast<int32_t>(std::clamp<int64_t>(
                 static_cast<int64_t>(magnitude) * 128 / Q16_ONE, 128, 255));
-            apply_family_split_policy_flags(family, FAMILY_FLAG_SPLIT_BONUS_WEIGHT,
+            const uint16_t keep_gifts = families_store().flags[static_cast<size_t>(family)] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION);
+            apply_family_split_policy_flags(family,
+                static_cast<uint16_t>(keep_gifts | FAMILY_FLAG_SPLIT_BONUS_WEIGHT),
                 static_cast<uint8_t>(q7));
         } else if (binding.definition_key == kEffectBreakPast) {
-            apply_family_split_policy_flags(family, FAMILY_FLAG_SPLIT_REPLACE, 0);
-        } else if (binding.definition_key == kEffectSplitDowry) {
+            const uint16_t keep_gifts = families_store().flags[static_cast<size_t>(family)] &
+                (FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION);
             apply_family_split_policy_flags(family,
-                FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION, 0);
+                static_cast<uint16_t>(keep_gifts | FAMILY_FLAG_SPLIT_REPLACE), 0);
+        } else if (binding.definition_key == kEffectSplitDowry) {
+            const uint16_t existing_flags = families_store().flags[static_cast<size_t>(family)];
+            const uint8_t existing_weight = static_cast<uint8_t>(
+                (existing_flags >> FAMILY_FLAG_SPLIT_WEIGHT_SHIFT) & 0xFFu);
+            apply_family_split_policy_flags(family,
+                static_cast<uint16_t>((existing_flags & FAMILY_FLAG_SPLIT_MODE_MASK) |
+                    FAMILY_FLAG_SPLIT_GIFT_BUILDING | FAMILY_FLAG_SPLIT_GIFT_POPULATION),
+                existing_weight);
         } else if (binding.definition_key == "family.effect.siphon_metropolis" &&
                    cell >= 0 && static_cast<size_t>(cell) < cells &&
                    _epoch_cell_sector_output_factor_q16.size() == sector_span) {

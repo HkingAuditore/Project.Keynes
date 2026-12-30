@@ -10,6 +10,7 @@ func _init() -> void:
 	ok = _test_desktop_open_dir_and_refusal() and ok
 	ok = _test_android_share_and_refusal() and ok
 	ok = _test_active_godot_log_ordering_and_exit_reasons() and ok
+	ok = _test_incident_bundle_packaging_and_refusal() and ok
 	if ok:
 		print("[log_export_service_test] PASS")
 		quit(0)
@@ -44,6 +45,7 @@ func _test_full_bundle_untruncated() -> bool:
 
 	var bundle := LogExportServiceScript.export_full_diagnostics_bundle({
 		"log_dir_override": log_dir,
+		"incidents_dir_override": "user://_tmp_nonexistent_incidents_dir",
 		"extra_title": "map_generation_failure",
 		"extra_body": "stage=native_base\nreason=test_failure",
 	})
@@ -102,6 +104,7 @@ func _test_android_share_and_refusal() -> bool:
 	var shared_files: Array[String] = []
 	var res := LogExportServiceScript.export_and_present_logs({
 		"log_dir_override": log_dir,
+		"incidents_dir_override": "user://_tmp_nonexistent_incidents_dir",
 		"platform_override": "android",
 		"android_sharer": func(path: String, _title: String) -> Dictionary:
 			shared_files.append(path)
@@ -159,6 +162,7 @@ func _test_active_godot_log_ordering_and_exit_reasons() -> bool:
 
 	var bundle := LogExportServiceScript.export_full_diagnostics_bundle({
 		"log_dir_override": log_dir,
+		"incidents_dir_override": "user://_tmp_nonexistent_incidents_dir",
 		"active_log_name": "godot.log",
 		"android_exit_reasons": [
 			{
@@ -181,4 +185,131 @@ func _test_active_godot_log_ordering_and_exit_reasons() -> bool:
 			or not content.contains("LOW_MEMORY"):
 		push_error("ordering/exit_reasons bundle content mismatch")
 		return false
+	return true
+
+
+func _test_incident_bundle_packaging_and_refusal() -> bool:
+	var tmp_dir := "user://_tmp_log_export_incidents_test"
+	var log_dir := tmp_dir.path_join("logs")
+	var inc_dir := tmp_dir.path_join("incidents")
+	var abs_log_dir := ProjectSettings.globalize_path(log_dir)
+	var abs_inc_dir := ProjectSettings.globalize_path(inc_dir)
+	DirAccess.make_dir_recursive_absolute(abs_log_dir)
+	DirAccess.make_dir_recursive_absolute(abs_inc_dir)
+
+	# 清理旧文件
+	for old_dir in [abs_log_dir, abs_inc_dir]:
+		var d := DirAccess.open(old_dir)
+		if d != null:
+			d.list_dir_begin()
+			var n := d.get_next()
+			while not n.is_empty():
+				if not d.current_is_dir():
+					DirAccess.remove_absolute(old_dir.path_join(n))
+				n = d.get_next()
+			d.list_dir_end()
+
+	# 写入 1 个日志
+	var log_f := FileAccess.open(log_dir.path_join("godot.log"), FileAccess.WRITE)
+	log_f.store_string("incident_export_log_marker\n")
+	log_f.close()
+
+	# 写入 3 个合法 .pkinc + 应该被拒收的垃圾项（非 .pkinc / 0 字节 / 子目录）
+	var inc_payload_a := "PKINC_PAYLOAD_A_20261230_190611".to_utf8_buffer()
+	var inc_payload_b := "PKINC_PAYLOAD_B_20261230_190612".to_utf8_buffer()
+	var inc_payload_c := "PKINC_PAYLOAD_C_20261230_190613".to_utf8_buffer()
+	var f_a := FileAccess.open(inc_dir.path_join("20261230_190611_goods_conservation_failed.pkinc"), FileAccess.WRITE)
+	f_a.store_buffer(inc_payload_a)
+	f_a.close()
+	var f_b := FileAccess.open(inc_dir.path_join("20261230_190612_money_conservation_failed.pkinc"), FileAccess.WRITE)
+	f_b.store_buffer(inc_payload_b)
+	f_b.close()
+	var f_c := FileAccess.open(inc_dir.path_join("20261230_190613_population_conservation_failed.pkinc"), FileAccess.WRITE)
+	f_c.store_buffer(inc_payload_c)
+	f_c.close()
+
+	var f_empty := FileAccess.open(inc_dir.path_join("20261230_190614_empty.pkinc"), FileAccess.WRITE)
+	f_empty.close()
+	var f_txt := FileAccess.open(inc_dir.path_join("20261230_190615_note.txt"), FileAccess.WRITE)
+	f_txt.store_string("not a pkinc")
+	f_txt.close()
+	DirAccess.make_dir_recursive_absolute(abs_inc_dir.path_join("20261230_190616_dir.pkinc"))
+
+	# 1. 拒收测试：非法目录 / max_count=0
+	if not LogExportServiceScript.collect_incident_files("user://_tmp_missing_incidents").is_empty():
+		push_error("missing incidents dir should return empty")
+		return false
+	if not LogExportServiceScript.collect_incident_files(inc_dir, 0).is_empty():
+		push_error("max_count=0 should return empty")
+		return false
+	if LogExportServiceScript.resolve_share_mime_type("a/b/diag.zip") != "application/zip":
+		push_error("zip mime type mismatch")
+		return false
+	if LogExportServiceScript.resolve_share_mime_type("a/b/log.txt") != "text/plain":
+		push_error("txt mime type mismatch")
+		return false
+
+	# 2. 过滤与数量上限测试（只留最新的 2 个有效 .pkinc）
+	var collected := LogExportServiceScript.collect_incident_files(inc_dir, 2)
+	if collected.size() != 2:
+		push_error("expected 2 filtered incidents, got %s" % str(collected))
+		return false
+	var collected_names: Array[String] = []
+	for item in collected:
+		collected_names.append(String(item.get("name", "")))
+	if collected_names.has("20261230_190614_empty.pkinc") \
+			or collected_names.has("20261230_190615_note.txt") \
+			or collected_names.has("20261230_190616_dir.pkinc"):
+		push_error("invalid incident entries were not filtered out: %s" % str(collected_names))
+		return false
+
+	# 3. 整合打包 + Android 分享路径验证
+	var shared_paths: Array[String] = []
+	var res := LogExportServiceScript.export_and_present_logs({
+		"log_dir_override": log_dir,
+		"incidents_dir_override": inc_dir,
+		"max_incidents": 2,
+		"platform_override": "android",
+		"android_sharer": func(path: String, _title: String) -> Dictionary:
+			shared_paths.append(path)
+			return {"ok": FileAccess.file_exists(path), "error": ""},
+	})
+	if not bool(res.get("ok", false)):
+		push_error("integrated export failed: %s" % str(res))
+		return false
+	if String(res.get("export_format", "")) != "zip" or int(res.get("incident_count", 0)) != 2:
+		push_error("expected zip with 2 incidents, got: %s" % str(res))
+		return false
+	var zip_path := String(res.get("archive_path", ""))
+	if shared_paths.size() != 1 or shared_paths[0] != zip_path or not zip_path.ends_with(".zip"):
+		push_error("android sharer should receive archive zip: %s vs %s" % [str(shared_paths), zip_path])
+		return false
+
+	var reader := ZIPReader.new()
+	if reader.open(zip_path) != OK:
+		push_error("failed to open exported zip: %s" % zip_path)
+		return false
+	var files := reader.get_files()
+	var log_name := String(res.get("log_path", "")).get_file()
+	if not files.has(log_name):
+		reader.close()
+		push_error("zip missing log txt %s, files=%s" % [log_name, str(files)])
+		return false
+	var unzipped_log := reader.read_file(log_name).get_string_from_utf8()
+	if not unzipped_log.contains("incident_export_log_marker"):
+		reader.close()
+		push_error("unzipped log content mismatch")
+		return false
+	var inc_entry_c := "incidents/20261230_190613_population_conservation_failed.pkinc"
+	if not files.has(inc_entry_c) or reader.read_file(inc_entry_c) != inc_payload_c:
+		reader.close()
+		push_error("zip missing or corrupted incident %s, files=%s" % [inc_entry_c, str(files)])
+		return false
+	if files.has("incidents/20261230_190614_empty.pkinc") \
+			or files.has("incidents/20261230_190615_note.txt") \
+			or files.has("incidents/20261230_190616_dir.pkinc"):
+		reader.close()
+		push_error("zip included refused entries: %s" % str(files))
+		return false
+	reader.close()
 	return true

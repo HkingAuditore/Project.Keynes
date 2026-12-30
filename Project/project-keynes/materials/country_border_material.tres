@@ -1,15 +1,36 @@
-[gd_resource type="ShaderMaterial" format=4]
+[gd_resource type="ShaderMaterial" format=3 uid="uid://ionq17xy4vc5"]
 
-[ext_resource type="Shader" path="res://shaders/country_border.gdshader" id="1_shader"]
+[ext_resource type="Shader" uid="uid://bsl6km0kaj1ux" path="res://shaders/country_border.gdshader" id="1_shader"]
 
 [resource]
 shader = ExtResource("1_shader")
+shader_parameter/world_origin = Vector2(0, 0)
+shader_parameter/world_size = Vector2(1, 1)
+shader_parameter/wrap_period_x = 0.0
+shader_parameter/wrap_origin_x = 0.0
+shader_parameter/hex_size = 22.0
+shader_parameter/warp_scale = 0.0
+shader_parameter/warp_tiled = false
+shader_parameter/visual_domain_origin = Vector2(0, 0)
+shader_parameter/visual_domain_size = Vector2(1, 1)
+shader_parameter/visual_grid_size = Vector2(1, 1)
+shader_parameter/visual_interior_size = Vector2(1, 1)
+shader_parameter/visual_layer_size = Vector2(1, 1)
+shader_parameter/visual_logical_resolution = Vector2(1, 1)
+shader_parameter/visual_gutter_px = 2.0
+shader_parameter/ribbon_world_width = 13.6
 shader_parameter/border_world_width = 3.6
-shader_parameter/outline_ratio = 0.24
-shader_parameter/outline_color = Color(0.075, 0.052, 0.029, 1.0)
-shader_parameter/frontier_pulse_center = Vector2(-100000.0, -100000.0)
+shader_parameter/border_width_scale = 1.4999999701973201
+shader_parameter/border_min_px = 1.80000001937156
+shader_parameter/border_max_px = 9.80000013113056
+shader_parameter/outline_ratio = 0.1490000070775
+shader_parameter/outline_color = Color(0.075, 0.052, 0.029, 1)
+shader_parameter/frontier_pulse_center = Vector2(-100000, -100000)
 shader_parameter/frontier_pulse_age = 2.0
 shader_parameter/frontier_pulse_radius = 44.0
+shader_parameter/frontier_wrap_period = 0.0
 shader_parameter/overall_alpha = 1.0
 shader_parameter/inner_fade = 0.0
 shader_parameter/band_gain = 1.12
+shader_parameter/thematic_overlay = false
+shader_parameter/cell_mesh = false

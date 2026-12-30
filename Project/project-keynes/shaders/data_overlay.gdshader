@@ -17,11 +17,26 @@ shader_type canvas_item;
 render_mode blend_mix, unshaded;
 
 #include "res://shaders/include/shader_quality.gdshaderinc"
+#include "res://shaders/include/hex_cell_core.gdshaderinc"
 
 uniform sampler2D overlay_tex : filter_nearest, repeat_disable;
 uniform sampler2D overlay_lut : filter_nearest, repeat_disable;
 uniform vec2 lut_dims = vec2(1.0, 1.0);
 uniform bool use_cell_lut = false;
+uniform bool use_cell_field = false;
+uniform float hex_size = 22.0;
+uniform vec2 map_dims = vec2(1.0, 1.0);
+uniform sampler2D offset_to_index_tex : filter_nearest, repeat_disable;
+uniform bool terrain_warp_layer_bound = false;
+uniform float terrain_warp_range = 1.6;
+uniform float terrain_warp_amp = 0.4;
+#ifdef MAP_VISUAL_TILED
+uniform sampler2DArray visual_warp_tiles : filter_linear, repeat_disable;
+#else
+uniform sampler2DArray terrain_surface_tex : filter_linear, repeat_disable;
+#endif
+uniform sampler2DArray border_field_tex : filter_linear, repeat_disable;
+uniform float border_warp_scale = 0.0;
 uniform vec2 world_origin = vec2(0.0, 0.0);
 uniform vec2 world_size   = vec2(1.0, 1.0);
 uniform float wrap_origin_x = 0.0;
@@ -33,6 +48,7 @@ uniform int overlay_mode = 0;
 uniform float base_alpha = 0.7;
 
 varying vec2 v_uv;
+varying vec2 v_world;
 
 // 离散通道颜色表。长度给到 8（WeatherType 有 8 种）；
 // CLIMATE_ZONE 只用前 5 个槽位。
@@ -212,6 +228,55 @@ vec3 categorical_color(int bucket, float offset) {
 	return hsv2rgb_dir(h, 0.72);
 }
 
+vec4 sample_overlay_cell_id(int cell_id) {
+	int lw = max(int(lut_dims.x + 0.5), 1);
+	int lh = max(int(lut_dims.y + 0.5), 1);
+	int capacity = lw * lh;
+	if (cell_id == 65535 || cell_id < 0 || cell_id >= capacity) {
+		return vec4(0.0);
+	}
+	int x = cell_id % lw;
+	int y = cell_id / lw;
+	return texelFetch(overlay_lut, ivec2(x, y), 0);
+}
+
+vec4 sample_overlay_offset(ivec2 c) {
+	int mw = int(map_dims.x + 0.5);
+	int mh = int(map_dims.y + 0.5);
+	if (c.y < 0 || c.y >= mh || mw <= 0 || mh <= 0) {
+		return vec4(0.0);
+	}
+	int col = pk_posmod(c.x, mw);
+	vec4 idx_enc = texelFetch(offset_to_index_tex, ivec2(col, c.y), 0);
+	int lo = int(floor(idx_enc.r * 255.0 + 0.5));
+	int hi = int(floor(idx_enc.g * 255.0 + 0.5));
+	return sample_overlay_cell_id(lo | (hi << 8));
+}
+
+vec2 overlay_warp_world(vec2 wp_wrapped, int mode) {
+	vec2 warp_uv = (wp_wrapped - world_origin) / max(world_size, vec2(0.0001));
+	if (mode >= 23) {
+		if (border_warp_scale <= 0.0) {
+			return vec2(0.0);
+		}
+#ifdef MAP_VISUAL_TILED
+		vec2 brg = texture(border_field_tex, visual_tile_address(warp_uv)).rg;
+#else
+		vec2 brg = texture(border_field_tex, vec3(visual_static_wrap_uv(warp_uv), 0.0)).rg;
+#endif
+		return (brg * 2.0 - 1.0) * border_warp_scale;
+	}
+	if (!terrain_warp_layer_bound) {
+		return vec2(0.0);
+	}
+#ifdef MAP_VISUAL_TILED
+	vec2 rg = texture(visual_warp_tiles, visual_tile_address(warp_uv)).rg;
+#else
+	vec2 rg = texture(terrain_surface_tex, vec3(visual_static_wrap_uv(warp_uv), 6.0)).rg;
+#endif
+	return (rg * 2.0 - 1.0) * (terrain_warp_range * hex_size * terrain_warp_amp);
+}
+
 vec4 sample_overlay(vec2 uv) {
 	if (!use_cell_lut) {
 		return texture(overlay_tex, uv);
@@ -219,15 +284,7 @@ vec4 sample_overlay(vec2 uv) {
 	vec4 encoded = visual_sample_map_index(uv);
 	int lo = int(floor(encoded.g * 255.0 + 0.5));
 	int hi = int(floor(encoded.b * 255.0 + 0.5));
-	int cell_id = lo | (hi << 8);
-	int capacity = int(lut_dims.x * lut_dims.y);
-	if (cell_id == 65535 || cell_id < 0 || cell_id >= capacity) {
-		return vec4(0.0);
-	}
-	int x = cell_id % int(lut_dims.x);
-	int y = cell_id / int(lut_dims.x);
-	vec2 lut_uv = (vec2(float(x), float(y)) + vec2(0.5)) / lut_dims;
-	return texture(overlay_lut, lut_uv);
+	return sample_overlay_cell_id(lo | (hi << 8));
 }
 
 vec3 ramp_elevation(float v) {
@@ -260,179 +317,203 @@ vec3 ramp_resource(float v) {
 	return mix(c3, c4, (v - 0.75) * 4.0);
 }
 
+vec4 eval_overlay_color(vec4 sampled, vec2 uv, float hatch_fw) {
+	// A < 0.5 → 无效像素，保持完全透明。
+	if (sampled.a < 0.5) {
+		return vec4(0.0);
+	}
+	float value = sampled.r;
+	int   bucket = int(floor(sampled.r * 255.0 + 0.5));
+	float intensity = sampled.g;
+
+	vec3 rgb = NEUTRAL_GRAY;
+	float alpha_mul = 1.0;
+
+	if (overlay_mode == 1) {         // TEMPERATURE
+		rgb = ramp_cold_to_hot(value);
+	} else if (overlay_mode == 2) {  // PRECIPITATION
+		rgb = ramp_dry_wet(value);
+	} else if (overlay_mode == 3) {  // CLIMATE_ZONE
+		int z = clamp(bucket, 0, 4);
+		rgb = CLIMATE_COLORS[z];
+	} else if (overlay_mode == 4) {  // HUMIDITY
+		rgb = ramp_humidity(value);
+	} else if (overlay_mode == 5) {  // WEATHER
+		int w = clamp(bucket, 0, 7);
+		rgb = WEATHER_COLORS[w];
+		if (w == 0) {
+			alpha_mul = 0.0;
+		} else {
+			alpha_mul = clamp(0.3 + intensity * 0.7, 0.0, 1.0);
+		}
+	} else if (overlay_mode == 6) {  // VEGETATION_VITALITY
+		rgb = ramp_vitality(value);
+	} else if (overlay_mode == 7) {  // OCEAN_CURRENT
+		rgb = ramp_current(value);
+	} else if (overlay_mode == 8) {  // OCEAN_HEAT_TRANSPORT
+		rgb = ramp_diverging(value);
+	} else if (overlay_mode == 9) {  // UPWELLING
+		rgb = ramp_diverging(value);
+	} else if (overlay_mode == 10) { // WIND_SPEED
+		rgb = ramp_wind(value);
+	} else if (overlay_mode == 11) { // BIOME_GROUP
+		int b = clamp(bucket, 0, 9);
+		rgb = BIOME_GROUP_COLORS[b];
+	} else if (overlay_mode == 12) { // LANDFORM
+		rgb = categorical_color(clamp(bucket, 0, 15), 0.42);
+	} else if (overlay_mode == 13) { // WIND_DIR
+		rgb = hsv2rgb_dir(value, intensity);
+		alpha_mul = clamp(0.35 + intensity * 0.65, 0.0, 1.0);
+	} else if (overlay_mode == 14) { // OCEAN_CURRENT_DIR
+		rgb = hsv2rgb_dir(value, intensity);
+		alpha_mul = clamp(0.35 + intensity * 0.65, 0.0, 1.0);
+	} else if (overlay_mode == 15) { // SLP（Physical Circulation 调试）
+		rgb = ramp_diverging(value);
+	} else if (overlay_mode == 16) { // WIND_STRESS_CURL（Physical Circulation 调试）
+		rgb = ramp_diverging(value);
+	} else if (overlay_mode == 17) { // OCEAN_PSI（Physical Circulation 调试）
+		rgb = ramp_diverging(value);
+	} else if (overlay_mode == 18) { // DEMO_THERMAL_GRADIENT（Reference-impl Pass #2）
+		rgb = ramp_cold_to_hot(value);
+	} else if (overlay_mode == 19) { // ELEVATION
+		rgb = ramp_elevation(value);
+		alpha_mul = 1.34;
+	} else if (overlay_mode == 20) { // VEGETATION_TYPE
+		rgb = categorical_color(bucket, 0.12);
+	} else if (overlay_mode == 21) { // RESOURCE_RESERVE
+		rgb = ramp_resource(value);
+		alpha_mul = 1.28;
+	} else if (overlay_mode == 22) { // BIO_OCCUPANCY
+		rgb = categorical_color(bucket, 0.22);
+	} else if (overlay_mode == 23) { // TAX_OVERRIDE
+		if (bucket == 2) {
+			rgb = vec3(0.86, 0.28, 0.20);
+			alpha_mul = 1.32;
+		} else if (bucket == 1) {
+			rgb = vec3(0.92, 0.72, 0.24);
+			alpha_mul = 1.24;
+		} else {
+			rgb = vec3(0.55, 0.54, 0.50);
+			alpha_mul = 0.22;
+		}
+	} else if (overlay_mode == 24) { // TAX_RATE
+		rgb = ramp_diverging(value);
+		alpha_mul = 1.18;
+	} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (R=0 散地斜纹 / 1..16 区划水彩, G>0.5 外国大幅压暗降饱和)
+		bool is_foreign = intensity > 0.5;
+		if (is_foreign) {
+			vec3 base_c = (bucket == 0)
+				? vec3(0.46, 0.43, 0.39)
+				: DISTRICT_COLORS[(bucket - 1) % 16];
+			float luma = dot(base_c, vec3(0.299, 0.587, 0.114));
+			rgb = mix(vec3(luma), base_c, 0.16) * 0.36;
+			alpha_mul = 0.74;
+		} else if (bucket == 0) {
+			vec2 wpos = uv * world_size;
+			float phase = (wpos.x + wpos.y) / 16.0;
+			float stripe = fract(phase);
+			float hatch_vis = 1.0 - smoothstep(0.28, 0.72, hatch_fw);
+			float edge = clamp(hatch_fw * 1.25, 0.04, 0.25);
+			float hatch = (smoothstep(0.50 - edge, 0.50 + edge, stripe)
+				- smoothstep(0.82 - edge, 0.82 + edge, stripe)) * hatch_vis;
+			rgb = mix(vec3(0.66, 0.61, 0.52), vec3(0.38, 0.33, 0.26), hatch);
+			alpha_mul = mix(0.20, 0.42, hatch);
+		} else {
+			int idx16 = (bucket - 1) % 16;
+			vec3 swatch = DISTRICT_COLORS[idx16];
+			float luma = dot(swatch, vec3(0.299, 0.587, 0.114));
+			rgb = clamp(mix(vec3(luma), swatch, 1.65), vec3(0.0), vec3(1.0));
+			alpha_mul = 1.15;
+		}
+	} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)
+		vec3 g0 = vec3(0.96, 0.92, 0.72);
+		vec3 g1 = vec3(0.90, 0.66, 0.18);
+		vec3 g2 = vec3(0.58, 0.30, 0.06);
+		rgb = value < 0.5 ? mix(g0, g1, value * 2.0) : mix(g1, g2, (value - 0.5) * 2.0);
+		alpha_mul = mix(0.65, 1.32, value);
+	} else if (overlay_mode == 27) { // POPULATION_DENSITY (单一暖橙色系由浅到深表示人口量)
+		vec3 p0 = vec3(0.98, 0.90, 0.76);
+		vec3 p1 = vec3(0.92, 0.48, 0.16);
+		vec3 p2 = vec3(0.56, 0.12, 0.08);
+		rgb = value < 0.5 ? mix(p0, p1, value * 2.0) : mix(p1, p2, (value - 0.5) * 2.0);
+		alpha_mul = mix(0.55, 1.38, value);
+	} else if (overlay_mode == 28) { // SATISFACTION (红 → 琥珀 → 翠绿)
+		vec3 s0 = vec3(0.84, 0.22, 0.18);
+		vec3 s1 = vec3(0.92, 0.76, 0.24);
+		vec3 s2 = vec3(0.24, 0.72, 0.38);
+		rgb = value < 0.6 ? mix(s0, s1, value / 0.6) : mix(s1, s2, (value - 0.6) / 0.4);
+		alpha_mul = 1.22;
+	} else if (overlay_mode == 29) { // AGRICULTURE_OUTPUT (麦金 → 柠绿 → 墨绿，避开地形绿)
+		vec3 a0 = vec3(0.98, 0.88, 0.28);
+		vec3 a1 = vec3(0.62, 0.86, 0.08);
+		vec3 a2 = vec3(0.06, 0.36, 0.05);
+		rgb = value < 0.5 ? mix(a0, a1, value * 2.0) : mix(a1, a2, (value - 0.5) * 2.0);
+		alpha_mul = mix(0.92, 1.40, value);
+	} else if (overlay_mode == 30) { // INDUSTRY_OUTPUT (浅钢 → 钴蓝 → 墨蓝)
+		vec3 i0 = vec3(0.62, 0.78, 0.98);
+		vec3 i1 = vec3(0.16, 0.38, 0.92);
+		vec3 i2 = vec3(0.05, 0.08, 0.38);
+		rgb = value < 0.5 ? mix(i0, i1, value * 2.0) : mix(i1, i2, (value - 0.5) * 2.0);
+		alpha_mul = mix(0.92, 1.40, value);
+	} else if (overlay_mode == 31) { // COLONIZATION_SUITABILITY
+		vec3 low = vec3(0.67, 0.19, 0.19);
+		vec3 medium = vec3(0.94, 0.72, 0.28);
+		vec3 high = vec3(0.08, 0.60, 0.45);
+		rgb = value < 0.62 ? mix(low, medium, value / 0.62)
+			: mix(medium, high, (value - 0.62) / 0.38);
+		alpha_mul = 1.22;
+	}
+
+	return vec4(rgb, clamp(base_alpha * alpha_mul, 0.0, 1.0));
+}
+
 void vertex() {
 	// VERTEX 此时是 mesh 局部坐标 = 世界坐标（quad 顶点在 _build_quad_mesh
 	// 中按 bounds.position + bounds.size 给出的世界坐标写入）。
 	// 把它归一化到 [0,1] 作为数据纹理的采样 UV，独立于 canvas_item 默认 UV。
+	v_world = VERTEX;
 	v_uv = (VERTEX - world_origin) / world_size;
 }
 
 void fragment() {
-	// 注意：Godot 4 的 canvas_item shader **禁止**在 fragment 中使用
-	// `return`（编译错误："Using 'return' in the 'fragment' processor
-	// function is incorrect."）。所以这里全部用嵌套 if/else 表达，
-	// 默认值置 vec4(0.0)，分支命中时再覆写。
+	// 注意：Godot 4 的 canvas_item shader 禁止在 fragment 中使用 `return`。
 	vec4 out_color = vec4(0.0);
+	// 屏幕导数一律在非一致分支之外求值（未回绕坐标，避免跨经线接缝 fwidth 爆表）。
+	float hatch_fw = max(fwidth(v_world.x + v_world.y) / 16.0, 0.001);
+	float field_aa = clamp(pk_hex_field_aa(v_world, hex_size, 1.15), 1e-4, PK_FIELD_BAND_MAX);
 
 	if (overlay_mode != 0) {
 		vec2 uv = overlay_wrap_uv(v_uv);
-		vec4 sampled = sample_overlay(uv);
-		// A < 0.5 → 无效像素，保持 out_color = vec4(0.0)（完全透明）。
-		if (sampled.a >= 0.5) {
-			float value = sampled.r;
-			int   bucket = int(floor(sampled.r * 255.0 + 0.5));
-			float intensity = sampled.g;
-
-			vec3 rgb = NEUTRAL_GRAY;
-			float alpha_mul = 1.0;
-
-			if (overlay_mode == 1) {         // TEMPERATURE
-				rgb = ramp_cold_to_hot(value);
-			} else if (overlay_mode == 2) {  // PRECIPITATION
-				rgb = ramp_dry_wet(value);
-			} else if (overlay_mode == 3) {  // CLIMATE_ZONE
-				int z = clamp(bucket, 0, 4);
-				rgb = CLIMATE_COLORS[z];
-			} else if (overlay_mode == 4) {  // HUMIDITY
-				rgb = ramp_humidity(value);
-			} else if (overlay_mode == 5) {  // WEATHER
-				int w = clamp(bucket, 0, 7);
-				rgb = WEATHER_COLORS[w];
-				if (w == 0) {
-					alpha_mul = 0.0;
-				} else {
-					alpha_mul = clamp(0.3 + intensity * 0.7, 0.0, 1.0);
-				}
-			} else if (overlay_mode == 6) {  // VEGETATION_VITALITY
-				rgb = ramp_vitality(value);
-			} else if (overlay_mode == 7) {  // OCEAN_CURRENT
-				rgb = ramp_current(value);
-			} else if (overlay_mode == 8) {  // OCEAN_HEAT_TRANSPORT
-				rgb = ramp_diverging(value);
-			} else if (overlay_mode == 9) {  // UPWELLING
-				rgb = ramp_diverging(value);
-			} else if (overlay_mode == 10) { // WIND_SPEED
-				rgb = ramp_wind(value);
-			} else if (overlay_mode == 11) { // BIOME_GROUP
-				int b = clamp(bucket, 0, 9);
-				rgb = BIOME_GROUP_COLORS[b];
-			} else if (overlay_mode == 12) { // LANDFORM
-				rgb = categorical_color(clamp(bucket, 0, 15), 0.42);
-			} else if (overlay_mode == 13) { // WIND_DIR
-				// R = hue(归一化角度), G = 强度。强度低 → alpha 衰减。
-				rgb = hsv2rgb_dir(value, intensity);
-				alpha_mul = clamp(0.35 + intensity * 0.65, 0.0, 1.0);
-			} else if (overlay_mode == 14) { // OCEAN_CURRENT_DIR
-				rgb = hsv2rgb_dir(value, intensity);
-				alpha_mul = clamp(0.35 + intensity * 0.65, 0.0, 1.0);
-			} else if (overlay_mode == 15) { // SLP（Physical Circulation 调试）
-				// 双向：0=低压冷色 / 0.5=中性 / 1=高压暖色
-				rgb = ramp_diverging(value);
-			} else if (overlay_mode == 16) { // WIND_STRESS_CURL（Physical Circulation 调试）
-				// 双向：0=负涡度 / 0.5=中性 / 1=正涡度
-				rgb = ramp_diverging(value);
-			} else if (overlay_mode == 17) { // OCEAN_PSI（Physical Circulation 调试）
-				// 双向：流函数 ψ 等高线 = 流线；颜色对比度让海盆环流可见
-				rgb = ramp_diverging(value);
-			} else if (overlay_mode == 18) { // DEMO_THERMAL_GRADIENT（Reference-impl Pass #2）
-				// 复用 cold→hot 色带：低梯度=冷色、高梯度=暖色，与 TEMPERATURE 通道
-				// 视觉上保持一致风格。这是 demo-only 通道（performance-charter §12.6），
-				// 真实游戏机制不应读取该字段。
-				rgb = ramp_cold_to_hot(value);
-			} else if (overlay_mode == 19) { // ELEVATION
-				rgb = ramp_elevation(value);
-				alpha_mul = 1.34;
-			} else if (overlay_mode == 20) { // VEGETATION_TYPE
-				rgb = categorical_color(bucket, 0.12);
-			} else if (overlay_mode == 21) { // RESOURCE_RESERVE
-				rgb = ramp_resource(value);
-				alpha_mul = 1.28;
-			} else if (overlay_mode == 22) { // BIO_OCCUPANCY
-				rgb = categorical_color(bucket, 0.22);
-			} else if (overlay_mode == 23) { // TAX_OVERRIDE
-				if (bucket == 2) {
-					rgb = vec3(0.86, 0.28, 0.20);
-					alpha_mul = 1.32;
-				} else if (bucket == 1) {
-					rgb = vec3(0.92, 0.72, 0.24);
-					alpha_mul = 1.24;
-				} else {
-					rgb = vec3(0.55, 0.54, 0.50);
-					alpha_mul = 0.22;
-				}
-			} else if (overlay_mode == 24) { // TAX_RATE
-				rgb = ramp_diverging(value);
-				alpha_mul = 1.18;
-			} else if (overlay_mode == 25) { // ADMIN_DISTRICTS (R=0 散地斜纹 / 1..16 区划水彩, G>0.5 外国大幅压暗降饱和)
-				bool is_foreign = intensity > 0.5;
-				if (is_foreign) {
-					vec3 base_c = (bucket == 0)
-						? vec3(0.46, 0.43, 0.39)
-						: DISTRICT_COLORS[(bucket - 1) % 16];
-					float luma = dot(base_c, vec3(0.299, 0.587, 0.114));
-					// 外国区划静置时大幅降饱和并压暗为沉静炭褐底幕，把视觉焦点完全让给本国区划与悬停探查。
-					rgb = mix(vec3(luma), base_c, 0.16) * 0.36;
-					alpha_mul = 0.74;
-				} else if (bucket == 0) {
-					vec2 wpos = uv * world_size;
-					float phase = (wpos.x + wpos.y) / 16.0;
-					float fw = max(fwidth(phase), 0.001);
-					float stripe = fract(phase);
-					// 按屏幕足迹柔化并衰减高频斜纹，缩远时不产生摩尔纹闪烁。
-					float hatch_vis = 1.0 - smoothstep(0.28, 0.72, fw);
-					float edge = clamp(fw * 1.25, 0.04, 0.25);
-					float hatch = (smoothstep(0.50 - edge, 0.50 + edge, stripe)
-						- smoothstep(0.82 - edge, 0.82 + edge, stripe)) * hatch_vis;
-					rgb = mix(vec3(0.66, 0.61, 0.52), vec3(0.38, 0.33, 0.26), hatch);
-					alpha_mul = mix(0.20, 0.42, hatch);
-				} else {
-					int idx16 = (bucket - 1) % 16;
-					vec3 swatch = DISTRICT_COLORS[idx16];
-					// 纸面水彩色相邻时偏灰，叠在地形上会糊成一片。拉开饱和度，并用足够的不透明度让区划本身可读。
-					float luma = dot(swatch, vec3(0.299, 0.587, 0.114));
-					rgb = clamp(mix(vec3(luma), swatch, 1.65), vec3(0.0), vec3(1.0));
-					alpha_mul = 1.15;
-				}
-			} else if (overlay_mode == 26) { // CELL_GDP (浅金 → 琥珀金 → 深金棕)
-				vec3 g0 = vec3(0.96, 0.92, 0.72);
-				vec3 g1 = vec3(0.90, 0.66, 0.18);
-				vec3 g2 = vec3(0.58, 0.30, 0.06);
-				rgb = value < 0.5 ? mix(g0, g1, value * 2.0) : mix(g1, g2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.65, 1.32, value);
-			} else if (overlay_mode == 27) { // POPULATION_DENSITY (单一暖橙色系由浅到深表示人口量)
-				vec3 p0 = vec3(0.98, 0.90, 0.76);
-				vec3 p1 = vec3(0.92, 0.48, 0.16);
-				vec3 p2 = vec3(0.56, 0.12, 0.08);
-				rgb = value < 0.5 ? mix(p0, p1, value * 2.0) : mix(p1, p2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.55, 1.38, value);
-			} else if (overlay_mode == 28) { // SATISFACTION (红 → 琥珀 → 翠绿)
-				vec3 s0 = vec3(0.84, 0.22, 0.18);
-				vec3 s1 = vec3(0.92, 0.76, 0.24);
-				vec3 s2 = vec3(0.24, 0.72, 0.38);
-				rgb = value < 0.6 ? mix(s0, s1, value / 0.6) : mix(s1, s2, (value - 0.6) / 0.4);
-				alpha_mul = 1.22;
-			} else if (overlay_mode == 29) { // AGRICULTURE_OUTPUT (麦金 → 柠绿 → 墨绿，避开地形绿)
-				vec3 a0 = vec3(0.98, 0.88, 0.28);
-				vec3 a1 = vec3(0.62, 0.86, 0.08);
-				vec3 a2 = vec3(0.06, 0.36, 0.05);
-				rgb = value < 0.5 ? mix(a0, a1, value * 2.0) : mix(a1, a2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.92, 1.40, value);
-			} else if (overlay_mode == 30) { // INDUSTRY_OUTPUT (浅钢 → 钴蓝 → 墨蓝)
-				vec3 i0 = vec3(0.62, 0.78, 0.98);
-				vec3 i1 = vec3(0.16, 0.38, 0.92);
-				vec3 i2 = vec3(0.05, 0.08, 0.38);
-				rgb = value < 0.5 ? mix(i0, i1, value * 2.0) : mix(i1, i2, (value - 0.5) * 2.0);
-				alpha_mul = mix(0.92, 1.40, value);
-			} else if (overlay_mode == 31) { // COLONIZATION_SUITABILITY
-				vec3 low = vec3(0.67, 0.19, 0.19);
-				vec3 medium = vec3(0.94, 0.72, 0.28);
-				vec3 high = vec3(0.08, 0.60, 0.45);
-				rgb = value < 0.62 ? mix(low, medium, value / 0.62)
-					: mix(medium, high, (value - 0.62) / 0.38);
-				alpha_mul = 1.22;
+		if (use_cell_field && use_cell_lut) {
+			vec2 wp = v_world;
+			if (wrap_period_x > 0.0001) {
+				wp.x = wrap_origin_x + mod(wp.x - wrap_origin_x, wrap_period_x);
 			}
-
-			out_color = vec4(rgb, clamp(base_alpha * alpha_mul, 0.0, 1.0));
+			vec2 p = wp + overlay_warp_world(wp, overlay_mode);
+			if (wrap_period_x > 0.0001) {
+				p.x = wrap_origin_x + mod(p.x - wrap_origin_x, wrap_period_x);
+			}
+			PkHexGrid grid;
+			grid.hex_size = max(hex_size, 0.0001);
+			grid.map_w = max(int(map_dims.x + 0.5), 1);
+			grid.map_h = max(int(map_dims.y + 0.5), 1);
+			PkHexTri tri = pk_hex_tri(p, grid);
+			if (pk_hex_tri_gap(tri) >= field_aa) {
+				int dom = pk_hex_tri_dom(tri);
+				ivec2 dc = (dom == 0) ? tri.c0 : ((dom == 1) ? tri.c1 : tri.c2);
+				out_color = eval_overlay_color(sample_overlay_offset(dc), uv, hatch_fw);
+			} else {
+				// 各自查色后再做预乘 alpha 混合：离散/无效边界不会出现中间色号或黑边。
+				vec3 w = pk_hex_sharpen(tri.w_raw, field_aa);
+				vec4 c0 = (w.x > 0.001) ? eval_overlay_color(sample_overlay_offset(tri.c0), uv, hatch_fw) : vec4(0.0);
+				vec4 c1 = (w.y > 0.001) ? eval_overlay_color(sample_overlay_offset(tri.c1), uv, hatch_fw) : vec4(0.0);
+				vec4 c2 = (w.z > 0.001) ? eval_overlay_color(sample_overlay_offset(tri.c2), uv, hatch_fw) : vec4(0.0);
+				vec3 premul = c0.rgb * (c0.a * w.x) + c1.rgb * (c1.a * w.y) + c2.rgb * (c2.a * w.z);
+				float alpha = c0.a * w.x + c1.a * w.y + c2.a * w.z;
+				out_color = (alpha > 1e-4) ? vec4(premul / alpha, alpha) : vec4(0.0);
+			}
+		} else {
+			out_color = eval_overlay_color(sample_overlay(uv), uv, hatch_fw);
 		}
 	}
 

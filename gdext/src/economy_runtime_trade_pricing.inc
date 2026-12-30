@@ -184,10 +184,10 @@ int64_t NativeEconomyRuntime::trade_local_stock_target(
         demand = saturating_add(demand,
             mul_div_sat(shortage_base, shortage_q16, Q16_ONE, sat), sat);
     }
-    // Cap the normal import-fill horizon symmetrically with trade_export_floor's
-    // healthy export buffer (~15 days). Otherwise a 60-116 day merchant target
-    // keeps well-stocked markets permanently registered as deficit destinations
-    // with multi-thousand-day signal ages, crowding out genuinely starved cells.
+    // Cap the normal import-fill horizon at 15 days so a 60-116 day merchant
+    // target does not keep well-stocked markets permanently registered as
+    // deficit destinations, while leaving the healthy export buffer looser
+    // (7 days) so surplus producers can supply high-price deficit neighbors.
     const int64_t normal_import_days_q16 = saturating_mul(
         std::max<int32_t>(_trade_export_floor_days.get() * 3, 15), Q16_ONE, sat);
     const bool use_full_horizon = relief_q16 > 0 || shortage_q16 >= Q16_ONE / 4;
@@ -258,19 +258,21 @@ int64_t NativeEconomyRuntime::trade_export_floor(
     int64_t target_floor = mul_div_sat(
         merchant_target, _trade_export_inventory_fraction_q16.get(), Q16_ONE, sat);
     // When a market is healthy (no shortage, no relief pressure) with active
-    // local consumption, cap the normal export buffer at ~15 days of realized
-    // withdrawal (3x export_floor_days) so abundant profitable goods do not sit
-    // locked behind a 45-day hoard while deficit markets starve; and if price
-    // has fallen below cost anchor (deflationary glut), smoothly relax further
-    // down toward hard_floor.
+    // local consumption, cap the normal export buffer at 7 days of local daily
+    // draw (max of realized withdrawal and demand EMA) so abundant profitable
+    // goods do not sit locked behind a 15-day or 45-day hoard while deficit
+    // markets starve; and if price has fallen below cost anchor (deflationary
+    // glut), smoothly relax further down toward hard_floor.
     const bool healthy_market =
         market_store().last_shortage_q16[index] == 0 &&
         trade_relief_pressure_q16(market, good, sat) == 0;
-    if (healthy_market && realized > 0) {
+    const int64_t daily_draw = std::max<int64_t>(
+        realized, market_store().demand_ema[index]);
+    if (healthy_market && daily_draw > 0) {
         const int32_t normal_export_days = std::max<int32_t>(
-            _trade_export_floor_days.get() * 3, 15);
+            _trade_export_floor_days.get(), 7);
         const int64_t healthy_cap = std::max(
-            hard_floor, saturating_mul(realized, normal_export_days, sat));
+            hard_floor, saturating_mul(daily_draw, normal_export_days, sat));
         target_floor = std::min(target_floor, healthy_cap);
     }
     const int32_t current_price = market_store().price[index];

@@ -204,6 +204,176 @@ Dictionary run_council_tests() {
         check(int64_t(picks["employment_type"]) == -1 && int64_t(picks["finance_type"]) == -1, "restricted_clears_industry_build_picks");
     }
 
+    // 7. Missing discovered natural resource: unowned recommends site colonization (and deduplicates frontier).
+    {
+        Dictionary facts;
+        facts["capital"] = 10;
+        facts["politics"] = true;
+        facts["military"] = true;
+        facts["diplomacy"] = true;
+        Dictionary studies;
+        studies[1] = Dictionary();
+        facts["studies"] = studies;
+        Dictionary disc;
+        disc["resource_id"] = "iron_ore";
+        disc["resource_index"] = 7;
+        disc["cell"] = 42;
+        disc["source"] = 10;
+        disc["owned"] = false;
+        disc["travel"] = 6;
+        disc["maximum"] = 25;
+        facts["resource_discovery"] = disc;
+        Dictionary site;
+        site["cell"] = 42;
+        site["source"] = 10;
+        site["travel"] = 6;
+        site["maximum"] = 25;
+        Array frontier;
+        frontier.push_back(site);
+        facts["frontier"] = frontier;
+        const Dictionary frame = AdvisoryCouncil::evaluate(7, 40, 365, facts);
+        const Array hints = frame["hints"];
+        check(hints.size() == 1, "resource_colonize_dedupes_same_frontier_cell");
+        const Dictionary h = hints[0];
+        check(String(h["id"]) == "land:resource_colonize:iron_ore" &&
+              String(h["reason"]) == "resource_colonize" &&
+              String(h["action"]) == "site" &&
+              int64_t(h["cell"]) == 42, "resource_colonize_payload");
+        check(!Dictionary(frame.get("resource_discovery", Dictionary())).is_empty(),
+            "resource_colonize_exposes_metadata");
+    }
+
+    // 8. Missing discovered natural resource on foreign cell recommends trade (or geography if diplomacy locked).
+    {
+        Dictionary facts;
+        facts["capital"] = 10;
+        facts["politics"] = true;
+        facts["military"] = true;
+        facts["diplomacy"] = true;
+        Dictionary studies;
+        studies[1] = Dictionary();
+        facts["studies"] = studies;
+        Dictionary disc;
+        disc["resource_id"] = "salt";
+        disc["resource_index"] = 12;
+        disc["cell"] = 88;
+        disc["source"] = 10;
+        disc["owned"] = true;
+        disc["owner"] = int64_t(123456);
+        facts["resource_discovery"] = disc;
+        const Dictionary frame_open = AdvisoryCouncil::evaluate(7, 41, 365, facts);
+        const Dictionary h_open = Array(frame_open["hints"])[0];
+        check(String(h_open["id"]) == "land:resource_trade:salt" &&
+              String(h_open["reason"]) == "resource_trade" &&
+              String(h_open["action"]) == "trade_country" &&
+              int64_t(h_open["subject"]) == 123456 &&
+              int64_t(h_open["cell"]) == 88, "resource_trade_routes_to_diplomacy");
+
+        facts["diplomacy"] = false;
+        const Dictionary frame_locked = AdvisoryCouncil::evaluate(7, 42, 365, facts);
+        const Dictionary h_locked = Array(frame_locked["hints"])[0];
+        check(String(h_locked["action"]) == "geography", "resource_trade_falls_back_when_diplomacy_locked");
+    }
+
+    // 9. Stratum unrest (protest=2, demonstration=3, rebellion=4) priorities & routing.
+    {
+        Dictionary facts;
+        facts["capital"] = 10;
+        facts["politics"] = true;
+        facts["military"] = true;
+        facts["diplomacy"] = true;
+        Dictionary studies;
+        studies[1] = Dictionary();
+        facts["studies"] = studies;
+        Dictionary unrest;
+        unrest["cell"] = 31;
+        unrest["profession"] = 2;
+        unrest["profession_id"] = "peasant";
+        unrest["stage"] = 3;
+        unrest["org_percent"] = 72;
+        unrest["sat_percent"] = 24;
+        facts["unrest"] = unrest;
+        Dictionary shortage;
+        shortage["good"] = 3;
+        shortage["percent"] = 40;
+        facts["shortage"] = shortage;
+        const Dictionary frame = AdvisoryCouncil::evaluate(7, 45, 365, facts);
+        const Array hints = frame["hints"];
+        check(hints.size() == 2, "unrest_and_shortage_count");
+        const Dictionary top = hints[0];
+        check(String(top["id"]) == "people:unrest:31:3" &&
+              String(top["reason"]) == "stratum_unrest" &&
+              String(top["action"]) == "population" &&
+              int64_t(top["cell"]) == 31 &&
+              int64_t(top["priority"]) == 88, "unrest_demo_outranks_shortage");
+        // Rebellion outranks demonstration.
+        unrest["stage"] = 4;
+        facts["unrest"] = unrest;
+        const Dictionary reb = Array(AdvisoryCouncil::evaluate(7, 46, 365, facts)["hints"])[0];
+        check(int64_t(reb["priority"]) == 92, "unrest_rebellion_priority_92");
+        // Stage 1 (mild discontent) does not emit an alert.
+        unrest["stage"] = 1;
+        facts["unrest"] = unrest;
+        const Dictionary calm = Array(AdvisoryCouncil::evaluate(7, 47, 365, facts)["hints"])[0];
+        check(String(calm["reason"]) == "shortage", "unrest_stage_1_ignored");
+    }
+
+    // 10. Investment stalled, price high/low, and export advantage ordering & routing.
+    {
+        Dictionary facts;
+        facts["capital"] = 10;
+        facts["politics"] = true;
+        facts["military"] = true;
+        facts["diplomacy"] = true;
+        Dictionary studies;
+        studies[1] = Dictionary();
+        facts["studies"] = studies;
+        Dictionary inv;
+        inv["cell"] = 10;
+        inv["reason"] = 9; // TARGET_MARGIN
+        inv["blocked_units"] = 6;
+        inv["total_units"] = 8;
+        inv["percent"] = 75;
+        facts["investment_stalled"] = inv;
+        Dictionary pa;
+        pa["cell"] = 10;
+        pa["good"] = 5;
+        pa["high"] = true;
+        pa["percent"] = 68;
+        pa["price"] = 16800;
+        pa["anchor"] = 10000;
+        facts["price_alert"] = pa;
+        Dictionary exp;
+        exp["cell"] = 10;
+        exp["partner_cell"] = 55;
+        exp["owner"] = int64_t(777);
+        exp["good"] = 4;
+        exp["spread_percent"] = 42;
+        exp["local_price"] = 10000;
+        exp["foreign_price"] = 14200;
+        facts["export_advantage"] = exp;
+        const Dictionary frame = AdvisoryCouncil::evaluate(7, 50, 365, facts);
+        const Array hints = frame["hints"];
+        check(hints.size() == 3, "econ_signals_top3");
+        check(String(Dictionary(hints[0])["reason"]) == "investment_stalled" &&
+              String(Dictionary(hints[0])["action"]) == "industry", "investment_stalled_first");
+        check(String(Dictionary(hints[1])["reason"]) == "price_high" &&
+              String(Dictionary(hints[1])["action"]) == "market", "price_high_second");
+        check(String(Dictionary(hints[2])["reason"]) == "export_advantage" &&
+              String(Dictionary(hints[2])["action"]) == "trade_country" &&
+              int64_t(Dictionary(hints[2])["subject"]) == 777, "export_adv_third_diplomacy");
+
+        // Price low & diplomacy-locked export advantage fallback to local market.
+        pa["high"] = false;
+        pa["percent"] = 40;
+        facts["price_alert"] = pa;
+        facts["diplomacy"] = false;
+        const Array hints2 = AdvisoryCouncil::evaluate(7, 51, 365, facts)["hints"];
+        check(String(Dictionary(hints2[1])["reason"]) == "price_low", "price_low_reason");
+        check(String(Dictionary(hints2[2])["action"]) == "market" &&
+              int64_t(Dictionary(hints2[2])["subject"]) == 4, "export_adv_fallback_market");
+    }
+
     out["ok"] = errors.is_empty();
     out["errors"] = errors;
     return out;

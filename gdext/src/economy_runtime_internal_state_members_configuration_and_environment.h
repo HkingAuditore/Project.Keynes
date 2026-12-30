@@ -358,6 +358,8 @@
     // resource changes. It is derived epoch output, not save/hash authority.
     std::vector<int64_t> _last_published_resource_deltas;
     std::vector<std::string> _resource_ids;
+    std::vector<int32_t> _resource_discovery_offsets;
+    std::vector<int32_t> _resource_discovery_technologies;
     std::vector<std::string> _modifier_sector_ids;
     std::vector<std::string> _modifier_terrain_ids;
     std::vector<std::string> _modifier_landform_ids;

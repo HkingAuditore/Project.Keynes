@@ -218,8 +218,10 @@ func _format_export_feedback(res: Dictionary) -> String:
 	if not bool(res.get("ok", false)):
 		return String(res.get("error", "导出日志失败。"))
 	var action := String(res.get("action", ""))
+	var incident_count := int(res.get("incident_count", 0))
+	var suffix := ("（含 %d 个事故包）" % incident_count) if incident_count > 0 else ""
 	if action == "android_share":
-		return "已生成完整日志文件并调起系统分享：%s" % String(res.get("bundle_path", ""))
+		return "已生成完整诊断包%s并调起系统分享：%s" % [suffix, String(res.get("bundle_path", ""))]
 	if action == "open_dir":
-		return "已导出完整日志并打开文件夹：%s" % String(res.get("log_dir", ""))
+		return "已导出完整诊断日志%s并打开文件夹：%s" % [suffix, String(res.get("log_dir", ""))]
 	return "诊断日志已复制到剪贴板。"

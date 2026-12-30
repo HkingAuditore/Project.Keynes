@@ -77,6 +77,21 @@
         std::string reason;
     };
     ConstructionFatalRow _construction_fatal_row;
+    // Failing row for BUILDING_PLAN errors (e.g. building_economic_plan_group_invalid),
+    // populated serially when evaluate_building_plan_range() merges worker results.
+    struct BuildingPlanFatalRow {
+        bool valid = false;
+        int32_t active_cell = -1;
+        int32_t cell = -1;
+        int32_t group_index = -1;
+        int32_t type_id = -1;
+        int32_t owner_signature_id = -1;
+        int64_t count = 0;
+        int64_t building_count = 0;
+        int64_t building_type_count = 0;
+        std::string reason;
+    };
+    BuildingPlanFatalRow _building_plan_fatal_row;
     // Per-leg snapshot of the investment commit, recorded while the writes
     // happen. A drift backstop can then be diagnosed from a single player log:
     // it shows what each leg actually carried / corrected / credited and how much

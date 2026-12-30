@@ -59,7 +59,7 @@ void NativeEconomyRuntime::match_trade_lanes() {
     if (p.lanes.empty()) return;
     struct Item { TradeSignal offer, request; };
     struct Summary {
-        std::vector<uint64_t> sell, buy;
+        std::vector<uint64_t> sell, buy, spread_buy;
         std::vector<int32_t> index;
     };
     std::vector<Summary> summary(count);
@@ -79,10 +79,18 @@ void NativeEconomyRuntime::match_trade_lanes() {
         // Settlement clips against any outstanding inbound cargo again.
         const int64_t buy = std::max(trade_local_stock_target(m, g, sat),
             trade_arbitrage_stock_cap(m, g, sat)) - stock;
-        if (sell <= 0 && buy <= 0) continue;
+        // Relative-spread arbitrage: a destination priced below 1.25x catalog
+        // default can still profitably import from a much cheaper source if it
+        // has active local demand and stays under a bounded 30-day stock cap.
+        int64_t spread_buy = 0;
+        if (buy <= 0) {
+            const int64_t spread_cap = trade_relative_spread_stock_cap(m, g, 1, 2, sat);
+            spread_buy = std::max<int64_t>(0, spread_cap - stock);
+        }
+        if (sell <= 0 && buy <= 0 && spread_buy <= 0) continue;
         auto &s = summary[m];
         if (s.index.empty()) {
-            s.sell.resize(words); s.buy.resize(words); s.index.assign(goods, -1);
+            s.sell.resize(words); s.buy.resize(words); s.spread_buy.resize(words); s.index.assign(goods, -1);
         }
         const uint64_t bit = uint64_t{1} << (g % 64);
         s.index[g] = static_cast<int32_t>(items.size());
@@ -93,15 +101,17 @@ void NativeEconomyRuntime::match_trade_lanes() {
             s.sell[g / 64] |= bit;
             item.offer = {anchor, g, country, markets.price[index], sell, 0, 0, m};
         }
-        if (buy > 0) {
-            s.buy[g / 64] |= bit;
+        if (buy > 0 || spread_buy > 0) {
+            if (buy > 0) s.buy[g / 64] |= bit;
+            else s.spread_buy[g / 64] |= bit;
             const int32_t clock = trade_signal_clock_index(anchor, g);
             const int64_t first = clock < 0 ? -1 : _trade_signal_first_seen_day[clock];
             const int32_t age = first < 0 ? 0 : static_cast<int32_t>(std::clamp<int64_t>(
                 _sample_day - first, 0, std::numeric_limits<int32_t>::max()));
             const int32_t priority = clock < 0 ? 0 : _trade_signal_first_dispatch_day[clock] >= 0
                 ? 2 : _trade_signal_last_attempt_day[clock] >= 0 ? 1 : 0;
-            item.request = {anchor, g, country, markets.price[index], buy, age, priority, m};
+            item.request = {anchor, g, country, markets.price[index],
+                buy > 0 ? buy : spread_buy, age, priority, m};
         }
     }
     trade_profile.lap(trade_profile.summary);
@@ -197,10 +207,16 @@ void NativeEconomyRuntime::match_trade_lanes() {
         const auto &b = summary[markets.cell_to_market[lane.to]];
         if (a.index.empty() || b.index.empty()) continue;
         for (size_t w = 0; w < words; ++w) {
-            uint64_t bits = a.sell[w] & b.buy[w];
+            uint64_t bits = a.sell[w] & (b.buy[w] | b.spread_buy[w]);
             for (size_t bit = 0; bits; ++bit, bits >>= 1) {
                 if (!(bits & 1)) continue;
                 const size_t g = 64 * w + bit;
+                const bool is_spread_only = (b.buy[w] & (uint64_t{1} << bit)) == 0;
+                if (is_spread_only) {
+                    const int64_t src_p = items[a.index[g]].offer.price;
+                    const int64_t dst_p = items[b.index[g]].request.price;
+                    if (src_p <= 0 || dst_p < src_p * 2) continue;
+                }
 
                 ++p.quoted_today;
                 jobs.push_back({a.index[g], b.index[g], &lane});
