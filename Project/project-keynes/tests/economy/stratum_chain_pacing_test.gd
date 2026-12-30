@@ -45,6 +45,9 @@ func _run() -> void:
 	var schema := original[0].decode_u16(4)
 
 	_organization_builds_gradually(catalog, profile, country, original, schema, profession)
+	_first_stage_for_every_profession(catalog, profile)
+	_country_warning_counts_cells(catalog, profile, country, original, schema)
+	_capital_protection(catalog, profile, country, original, schema, profession)
 	_organization_gates_match_thresholds(catalog, profile, country, original, schema, profession)
 	_restored_long_interval_returns_to_normal(catalog, profile, country, original, schema, profession)
 	_failed_action_does_not_escalate(catalog, profile, country, original, schema, profession)
@@ -58,6 +61,110 @@ func _run() -> void:
 	_offer_tooltips_match_the_rules()
 	_instances.clear()
 	print("=== stratum chain pacing: %d checks, %d failures ===" % [_checks, _failures])
+
+
+func _first_stage_for_every_profession(source: Dictionary, base_profile: Dictionary) -> void:
+	# One real economic update per profession. For cell 1, the stage-zero draws
+	# on these days are 2640..3276 / 65536, below the 5% cap at full grievance.
+	# Keep residents in place, so no profession disappears before its draw.
+	var catalog := source.duplicate(true)
+	catalog.signature_birth_rate_q32.fill(0)
+	catalog.signature_death_rate_q32.fill(0)
+	var profile := base_profile.duplicate()
+	profile.employment_mobility_daily_q16 = 0
+	profile.carrying_k_habitat_ref = 100000
+	profile.carrying_k_floor = 100000
+	var days := {
+		"agricultural_worker": 11, "apprentice": 37, "artisan": 30, "engineer": 80,
+		"forager": 237, "industrial_worker": 22, "industrialist": 114, "landlord": 8,
+		"manager": 205, "merchant": 273, "miner": 137, "researcher": 50, "scholar": 246,
+		"serf": 104, "soldier": 37, "state_office": 25, "subsistence_farmer": 57,
+		"tenant_farmer": 34, "unemployed": 171,
+	}
+	var ids: PackedStringArray = catalog.profession_ids
+	for profession in ids.size():
+		var key := ids[profession]
+		var sig := (catalog.signature_keys as PackedStringArray).find(key + "|default")
+		if not _check("first-stage vector exists for " + key, days.has(key) and sig >= 0):
+			return
+		var base := _configured(catalog, profile)
+		if base == null:
+			return
+		# A 25% soldier share keeps a wrapped 0.30 weight below the cap too.
+		var soldiers := key == "soldier"
+		var other := (catalog.signature_keys as PackedStringArray).find("unemployed|default")
+		var boot: Dictionary = base.bootstrap_economy({
+			"cell_indices": PackedInt32Array([0, CELL, CELL] if soldiers else [0, CELL]),
+			"signature_ids": PackedInt32Array([sig, sig, other] if soldiers else [sig, sig]),
+			"population": PackedInt64Array([100, 25, 75] if soldiers else [100, 100]),
+			"funds": PackedInt64Array([0, 0, 0] if soldiers else [0, 0])}, {})
+		if not _check("bootstrap " + key, boot.get("ok", false) and _run_day(base, 0).get("done", false)):
+			return
+		var original := _capture(base, false)
+		var ext := _seeded(catalog, profile, _capture(base, true), original,
+			original[0].decode_u16(4), profession, 0, FULL_ORGANIZATION_Q16, 1, 0, 0)
+		if ext == null:
+			return
+		var report := _run_day(ext, days[key])
+		var matches: Array = ext.get_cell_mobilization_snapshot(CELL).rows.filter(
+			func(row): return row.profession == profession)
+		_check("natural stage 0 to 1 for " + key, report.get("done", false)
+			and matches.size() == 1 and matches[0].stage == 1
+			and matches[0].next_check_day == days[key] + 14)
+		if key == "unemployed":
+			_sustained_grievance(base, profession)
+		_instances.erase(ext)
+		_instances.erase(base)
+
+
+func _sustained_grievance(base: Object, profession: int) -> void:
+	# Continue the original zero-funds world, without installing any stage or
+	# organization. Both cities have the same population and living conditions.
+	var transitions: Array[int] = []
+	var previous := 0
+	for day in range(1, 280):
+		if not _run_day(base, day).get("done", false):
+			_check("sustained grievance commits day %d" % day, false)
+			return
+		for row in base.get_cell_mobilization_snapshot(CELL).rows:
+			if row.profession == profession and row.stage != previous:
+				transitions.append(row.stage)
+				previous = row.stage
+	_check("unassisted unrest reaches armed revolt in order", transitions == [1, 2, 3, 4])
+	var capital: Array = base.get_cell_mobilization_snapshot(0).rows
+	_check("the equally aggrieved capital reaches only stage three", capital.any(func(row):
+		return row.profession == profession and row.stage == 3 and (row.flags & 10) == 2))
+
+
+func _country_warning_counts_cells(catalog: Dictionary, profile: Dictionary,
+		country: Array[PackedByteArray], original: Array[PackedByteArray], schema: int) -> void:
+	var ext := _target(catalog, profile, country)
+	var rows := _row(0, 0, 2, 33000, 3, 99)
+	rows.append_array(_row(CELL, 0, 3, 50000, 1, 99))
+	rows.append_array(_row(CELL, 1, 4, 60000, 1, 99))
+	if ext == null or not _restore_pkec(ext, _replace_mobilization(original, rows, schema), "two strata in one city"):
+		return
+	var summary: Dictionary = ext.get_country_mobilization_summary(0)
+	_check("stage counts retain separate professions", summary.get("stage_counts") == PackedInt32Array([0, 0, 1, 1, 1]))
+	_check("only one territory is in danger", summary.get("unrest_cell_count", -1) == 1)
+	_check("unknown country is refused", not ext.get_country_mobilization_summary(-1).get("ok", true))
+
+
+func _capital_protection(catalog: Dictionary, profile: Dictionary,
+		country: Array[PackedByteArray], original: Array[PackedByteArray],
+		schema: int, profession: int) -> void:
+	var ext := _target(catalog, profile, country)
+	var row := _row(0, profession, 3, FULL_ORGANIZATION_Q16, 3, 1)
+	row.encode_u16(12, 0)
+	if ext == null or not _restore_pkec(ext, _replace_mobilization(original, row, schema), "capital at stage 3"):
+		return
+	_check("capital review commits", _run_day(ext, 1).get("done", false))
+	var before: Dictionary = ext.get_cell_mobilization_snapshot(0).rows[0]
+	_check("capital stays at protest even above both armed revolt gates",
+		before.stage == 3 and before.mobilization_q16 >= STAGE_4_GATE_Q16
+		and (before.flags & 10) == 2 and before.next_check_day == 11)
+	_check("capital abandonment refused", not ext.apply_mobilization_result(0, profession, 5, true))
+	_check("rejection leaves the capital unchanged", ext.get_cell_mobilization_snapshot(0).rows[0] == before)
 
 
 func _organization_builds_gradually(catalog: Dictionary, profile: Dictionary,

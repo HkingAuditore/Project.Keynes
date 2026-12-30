@@ -1,8 +1,8 @@
 # 阶层组织度（Stratum Mobilization）运行时
 
 - 状态：**Phase 0 + M1 原生核心 + M2 玩家链 + 独立/宣战/驻军转移 + AI 原生自动决议 + 地图/顶栏告警 + 黄金基线已落地**。
-- 设计来源：[阶层组织度与叛乱事件链：评估与设计提案](../plans/stratum-organization-rebellion-assessment.md)
-- 关联：[综合满意度运行时](satisfaction-runtime.md)、[显赫家族运行时](notable-family-runtime.md)、[军事运行时](military-runtime.md)
+- 设计来源：[阶层组织度与叛乱事件链](../../archive/plans/stratum-organization-rebellion-assessment.md)
+- 关联：[综合满意度运行时](satisfaction-runtime.md)、[显赫家族运行时](notable-family-runtime.md)、[军事运行时](../military/military-runtime.md)
 
 本页只写**已经存在**的代码契约。未实现部分标为"目标"。
 
@@ -30,7 +30,7 @@ struct StratumMobilizationRow {
     uint16_t share_q16;              // 本职业人口份额
     uint16_t local_sat_q16;          // 排除本职业的影响力加权满意度
     uint8_t stage;                   // 0 无链 / 1 不满 / 2 抗议 / 3 示威 / 4 叛乱
-    uint8_t flags;                   // bit0 玩家国 / bit1 首都
+    uint8_t flags;                   // bit0 玩家国 / bit1 首都 / bit3 待独立
     int32_t next_check_day;
     int32_t cooldown_until_day;
     int32_t last_event_day;
@@ -64,17 +64,19 @@ trauma   -= max(1, trauma × dt / 180)   # 镇压后遗症自然衰减，最小�
 mob      += (capacity − mob) × dt / (capacity≥mob ? 180 : 35)
 ```
 
-职业 `floor` 与政治权重由 stable id 在首次使用时编译：
+职业 `floor` 与政治权重按稳定 ID 在首次使用时编译。政治权重用 32 位整数保存 Q16 倍率，1.0 对应 65536，超过 16 位无符号整数上限。它只参与首次触发的概率计算，不写入动员行。
 
 | 职业 | floor | 权重 |
 |---|---:|---:|
 | soldier | 0.20 | 1.30 |
-| merchant / industrialist / landlord | 0.12 | 1.20 |
-| artisan / apprentice / journeyman / dyer / guild_master | 0.08 | 1.00 |
-| miner / industrial_worker / construction_worker / metallurgist / machinist / technician / electrician / transport_worker / petroleum_worker / chemist | 0.10 | 1.00 |
-| scholar / scribe / lorekeeper / natural_philosopher / scientist / researcher / engineer / data_scientist / ai_researcher / agronomist | 0.06 | 1.00 |
-| serf / unemployed / enslaved_laborer / indentured_laborer / corvee_worker | 0.02 | 0.70（农奴类） |
-| 农业类（farmer / tenant / sharecropper / fisher / hunter / forager …） | 0.03 | 1.00 |
+| merchant | 0.12 | 1.20 |
+| industrialist / landlord | 0.05 | 1.20 |
+| artisan / apprentice | 0.08 | 1.00 |
+| miner / industrial_worker | 0.10 | 1.00 |
+| scholar / researcher / engineer | 0.06 | 1.00 |
+| serf | 0.02 | 0.70 |
+| unemployed | 0.02 | 1.00 |
+| farmer / subsistence_farmer / tenant_farmer / agricultural_worker / forager | 0.03 | 1.00 |
 | 其它 | 0.05 | 1.00 |
 
 触发与升阶：
@@ -85,7 +87,7 @@ stage_gate = [0, 0.30, 0.45, 0.62, 0.78]
 tier_gate  = [0, 0.25, 0.38, 0.54, 0.70]
 
 stage 0 → 1：mob ≥ 0.30 且冷却结束，按 epoch 掷骰
-  p = 0.10 × (mob−gate)/(1−gate) × influence × weight × (0.6+0.4×(1−local_sat)) × dt
+  p = 0.10 × (mob−gate)/(1−gate) × min(2, share×4) × weight × (0.6+0.4×(1−local_sat)) × dt
   上限 5%
 stage k → k+1：到达 next_check_day（且冷却已过）时，需同时满足
   mob ≥ stage_gate[k+1] 且 power ≥ tier_gate[k+1]
@@ -99,8 +101,8 @@ stage k → k+1：到达 next_check_day（且冷却已过）时，需同时满�
 - 短期调试版本写入的 240 天首次复查排程，在下一次动员更新中按最近事件日和该阶正常间隔恢复。
 - **自然降阶**：`stage > 0` 且未置待独立位（`(flags & 8) == 0`），距上次阶段变动 `last_event_day` 至少 `10` 天时，若组织度跌破滞回门槛 `stage_gate[stage] - 5%`（1→0: 25%、2→1: 40%、3→2: 57%、4→3: 73%），且对第 1、4 阶额外满足 `s_ema ≥ 0.50`，则 `stage -= 1` 并每 `10` 天复查一次（降到 0 时清 `next_check_day`）。自然降阶**不受** `cooldown_until_day` 阻塞（冷却只防升阶，并继续保留），且**不会**触发 AI 镇压。
 - **成功买时间**：成功降阶并把 `next_check_day` 推到 `cooldown_until_day`，冷却期内不升阶。
-- 第 4 阶行动失败（招安、镇压，或弃城）才置 `flags & 8`；第 3 阶行动失败不会直接独立。
-- **首都免疫**：`cell == _epoch_country_capital_cells[country]` 且该格仍属该国 → `stage` 封顶 3，`flags` 置首都位，不发第 4 阶事实。
+- 第 4 阶招安、镇压失败或选择弃城时置 `flags & 8`。第 3 阶行动失败不会直接独立。
+- **首都保护**。首都可进入不满、抗议、示威，仍有地图干预和告警。第 3 阶到期时不尝试升为第 4 阶。首都不可弃城，已在独立队列中的玩家首都也不会提交建国请求。
 - **最后一城不能独立**：`advance_independence` 只在该国仍有 >1 格时提交建国；只剩一城时取消请求，
   给玩家一条「最后一城不能独立」提示，并在次日 prepare 调
   `clear_cell_mobilization_independence(cell)` 清掉该格的 `flags & 8`。链条停留在当前阶
@@ -118,13 +120,14 @@ value = mobilization_q16, entity_id = 该职业人口
 flags = bit0 玩家国 / bit1 首都 / bit3 独立待处理
 ```
 
-只在 stage 变化时发。GDScript 常量见 `gameplay_event_bus.gd` 的 `EVENT_STRATUM_MOBILIZATION` / `PAYLOAD_STRATUM_MOBILIZATION_V1`。
+阶段变化或处理行动产生待独立标记时发布。GDScript 常量见 `gameplay_event_bus.gd` 的 `EVENT_STRATUM_MOBILIZATION` / `PAYLOAD_STRATUM_MOBILIZATION_V1`。
 
 ## 6. 查询与绑定
 
 - `DCWorldExt.get_cell_mobilization_snapshot(cell_idx)` → `{ok, cell_index, rows[], row_count}`
   - 每行：`profession / mobilization_q16 / satisfaction_ema_q16 / share_q16 / local_sat_q16 / stage / flags / cooldown_until_day / next_check_day / trauma_q16`
-- `DCWorldExt.get_country_mobilization_summary(country_slot)` → `{ok, country_slot, row_count, stage_counts[5], top_cells[≤8]}`
+- `DCWorldExt.get_country_mobilization_summary(country_slot)` → `{ok, country_slot, row_count, stage_counts[5], unrest_cell_count, top_cells[≤8]}`
+  - `stage_counts` 逐职业行统计。`unrest_cell_count` 扫描按地块分组的稀疏行，统计至少有一个职业达到示威或叛乱的不同地块，包含首都，不受 `top_cells` 上限影响。
 - GDScript 包装：`EconomyFacade.cell_mobilization_snapshot()` / `country_mobilization_summary()`。
 
 ## 7. 军事输入
@@ -137,39 +140,28 @@ flags = bit0 玩家国 / bit1 首都 / bit3 独立待处理
 
 ## 8. 存档
 
-- PKEC `SCHEMA_VERSION` 61 → **62**；新增 `SAVE_SECTION_STRATUM_MOBILIZATION = 37`，稀疏行按 `(cell, profession)` 顺序写出，支持跨 chunk。
+- PKEC 第 37 段 `SAVE_SECTION_STRATUM_MOBILIZATION` 按 `(cell, profession)` 写出稀疏行，支持跨 chunk。政治权重由职业配置重建，告警数从动员行派生。两者均不增加续算字段。
 - 读取校验：cell/profession 范围、owner ≥ -1、stage ≤ 4、Q16 范围、last_event_day ≥ -1；越界拒绝整档。
 - 行进入 `state_hash`（逐字段混合，不依赖 struct padding）。
-- PKCN 15 → **16**：每国多一个 `capital_cell`（i32）。bootstrap 包新增可选 `capital_cells`；缺省回退到该国第一个领地块；`CREATE_COUNTRY` 把首都设为新格。旧 PKCN（v11–v15）仍可读，缺失首都按 -1 处理。
-- 契约：`tools/ci/cpp_save_section_contracts.json` 的 PKCN=16、ECP2=62。
+- 首都保存在 PKCN 的 `capital_cell`。启动包可传 `capital_cells`，缺省时回退到该国第一格。`CREATE_COUNTRY` 把首都设为新格。各段版本以 `tools/ci/cpp_save_section_contracts.json` 及对应的运行时常量为准。
 
-## 9. 已验证
+## 9. 回归入口
 
-- `tests/country/country_capital_test.gd`：16 checks / 0 failures（bootstrap、缺省回退、非法首都、CREATE_COUNTRY、PKCN 往返、state hash）。
-- `tests/economy/stratum_chain_pacing_test.gd`：277 checks / 0 failures（新增自然降阶滞回、冷却期降阶且保留冷却、低满意度不降阶、待独立锁、trauma 归零、AI 不误镇压、商人满意度恢复后从 1 阶降回 0 阶并按 `floor + 1%` 休眠清理）。
-- `tests/economy/economy_stratum_save_restore_test.gd`：113 checks / 0 failures。
-- `tests/economy/satisfaction_runtime_test.gd`：61 checks / 0 failures。
-- `tests/military/military_native_binding_test.gd`：核心自测 PASS，新增 `cession transfer (from=-1)`、显式来源转移与 `war.declare_forced` 三项。
-- `tests/game/narrative_event_runtime_test.gd`：71 checks / 0 failures（采样器改读 `cell_satisfaction_attractiveness` 后）。
-- `tests/politics/stratum_unrest_service_test.gd`：7 checks / 0 failures（让步付款、弃城→建国→宣战、队列清空）。
-- `check_module_api.py`、`check_save_contracts.py`、`check_module_contracts.py`、`check_committed_views.py`、`check_resolve_apply.py` 通过。
-- `check_cpp_deps.py` 的失败项来自工作区已有的 `ideology_support_incidence.*`，不是本功能；`check_size_ratchet.py` 的失败项来自既有超限 UI 文件。
+- `tests/economy/stratum_chain_pacing_test.gd` 覆盖 19 个职业从阶段 0 触发不满、无预设组织度的持续低满意度推演、升降阶、冷却、首都保护和同城多职业告警去重。
+- `tests/economy/economy_stratum_save_restore_test.gd` 验证动员行存读档及损坏输入拒绝。
+- `tests/politics/stratum_unrest_service_test.gd` 通过正式执行器验证首都请愿与罢工、史册、读档后恢复和过期选择、强制危机、弃城建国与宣战。危机地块必须有居民，空领地会被收回。
+- `tests/ui/stratum_alert_test.gd` 验证顶栏、告警条、地块提示和史册卡片。`tests/politics_parse_probe.gd` 检查通用、军士和商人文案及选项概率。
+- 关联测试包括 `tests/country/country_capital_test.gd`、`tests/economy/satisfaction_runtime_test.gd`、`tests/game/narrative_event_runtime_test.gd`、`tests/game/narrative_window_deferral_test.gd` 和 `tests/game/narrative_popup_suppression_test.gd`。最近一次实测见 [功能现状](../../architecture/feature-status.md)。
 
-## 10. M2 玩家链（已落地）
+## 10. 玩家事件与展示
 
-- `get_mobilization_odds(cell, profession, action, spend_bp)`：native 单一公式，返回 `p_success_q16`、`cost_bp` 与逐项加数（local_sat / garrison / family / cost / org / share）。`action` 0 让步、1 收买、2 镇压、3 无视、4 招安、5 弃城。
-- `apply_mobilization_result(cell, profession, action, success)`：在叙事弹窗持锁暂停时钟时同步调用；只改稀疏行，不碰守恒账本。成功按阶降低组织度、进冷却并把 `next_check_day` 推到冷却结束；失败只增加组织度/后遗症，不升阶；第 4 阶招安、镇压失败或弃城才置 `flags & 8`（独立待处理）。Narrative 只读取该标记，不自行推断独立。
-- `clear_cell_mobilization_independence(cell)`：最后一城不能独立时清掉该格所有动员行的 `flags & 8`；host 在次日 prepare 调用，避免读档后反复排队。语义见 §4。
-- `gdext/src/runtime_narrative_unrest.cpp`：消费动员事实 → 玩家国投递四阶事件 → 玩家选择后按 `chain_salt` 掷骰、付让步成本、调 native 应用结果；`flags & 8` 进入独立队列（D+1 `create_country`，D+2 原主权国 `declare_war_forced` + `transfer_cell_garrison`）。AI 阶段在 native epoch 更新里自动决议（有驻军则镇压、否则无视，50% 确定性掷骰），叙事层只处理玩家事实与独立位。
-- **AI 原生自动决议**：`advance_cell_mobilization` 在 AI 行跨阶时直接调用 `apply_mobilization_result`；失败在第 4 阶置 `flags & 8`，由叙事层建国/宣战。没有弹窗，也不依赖时钟暂停。
-- `scripts/politics/stratum_rebellion_content.gd`：四阶 × 3–4 选项的中文内容，选项概率由服务在投递时注入。
-- 地块档案新增「民情」页签：按职业显示组织度条、阶段、最高阶段与其余阶层满意度（走 `metrics/gauges/insights` 通用渲染）。
-- 地图告警：`cell_situation_snapshot` 追加 `mobilization_stage` / `mobilization_q16` 两列（不改变原 severity stride）；`cell_situation_layer` 增加第 9 个「阶层组织度」图标，鼠标悬停显示阶段与说明。
-- 顶栏：`PlayerTopBar.set_unrest_status(count)` 程序化生成「离心 N」纸签（不改编排场景），`GameUIManager` 用 `country_mobilization_summary` 的 stage 3+4 计数刷新；为 0 时隐藏。
-- 玩家控制器在叙事运行时绑定时配置服务，并在每日提交后推进，先消费动员事实再处理普通叙事。动员事实使用独立游标和事件类型过滤。
-- 服务存档并入 `pknr.stratum_unrest`，与叙事队列一同恢复（事实游标、独立队列、升阶复核待办和旧 AI 待办）。缺少服务状态的旧存档在提交后从玩家领地的动员快照恢复当前未处于冷却的阶段。玩家选择失败时保留下一次复核待办，等该行真正升阶时补投下一幕（防止经济周期切换时丢失升阶事实）。
-
-测试：`tests/politics_parse_probe.gd`（PASS）、`tests/politics/stratum_unrest_service_test.gd`（7/0，覆盖让步付款、弃城→建国→宣战、队列清空）。
+- `gdext/src/runtime_narrative_unrest.cpp` 按动员事实游标处理玩家领地。进入或退回 1–3 阶的变化写入史册，恢复旧档和复查不重复记史。平息沿用已有通知。独立处理以经济提交的待独立标记为准。
+- 第一阶不满保留约 1.5% 的确定性干预抽样，并受普通事件间隔与 540 日干预间隔限制。升到第二阶联名请愿、第三阶全城罢工时逐项入队，不受这两项限制。两者默认给 60 日地图提示，升级、降级、换主或阶层消失会使旧提示失效。玩家的事件类别和 GM 设置仍生效。
+- 第四阶按日合并为强制危机。普通情况下后台等待玩家选择全面招安、全面平叛或有序弃城。整批先校验再按地块和职业逐项结算。同一地块只排一次独立请求。独立请求在下一日提交，再下一日建国，原主权国在领土换主后宣战并转移驻军。
+- `get_mobilization_odds` 返回 `p_success_q16`、`cost_bp` 和逐项加数。行动 0–5 依次为让步、收买、镇压、无视、招安、弃城。后台按生效日验证并结算，失效的软干预不能发起付款。`apply_mobilization_result` 只修改动员行，支付走经济命令。
+- AI 国家在经济更新时自行应对升阶。有驻军时镇压，成功率为 50%，无驻军时无视。自然降阶不触发 AI 镇压。
+- 地块档案的人口页按职业展示组织度和阶段。地图的阶层组织度图标显示最高阶段。顶栏「离心 N」和告警条使用 `unrest_cell_count`，为零时隐藏。已发布的国家句柄低 32 位即从零起算的槽位。
+- `pknr.stratum_unrest` 与叙事队列、史册一同保存事实游标、独立请求、升阶复查和上次干预日期。缺少动员叙事状态时，后台扫描玩家领地恢复未冷却的当前事件，包含首都。展示和暂停约束见 [界面约束](../ui/constraints.md)。
 
 ## 11. 黄金基线
 

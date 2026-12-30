@@ -364,7 +364,11 @@ static func render_uncovered_detail(ws, uncovered: Dictionary) -> void:
 	ws._detail_title.text = "独立散地"
 	ws._btn_rename.visible = false
 	ws._rename_row.visible = false
-	ws._detail_tag.text = "全国共同市场" if int(uncovered.get("market_scope", -1)) == 0 else "单格本地市场"
+	var market := "市场范围待确认"
+	match uncovered.get("market_scope", -1):
+		WorldDifficulty.MarketScope.NATIONAL: market = "全国共同市场"
+		WorldDifficulty.MarketScope.ADMIN_DISTRICT: market = "单格本地市场"
+	ws._detail_tag.text = market
 	ws._detail_meta.text = "共 %d 格不在任何治所辐射内（含 %d 处聚落），沿用全国税率，不能新立族。已有家族仍可迁入。" % [cnt, settled]
 	ws._btn_edit_tax.visible = false
 	ws._btn_economy_dossier.visible = false
@@ -392,7 +396,7 @@ static func render_uncovered_detail(ws, uncovered: Dictionary) -> void:
 		ws._kpi_sat.set_metric({
 			"id": "usat", "title": "民众满意度", "icon": &"population.heart",
 			"kind": "text", "text": "%d%%" % int(round(usat * 100.0)),
-			"caption": "单格自给市场",
+			"caption": market,
 		})
 		ws._kpi_tax.set_metric({
 			"id": "utax", "title": "散地日税收", "icon": &"tax.section",

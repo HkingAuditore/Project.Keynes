@@ -562,6 +562,7 @@ func _make_unit(unit: int) -> Control:
 	line.add_child(rates_box)
 	line.set_meta("rates_box", rates_box)
 	line.set_meta("rates", rates)
+	line.set_meta("unit", unit)
 	line.set_meta("choice", choice)
 	line.set_meta("stats", stats)
 	_layout_row(line, _is_narrow())

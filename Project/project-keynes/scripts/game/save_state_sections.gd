@@ -55,6 +55,19 @@ static func capture_header(day: int, seed: int, reason: String, manifest: Array)
 	}
 
 
+static func decode_campaign(providers: Array, bytes_by_id: Dictionary, header: Dictionary) -> Dictionary:
+	var decoded := {}
+	for provider in providers:
+		var unpacked: Dictionary = provider.decode_sections(bytes_by_id)
+		if not bool(unpacked.get("ok", false)): return unpacked
+		decoded.merge(unpacked.sections)
+	if not ArchiveContract.world_rules_match(decoded.get("new_game_config"), header):
+		return ArchiveContract.result(false, "world_rules_incompatible", "存档难度或市场规则不一致，无法载入。")
+	if not ArchiveContract.council_matches(header.get("provider_manifest", []), decoded):
+		return ArchiveContract.result(false, "council_archive_mismatch", "施政记录与存档版本、日期或已读进度不符。")
+	return {"ok":true, "sections":decoded}
+
+
 static func freeze_sections(sections: Dictionary) -> Dictionary:
 	var frozen := {}
 	for section_id in sections:

@@ -49,13 +49,18 @@ static func _refresh_detail(host, refresh_relations: bool = true) -> void:
 		int(definition.get("cost_points", 1)) * host.POINT_SCALE)))
 	var earned = float(progress[index]) if index < progress.size() else 0.0
 	host._detail.set_schedule(host._schedule_text(index, state))
-	if not refresh_relations and host._detail_signature.begins_with("%d:" % index):
+	var note := ""
+	if host._player_controller is PlayerController and not host._player_controller.clan_guide.dawn:
+		note = host._player_controller.panel_access.council.technology_note(index)
+	var prefix := "%d:%s:" % [index, note]
+	if not refresh_relations and host._detail_signature.begins_with(prefix):
 		host._detail.update_progress(state, earned / cost, definition)
 		return
 	var relations = host._relations_for(index, states)
+	relations["council_note"] = note
 	# Relation rows are the only part that allocates nodes, so they are rebuilt
 	# only when the selection or any related state actually changed.
-	var signature = "%d:%d:%s:%d" % [index, state, host._relation_signature(relations), hash(host._detail.subjects)]
+	var signature = prefix + "%d:%s:%d" % [state, host._relation_signature(relations), hash(host._detail.subjects)]
 	if signature == host._detail_signature:
 		host._detail.refresh_conditions(relations.condition_items)
 		host._detail.update_progress(state, earned / cost, definition)

@@ -81,7 +81,8 @@
     StratumMobilizationStore _stratum_mobilization;
     // Per-profession static content compiled once from the profession catalog.
     std::vector<uint16_t> _profession_mobilization_floor_q16;
-    std::vector<uint16_t> _profession_political_weight_q16;
+    // Q16 multiplier (1.0 = 65536), not a normalized satisfaction fraction.
+    std::vector<int32_t> _profession_political_weight_q16;
     std::vector<uint8_t> _profession_mobilization_config_ready;
 
     enum StateBuildingRole : int32_t {

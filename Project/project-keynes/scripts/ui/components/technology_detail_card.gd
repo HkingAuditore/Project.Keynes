@@ -221,8 +221,10 @@ func show_technology(index: int, definition: Dictionary, state: int, fraction: f
 	# 列表是 +40000%）。
 	var summary := String(definition.get("effect_summary", "")).strip_edges()
 	var effect_items := _effect_items(definition)
-	_summary.text = summary
-	_summary.visible = not summary.is_empty() and not effect_items.is_empty()
+	var note := str(relations.get("council_note", ""))
+	var effect := summary if not effect_items.is_empty() else ""
+	_summary.text = note + ("\n" if not note.is_empty() and not effect.is_empty() else "") + effect
+	_summary.visible = not _summary.text.is_empty()
 	_effect_title.text = "启用后效果" if is_application else "掌握后效果"
 	_effect_title.visible = not effect_items.is_empty()
 	_effects.visible = not effect_items.is_empty()

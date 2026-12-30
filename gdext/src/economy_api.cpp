@@ -237,6 +237,11 @@ bool military_army_lane_pay_supported(const NativeEconomyRuntime &economy) { ret
 int32_t profession_count(const NativeEconomyRuntime &economy) { return economy.profession_count(); }
 int64_t last_committed_day(const NativeEconomyRuntime &economy) { return economy.last_committed_day(); }
 bool epoch_active(const NativeEconomyRuntime &economy) { return economy.epoch_active(); }
+godot::Dictionary council_facts(NativeEconomyRuntime &economy, int64_t country, int32_t capital,
+    const godot::PackedInt32Array &cells, const std::vector<uint8_t> &visible,
+    int64_t day, int64_t days_per_year) {
+    return economy.council_facts(country, capital, cells, visible, day, days_per_year);
+}
 godot::Dictionary poll_events(const NativeEconomyRuntime &economy, const godot::Dictionary &opts) { return economy.poll_events(opts); }
 godot::Dictionary trace_report(const NativeEconomyRuntime &economy) { return economy.trace_report(); }
 bool set_cell_tag_override_for_test(NativeEconomyRuntime &economy, const std::string &tag_key, int32_t cell, bool on) { return economy.set_cell_tag_override_for_test(tag_key, cell, on); }

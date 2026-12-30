@@ -120,6 +120,32 @@ func _run() -> void:
 	_expect("finished guide index can close", book.browsing and book.page.get_child(-1).get_child(0).text == "收起目录")
 	book.page.get_child(-1).get_child(0).pressed.emit()
 	_expect("closing index preserves future notifications", guide.mode == "finished" and guide.collapsed and not book.bookmark.visible)
+	access.council.accept({"country":12, "day":8, "politics":false, "military":false, "diplomacy":false})
+	access.restore(controller, saved)
+	_expect("published locks override stale presentation history", bar.politics.disabled and bar.military.disabled and bar.diplomacy.disabled)
+	var notices := []
+	access.changed.connect(func(new_sections): notices.append_array(new_sections))
+	access.observe_receipt(12, {"country_handle":12, "code":"CLAIMED", "ok":true})
+	_expect("early receipt does not precede published day", bar.politics.disabled and notices.is_empty())
+	access.council.accept({"country":12, "day":9, "politics":true, "military":false, "diplomacy":false})
+	access.refresh(controller)
+	access.refresh(controller)
+	_expect("published claim unlocks exactly once", not bar.politics.disabled and notices == ["politics"])
+	notices.clear()
+	_expect("unknown military prerequisite is not disclosed by a disabled button",
+		bar.military.disabled and not bar.military.tooltip_text.contains("战团组织") and not access.lock_reason("military").contains("战团组织"))
+	var hints := {"available":"战团组织", "queued":"队列", "activating":"生效", "":"科研"}
+	var day := 9
+	for state in hints:
+		day += 1
+		access.council.accept({"country":12, "day":day, "politics":true, "military":false, "diplomacy":false, "war_status":state})
+		access.refresh(controller)
+		_expect("military tooltip follows published research without granting access " + state,
+			bar.military.disabled and notices.is_empty() and bar.military.tooltip_text.contains(hints[state])
+			and bar.military.tooltip_text.contains("战团组织") == (state != ""))
+	access.council.accept({"country":12, "day":day + 1, "politics":true, "military":true, "diplomacy":false})
+	access.refresh(controller)
+	_expect("military unlock requires mastery", not bar.military.disabled and notices == ["military"])
 	ui.queue_free()
 	await process_frame
 	controller.free()

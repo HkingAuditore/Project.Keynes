@@ -1114,6 +1114,13 @@ class GuardsTest(unittest.TestCase):
                                else original.read_text(encoding="utf-8"))
                     target.write_text(content, encoding="utf-8")
             self.assertFalse(saves.cpp_section_violations(root))
+            for field, value, message in (("domain", "undeclared", "unique domains"),
+                                          ("source", "missing.cpp", "missing save owner source")):
+                invalid = json.loads(json.dumps(registry))
+                council = next(row for row in invalid["sections"] if row["domain"] == "council")
+                council[field] = value
+                (root / "tools/ci/cpp_save_section_contracts.json").write_text(json.dumps(invalid))
+                self.assertTrue(any(message in e for e in saves.cpp_section_violations(root)))
             broken = json.loads(json.dumps(registry))
             country = next(row for row in broken["sections"] if row["domain"] == "country")
             technology = next(row for row in broken["sections"]

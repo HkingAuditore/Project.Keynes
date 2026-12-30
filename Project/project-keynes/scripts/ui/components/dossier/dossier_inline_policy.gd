@@ -165,8 +165,7 @@ static func scoped_owned_cells(vm: EconomyDossierViewModel) -> PackedInt32Array:
 		if covered is Array:
 			for c in covered:
 				out.append(int(c))
-			if not out.is_empty():
-				return out
+		return out
 	if vm.scope_cell >= 0 and vm.scope_district <= 0:
 		out.append(vm.scope_cell)
 		return out
@@ -245,12 +244,33 @@ static func evaluate_construction_sites(
 	var best_cash := INF
 	var reason_counts := {}
 	var type_arr := PackedInt32Array([type_id])
+	# Subscribe to a single country view in multi-cell scopes. Individual
+	# subscriptions can evict each other before the last quote is published.
+	var by_cell := {}
+	var use_map: bool = cells.size() > 1 and facade.has_method("construction_map_quotes") and facade.has_method("building_type_ids")
+	if use_map:
+		var ids: PackedStringArray = facade.building_type_ids()
+		if type_id >= ids.size(): return {"ok": false, "reason": "建筑已失效"}
+		var batch: Dictionary = facade.construction_map_quotes(handle, StringName(ids[type_id]))
+		if EconomyDossierViewModel.is_pending(batch): return {"ok": false, "pending": true}
+		var places: PackedInt32Array = batch.get("cells", PackedInt32Array())
+		var available: PackedByteArray = batch.get("eligible", PackedByteArray())
+		var costs: PackedInt64Array = batch.get("cash_required", PackedInt64Array())
+		var reasons: PackedStringArray = batch.get("reason_codes", PackedStringArray())
+		if not batch.get("ok", false) or available.size() != places.size() or costs.size() != places.size():
+			return {"ok": false, "reason": "报价暂不可用"}
+		for i in places.size():
+			by_cell[places[i]] = {"eligible": available[i] != 0, "cash_required": costs[i],
+				"reason_code": reasons[i] if i < reasons.size() else ""}
 	for cell_idx in cells:
-		var quotes_res: Dictionary = facade.construction_quotes(handle, int(cell_idx), type_arr)
-		var quotes: Array = quotes_res.get("quotes", [])
-		if quotes.is_empty() or not (quotes[0] is Dictionary):
-			continue
-		var q: Dictionary = quotes[0]
+		var q: Dictionary = by_cell.get(cell_idx, {})
+		if not use_map:
+			var quotes_res: Dictionary = facade.construction_quotes(handle, int(cell_idx), type_arr)
+			if EconomyDossierViewModel.is_pending(quotes_res): return {"ok": false, "pending": true}
+			var quotes: Array = quotes_res.get("items", [])
+			if quotes.is_empty() or not (quotes[0] is Dictionary): continue
+			q = quotes[0]
+		if q.is_empty(): continue
 		if bool(q.get("eligible", false)):
 			eligible.append(int(cell_idx))
 			var cash := float(q.get("cash_required", 0)) / EconomyDossierViewModel.MONEY_SCALE

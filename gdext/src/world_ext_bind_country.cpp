@@ -8,6 +8,11 @@ namespace pk {
 using namespace godot;
 
 void DCWorldExt::_bind_country_methods() {
+    ClassDB::bind_method(D_METHOD("get_council_snapshot"), &DCWorldExt::get_council_snapshot);
+    ClassDB::bind_method(D_METHOD("capture_council_state"), &DCWorldExt::capture_council_state);
+    ClassDB::bind_method(D_METHOD("restore_council_state", "state"), &DCWorldExt::restore_council_state);
+    ClassDB::bind_method(D_METHOD("keep_council_record", "id"), &DCWorldExt::keep_council_record);
+    ClassDB::bind_method(D_METHOD("council_self_test"), &DCWorldExt::council_self_test);
     ClassDB::bind_method(D_METHOD("configure_annual_reports", "country_handle", "days_per_year", "initial_day", "profile"), &DCWorldExt::configure_annual_reports);
     ClassDB::bind_method(D_METHOD("commit_annual_reports", "day"), &DCWorldExt::commit_annual_reports);
     ClassDB::bind_method(D_METHOD("get_annual_report_status"), &DCWorldExt::get_annual_report_status);

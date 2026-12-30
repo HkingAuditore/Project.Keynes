@@ -604,6 +604,8 @@ void NativeEconomyRuntime::record_person_deaths_for_family(
         hash = trace_hash_mix(hash, static_cast<uint64_t>(persons_store().stable_id[person]));
         if (static_cast<int64_t>(hash % static_cast<uint64_t>(remaining_population)) <
                 remaining_deaths) {
+            _settled_person_deaths.emplace_back(population_store().page_cell[cohort_slot / COHORT_PAGE_SIZE],
+                persons_store().stable_id[person]);
             retire_person(person);
             --remaining_deaths; ++_persons_died;
         }

@@ -227,11 +227,12 @@ void NativeEconomyRuntime::stage_construction_receipt(
         const Command &cmd, bool ok, const char *code, int64_t cash_paid,
         int64_t treasury_goods_used, int64_t market_goods_used, const char *step) {
     _worker_command_inbox->construction_revision.fetch_add(1, std::memory_order_release);
+    const int64_t requested = cmd.civil_demolition() ? cmd.civil_demolition_count() : cmd.i64_0;
     _staging_construction_receipts.push_back({0, cmd.sequence,
         cmd.effective_day, _current_day.get(), cmd.target_handle, cmd.i32_0,
         cmd.i32_1, ok, code == nullptr ? "command_rejected" : code,
         cash_paid, treasury_goods_used, market_goods_used, cmd.military_construction(),
-        cmd.opcode == COMMAND_TREASURY_SPONSORED_DEMOLISH, step});
+        cmd.opcode == COMMAND_TREASURY_SPONSORED_DEMOLISH, step, requested, ok ? requested : 0});
 }
 
 bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner_slot,

@@ -65,6 +65,7 @@ var _fact_grids: Array[GridContainer] = []
 var _detail_identity := ""
 var _fact_value_labels: Array = []
 var _payload_kind := ""
+var _displayed_row: Dictionary = {}
 var _current_chapter := "overview"
 var _scroll_by_chapter: Dictionary = {}
 var _good_refs: Dictionary = {}
@@ -126,6 +127,11 @@ func _ready() -> void:
 	resized.connect(_on_dialog_resized)
 
 
+## 详情展开后列表可能已收起或停留在上一批数据。旁注和正文共用当前详情。
+func displayed_row(kind: String) -> Dictionary:
+	return _displayed_row if is_visible_in_tree() and _payload_kind == kind else {}
+
+
 func show_details(payload: Dictionary) -> void:
 	if _content == null:
 		_ready()
@@ -151,6 +157,7 @@ func show_details(payload: Dictionary) -> void:
 	_good_refs.clear()
 	_cohort_refs.clear()
 	_building_refs.clear()
+	_displayed_row = payload.get("row", {})
 	_detail_identity = next_identity
 	_payload_kind = String(payload.get("kind", ""))
 	var kind := _payload_kind
@@ -293,6 +300,7 @@ func _patch_details(payload: Dictionary) -> bool:
 	if kind == "good":
 		_sync_good_chain_button(kind, row)
 		_apply_trade_orders(payload.get("trade_orders", {}))
+	_displayed_row = row
 	_detail_identity = _detail_identity_of(payload)
 	return true
 
@@ -543,6 +551,7 @@ func close_dialog() -> void:
 	visible = false
 	_detail_identity = ""
 	_payload_kind = ""
+	_displayed_row = {}
 	_fact_value_labels.clear()
 	_good_refs.clear()
 	_cohort_refs.clear()

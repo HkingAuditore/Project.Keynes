@@ -345,10 +345,11 @@ void MilitaryCore::reconcile_receipts(const std::vector<MilitaryIntentReceipt> &
 
 namespace {
 
-void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &order,
+int64_t transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &order,
                               const TrainingReservations &sources, size_t index,
                               int16_t quality_q8, int32_t kit_q16, uint16_t partial_equipment) {
     const auto &range = sources.ranges[index];
+    int64_t trained = 0;
     for (size_t j = range.begin; j < range.end; ++j) {
         const auto &claim = sources.claims[j];
         const auto i = claim.lot;
@@ -361,7 +362,9 @@ void transfer_trained_garrison(MilitaryCore &core, const MilitaryTrainingOrder &
             break;
         }
         core._lots.count[(size_t)lot] += take;
+        trained += take;
     }
+    return trained;
 }
 
 bool training_equipment_ready(const MilitaryCore &core, const MilitaryWorldDigest &digest,
@@ -422,7 +425,8 @@ void MilitaryCore::run_training(const MilitaryWorldDigest &digest) {
         const int32_t kit_q16 = partial_equipment == 0
             ? training_kit_factor_q16(unit, o) : MILITARY_Q16;
         if (o.from_unit >= 0) {
-            transfer_trained_garrison(*this, o, reservations, i, delivered_q8, kit_q16, partial_equipment);
+            const auto trained = transfer_trained_garrison(*this, o, reservations, i, delivered_q8, kit_q16, partial_equipment);
+            if (o.manual && trained > 0) _report.orders.trained_heads[{o.country_slot, o.id}] = trained;
         }
         o.count = 0;
     }

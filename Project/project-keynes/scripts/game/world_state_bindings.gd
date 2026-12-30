@@ -70,6 +70,8 @@ static func for_module(source: Dictionary, id: String) -> Dictionary:
 				"native_pknr": source.get("native_pknr", PackedByteArray())}
 		"pkar":
 			return {"annual": _facade(generator, "country")}
+		"pkad":
+			return {"council": _facade(generator, "country")}
 		"player_session":
 			return {"session": source.session, "set_session": source.set_session,
 				"player": source.get("player"), "viewport": source.get("viewport"),

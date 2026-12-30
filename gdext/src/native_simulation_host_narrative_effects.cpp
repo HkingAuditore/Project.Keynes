@@ -88,6 +88,24 @@ Dictionary NativeSimulationHost::resolve_narrative_choice(int64_t day, const Dic
     const Array effects = outcome.get("effects", Array());
     const auto &record = narrative.choice_record();
     const Dictionary narrative_meta = record.get("meta", Dictionary());
+    // A restored or already sealed decision may outlive its petition. Check
+    // the previous day's committed row before submitting any concession.
+    if (String(narrative_meta.get("kind", "")) == "rebellion_soft") {
+        const int32_t cell = narrative_meta.get("cell", -1);
+        const int32_t profession = narrative_meta.get("profession", -1);
+        const int32_t stage = narrative_meta.get("stage", 0);
+        std::vector<NarrativeUnrestRow> rows;
+        if (cell < 0 || stage < 1 || stage > 3 || input.owner(cell) != narrative.player() ||
+                uint64_t(int64_t(narrative_meta.get("owner_handle", 0))) != narrative.player() ||
+                !input.unrest_rows(cell, rows) || std::none_of(rows.begin(), rows.end(), [&](const auto &row) {
+                    return row.profession == profession && row.stage == stage && !(row.flags & 8);
+                })) {
+            PackedStringArray failures;
+            failures.push_back("mobilization_choice_stale");
+            result["effect_failures"] = failures;
+            return narrative.complete_choice(std::move(result), false);
+        }
+    }
     if (String(narrative_meta.get("kind", "")) == "rebellion_crisis") {
         const Array policy_actions = narrative_meta.get("policy_actions", Array());
         const int32_t option = record.get("chosen_option_index", -1);

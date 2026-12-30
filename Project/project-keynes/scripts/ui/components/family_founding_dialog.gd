@@ -47,6 +47,7 @@ func _resolve_ui(unique_name: String, fallback_path: String) -> Node:
 @onready var _locate_button: Button = _resolve_ui("LocateButton", _PATH_HEADER_ACTIONS + "/LocateButton") as Button
 @onready var _collapse_button: Button = _resolve_ui("CollapseButton", _PATH_HEADER_ACTIONS + "/CollapseButton") as Button
 
+var dawn_starter := false
 var _offer_id := 0
 var _generation := 0
 var _cell_index := -1
@@ -174,6 +175,8 @@ func present_offer(offer: Dictionary) -> void:
 		if split:
 			_prompt.text = "%s在%s的本地整支可独立立族，保留原姓氏并择定新家风，原家族仍在其他城市继续存在。" % [
 				String(offer.get("source_family_name", "原家族")), settlement]
+		elif starter and dawn_starter:
+			_prompt.text = "母城临河。比较省粮、雨天助农和分家时的收益。点“收起看图”可查地形。选定后其余两户离开。"
 		elif starter:
 			_prompt.text = "为%s选择一户家族。先比较家风的生效条件，再看哪户适合当地产业。其余两户不会出现。" % settlement
 		else:

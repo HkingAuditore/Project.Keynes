@@ -145,6 +145,7 @@ func _refresh_era_indicator(host) -> void:
 			host._top_bar.set_country_name("")
 			host._top_bar.set_country_status(0.0, false, 0, false)
 			host._top_bar.set_country_status_direction(NAN, false, NAN)
+			host._top_bar.set_unrest_status(0)
 			host._top_bar.set_dispatch_status(0, 0, 0)
 		if host._alert_strip != null:
 			host._alert_strip.set_alerts([])
@@ -197,8 +198,10 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 	var satisfaction := float(economy.get("satisfaction_q16", 0)) / 65536.0 \
 		if population_valid and population > 0 else NAN
 	host._top_bar.set_country_status_direction(net_daily, net_valid, satisfaction)
+	var unrest_count := MobilizationCategoryModel.unrest_count(economy_facade, handle)
+	host._top_bar.set_unrest_status(unrest_count)
 	_refresh_hud_alerts_and_badges(host, economy, cash_valid, cash_raw / 10000.0,
-		net_daily, net_valid, research)
+		net_daily, net_valid, unrest_count, research)
 	host._refresh_dispatch_status()
 	if host._colonization_panel != null:
 		host._colonization_panel.refresh_expeditions_if_visible()
@@ -206,12 +209,7 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 
 
 func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
-		cash_coins: float, net_daily: float, net_valid: bool, research: Dictionary) -> void:
-	var unrest_count := 0
-	if host._top_bar != null:
-		var unrest_btn := host._top_bar.get_node_or_null("%UnrestButton") as Button
-		if unrest_btn != null and unrest_btn.visible:
-			unrest_count = maxi(1, int(unrest_btn.text.to_int()))
+		cash_coins: float, net_daily: float, net_valid: bool, unrest_count: int, research: Dictionary) -> void:
 	var active_wars := _published_active_wars(host)
 	var alerts := HudAlertStripScript.build_alerts(
 		economy, cash_valid, cash_coins, net_daily, net_valid, unrest_count,
@@ -350,11 +348,7 @@ func _build_status_card_model(host, kind: String) -> Dictionary:
 	var country_facade = host._player_controller.get_country_facade()
 	var economy_facade = host._player_controller.get_economy_facade()
 	if kind == "unrest":
-		var count := 0
-		if host._top_bar != null:
-			var btn := host._top_bar.get_node_or_null("%UnrestButton") as Button
-			if btn != null and btn.visible:
-				count = maxi(1, int(btn.text.to_int()))
+		var count := MobilizationCategoryModel.unrest_count(economy_facade, handle)
 		return {
 			"kind": "unrest",
 			"title": "离心领土",

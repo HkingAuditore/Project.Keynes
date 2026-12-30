@@ -41,7 +41,8 @@
       "world_ext_country_commands.cpp",
       "world_ext_country_ai.cpp",
       "world_ext_country_ai_self_test.cpp",
-      "world_ext_annual.cpp"
+      "world_ext_annual.cpp",
+      "world_ext_council.cpp"
     ],
     "military": [
       "world_ext_military.cpp",
@@ -112,6 +113,7 @@
     "ack_country_economy_asset_peer_applied",
     "ack_country_economy_asset_peer_prepared",
     "annual_report_self_test",
+    "council_self_test",
     "apply_ideology_self_snapshot_for_test",
     "arm_runtime_fault_injection",
     "async_climate_round_shutdown",

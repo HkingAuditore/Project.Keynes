@@ -36,6 +36,9 @@ var _pending_tax: Dictionary = {}
 var _current_tax_bp := 0
 var _armed_build_type := -1
 var _armed_build_cell := -1
+var _armed_build_cost := 0.0
+var _quote_request := 0
+var _quote_loading := false
 var _armed_build_name := ""
 var _last_scope_key := ""
 
@@ -319,6 +322,9 @@ func _refresh_detail(row: Dictionary) -> void:
 	_mix_bar.set_segments("每日收入去向（未扣业主生计）" if not bool(row.get("is_service", false)) else "每日收入去向",
 		_mix_segments(row), mix_summary)
 	_advice.text = "\n".join(diagnose(row))
+	if _player_controller is PlayerController and not _player_controller.clan_guide.dawn and _last_vm != null:
+		var note: String = _player_controller.panel_access.council.industry_note(_last_vm.scope_cell, int(row.id))
+		if not note.is_empty(): _advice.text = note + "\n" + _advice.text
 	_refresh_inline_policy(row)
 
 
@@ -388,41 +394,63 @@ func _on_map_sites_pressed() -> void:
 
 
 func _on_ignite_build_pressed() -> void:
-	if _last_vm == null or _player_controller == null or _selected_row.is_empty():
+	if _last_vm == null or _player_controller == null or _selected_row.is_empty() or _quote_loading:
 		return
 	var type_id := int(_selected_row.get("id", -1))
 	var stable_id := String(_selected_row.get("stable_id", ""))
-	if _armed_build_type == type_id and _armed_build_cell >= 0 and not stable_id.is_empty():
+	var request := _quote_request
+	var eval := InlinePolicy.evaluate_construction_sites(_last_vm, type_id)
+	var was_pending := bool(eval.get("pending", false))
+	if was_pending:
+		_quote_loading = true
+		_show_feedback("正在等待建造报价…", false)
+		while eval.get("pending", false):
+			if not is_inside_tree() or not is_visible_in_tree():
+				_disarm_build(true)
+				return
+			await get_tree().process_frame
+			if request != _quote_request: return
+			if not is_visible_in_tree() or _last_vm == null or int(_selected_row.get("id", -1)) != type_id:
+				_disarm_build(true)
+				return
+			eval = InlinePolicy.evaluate_construction_sites(_last_vm, type_id)
+		_quote_loading = false
+	if not bool(eval.get("ok", false)):
+		_disarm_build(false)
+		_show_feedback("当前无法国库建造。%s" % String(eval.get("reason", "条件不满足")), true)
+		return
+	var cash_cost := float(eval.cash_cost)
+	if not was_pending and _armed_build_type == type_id and _armed_build_cell == int(eval.best_cell) \
+			and _armed_build_cell >= 0 and not stable_id.is_empty() and _armed_build_cost == cash_cost:
 		var target_cell := _armed_build_cell
 		_disarm_build(false)
 		var res: Dictionary = _player_controller.request_command(
 			PlayerController.COMMAND_CONSTRUCTION_BUILD,
-			{"cell": target_cell, "building_id": StringName(stable_id)})
+			{"cell_idx": target_cell, "building_id": StringName(stable_id),
+			"ownership_policy": &"treasury_sponsored_private"})
 		if bool(res.get("ok", false)):
 			_show_feedback("", false)
 		else:
 			_show_feedback("无法建造：%s" % String(res.get("message", res.get("reason", "条件不满足"))), true)
 		_refresh_inline_policy(_selected_row)
 		return
-	var eval := InlinePolicy.evaluate_construction_sites(_last_vm, type_id)
-	if not bool(eval.get("ok", false)):
-		_disarm_build(false)
-		_show_feedback("当前无法国库建造：%s" % String(eval.get("reason", "条件不满足")), true)
-		return
 	var eligible: PackedInt32Array = eval.get("eligible_cells", PackedInt32Array())
+	var changed := _armed_build_cell >= 0
+	_armed_build_cost = cash_cost
 	_armed_build_type = type_id
 	_armed_build_cell = int(eval.get("best_cell", -1))
 	_armed_build_name = String(eval.get("best_cell_name", "地块 #%d" % _armed_build_cell))
 	if not eligible.is_empty():
 		target_cells_requested.emit(eligible)
-	var cash_cost := float(eval.get("cash_cost", 0.0))
 	var cost_txt := " · 需国库现金 %s" % money(cash_cost) if cash_cost > 0.0 else ""
-	_show_feedback("已在地图高亮 %d 处可建地块；再次点击将于 %s 建造%s。" % [
-		eligible.size(), _armed_build_name, cost_txt], false)
+	_show_feedback("%s地图已标出 %d 处可建地块。再次点击将在 %s 建造%s。" % [
+		"报价已更新。" if changed else "", eligible.size(), _armed_build_name, cost_txt], false)
 	_refresh_inline_policy(_selected_row)
 
 
 func _disarm_build(hide_note: bool) -> void:
+	_quote_request += 1
+	_quote_loading = false
 	_armed_build_type = -1
 	_armed_build_cell = -1
 	_armed_build_name = ""

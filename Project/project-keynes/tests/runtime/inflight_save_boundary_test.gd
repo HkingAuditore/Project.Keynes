@@ -78,6 +78,11 @@ func _run() -> void:
 
 
 func _coordinator_boundary() -> void:
+	# OTA loads GameSave with CACHE_MODE_IGNORE. Mounting that service after
+	# the fixture starts cancels its suspended base-class save coroutine.
+	var boot := root.get_node("OtaBootstrap")
+	if not boot.services_mounted: await boot.services_ready
+	_expect("session save service mounted before exercising the boundary", root.has_node("GameSave"))
 	var coordinator: Node = load("res://tests/runtime/inflight_save_coordinator_fixture.gd").new()
 	var host := WorldRuntimeHost.new()
 	root.add_child(host)

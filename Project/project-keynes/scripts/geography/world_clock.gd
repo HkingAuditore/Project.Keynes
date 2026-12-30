@@ -553,10 +553,10 @@ static func calendar_for_day(day_idx: int, days_per_year: int = 365) -> Dictiona
 	var display_days: int = 0
 	for ml_display in _MONTH_LENGTHS:
 		display_days += int(ml_display)
-	var calendar_day0: int = clampi(
-			int(floor((float(day0) / float(dpy)) * float(display_days))),
-			0,
-			display_days - 1)
+	# Multiply before integer division. Rounding a fractional year first can
+	# map adjacent ordinary days to the same date in the decision history.
+	@warning_ignore("integer_division")
+	var calendar_day0: int = day0 * display_days / dpy
 	var month_idx: int = 0
 	var day_rem: int = calendar_day0
 	for i in range(_MONTH_LENGTHS.size()):

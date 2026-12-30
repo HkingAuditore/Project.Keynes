@@ -527,6 +527,8 @@ bool NativeEconomyRuntime::decode_restore_header(
     _committed_event_batches.clear();
     _staging_construction_receipts.clear();
     _committed_construction_receipts.clear();
+    _staged_completions.clear();
+    _published_completions.clear();
     _next_construction_receipt_id = 1;
     _event_consumer_ack.clear();
     population_store().clear(_cell_count.get());

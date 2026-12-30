@@ -49,6 +49,13 @@
         bool military_order = false;
         bool demolishing = false;
         const char *step = "economy";
+        int64_t ordered_units = 0;
+        int64_t accepted_units = 0;
+    };
+
+    struct ConstructionCompletion {
+        int64_t day, sequence, units;
+        int32_t cell, type;
     };
 
     enum CanalSourceKind : uint8_t {
@@ -549,6 +556,8 @@
     int64_t _family_owner_jobs_vacant = 0;
     int64_t _persons_promoted = 0;
     int64_t _persons_died = 0;
+    // Display evidence for this settlement only. Never infer death from a vacant slot.
+    std::vector<std::pair<int32_t, int64_t>> _settled_person_deaths;
     int64_t _persons_migrated = 0;
     int64_t _person_jobs_bound = 0;
     int64_t _person_need_edges_processed = 0;

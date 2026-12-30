@@ -169,6 +169,7 @@ void NativeSimulationHost::publish_display_batch(std::shared_ptr<const RuntimeCo
             colonization_receipts = pack_colonization_receipts(
                 *_economy_production_runtime, static_cast<int64_t>(player), record.header.committed_day);
     }
+    const auto council = publish_council(*commit, record, colonization_receipts, construction_receipts);
     const auto gdp = commit->day_tail->gdp ? commit->day_tail->gdp->pack() : godot::Dictionary();
     row["receipts"] = receipts;
     if (!notices.is_empty()) {
@@ -187,6 +188,7 @@ void NativeSimulationHost::publish_display_batch(std::shared_ptr<const RuntimeCo
     do {
         auto batch = std::make_shared<RuntimeDisplayBatch>();
         batch->commit = commit;
+        batch->council = council;
         batch->records = older ? older->records.duplicate() : godot::Array();
         batch->records.push_back(row);
         batch->notices = _display_notices;
@@ -336,6 +338,10 @@ void NativeSimulationHost::publish_cell_lut_changes(RuntimeDayTail &tail, const 
 }
 
 void NativeSimulationHost::reset_day_tail_for_world_change() {
+    {
+        std::lock_guard<std::mutex> lock(_council_mutex);
+        _council.reset();
+    }
     _world_environment.reset();
     _executor_narrative.reset();
     _restored_narrative = godot::Dictionary();

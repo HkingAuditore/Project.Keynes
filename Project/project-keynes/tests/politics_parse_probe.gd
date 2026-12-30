@@ -16,8 +16,19 @@ func _init() -> void:
 	var merchant = StratumRebellionContentScript.build(
 		1, "商人", "测试城", [0], {0: PackedInt32Array([40000, 25536])}, [50],
 		"merchant")
-	var ok: bool = def != null and def.options.size() == 1 \
-		and String(soldier.body_text).contains("营") \
-		and String(merchant.body_text).contains("厘金")
+	# Check that profession-specific copy and the localized inputs survive
+	# construction. The merchant's current grievance is trade tax and tolls.
+	var ok := true
+	for event in [def, soldier, merchant]:
+		if event == null or event.options.size() != 1 or "测试城" not in event.body_text \
+				or event.options[0].outcomes[0].probability_q16 != 40000:
+			print("[FAIL] invalid unrest event or success probability")
+			ok = false
+	for pair in [[def, ["农户", "税负"]], [soldier, ["军士", "营中", "欠饷"]],
+			[merchant, ["商人", "商会", "商税", "通行规费"]]]:
+		for term in pair[1]:
+			if pair[0] == null or term not in pair[0].body_text:
+				print("[FAIL] missing unrest text ", term)
+				ok = false
 	print("politics parse: %s" % ("PASS" if ok else "FAIL"))
 	quit(0 if ok else 1)

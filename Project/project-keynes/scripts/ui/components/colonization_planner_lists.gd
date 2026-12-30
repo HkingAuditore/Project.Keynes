@@ -251,7 +251,12 @@ static func _select_quote(owner: ColonizationPlannerPanel, quote: Dictionary) ->
 		owner._source_city.select(source_index)
 	owner._detail_valid = false
 	var maximum := maxi(1, int(quote.get("maximum_population", 1)))
-	ColonizationPlannerPanel.PlannerPresentation.set_party(owner._population, maximum, maximum)
+	var people := maximum
+	if owner._controller is PlayerController:
+		var guide = owner._controller.clan_guide
+		if guide.dawn and guide.mode == "active" and guide.current().get("id") == "dispatch":
+			people = 1
+	ColonizationPlannerPanel.PlannerPresentation.set_party(owner._population, people, maximum)
 	owner._show_family_preview(quote)
 	owner._apply_list_filter_sort()
 	owner._refresh_selected_kit()

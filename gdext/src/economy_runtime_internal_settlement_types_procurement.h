@@ -125,6 +125,13 @@
         std::string &error);
     // Owner-thread state keyed by generation-safe country handle.
     std::map<uint64_t, EconomyProcurementState> _country_procurement;
+    // Transient proof for the day-tail read view. The inbox and actual budgets
+    // already persist in ECP2. Never infer application from a previewed slider.
+    struct ProcurementApplication {
+        uint64_t country;
+        int64_t effective_day, sequence, sample_day;
+    };
+    std::vector<ProcurementApplication> _applying_budgets, _committed_budgets;
     // Research cash per day frozen at epoch open for every country slot: an
     // enabled policy's research share, the profile default shares when the
     // country never sent a policy, 0 when its policy is disabled.

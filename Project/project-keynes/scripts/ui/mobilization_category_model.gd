@@ -6,6 +6,7 @@ extends RefCounted
 ## 才在页首加一条警示。Q16 只在这里换算成比例与文案。
 
 const STAGE_LABELS := ["平息", "不满", "抗议", "示威", "叛乱"]
+const CAPITAL_FLAG := 2
 ## 阶梯只画会升级的四级；「平息」是阶梯的零点。
 const LADDER_STEPS := 4
 const PROFESSION_NAMES := {
@@ -15,7 +16,7 @@ const PROFESSION_NAMES := {
 	"miner": "采掘工人", "industrial_worker": "产业工人",
 	"merchant": "商人", "scholar": "学者", "researcher": "研究员",
 	"serf": "依附劳工", "unemployed": "失业者", "landlord": "地主",
-	"industrialist": "工业资本家", "manager": "经理",
+	"industrialist": "工业资本家", "manager": "经理", "state_office": "官署",
 }
 
 
@@ -43,6 +44,7 @@ static func by_profession(economy_facade, cell_idx: int) -> Dictionary:
 		var org := clampf(float(clampi(int(row.get("mobilization_q16", 0)), 0, 65536))
 			/ 65536.0, 0.0, 1.0)
 		var key := String(ids[profession])
+		var is_capital := (int(row.get("flags", 0)) & CAPITAL_FLAG) != 0
 		# 同一职业理论上每格一行；若出现重复取更激烈的一行。
 		if out.has(key) and int((out[key] as Dictionary).get("stage", 0)) > stage:
 			continue
@@ -52,7 +54,8 @@ static func by_profession(economy_facade, cell_idx: int) -> Dictionary:
 			"organization": org,
 			"organization_text": "%d%%" % int(round(org * 100.0)),
 			"accent": stage_accent(stage),
-			"tooltip": _tooltip(stage, org),
+			"is_capital": is_capital,
+			"tooltip": _tooltip(stage, org, is_capital),
 		}
 	return out
 
@@ -65,15 +68,17 @@ static func stage_accent(stage: int) -> Color:
 	return UITokens.ACCENT
 
 
-static func _tooltip(stage: int, org: float) -> String:
+static func _tooltip(stage: int, org: float, is_capital: bool) -> String:
 	var ladder := PackedStringArray()
-	for i in range(STAGE_LABELS.size()):
+	for i in range(4 if is_capital else STAGE_LABELS.size()):
 		ladder.append("【%s】" % STAGE_LABELS[i] if i == stage else STAGE_LABELS[i])
 	var lines := PackedStringArray([
 		"组织阶段：%s" % "、".join(ladder),
 		"组织度 %d%%" % int(round(org * 100.0)),
 	])
-	if stage >= 3:
+	if is_capital:
+		lines.append("首都最高到示威，不会独立")
+	elif stage >= 3:
 		lines.append("存在脱离风险")
 	elif stage >= 1:
 		lines.append("提升生活水平与满意度可平息")
@@ -81,14 +86,14 @@ static func _tooltip(stage: int, org: float) -> String:
 
 
 ## 页首警示：只在有阶层进入示威 / 叛乱时给一条，点名最激烈的阶层。
-static func escalation_insight(names_by_stage: Dictionary) -> Dictionary:
+static func escalation_insight(names_by_stage: Dictionary, is_capital: bool = false) -> Dictionary:
 	for stage in [4, 3]:
 		var names: PackedStringArray = names_by_stage.get(stage, PackedStringArray())
 		if names.is_empty():
 			continue
-		return {"id": "mobilization_warning",
-			"text": "%s已%s；若继续恶化，此地可能脱离本国。" % [
-				"、".join(names), "起事叛乱" if stage == 4 else "上街示威"],
+		var warning := "%s已%s。" % ["、".join(names), "起事叛乱" if stage == 4 else "上街示威"]
+		warning += "首都不会独立，改善民生可缓和局势。" if is_capital else "若继续恶化，此地可能脱离本国。"
+		return {"id": "mobilization_warning", "text": warning,
 			"icon": "status.warning", "accent": UITokens.RISK}
 	return {}
 
@@ -105,17 +110,12 @@ static func profession_label(economy_facade, profession: int) -> String:
 
 ## Count of owned cells at 示威/叛乱 for the top-bar badge. 0 means hide it.
 static func unrest_count(economy_facade, country_handle: int) -> int:
-	if economy_facade == null or not economy_facade.has_method(
+	if country_handle == 0 or economy_facade == null or not economy_facade.has_method(
 			"country_mobilization_summary"):
 		return 0
-	var slot := int(country_handle & 0xFFFFFFFF) - 1
-	if slot < 0:
-		return 0
+	# Country handles store the zero-based slot in the low word.
+	var slot := country_handle & 0xFFFFFFFF
 	var summary: Dictionary = economy_facade.country_mobilization_summary(slot)
-	if not bool(summary.get("ok", false)):
+	if not bool(summary.get("ok", false)) or int(summary.get("country_slot", -1)) != slot:
 		return 0
-	var counts: PackedInt32Array = summary.get(
-		"stage_counts", PackedInt32Array())
-	if counts.size() < 5:
-		return 0
-	return int(counts[3]) + int(counts[4])
+	return maxi(0, int(summary.get("unrest_cell_count", 0)))

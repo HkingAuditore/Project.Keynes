@@ -317,7 +317,7 @@ func _run() -> int:
 		if not bool(tariff_result.get("ok", false)):
 			push_error("[headless-perf] tariff setup failed: %s" % str(tariff_result))
 			return 4
-		country_cells = _country_cells_for_handles(actual_map, country, country_handles)
+		country_cells = await _country_cells_for_handles(actual_map, country, country_handles)
 		if trade_scenario:
 			var scenario_result := await _submit_trade_scenario(
 				actual_map, economy, country_handles, country_cells)

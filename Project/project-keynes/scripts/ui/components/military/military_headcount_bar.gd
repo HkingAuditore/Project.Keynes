@@ -167,7 +167,8 @@ func _ready() -> void:
 	_plus.pressed.connect(func(): _step(1, Input.is_key_pressed(KEY_SHIFT)))
 	add_child(_plus)
 
-	_readout.flat = true
+	_readout.theme_type_variation = &"PKDossierChip"
+	_readout.tooltip_text = "点人数可直接输入，回车确认"
 	_readout.custom_minimum_size = Vector2(74, 34)
 	_readout.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_readout.mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -224,6 +225,9 @@ func set_context(actual: int, available_cap: int, unit_daily_cost: float = -1.0)
 
 func _step_size() -> int:
 	var ref := maxf(_value, maxf(float(_actual), float(maxi(0, _available_cap))))
+	# 小规模编组逐人调整，两种控件共用这套刻度。
+	if ref < 100.0:
+		return 1
 	if ref < 200.0:
 		return 10
 	if ref < 1000.0:

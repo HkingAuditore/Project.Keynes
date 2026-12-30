@@ -368,6 +368,8 @@ bool NativeEconomyRuntime::apply_treasury_sponsored_demolish_command(
         _simulation_host->commit_military_construction(
             cell, military_building, military_slot, _current_day.get(), -1);
     stage_construction_receipt(cmd, true, "ok");
+    // Civil and military demolition are capped at the owner's remaining lots.
+    _staging_construction_receipts.back().accepted_units = count;
     return true;
 }
 

@@ -244,6 +244,8 @@
     std::deque<EventBatch> _committed_event_batches;
     std::vector<ConstructionCommandReceipt> _staging_construction_receipts;
     std::deque<ConstructionCommandReceipt> _committed_construction_receipts;
+    // One committed epoch, consumed by the same day's published council view.
+    std::vector<ConstructionCompletion> _staged_completions, _published_completions;
     int64_t _next_construction_receipt_id = 1;
     std::vector<CommittedGameplayFact> _staging_gameplay_facts;
     std::vector<CommittedGameplayFact> _committed_gameplay_facts;

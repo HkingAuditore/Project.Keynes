@@ -330,7 +330,8 @@ Dictionary submit_policy(NativeEconomyRuntime &economy, RuntimeEraAdvancement &s
     if (bool(out.get("ok", false))) {
         state.last_policy_day = day;
         state.policy = policy;
-        out["message"] = String::utf8("国家购买预算已更新。");
+        out["allocation"] = policy_view(policy);
+        out["message"] = String::utf8("已受理采购设置，将在经济结算时采用。");
     }
     return out;
 }
@@ -590,7 +591,17 @@ void NativeSimulationHost::execute_era_advancement_request(RuntimeEraRewardReque
             break;
         }
         case Kind::SET_ADVANCEMENT_POLICY: {
-            request.result = submit_policy(economy, state, read_policy(request.advancement), day, sequence);
+            // Inherit the last accepted channels (including earlier requests
+            // at this boundary) before the Economy checks the 100% envelope.
+            // Preserve the player's omissions on the receipt for the ledger.
+            const auto requested = read_policy(request.advancement);
+            auto resolved = requested;
+            if (resolved.era == -1) resolved.era = input.budget.get("era_share_bp", state.policy.era);
+            if (resolved.colonization == -1)
+                resolved.colonization = input.budget.get("colonization_share_bp", state.policy.colonization);
+            request.result = submit_policy(economy, state, resolved, day, sequence);
+            if (bool(request.result.get("ok", false)) || request.result.get("code", "") == "procurement_share_over_allocated")
+                request.result["allocation"] = policy_view(requested);
             break;
         }
         case Kind::START_ADVANCEMENT: {

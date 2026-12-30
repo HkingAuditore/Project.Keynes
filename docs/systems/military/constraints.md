@@ -3,6 +3,13 @@
 > 所属域：[docs/systems/military/README.md](README.md) ｜ 总索引：[docs/architecture/feature-guides.md](../../architecture/feature-guides.md)
 > 只在改到本域对应功能时阅读；跨模块通用规则见 [development-guide.md](../../architecture/development-guide.md)。
 
+## 顾问跟进军令与来使
+
+- `MilitaryReport.orders` 按日重置。它只发布已受理的玩家命令对应的部队编号、转训实到人数和外交回执。正式编制、训练、战争与付款仍由军事模块维护。桥接层只把本国相关记录交给顾问。
+- 批量部署在命令消耗名单前保留每个军团的编号，同序号下逐军团核实调动、阻断、到达或改令。拒绝整批时所有成员都要结案。未见战事实录不得宣称已经开战或停战。
+- 主动交易根据玩家请求序号续接。玩家答复来使时，先用提议编号关联军事处理结果，再用现金意图编号核实收付。拒绝、撤回或未足额到账不能记作成交。跨日恢复依靠 PKMI 中的现金意图和 PKAD 中的跟进记录，读档不重放旧日报。
+- 测试见 `military_core_diplomacy_envoy_selftest.inc`、`advisory_council_test.cpp` 以及 `tests/game/council_trade_campaign_test.gd`。
+
 ## 军事摘要的市场报价和国有建筑清单
 
 - 军事采购摘要通过 economy_api::military_read_markets 一次传入已排序去重的商品序列。经济模块在单次读取内按市场编号收集有活商人的市场和锚点，输出按请求商品顺序、再按市场编号排序。名册只在本次调用内复用，同日再次读取也要反映人口变动。

@@ -39,6 +39,16 @@ bool paces(const Dictionary &offer) {
         String(Dictionary(offer.get("meta", Dictionary())).get("kind", "")) != "diplomacy";
 }
 
+// A strike may become an armed revolt before a regular 60-day marker expires.
+// Keep FIFO order within a rank. Only rank 4 blocks the simulation.
+int marker_priority(const Dictionary &offer) {
+    if (RuntimeNarrative::is_mandatory_offer(offer)) return 4;
+    const Dictionary meta = offer.get("meta", Dictionary());
+    if (String(meta.get("kind", "")) != "rebellion_soft") return 0;
+    const int stage = meta.get("stage", 0);
+    return stage == 2 || stage == 3 ? stage : 0;
+}
+
 bool contains(const std::vector<int32_t> &cells, int32_t cell) {
     return std::find(cells.begin(), cells.end(), cell) != cells.end();
 }
@@ -186,30 +196,36 @@ void RuntimeNarrative::local_effect(const NarrativeEffect &effect, int32_t cell,
 }
 
 void RuntimeNarrative::promote(int64_t day) {
-    if (!_active.is_empty()) {
-        if (is_mandatory_offer(_active) || !_pending_choice.is_empty()) return;
-        const auto mandatory = std::find_if(_queue.begin(), _queue.end(), is_mandatory_offer);
-        if (mandatory == _queue.end()) return;
-        // A Stage 4 rebellion crisis must preempt any unanswered map-marker offer
-        // immediately instead of waiting up to RESPONSE_WINDOW_DAYS behind it.
+    if (_queue.empty() || !_pending_choice.is_empty() || is_mandatory_offer(_active)) return;
+    int priority = _active.is_empty() ? 0 : marker_priority(_active);
+    // Time-limited diplomatic replies must remain answerable until their deadline.
+    if (String(Dictionary(_active.get("meta", Dictionary())).get("kind", "")) == "diplomacy")
+        priority = 3;
+    auto preferred = _queue.end();
+    for (auto it = _queue.begin(); it != _queue.end(); ++it) {
+        const int rank = marker_priority(*it);
+        if (rank <= priority) continue;
+        if (rank < 4 && it->has("response_deadline_day") && int64_t((*it)["response_deadline_day"]) <= day)
+            continue;
+        priority = rank;
+        preferred = it;
+        if (rank == 4) break;
+    }
+    if (preferred != _queue.end()) {
         Dictionary displaced = std::move(_active);
-        _active = *mandatory;
-        _queue.erase(mandatory);
-        _queue.push_back(std::move(displaced));
-        if (!_active.has("response_deadline_day"))
+        _active = *preferred;
+        _queue.erase(preferred);
+        if (!displaced.is_empty()) _queue.push_front(std::move(displaced));
+        if (!_active.has("response_deadline_day")) {
             _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        if (paces(_active)) _last_popup = day;
+            // Frequent petitions and strikes must not restart the 180-day
+            // interval for ordinary stories, or those stories can disappear.
+            if (priority < 4) _last_soft_unrest_popup = day;
+            else if (paces(_active)) _last_popup = day;
+        }
         return;
     }
-    const auto mandatory = std::find_if(_queue.begin(), _queue.end(), is_mandatory_offer);
-    if (mandatory != _queue.end()) {
-        _active = *mandatory;
-        _queue.erase(mandatory);
-        if (!_active.has("response_deadline_day"))
-            _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        if (paces(_active)) _last_popup = day;
-        return;
-    }
+    if (!_active.is_empty()) return;
     for (auto it = _queue.begin(); it != _queue.end();) {
         const bool bypass = it->get("bypass_pacing", false);
         const Dictionary offer_meta = it->get("meta", Dictionary());
@@ -217,24 +233,28 @@ void RuntimeNarrative::promote(int64_t day) {
         const bool soft_unrest = bool(it->get("soft_unrest_offer", false)) ||
             kind == "rebellion_soft";
         const int32_t cell = it->get("cell_idx", -1);
-        if (soft_unrest && soft_unrest_paced(day)) {
-            ++it;
-            continue;
-        }
-        if (!bypass && cell_capped(cell, day)) {
+        const bool resumed = it->has("response_deadline_day");
+        if (resumed && kind != "diplomacy" && int64_t((*it)["response_deadline_day"]) <= day) {
             it = _queue.erase(it);
             continue;
         }
-        if (!bypass && paced(day)) {
+        if (!resumed && soft_unrest && soft_unrest_paced(day)) {
             ++it;
             continue;
         }
-        const bool resumed = it->has("response_deadline_day");
+        if (!resumed && !bypass && cell_capped(cell, day)) {
+            it = _queue.erase(it);
+            continue;
+        }
+        if (!resumed && !bypass && paced(day)) {
+            ++it;
+            continue;
+        }
         _active = *it;
         _queue.erase(it);
         if (!resumed) _active["response_deadline_day"] = day + RESPONSE_WINDOW_DAYS;
-        if (paces(_active)) _last_popup = day;
-        if (soft_unrest) _last_soft_unrest_popup = day;
+        if (!resumed && paces(_active)) _last_popup = day;
+        if (!resumed && soft_unrest) _last_soft_unrest_popup = day;
         if (cell >= 0 && !bypass && !resumed) {
             const int64_t year = day / _days_per_year;
             ++_year_counts[annual_cell_key(year, cell)];

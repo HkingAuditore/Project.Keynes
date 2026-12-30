@@ -79,7 +79,9 @@ func consume_committed() -> void:
 		fresh.push_front(row.duplicate(true))
 	for row in fresh:
 		_last_record = int(row.record_id)
-		choice_resolved.emit(row)
+		# 阶层变动直接写入史册，没有玩家选择，也不能触发结果页。
+		if row.has("offer_id") or not row.get("notice_only", false):
+			choice_resolved.emit(row)
 	if not fresh.is_empty():
 		chronicle_updated.emit()
 

@@ -68,6 +68,7 @@
 #include "economy_api.h"
 #include "pk_log.h"
 #include "military_core.h"
+#include "world_ext_military_council.h"
 #include "military_core_briefing.h"
 #include "military_core_shipment_view.h"
 #include "modifier_api.h"
@@ -629,6 +630,7 @@ static Array military_army_rows(const MilitaryInspection &inspection, int64_t co
 #include "world_ext_military_section_country_views.inc"
 
 #include "world_ext_military_section_army_views.inc"
+#include "world_ext_military_council.inc"
 
 #include "world_ext_military_section_render_views.inc"
 

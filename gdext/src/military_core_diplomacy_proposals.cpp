@@ -144,6 +144,14 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
         return row.id == cmd.other && row.to_handle == cmd.country;
     });
     const bool accept = cmd.count == 1;
+    // A withdrawn proposal must not be mistaken for a signature. Player
+    // declines need no follow-up, and lapsed offers are not player actions.
+    if (accept) _report.orders.envoy_answers.push_back({cmd.country, cmd.other});
+    auto confirmed = [&](uint64_t payment = 0) {
+        auto &answer = _report.orders.envoy_answers.back();
+        answer.accepted = true;
+        answer.payment = payment;
+    };
     if (it == _diplo_proposals.end()) {
         // The envoy left while the answer was on its way. Say so; never sign.
         if (accept && country_slot_for_handle(cmd.army) >= 0)
@@ -168,6 +176,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
             if (accept) {
                 if (treaty_block_reason(from, to, treaty_kind, day)) return withdrawn();
                 sign_treaty(treaty_kind, row.from_handle, row.to_handle, day);
+                confirmed();
                 return;
             }
             break;
@@ -177,6 +186,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
                 if (gift_block_reason(from, to, row.amount)) return withdrawn();
                 start_payment(0, row.from_handle, row.to_handle, row.amount,
                               gift_gain(from, to, row.amount, day), -1);
+                confirmed(_diplo_payments.back().id);
                 return;
             }
             break;
@@ -214,6 +224,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
                 pay.target_handle = row.to_handle;
                 pay.trade_items = std::move(items);
                 _diplo_payments.push_back(pay);
+                confirmed(pay.id);
                 MilitaryIntent cash;
                 cash.kind = MILITARY_INTENT_TRANSFER_CASH;
                 cash.count = 1;
@@ -226,6 +237,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
                 return;
             }
             commit_trade_bundle(row.from_handle, row.to_handle, items, day);
+            confirmed();
             return;
         }
         case DIPLO_PROPOSE_PEACE: {
@@ -244,6 +256,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
             terms.longs = row.longs;
             if (peace_command_error(terms)) return withdrawn();
             execute_treaty(*war, row.ints, row.longs, from, day, _war_intents);
+            confirmed();
             return;
         }
         case DIPLO_PROPOSE_CALL_TO_ARMS: {
@@ -259,6 +272,7 @@ void MilitaryCore::respond_proposal(const MilitaryCommand &cmd, int64_t day) {
             join_war(to, enemy, lead, coalition, row.join_reason, day);
             adjust_reputation(row.to_handle, row.join_reason == WAR_JOIN_ALLY_DEFENSIVE ? 8 : 4);
             note_diplomacy(DIPLO_NOTE_JOINED, row.to_handle, row.from_handle, row.join_reason, lead, day);
+            confirmed();
             return;
         }
         default: return;
@@ -400,6 +414,7 @@ void MilitaryCore::settle_diplomacy_payment(const MilitaryIntentReceipt &receipt
     _diplo_payments.erase(it);
     ++_diplomacy_revision;
     const bool paid = receipt.ok && receipt.committed_amount == row.amount;
+    if (row.caller < 0) _report.orders.envoy_payments.push_back({row.from_handle, row.to_handle, row.id, paid});
     if (!paid) {
         note_diplomacy(DIPLO_NOTE_PAYMENT_FAILED, row.from_handle, row.to_handle, row.treaty, row.amount, _last_day);
     } else if (row.treaty == DIPLO_PAYMENT_TRADE_BUNDLE) {

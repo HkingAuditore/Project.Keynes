@@ -152,9 +152,20 @@ bool test_diplomacy_envoys(const MilitaryTerrainInput &t, std::string &report) {
         auto offered = base;
         c.run(offered, MCMD_DIPLOMACY_GIFT, c.h1, c.h0, 0);
         ST_CHECK(offered._diplo_proposals.size() == 1 && offered._diplo_payments.empty(), "gifts: a player may decline");
+        const auto proposal_id = offered._diplo_proposals.front().id;
         c.answer(offered, c.h0 ? offered._diplo_proposals.front() : DiplomacyProposal{}, 1);
         ST_CHECK(offered._diplo_payments.size() == 1 && c.memory(offered, c.h0, c.h1) == 0, "gifts: accepting starts the payment");
+        const auto payment_id = offered._diplo_payments.front().id;
+        ST_CHECK(offered.report().orders.envoy_answers.size() == 1 && offered.report().orders.envoy_answers[0].proposal == proposal_id &&
+            offered.report().orders.envoy_answers[0].payment == payment_id && offered.report().orders.envoy_payments.empty(),
+            "gifts: decision links an incoming proposal to one unpaid transfer");
+        auto unpaid = offered;
+        c.pay(unpaid, false);
+        ST_CHECK(unpaid.report().orders.envoy_payments.size() == 1 && !unpaid.report().orders.envoy_payments[0].paid,
+            "gifts: a mismatched amount cannot confirm a transfer");
         c.pay(offered, true);
+        ST_CHECK(offered.report().orders.envoy_payments.size() == 1 && offered.report().orders.envoy_payments[0].paid &&
+            offered.report().orders.envoy_payments[0].payment == payment_id, "gifts: duplicate receipt publishes one payment");
         ST_CHECK(c.memory(offered, c.h0, c.h1) > 0, "gifts: received goodwill is ours toward them");
     }
     { // Paid treaties: price closes the gap; money and signature share one fate.

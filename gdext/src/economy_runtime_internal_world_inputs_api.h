@@ -59,6 +59,9 @@
     godot::Dictionary district_impact(int64_t country, const godot::PackedInt32Array &changes) const;
     godot::Dictionary country_family_registry(int64_t country) const;
     godot::Dictionary family_snapshot(int64_t family_handle) const;
+    godot::Dictionary council_facts(int64_t country, int32_t capital,
+        const godot::PackedInt32Array &cells, const std::vector<uint8_t> &visible,
+        int64_t day, int64_t days_per_year);
     godot::Dictionary family_branches(int64_t family_handle, int32_t offset,
                                       int32_t limit) const;
     godot::Dictionary family_traits(int64_t family_handle) const;

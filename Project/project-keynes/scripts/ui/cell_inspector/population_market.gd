@@ -525,6 +525,7 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 	var unrest_by_profession: Dictionary = MobilizationCategoryModel.by_profession(
 		host._economy_facade(), cell_idx if cell_idx >= 0 else pop_cell_idx)
 	var unrest_names_by_stage = {}
+	var unrest_in_capital := false
 	for row in rows:
 		var row_dict: Dictionary = row
 		var pid = String(row_dict.get("profession_id", ""))
@@ -536,10 +537,11 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		row_dict["status"] = "%s\n%s" % [String(row_dict.get("status", "")),
 			String(unrest.get("tooltip", ""))]
 		var stage = int(unrest.get("stage", 0))
+		unrest_in_capital = unrest_in_capital or bool(unrest.get("is_capital", false))
 		var names: PackedStringArray = unrest_names_by_stage.get(stage, PackedStringArray())
 		names.append(String(row_dict.get("name", "")))
 		unrest_names_by_stage[stage] = names
-	var escalation = MobilizationCategoryModel.escalation_insight(unrest_names_by_stage)
+	var escalation = MobilizationCategoryModel.escalation_insight(unrest_names_by_stage, unrest_in_capital)
 	if not escalation.is_empty():
 		insights.append(escalation)
 	var total_funds = int(snapshot.get("funds", 0)) + local_army_funds
@@ -557,6 +559,8 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		"insights": insights,
 		"gauges": gauges,
 		"metrics": local_metrics,
+		# 只有摘要时仍需等已请求的明细发布。暂停期间不会有新一天来刷新列表。
+		"data_pending": bool(snapshot.get("details_pending", false)),
 		"cohort_rows": rows,
 		"class_discontent": snapshot.get("class_discontent", {}),
 		"list_header": {

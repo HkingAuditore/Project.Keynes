@@ -10,7 +10,8 @@
     "trigger",
     "ideology",
     "host",
-    "annual"
+    "annual",
+    "council"
   ],
   "sections": [
     {
@@ -192,6 +193,18 @@
         "country",
         "economy"
       ]
+    },
+    {
+      "domain": "council",
+      "owner": "history",
+      "tag": "PKAD",
+      "version": 4,
+      "source": "Project/project-keynes/scripts/game/world_state_modules.gd",
+      "version_source": "Project/project-keynes/scripts/game/world_state_modules.gd",
+      "version_token": "&\"pkad\"",
+      "tokens": ["pkad", "_restore_council_provider"],
+      "restore_after": ["annual", "country", "economy"],
+      "delegated": true
     },
     {
       "domain": "annual",

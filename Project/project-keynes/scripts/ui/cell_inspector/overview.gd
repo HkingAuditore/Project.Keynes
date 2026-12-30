@@ -524,6 +524,7 @@ func _population_snapshot(host, cell_idx: int, include_details: bool = true) -> 
 		if not cached.is_empty():
 			var recent := cached.duplicate(true)
 			recent["snapshot_stale"] = true
+			recent["details_pending"] = true
 			return recent
 		var summary := _population_summary(host, cell_idx)
 		if bool(summary.get("ok", false)):

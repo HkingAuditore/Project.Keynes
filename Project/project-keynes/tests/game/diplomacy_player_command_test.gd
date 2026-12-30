@@ -83,6 +83,29 @@ func _run() -> void:
 		var answer := _receipt(trade)
 		_expect("trade reaches treaty checks and reports the embargo: %s" % [answer],
 			answer.get("code") == "embargo_active" and not bool(answer.get("ok", true)))
+		var book = player.panel_access.council
+		await process_frame
+		var results: Array = book.frame.get("records", [])
+		for ticket in [tariff, embargo, alliance, trade]:
+			var entries := results.filter(func(r): return r.kind in ["trade", "diplomacy"] and r.sequence == ticket.sequence)
+			_expect("one council decision per direct order " + str(ticket.sequence), entries.size() == 1 and not entries[0].open and entries[0].subject == target)
+		_expect("trade refusal retains the actual reason", results.any(func(r): return r.kind == "trade" and r.status == "rejected" and r.reason == "embargo_active"))
+		# The public command accepts whole currency. The ledger stores MONEY_SCALE.
+		var cash := player.request_command(&"diplomacy.propose_trade", {"target":target, "items":[{"kind":"cash", "side":0, "amount":1}]})
+		_expect("cash-only proposal admitted", cash.get("ok", false))
+		if cash.get("ok", false):
+			var until := Time.get_ticks_msec() + DAY_TIMEOUT_MSEC
+			var stages := PackedStringArray()
+			var payment: Dictionary = {}
+			while Time.get_ticks_msec() < until:
+				await process_frame
+				for row in book.frame.get("records", []):
+					if row.kind != "trade" or row.sequence != cash.sequence: continue
+					if not stages.has(row.status): stages.append(row.status)
+					payment = row
+				if not payment.is_empty() and not payment.open: break
+			print("TRADE_OBSERVATIONS ", stages, " decision=", payment)
+			_expect("payment observed before the one committed transfer", stages.has("payable") and payment.get("status") == "paid" and payment.get("payment") == 10000 and payment.get("outgoing", false))
 	_finish()
 
 

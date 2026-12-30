@@ -219,7 +219,10 @@ void MilitaryCore::apply_scout_order(const MilitaryCommand &cmd, int64_t day) {
     }
     if (cmd.op == MCMD_SCOUT_CREATE) {
         const auto scout = military_embark_army(*this, country, cmd.cell, 1);
-        if (scout >= 0) { _armies.scout[scout] = SCOUT_READY; }
+        if (scout >= 0) {
+            _armies.scout[scout] = SCOUT_READY;
+            if (cmd.value > 0) _report.orders.assignments.push_back({cmd.country, army_handle(scout), cmd.value});
+        }
         else if (cmd.value > 0) _player_command_rejections.push_back({"military.scout.create", cmd.value, "command_no_local_garrison"});
         return;
     }

@@ -685,6 +685,9 @@ bool military_army_lane_pay_supported(const NativeEconomyRuntime &economy);
 int32_t profession_count(const NativeEconomyRuntime &economy);
 int64_t last_committed_day(const NativeEconomyRuntime &economy);
 bool epoch_active(const NativeEconomyRuntime &economy);
+godot::Dictionary council_facts(NativeEconomyRuntime &economy, int64_t country, int32_t capital,
+    const godot::PackedInt32Array &cells, const std::vector<uint8_t> &visible,
+    int64_t day, int64_t days_per_year);
 godot::Dictionary detail_report(const NativeEconomyRuntime &economy);
 void serve_read_view(NativeEconomyRuntime &economy, bool requested);
 std::vector<RuntimeGdpCell> capture_settlement_output(

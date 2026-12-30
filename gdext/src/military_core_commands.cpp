@@ -403,6 +403,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             o.manual = 1;
             o.quality_q8 = (int16_t)(policy.quality_policy == 0 ? 5 * 256 : 256);
             _training.push_back(o);
+            if (player_order) _report.orders.assignments.push_back({cmd.country, o.id, cmd.value});
             return;
         }
         case MCMD_STATE_BUILD: {
@@ -457,6 +458,7 @@ void MilitaryCore::apply_command(const MilitaryCommand &cmd, int64_t day) {
             }
             if (!cmd.ints.empty()) set_template(*this, army, cmd.ints);
             refresh_army_cache(army);
+            if (player_order) _report.orders.assignments.push_back({cmd.country, army_handle(army), cmd.value});
             return;
         }
         case MCMD_ARMY_STATION:

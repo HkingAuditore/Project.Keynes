@@ -371,6 +371,8 @@ func _test_batch_construction(catalog: Dictionary, profile: Dictionary) -> void:
 			and settled.existing_counts[0] + settled.pending_counts[0] == _type_total(before, candidate) + 10)
 	var report := _run_day(ext, 1)
 	var receipts: Array = ext.get_construction_command_receipts(0, 8).receipts
+	_expect("ten sponsored units are accounted for by one delivery order", receipts.size() == 1
+		and receipts[0].get("ordered_units", -1) == 10 and receipts[0].get("accepted_units", -1) == 10)
 	_expect("batch settles exactly once at quoted cost", receipts.size() == 1 and receipts[0].ok
 		and receipts[0].cash_paid == quote.cash_required[0]
 		and _type_total(ext.get_building_cell_snapshot(0), candidate) == _type_total(before, candidate) + 10
@@ -596,6 +598,8 @@ func _test_grouped_material_planner(source_catalog: Dictionary,
 	var blocked_receipt: Dictionary = blocked_receipts[0] \
 		if not blocked_receipts.is_empty() else {}
 	var blocked_buildings: Dictionary = blocked.get_building_cell_snapshot(0)
+	_expect("a rejected order has no accepted units", blocked_receipt.get("ordered_units", -1) == 1
+		and blocked_receipt.get("accepted_units", -1) == 0)
 	_expect("one missing material group rejects atomically without stock or cash mutation",
 		not bool(blocked_receipt.get("ok", true)) and
 		String(blocked_receipt.get("code", "")) ==

@@ -45,7 +45,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	super()
-	tooltip_text = "每日从国库现金中拨出这一比例用于国家购买；拖到最左端即关闭，松手立即生效"
+	tooltip_text = "按国库现金比例设置每日采购上限，拖到最左端可关闭。松手提交，经济结算时采用。"
 
 
 func _relay_preview(bp: int) -> void:

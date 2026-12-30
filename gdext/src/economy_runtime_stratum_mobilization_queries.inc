@@ -42,6 +42,7 @@ Dictionary NativeEconomyRuntime::country_mobilization_summary(
         return out;
     }
     int32_t stage_counts[5] = {0, 0, 0, 0, 0};
+    int32_t unrest_cell_count = 0, last_unrest_cell = -1;
     Array top_cells;
     int32_t total = 0;
     for (const StratumMobilizationRow &row : _stratum_mobilization.rows) {
@@ -49,6 +50,11 @@ Dictionary NativeEconomyRuntime::country_mobilization_summary(
         ++total;
         const int32_t stage = std::clamp<int32_t>(row.stage, 0, 4);
         ++stage_counts[stage];
+        // The sparse table groups all professions in one cell together.
+        if (stage >= 3 && row.cell != last_unrest_cell) {
+            ++unrest_cell_count;
+            last_unrest_cell = row.cell;
+        }
         if (row.stage > 0 && top_cells.size() < 8) {
             Dictionary item;
             item["cell"] = row.cell;
@@ -64,6 +70,7 @@ Dictionary NativeEconomyRuntime::country_mobilization_summary(
     PackedInt32Array counts;
     for (int32_t i = 0; i < 5; ++i) counts.push_back(stage_counts[i]);
     out["stage_counts"] = counts;
+    out["unrest_cell_count"] = unrest_cell_count;
     out["top_cells"] = top_cells;
     return out;
 }

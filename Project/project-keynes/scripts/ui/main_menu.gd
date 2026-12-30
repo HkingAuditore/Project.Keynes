@@ -449,6 +449,9 @@ func _on_settings_apply_pressed() -> void:
 func _make_button(text_value: String, icon: String, callback: Callable) -> Button:
 	var button := MenuButtonScene.instantiate() as Button
 	_configure_button(button, text_value, icon, callback, 15)
+	# 居中的 HBox 按子项最小宽度排版。省略模式会把章节标题缩到一个像素。
+	var title: Label = button.get_node("Content/Row/Label")
+	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	return button
 
 
@@ -627,7 +630,7 @@ func _show_dawn() -> void:
 		child.queue_free()
 	var saves := get_node("/root/GameSave")
 	var campaign: Array = saves.dawn_slots("campaign")
-	var start := _make_button("开始教学战役   ·   约 30–45 分钟", "play", _launch_dawn.bind("campaign", "", ""))
+	var start := _make_button("开始教学战役   ·   带族人在河谷安家   ·   约 30–45 分钟", "play", _launch_dawn.bind("campaign", "", ""))
 	_load_slots.add_child(start)
 	start.grab_focus()
 	for profile in ["campaign", "practice"]:

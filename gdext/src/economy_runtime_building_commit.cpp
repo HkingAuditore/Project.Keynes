@@ -157,6 +157,9 @@ bool NativeEconomyRuntime::commit_ready_construction(
                      pending.type_id, -1, pending.count, before_count,
                      after_count, pending.sequence,
                      legs.empty() ? nullptr : &legs);
+        if (pending.sequence > 0 && pending.sponsor_family_handle == 0)
+            _staged_completions.push_back({_current_day.get(), pending.sequence, pending.count,
+                                           pending.cell, pending.type_id});
         if (pending.sequence >= 0) {
             CommittedGameplayFact fact;
             fact.kind = GAMEPLAY_FACT_CONSTRUCTION_COMPLETED;

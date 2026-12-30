@@ -41,7 +41,8 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 	if not bool(districts_snapshot.get("ok", false)):
 		return {"ok": false, "reason": String(districts_snapshot.get("reason", "行政区划数据暂不可用"))}
 
-	var cell_metrics := _collect_all_cell_metrics(country_handle, economy_facade, military_facade)
+	var pending := {}
+	var cell_metrics := _collect_all_cell_metrics(country_handle, economy_facade, military_facade, pending)
 	var nat_defaults := _extract_national_defaults(tax_policy)
 	var nat_modes: PackedInt32Array = tax_policy.get("default_assessment_modes", PackedInt32Array())
 
@@ -222,6 +223,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 		"ok": true,
 		"country_slot": country_slot,
 		"palette_buckets": bucket_by_did,
+		"read_view_pending": not pending.is_empty() or CountryViewModel.is_economy_pending(registry),
 		"family_count": int(registry.get("family_count", -1)),
 		"market_scope": scope,
 		"district_limit": district_limit,
@@ -243,7 +245,7 @@ static func build(country_handle: int, country_facade, economy_facade, map_data,
 
 
 static func _collect_all_cell_metrics(country_handle: int, economy_facade,
-		military_facade = null) -> Dictionary:
+		military_facade, pending: Dictionary) -> Dictionary:
 	var out := {}
 	if economy_facade == null or country_handle <= 0 \
 			or not economy_facade.has_method("country_economy_overview"):
@@ -253,6 +255,7 @@ static func _collect_all_cell_metrics(country_handle: int, economy_facade,
 	for _page_idx in range(MAX_SETTLEMENT_PAGES):
 		var page: Dictionary = economy_facade.country_economy_overview(
 			country_handle, "settlements", -1, -1, offset, SETTLEMENT_PAGE_LIMIT)
+		if CountryViewModel.is_economy_pending(page): pending.settlements = true
 		if not bool(page.get("ok", false)):
 			break
 		page = LocalArmyPopulation.apply_to_country_settlements(page, army_info)

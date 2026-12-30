@@ -181,6 +181,10 @@ bool NativeSimulationHost::service_era_reward_requests() {
     }
     for (const auto &request : requests) {
         if (request->result.is_empty()) continue;
+        if (request->kind == RuntimeEraRewardRequest::Kind::SELECT) {
+            request->result["subject"] = request->offer_generation;
+            request->result["choice"] = request->choice;
+        }
         if (const char *command = request->command())
             publish_boundary_command_result(command, request->advancement_sequence, request->result);
     }
@@ -225,7 +229,23 @@ const char *NativeSimulationHost::settle_era_rewards(DayExecution &day) {
                         entry.source_id == generation;
                 });
         });
+        auto report_selection = [&](bool ok) {
+            const auto offer = effect.era_reward_offer_snapshot();
+            godot::Dictionary event;
+            event["command"] = "era_reward.settled";
+            event["subject"] = int64_t(generation);
+            event["ok"] = ok;
+            event["country_handle"] = offer.get("country_handle", 0);
+            const int64_t choice = offer.get("selected_choice", -1);
+            event["choice"] = choice;
+            const godot::Array alternatives = offer.get("alternatives", godot::Array());
+            if (choice >= 0 && choice < alternatives.size())
+                event["label"] = godot::Dictionary(alternatives[choice]).get("title", "");
+            if (!ok) event["reason"] = "era_reward_modifier_commit_missing";
+            observe_council_result(event);
+        };
         if (applied) {
+            report_selection(true);
             effect.settle_era_reward_selection_pod(true, "");
         } else {
             const bool due = std::any_of(day.day_commands.begin(), day.day_commands.end(),
@@ -236,8 +256,10 @@ const char *NativeSimulationHost::settle_era_rewards(DayExecution &day) {
                         command.source_type == EffectRuntime::ERA_REWARD_SOURCE_TYPE &&
                         command.source_id == generation;
                 });
-            if (due)
+            if (due) {
+                report_selection(false);
                 effect.settle_era_reward_selection_pod(false, "era_reward_modifier_commit_missing");
+            }
         }
     }
     CountryWorkerNotification notification;

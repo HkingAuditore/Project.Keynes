@@ -90,6 +90,11 @@ inline int64_t mob_clamp_q16(int64_t value) {
     return std::clamp<int64_t>(value, 0, kMobQ16 - 1);
 }
 
+bool mobilization_capital(const StratumMobilizationRow &row, const std::vector<int32_t> &capitals) {
+    return (row.flags & kMobCapitalFlag) != 0 ||
+        (row.owner_slot >= 0 && size_t(row.owner_slot) < capitals.size() && capitals[row.owner_slot] == row.cell);
+}
+
 } // namespace
 
 void NativeEconomyRuntime::ensure_mobilization_profession_config() {
@@ -100,8 +105,7 @@ void NativeEconomyRuntime::ensure_mobilization_profession_config() {
     for (size_t i = 0; i < ids.size(); ++i) {
         _profession_mobilization_floor_q16[i] =
             static_cast<uint16_t>(profession_floor_for_id(ids[i]));
-        _profession_political_weight_q16[i] =
-            static_cast<uint16_t>(profession_political_weight_for_id(ids[i]));
+        _profession_political_weight_q16[i] = profession_political_weight_for_id(ids[i]);
     }
     _profession_mobilization_config_ready.assign(ids.size(), 1);
 }
@@ -300,7 +304,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
                 }
             }
         } else if (day >= row.next_check_day && day >= row.cooldown_until_day) {
-            if (stage < 4 && mobilization >= kMobStageGate[stage + 1] &&
+            if (stage < (is_capital ? 3 : 4) && mobilization >= kMobStageGate[stage + 1] &&
                 power >= kMobTierGate[stage + 1]) {
                 ++stage;
                 row.last_event_day = static_cast<int32_t>(day);
@@ -358,7 +362,7 @@ void NativeEconomyRuntime::advance_cell_mobilization(
         // Fallback for a save taken after the narrative cancelled a last-city
         // independence but before its transient clear reached the economy: a
         // country down to its final territory never keeps the bit.
-        if (pending_independence != 0 && country_cell_count(country) <= 1)
+        if (pending_independence != 0 && (is_capital || country_cell_count(country) <= 1))
             pending_independence = 0;
         row.stage = static_cast<uint8_t>(stage);
         row.mobilization_q16 = static_cast<uint16_t>(mobilization);
@@ -574,10 +578,12 @@ Dictionary NativeEconomyRuntime::resolve_narrative_unrest_batch(
         if (row_index < 0 || row_index >= static_cast<int32_t>(_stratum_mobilization.rows.size()))
             return reject("mobilization_batch_row_missing");
         const auto &row = _stratum_mobilization.rows[static_cast<size_t>(row_index)];
-        if (row.stage != 4 || (row.flags & 8) != 0)
+        if (row.stage != 4 || row.owner_slot != int32_t(item_owner) || (row.flags & 8) != 0)
             return reject("mobilization_batch_row_stale");
-        if (action == 5 && (row.flags & kMobCapitalFlag) != 0)
-            return reject("mobilization_batch_capital_abandon");
+        if (mobilization_capital(row, _epoch_country_capital_cells))
+            return reject(action == 5 ? "mobilization_batch_capital_abandon" : "mobilization_batch_row_stale");
+        if (action == 5 && country_cell_count(row.owner_slot) <= 1)
+            return reject("mobilization_batch_last_city_abandon");
         for (const auto &prior : plans)
             if (prior.cell == cell && prior.profession == profession)
                 return reject("mobilization_batch_duplicate");
@@ -677,6 +683,8 @@ bool NativeEconomyRuntime::apply_mobilization_result(
     if (row_index < 0) return false;
     StratumMobilizationRow &row =
         _stratum_mobilization.rows[static_cast<size_t>(row_index)];
+    const bool capital = mobilization_capital(row, _epoch_country_capital_cells);
+    if (action == 5 && (capital || country_cell_count(row.owner_slot) <= 1)) return false;
     const int64_t day = _current_day.get();
     const int32_t previous_stage = row.stage;
     int64_t mobilization = row.mobilization_q16;
@@ -730,15 +738,8 @@ bool NativeEconomyRuntime::apply_mobilization_result(
         mobilization += stage >= 3 ? 2621 : (stage == 2 ? 1966 : 1311);
         if (action == 2) trauma += 6554;
         row.next_check_day = static_cast<int32_t>(day + kMobStallDelayDays);
-        if (stage == 4 && (action == 2 || action == 4 || action == 5)) {
-            const bool capital =
-                row.owner_slot >= 0 &&
-                row.owner_slot < static_cast<int32_t>(
-                    _epoch_country_capital_cells.size()) &&
-                _epoch_country_capital_cells[
-                    static_cast<size_t>(row.owner_slot)] == cell;
-            if (!capital) row.flags |= 8;
-        }
+        if (!capital && stage == 4 && (action == 2 || action == 4 || action == 5))
+            row.flags |= 8;
     }
     row.mobilization_q16 = static_cast<uint16_t>(mob_clamp_q16(mobilization));
     row.stage = static_cast<uint8_t>(std::clamp(stage, 0, 4));

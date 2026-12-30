@@ -172,6 +172,11 @@ bool NativeSimulationHost::service_economy_boundary_requests() {
             if (request->kind == RuntimeEconomyBoundaryRequest::Kind::FOUNDING_CHOICE &&
                     bool(request->result.get("ok", false))) continue;
             request->result["country_handle"] = request->country_handle;
+            if (request->kind == RuntimeEconomyBoundaryRequest::Kind::START) {
+                request->result["target_cell"] = request->target_cell;
+                request->result["source_cell"] = request->source_cell;
+                request->result["population"] = request->population;
+            }
             if (bool(request->result.get("ok", false))) request->result["effective_day"] = request->effective_day;
             publish_boundary_command_result(command, request->sequence, request->result);
         } else {

@@ -27,7 +27,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
         int64_t country_handle_value, int32_t target_cell,
         int64_t family_filter_value, int32_t source_filter, int32_t offset,
         int32_t limit, const uint8_t *visible, int32_t visible_count,
-        uint64_t vision_revision, std::vector<uint64_t> *route_hashes) {
+        uint64_t vision_revision, std::vector<uint64_t> *route_hashes, bool preview_only) {
     if (route_hashes != nullptr) route_hashes->clear();
     const auto started = std::chrono::steady_clock::now();
     Dictionary out;
@@ -91,7 +91,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
         return out;
     }
     CountryReadView::Snapshot country_snapshot;
-    if (!country_reads().copy_economy_snapshot(country_snapshot)) {
+    if (!preview_only && !country_reads().copy_economy_snapshot(country_snapshot)) {
         out["ok"] = false; out["code"] = "colonization_country_snapshot_unavailable";
         fill_colonization_query_flags(out);
         return out;
@@ -99,7 +99,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
     const int32_t country_slot = country_reads().country_slot_for_cell(
         source_filter >= 0 ? source_filter : target_cell);
     (void)country_slot;
-    const uint64_t vision_hash = trace_hash_mix(
+    const uint64_t vision_hash = preview_only ? 0 : trace_hash_mix(
         colonization_visibility_hash(visible, visible_count), vision_revision);
 
     // Run one bounded reverse Dijkstra and retain all reached local source
@@ -143,6 +143,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
         if (owner == country_handle_value && visible[cell] != 0 &&
             (source_filter < 0 || source_filter == cell))
             reached_sources.push_back(cell);
+        if (preview_only && source_filter >= 0 && cell == source_filter) break;
         collect_transport_successors(cell, cap, true);
         for (size_t i = 0; i < _transport_succ_cells.size(); ++i) {
             const int32_t neighbor = _transport_succ_cells[i];
@@ -171,7 +172,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
     reached_sources.erase(std::unique(reached_sources.begin(),
                                       reached_sources.end()), reached_sources.end());
     uint64_t dest_kit_identity = 1;
-    if (!reached_sources.empty()) {
+    if (!preview_only && !reached_sources.empty()) {
         ColonizationKitPlan dest_preview;
         plan_colonization_kit(reached_sources.front(), target_cell,
             COLONIZATION_KIT_MIN_OWNER_SLOTS, 1, false, dest_preview);
@@ -215,6 +216,14 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
             }
         }
         if (route.empty()) return;
+        // Council previews cannot evict a player's live quote or mint a dispatch token.
+        if (preview_only) {
+            const int32_t speed = colonization_speed_per_day();
+            candidates.push_back({family_handle, source, maximum_population,
+                static_cast<int32_t>(running), std::max(1, (static_cast<int32_t>(running) + speed - 1) / speed),
+                0, route_hash});
+            return;
+        }
         uint64_t token = 1469598103934665603ULL;
         for (const uint64_t value : {country_handle, family_handle,
                 static_cast<uint64_t>(static_cast<uint32_t>(source)),
@@ -266,7 +275,7 @@ Dictionary NativeEconomyRuntime::family_colonization_quotes(
     for (const int32_t source : reached_sources) {
         if (source == target_cell) continue;
         ColonizationKitPlan source_preview;
-        plan_colonization_kit(source, target_cell, 1, 1, false, source_preview);
+        if (!preview_only) plan_colonization_kit(source, target_cell, 1, 1, false, source_preview);
         const uint64_t source_stock_identity =
             source_preview.source_stock_identity == 0
             ? 1 : source_preview.source_stock_identity;

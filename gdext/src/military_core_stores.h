@@ -3,6 +3,7 @@
 #include "military_core_catalog.h"
 #include "military_core_front_topology.h"
 #include "military_core_front_views.h"
+#include "military_core_order_receipts.h"
 #include <algorithm>
 #include <map>
 
@@ -677,9 +678,7 @@ struct MilitaryCellState {
 struct MilitaryReport {
     double day_ms = 0.0;
     int64_t day = -1;
-    int32_t armies_active = 0;
-    int32_t armies_moving = 0;
-    int32_t engagements_active = 0;
+    int32_t armies_active = 0, armies_moving = 0, engagements_active = 0;
     int64_t astar_expansions = 0;
     int32_t area_evals = 0;
     int32_t threat_field_cells = 0;
@@ -705,6 +704,7 @@ struct MilitaryReport {
     // with the day report; never part of personnel custody or continuation.
     struct Personnel { int64_t recruited = 0, discharged = 0; };
     std::map<uint64_t, Personnel> personnel;
+    MilitaryOrderReceipts orders;
     struct Delivery {
         uint64_t batch, army;
         int32_t country, good, supply_class;
@@ -720,9 +720,7 @@ struct MilitaryReport {
     // Supply connectivity: disconnection probes answered (0 = no probe).
     int32_t supply_probes = 0;
     // Actual work performed this day, never saved or hashed.
-    int64_t supply_ring_requests = 0;
-    int64_t supply_ring_cache_hits = 0;
-    int64_t supply_ring_centers_built = 0;
+    int64_t supply_ring_requests = 0, supply_ring_cache_hits = 0, supply_ring_centers_built = 0;
     int64_t supply_ring_cells_visited = 0;
     int64_t payroll_lots_visited = 0;
     int64_t payroll_holders_visited = 0;

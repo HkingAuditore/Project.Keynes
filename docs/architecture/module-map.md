@@ -4,6 +4,12 @@
 本页的路径由 `tools/ci/check_module_map.py` 检查是否存在，文件改名或搬迁时同步改这里。
 规则见 [module-boundaries.md](module-boundaries.md)，改法见 [development-guide.md](development-guide.md)。
 
+国事总览由 `gdext/src/native_simulation_host_council.cpp` 汇集提交事实。经济和军务读面分别见 `gdext/src/economy_runtime_council.cpp` 与 `gdext/src/world_ext_military_council.inc`。跟进与 PKAD v4 见 `gdext/src/advisory_council.cpp`、`gdext/src/advisory_council_archive.cpp`。采购跟进见 `gdext/src/advisory_council_procurement.cpp`，真实战役验证见 `Project/project-keynes/tests/game/council_budget_campaign_test.gd`。候选比较、交接和军令在 `gdext/src/advisory_council_options.cpp`、`gdext/src/advisory_council_offices.cpp`、`gdext/src/advisory_council_military.cpp`。前台见 `Project/project-keynes/scripts/country/council_session.gd` 与 `Project/project-keynes/scripts/ui/council/council_overview.gd`。原年报查阅施政记录见 `Project/project-keynes/scripts/ui/council/council_year_review.gd`，回归见 `Project/project-keynes/tests/game/council_long_campaign_test.gd`、`Project/project-keynes/tests/game/council_journey_test.gd` 及[顾问界面约束](../systems/ui/constraints.md#国事总览与顾问)。
+
+大国长局用 `Project/project-keynes/tests/game/council_perf_record.gd`，启动参数 `days=1095 warmup_days=5 speed=50 seed=20260727 width=60 height=40 foreign_count=20 council_land=64 council_founder=0`。省略 `council_founder` 可复核未立族的场景。两种情形都使用正式性能记录器的吞吐门槛，规模样例只在测试中设置人口和领土。
+
+阶层动员由 `gdext/src/economy_runtime_stratum_mobilization.cpp` 计算，国家告警汇总见 `gdext/src/economy_runtime_stratum_mobilization_queries.inc`。史册和干预见 `gdext/src/runtime_narrative_unrest.cpp`。回归入口见 [阶层组织度](../systems/economy/stratum-mobilization.md) 和 `Project/project-keynes/tests/ui/stratum_alert_test.gd`。
+
 难度预设见 `Project/project-keynes/scripts/game/world_difficulty.gd`。Country 经已提交视图提供主权与行政区，Economy 在 `gdext/src/economy_runtime_market_topology.cpp` 构建两套索引，在 `gdext/src/economy_runtime_districts.cpp` 管理家族预占与规划影响。回归见 `Project/project-keynes/tests/family/family_cap_and_full_migration_test.gd` 和 `Project/project-keynes/tests/economy/national_market_stress_test.gd`。存档与 UI 约束见 [专项开发约束](feature-guides.md)。
 
 税制冻结见 `gdext/src/economy_runtime_country_epoch_capture_tax_rows.inc`。两种模式取得未划区领土后存读的测试见 `Project/project-keynes/tests/runtime/committed_view_replay_test.gd` 和 `tools/ci/check_replay_matrix.py` 的 national2、hell2。家族损坏输入与续跑见 `Project/project-keynes/tests/family/family_founding_offer_runtime_test.gd`。全国生产科技条件见 `Project/project-keynes/tests/technology/technology_national_market_test.gd`。

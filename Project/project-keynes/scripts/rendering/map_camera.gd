@@ -323,7 +323,7 @@ func is_animating_view() -> bool:
 		or (pan_inertia_enabled and not _measuring_pan and _pan_velocity.length() > pan_inertia_min_speed)
 
 
-func handle_player_input(event: InputEvent) -> bool:
+func handle_player_input(event: InputEvent, allow_double_zoom := true) -> bool:
 	if event is InputEventScreenTouch:
 		_handle_screen_touch(event as InputEventScreenTouch)
 		return true
@@ -342,7 +342,7 @@ func handle_player_input(event: InputEvent) -> bool:
 		_clamp_position()
 		return true
 	elif event is InputEventMouseButton:
-		_handle_mouse_button(event as InputEventMouseButton)
+		_handle_mouse_button(event as InputEventMouseButton, allow_double_zoom)
 		return true
 	elif event is InputEventMouseMotion:
 		_handle_mouse_motion(event as InputEventMouseMotion)
@@ -366,7 +366,7 @@ func _handle_key(k: InputEventKey) -> bool:
 
 # ── 鼠标（含移动端单指模拟）──
 
-func _handle_mouse_button(mb: InputEventMouseButton) -> void:
+func _handle_mouse_button(mb: InputEventMouseButton, allow_double_zoom := true) -> void:
 	# 多指捏合期间，屏蔽模拟鼠标，避免误平移/误选格
 	if _pinching:
 		return
@@ -383,7 +383,7 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 				_begin_pan()
 			else:
 				_end_pan()
-				_end_press(mb.position)
+				_end_press(mb.position, allow_double_zoom)
 		_:
 			# 右键/中键（pan_button 及中键）：拖拽平移；右键短按（移动 < 6px）发出 tile_right_tapped
 			if mb.button_index == pan_button or mb.button_index == MOUSE_BUTTON_MIDDLE:
@@ -496,7 +496,7 @@ func _begin_press(screen_pos: Vector2) -> void:
 	if _touches.size() <= 1:
 		_multitouch_guard = false
 
-func _end_press(screen_pos: Vector2) -> void:
+func _end_press(screen_pos: Vector2, allow_double_zoom := true) -> void:
 	if not _press_active:
 		return
 	_press_active = false
@@ -509,9 +509,14 @@ func _end_press(screen_pos: Vector2) -> void:
 	# 拖拽（移动过大或耗时过长）不算点按
 	if moved > max_move or dt_ms > int(tap_max_time * 1000.0):
 		return
+	# 连续选格操作独占这次点按，避免缩放吞掉预览后的确认。
+	if not allow_double_zoom:
+		_last_tap_time_ms = 0
+		tile_tapped.emit(safe_screen_to_world(screen_pos))
+		return
 	# 双击 / 双指轻点 → 放大；否则发出点按选格
 	var now := Time.get_ticks_msec()
-	if now - _last_tap_time_ms <= int(double_tap_time * 1000.0) \
+	if _last_tap_time_ms > 0 and now - _last_tap_time_ms <= int(double_tap_time * 1000.0) \
 			and screen_pos.distance_to(_last_tap_screen) <= max_move * 2.0:
 		_set_target_zoom(_target_zoom.x * double_tap_zoom_factor, screen_pos)
 		_last_tap_time_ms = 0  # 消费掉，避免三击连放

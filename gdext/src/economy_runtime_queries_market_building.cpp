@@ -43,13 +43,13 @@ Dictionary NativeEconomyRuntime::fiscal_snapshot(int64_t country_handle) const {
     for (const char *kind : {"income", "consumption", "business",
                              "import", "export"})
         kinds.push_back(kind);
+    constexpr int32_t tax_lanes = CountryApi::TAX_KIND_COUNT;
+    const size_t tax_offset = static_cast<size_t>(country) * tax_lanes;
     const auto pack = [&](const std::vector<int64_t> &source) {
         PackedInt64Array values;
-        values.resize(CountryApi::TAX_KIND_COUNT);
-        for (int32_t kind = 0;
-             kind < CountryApi::TAX_KIND_COUNT; ++kind) {
-            const size_t index = static_cast<size_t>(country) *
-                CountryApi::TAX_KIND_COUNT + kind;
+        values.resize(tax_lanes);
+        for (int32_t kind = 0; kind < tax_lanes; ++kind) {
+            const size_t index = tax_offset + kind;
             values[kind] = index < source.size() ? source[index] : 0;
         }
         return values;
@@ -62,9 +62,8 @@ Dictionary NativeEconomyRuntime::fiscal_snapshot(int64_t country_handle) const {
     const PackedInt64Array paid = pack(_fiscal_last_paid);
     const PackedInt64Array unmet = pack(_fiscal_last_unmet);
     PackedInt32Array fulfillment_q16;
-    fulfillment_q16.resize(CountryApi::TAX_KIND_COUNT);
-    for (int32_t kind = 0;
-         kind < CountryApi::TAX_KIND_COUNT; ++kind) {
+    fulfillment_q16.resize(tax_lanes);
+    for (int32_t kind = 0; kind < tax_lanes; ++kind) {
         fulfillment_q16[kind] = requests[kind] <= 0
             ? (reserved[kind] <= 0 ? 0 : Q16_ONE)
             : static_cast<int32_t>(std::clamp<int64_t>(
@@ -122,10 +121,8 @@ Dictionary NativeEconomyRuntime::fiscal_snapshot(int64_t country_handle) const {
     }
     out["non_tax_outflow_kinds"] = non_tax_kinds;
     out["non_tax_outflow"] = non_tax_outflow;
-    const size_t import_summary = static_cast<size_t>(country) *
-        CountryApi::TAX_KIND_COUNT + CountryApi::TAX_IMPORT;
-    const size_t export_summary = static_cast<size_t>(country) *
-        CountryApi::TAX_KIND_COUNT + CountryApi::TAX_EXPORT;
+    const size_t import_summary = tax_offset + CountryApi::TAX_IMPORT;
+    const size_t export_summary = tax_offset + CountryApi::TAX_EXPORT;
     const int64_t tariff_events =
         import_summary < _fiscal_last_events.size()
             ? _fiscal_last_events[import_summary] : 0;
@@ -133,7 +130,7 @@ Dictionary NativeEconomyRuntime::fiscal_snapshot(int64_t country_handle) const {
         export_summary < _fiscal_last_events.size()
             ? _fiscal_last_events[export_summary] : 0;
     PackedInt64Array tariff_event_counts;
-    tariff_event_counts.resize(CountryApi::TAX_KIND_COUNT);
+    tariff_event_counts.resize(tax_lanes);
     tariff_event_counts[CountryApi::TAX_IMPORT] = tariff_events;
     tariff_event_counts[CountryApi::TAX_EXPORT] = export_events;
     out["tariff_event_counts"] = tariff_event_counts;
@@ -773,6 +770,8 @@ Dictionary NativeEconomyRuntime::construction_command_receipts(
         row["cash_paid"] = receipt.cash_paid;
         row["treasury_goods_used"] = receipt.treasury_goods_used;
         row["market_goods_used"] = receipt.market_goods_used;
+        row["ordered_units"] = receipt.ordered_units;
+        row["accepted_units"] = receipt.accepted_units;
         receipts.push_back(row);
         last_receipt_id = receipt.receipt_id;
         if (settled_day < 0 && receipts.size() >= limit) break;

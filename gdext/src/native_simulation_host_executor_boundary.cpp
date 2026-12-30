@@ -15,6 +15,7 @@ void NativeSimulationHost::publish_boundary_command_result(const char *command,
     const bool admitted = result.get("ok", false);
     result["admitted"] = admitted;
     if (!admitted) result.erase("effective_day");
+    observe_council_result(result);
     std::lock_guard<std::mutex> control(_control_mutex);
     _boundary_command_results.push_back(std::move(result));
 }

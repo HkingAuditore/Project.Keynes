@@ -40,6 +40,12 @@ TESTS = (
     "tests/ideology/ideology_draw_flow_test.gd",
     "tests/game/player_controller_contract_test.gd",
     "tests/game/player_command_authority_test.gd",
+    "tests/game/council_ledger_test.gd",
+    "tests/ui/council_routes_test.gd",
+    "tests/game/council_journey_test.gd",
+    "tests/game/council_long_campaign_test.gd",
+    "tests/game/council_trade_campaign_test.gd",
+    "tests/game/council_budget_campaign_test.gd",
     "tests/ui/inspector_live_patch_test.gd",
     "tests/ui/inspector_high_speed_detail_test.gd",
     "tests/building/building_visual_catalog_test.gd",
@@ -169,6 +175,9 @@ TESTS = (
     "tests/economy/economy_fiscal_reservation_continuation_test.gd",
     "tests/economy/economy_stratum_save_restore_test.gd",
     "tests/economy/stratum_chain_pacing_test.gd",
+    "tests/politics_parse_probe.gd",
+    "tests/politics/stratum_unrest_service_test.gd",
+    "tests/ui/stratum_alert_test.gd",
     "tests/economy/resource_visual_layer_test.gd",
     "tests/economy/resource_ground_cover_test.gd",
     "tests/economy/resource_visual_update_test.gd",
@@ -365,6 +374,8 @@ def run_check(godot: str, name: str, arguments: list[str], logs: Path,
               extra_env: dict[str, str] | None = None, check_artifacts: bool = True) -> bool:
     environment = os.environ.copy()
     environment.pop("PK_GAME_SAVE_ROUNDTRIP_TEST", None)
+    if name in ("council_journey_test", "council_long_campaign_test", "council_trade_campaign_test", "council_budget_campaign_test"):
+        environment["PK_SAVE_DIR"] = tempfile.mkdtemp(prefix="journey-council-", dir=logs)
     environment.update(extra_env or {})
     environment = trace_environment(environment, logs, name)
     before_files = untracked(ROOT) if check_artifacts else set()

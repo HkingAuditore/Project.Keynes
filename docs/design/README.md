@@ -80,6 +80,7 @@ flowchart LR
 | **理念与政治路线** | [ideology.md](ideology.md) | 已落地 | [docs/systems/economy/README.md](../systems/economy/README.md) |
 | **世界、地理与开拓** | [world-climate.md](world-climate.md) | 已落地 | [docs/systems/world/README.md](../systems/world/README.md) |
 | **叙事事件与编年史** | [narrative/](narrative/narrative-event-authoring.md) | 已落地 | [docs/systems/runtime/README.md](../systems/runtime/README.md) |
+| **国事总览与顾问** | [advisory-council.md](advisory-council.md) | 普通战役试用，已测八年归档与付款续读，待真人试玩 | [界面约束](../systems/ui/constraints.md#国事总览与顾问) |
 
 ---
 

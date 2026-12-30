@@ -166,6 +166,8 @@ static func build_politics_snapshot(owner: CountryViewModel, country_handle: int
 		districts, tax_policy, fiscal,
 		country_snapshot.get("technology_ids", PackedStringArray()),
 		LocalArmyPopulation.resolve_military_facade(owner._generator))
+	# 章首暂停时，家族名录、地名和聚落统计可能分批发布。不要把暂缺数据的卷宗缓存为终态。
+	owner._record_economy_pending(districts_dossier)
 	return {
 		"politics": {"available": bool(regime.get("available", false)),
 			"regime": regime, "ideology": ideology.get("ideology", {}),

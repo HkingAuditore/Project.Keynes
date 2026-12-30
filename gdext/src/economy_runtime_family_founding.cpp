@@ -503,6 +503,20 @@ void NativeEconomyRuntime::apply_due_family_founding_choices() {
                 it - _family_founding_offers.begin(),
                 command.generation, command.choice_index);
             publish_family_founding_choice_result(command.sequence, command.effective_day, reason);
+            if (!_family_founding_receipts.is_empty()) {
+                Dictionary receipt = _family_founding_receipts[_family_founding_receipts.size() - 1];
+                if (int64_t(receipt["sequence"]) == command.sequence) {
+                    receipt["choice"] = command.choice_index;
+                    receipt["offer_id"] = command.offer_id;
+                    if (!reason) {
+                        const auto &candidate = it->candidates[command.choice_index];
+                        receipt["subject"] = candidate.stable_id;
+                        receipt["target_cell"] = it->cell;
+                        if (candidate.surname_id >= 0 && size_t(candidate.surname_id) < _family_surname_text.size())
+                            receipt["label"] = from_utf8(_family_surname_text[candidate.surname_id]);
+                    }
+                }
+            }
             if (reason) {
                 ++_family_offer_choice_rejected;
                 continue;

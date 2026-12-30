@@ -34,6 +34,7 @@ void NativeEconomyRuntime::clear_epoch_metrics() {
     _family_demography_weights_ms = 0.0;
     _persons_promoted = 0;
     _persons_died = 0;
+    _settled_person_deaths.clear();
     _persons_migrated = 0;
     _person_jobs_bound = 0;
     _person_need_edges_processed = 0;

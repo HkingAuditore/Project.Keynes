@@ -86,9 +86,12 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 			and owner._state.military_drag.handle(owner, event):
 		owner.get_viewport().set_input_as_handled()
 		return
-	if owner._camera != null and owner._camera.handle_player_input(event):
-		owner.get_viewport().set_input_as_handled()
-		return
+	if owner._camera != null:
+		var picking_move := owner._state.military_order_mode == "move"
+		var handled: bool = owner._camera.handle_player_input(event, false) if picking_move else owner._camera.handle_player_input(event)
+		if handled:
+			owner.get_viewport().set_input_as_handled()
+			return
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	var key := event as InputEventKey
@@ -98,6 +101,8 @@ static func _dispatch_player_input(owner: PlayerController, event: InputEvent) -
 			if owner.ClockPresentation.reopen_dismissed_era_reward(owner):
 				if owner._world_clock.paused:
 					owner._world_clock.pause(false)
+			elif owner._ui_manager != null:
+				owner._ui_manager.pause_toggled.emit(not owner._world_clock.paused)
 			else:
 				owner._world_clock.toggle_pause()
 			owner.sync_ui()

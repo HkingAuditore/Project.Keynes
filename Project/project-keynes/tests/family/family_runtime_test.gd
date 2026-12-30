@@ -259,6 +259,10 @@ func _run() -> void:
 		and int(day1.get("person_jobs_bound", 0)) > 0
 		and int(day1.get("person_need_edges_processed", 0)) > 0)
 	var person: Dictionary = ext.get_notable_person_snapshot(person_handle)
+	_expect("birth precedes notability by a stable adult age and an independent birthday",
+		int(person.get("birth_rule", -1)) == 1 and int(person.get("age_at_recognition", -1)) >= 20
+		and int(person.get("age_at_recognition", 100)) <= 39 and int(person.get("birthday_phase", -1)) > 0
+		and int(person.get("birthday_phase", 65536)) < 65536)
 	_expect("important person has a traceable name, profession and owner building",
 		bool(person.get("ok", false)) and String(person.get("surname", "")) != ""
 		and String(person.get("given_name", "")) != ""

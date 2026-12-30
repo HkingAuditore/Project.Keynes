@@ -126,6 +126,12 @@ Dictionary NativeEconomyRuntime::notable_person_snapshot(
     out["name_disambiguator"] = static_cast<int32_t>(
         persons_store().name_disambiguator[person]);
     out["notable_since_day"] = persons_store().notable_since_day[person];
+    // Birth rule 1 is a pure projection of the saved identity. Old saves get the
+    // same birthday without rolling RNG or creating a second population ledger.
+    const uint64_t identity = uint64_t(persons_store().stable_id[person]);
+    out["birth_rule"] = 1;
+    out["age_at_recognition"] = int64_t(20 + (identity * 2654435761ULL) % 20);
+    out["birthday_phase"] = int64_t(1 + ((identity >> 17) ^ (identity >> 3)) % 65535);
     out["cell_idx"] = in_transit ? -1
         : population_store().page_cell[slot / COHORT_PAGE_SIZE];
     out["in_transit"] = in_transit;

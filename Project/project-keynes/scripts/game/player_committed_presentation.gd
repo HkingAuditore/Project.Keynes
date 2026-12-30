@@ -110,6 +110,8 @@ static func _on_simulation_command_results(owner: PlayerController, results: Arr
 static func _on_simulation_committed(owner: PlayerController, _from_day: int, _to_day: int, _generation: int) -> void:
 	if owner._runtime_host == null or owner._world_clock == null:
 		return
+	if owner._runtime_host.has_method("council_frame"):
+		owner.panel_access.council.accept(owner._runtime_host.council_frame())
 	owner.panel_access.refresh(owner)
 	owner.clan_guide.on_commit(owner._country_facade)
 	if owner._music_situation != null:

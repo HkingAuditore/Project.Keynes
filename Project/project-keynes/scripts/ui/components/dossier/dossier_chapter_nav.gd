@@ -80,6 +80,15 @@ func _index_of(chapter_id: String) -> int:
 	return -1
 
 
+func chapter_rect(chapter_id: String) -> Rect2:
+	var index := _index_of(chapter_id)
+	if index < 0 or index >= _rects.size():
+		return Rect2()
+	var rect: Rect2 = _rects[index]
+	rect.position.x -= _scroll_x
+	return get_global_transform() * rect.intersection(Rect2(Vector2.ZERO, size))
+
+
 func _indicator_rect() -> Rect2:
 	if _to_index < 0 or _to_index >= _rects.size():
 		return Rect2()

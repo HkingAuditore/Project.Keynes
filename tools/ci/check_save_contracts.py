@@ -5,7 +5,7 @@ import argparse
 import re
 ROOT=Path(__file__).resolve().parents[2]
 BASE='Project/project-keynes/scripts/game/'
-from check_save_section_contracts import violations as cpp_section_violations
+from check_save_section_contracts import DOMAINS, violations as cpp_section_violations
 
 def violations(root):
     errors=[]
@@ -39,6 +39,6 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--root',type=Path,default=ROOT);a=p.parse_args()
     errors=violations(a.root)
     for e in errors:print(e)
-    print(f'save contracts: 2 script owners + 12 C++ domains, {len(errors)} violations')
+    print(f'save contracts: 2 script owners + {len(DOMAINS)} C++ domains, {len(errors)} violations')
     return bool(errors)
 if __name__=='__main__':raise SystemExit(main())

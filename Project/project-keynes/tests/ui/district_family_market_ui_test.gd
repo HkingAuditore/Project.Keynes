@@ -9,8 +9,13 @@ class PreviewController extends MockController:
 
 class PublishedRegistry extends MockMarketFacade:
 	var scope := 0
+	var pending := ""
+
+	func country_economy_overview(_handle: int, _section: String, _cell: int, _district: int, _offset: int, _limit: int) -> Dictionary:
+		return {"ok":false, "read_view_pending":pending == "settlements"}
 
 	func country_family_registry(_country: int) -> Dictionary:
+		if pending == "registry": return {"ok":false, "read_view_pending":true}
 		var rows := []
 		for i in range(6):
 			rows.append({"family_handle": i + 1, "cell": 10, "district_id": 1, "district_branches": 2,
@@ -42,6 +47,11 @@ func _run() -> void:
 		and preview.ends_with("\n区域市场调整 2 格（3→2 个市场） · 拆分 1 · 合并 1"),
 		"boundary impact names families, excess and the true change in market membership")
 	var published := PublishedRegistry.new()
+	var probe := _sample_model()
+	for wait_for in ["registry", "settlements", ""]:
+		published.pending = wait_for
+		var view := AdminDistrictViewModelScript.build(1, null, published, null, probe.districts, probe.tax_policy, {}, PackedStringArray())
+		_check(CountryViewModel.is_economy_pending(view) == (wait_for != ""), "propagate pending registry or settlements only while necessary: " + wait_for)
 	for resolution in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 		var vp := SubViewport.new()
 		vp.size = resolution
@@ -77,6 +87,11 @@ func _run() -> void:
 				"all six links reachable after scrolling at %s, rect %s" % [resolution, bounds])
 			_check(label.is_visible_in_tree() and bounds.has_area() and bounds.position.x >= 0 and bounds.end.x <= resolution.x + 1,
 				"family list stays within %s, scope %d, rect %s" % [resolution, scope, bounds])
+			ws.select_district(ws.UNCOVERED_ID)
+			await process_frame
+			var market := "全国共同市场" if scope == WorldDifficulty.MarketScope.NATIONAL else "单格本地市场"
+			_check(ws._kpi_sat.is_visible_in_tree() and ws._detail_tag.text == market and ws._kpi_sat.caption == market,
+				"unassigned settlement has the same market in heading and caption at %s, scope %d" % [resolution, scope])
 			panel.focus_politics_chapter("districts", 2)
 			await process_frame
 			_check(label.get_parsed_text().contains("剩余 1 个名额") and label.get_parsed_text().contains("待立族 1"),

@@ -4548,6 +4548,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 		var bulk_receipts: Array = bulk_clan.get_construction_command_receipts(0, 8).receipts
 		_expect("bulk civil demolition removes 10 units cleanly",
 			bulk_receipts.size() == 1 and bulk_receipts.back().ok == true
+			and bulk_receipts.back().get("ordered_units", -1) == 10 and bulk_receipts.back().get("accepted_units", -1) == 10
 			and first_report.money_error == 0 and first_report.goods_error == 0
 			and bulk_clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == 5)
 		var second_bulk: Dictionary = bulk_clan.queue_treasury_sponsored_demolish(
@@ -4557,6 +4558,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 		bulk_receipts = bulk_clan.get_construction_command_receipts(0, 8).receipts
 		_expect("bulk civil demolition clamps to remaining 5 units",
 			bulk_receipts.size() == 2 and bulk_receipts.back().ok == true
+			and bulk_receipts.back().get("ordered_units", -1) == 10 and bulk_receipts.back().get("accepted_units", -1) == 5
 			and second_report.money_error == 0 and second_report.goods_error == 0
 			and bulk_clan.get_building_cell_snapshot(0).building_counts_by_type[loom_id] == 0)
 		var empty_bulk: Dictionary = bulk_clan.queue_treasury_sponsored_demolish(
@@ -4566,6 +4568,7 @@ func _test_active_owner_vacancy_liquidation_and_maintenance(
 		bulk_receipts = bulk_clan.get_construction_command_receipts(0, 8).receipts
 		_expect("bulk civil demolition rejects once 0 units remain",
 			bulk_receipts.size() == 3 and bulk_receipts.back().ok == false
+			and bulk_receipts.back().get("ordered_units", -1) == 10 and bulk_receipts.back().get("accepted_units", -1) == 0
 			and bulk_receipts.back().code == "demolish_owned_count_insufficient")
 
 

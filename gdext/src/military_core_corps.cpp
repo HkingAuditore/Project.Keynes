@@ -419,6 +419,7 @@ void MilitaryCore::apply_corps(const MilitaryCommand &cmd) {
         row.id = _next_corps_id++;
         row.country = cmd.country;
         row.is_template = cmd.op == MCMD_CORPS_TEMPLATE;
+        if (cmd.value > 0) _report.orders.assignments.push_back({cmd.country, row.id, cmd.value});
         if (cmd.other) { row.quotas = it->quotas; row.mix = it->mix; }
         else split_establishment(cmd.ints, int32_t(_catalog.units.size()), row.quotas, row.mix);
         _corps.push_back(std::move(row));

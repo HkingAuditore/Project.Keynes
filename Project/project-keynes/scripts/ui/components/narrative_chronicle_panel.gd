@@ -340,19 +340,22 @@ func _build_record_card(rec: Dictionary, idx: int) -> PanelContainer:
 	var crisis_results: Array = rec.get("crisis_results", [])
 	if not crisis_results.is_empty():
 		var success_count := 0
-		var independence_count := 0
+		var cities := {}
+		var seceding := {}
 		for crisis_result in crisis_results:
 			if not (crisis_result is Dictionary):
 				continue
+			var city := int(crisis_result.get("cell", -1))
+			cities[city] = true
 			if bool(crisis_result.get("success", false)):
 				success_count += 1
 			if bool(crisis_result.get("independence_pending", false)):
-				independence_count += 1
+				seceding[city] = true
 		var crisis_lbl := UIControlParts.label()
 		crisis_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		crisis_lbl.text = "危机摘要：%d 座城市，%d 项政策成功" % [crisis_results.size(), success_count]
-		if independence_count > 0:
-			crisis_lbl.text += "，%d 处即将独立" % independence_count
+		crisis_lbl.text = "%d 座城市发生 %d 起叛乱，%d 项政策成功" % [cities.size(), crisis_results.size(), success_count]
+		if not seceding.is_empty():
+			crisis_lbl.text += "，%d 处即将独立" % seceding.size()
 		crisis_lbl.add_theme_font_override("font", UITokensScript.dossier_font("sans"))
 		crisis_lbl.add_theme_font_size_override("font_size", 14)
 		crisis_lbl.add_theme_color_override("font_color", UITokensScript.DOSSIER_OXBLOOD)

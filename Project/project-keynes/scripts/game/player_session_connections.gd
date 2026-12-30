@@ -93,3 +93,5 @@ static func _connect_ui(owner: PlayerController) -> void:
 			owner._on_family_founding_choice_requested)
 	owner._ui_manager.set_player_controller(owner)
 	owner.refresh_country_binding()
+	if owner._ui_manager is GameUIManager and not owner._ui_manager.has_node("UIRoot/PanelLayer/CouncilOverview"):
+		preload("res://scripts/ui/council/council_overview.gd").new().mount(owner._ui_manager, owner)

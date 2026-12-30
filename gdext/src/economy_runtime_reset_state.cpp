@@ -395,6 +395,10 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _committed_event_batches.clear();
     _staging_construction_receipts.clear();
     _committed_construction_receipts.clear();
+    _staged_completions.clear();
+    _published_completions.clear();
+    _applying_budgets.clear();
+    _committed_budgets.clear();
     _next_construction_receipt_id = 1;
     _staging_gameplay_facts.clear();
     _committed_gameplay_facts.clear();

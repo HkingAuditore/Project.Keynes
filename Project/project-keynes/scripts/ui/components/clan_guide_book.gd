@@ -4,6 +4,7 @@ const Lessons = preload("res://scripts/game/clan_lessons.gd")
 const Routes = preload("res://scripts/ui/game_ui/clan_guide_routes.gd")
 const Paper = preload("res://assets/ui/archive_material_v1/archive_frame_v1.tres")
 const PAGE_INSET := 52
+const DAWN_INSET := 40
 
 var ui: GameUIManager
 var guide
@@ -16,6 +17,8 @@ var guide
 var lesson: Dictionary = {}
 var browsing := false
 var reading := ""
+var index_chapter := -1
+var confirming_end := false
 var hint := false
 var status := ""
 var switched := false
@@ -52,12 +55,13 @@ func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -
 	paper.texture = Paper
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
 		paper.set_texture_margin(side, 35)
-		paper.set_content_margin(side, PAGE_INSET)
+		paper.set_content_margin(side, DAWN_INSET if guide.dawn else PAGE_INSET)
 	card.add_theme_stylebox_override("panel", paper)
 	page.minimum_size_changed.connect(_place)
 	_style_button(bookmark)
 	bookmark.pressed.connect(_expand)
 	if guide.dawn:
+		ui._family_founding_dialog.dawn_starter = true
 		coach = Coach.new()
 		add_child(coach)
 		coach.setup(self, player)
@@ -71,12 +75,12 @@ func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -
 
 func _style_button(button: Button) -> void:
 	button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", 17 if guide.dawn else 14)
 	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
 		button.add_theme_stylebox_override(state, UITokens.chronicle_button_style(state))
 	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(color, UITokens.ARCHIVE_INK)
-	button.custom_minimum_size.y = 32
+	button.custom_minimum_size.y = 44 if guide.dawn else 32
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
@@ -107,14 +111,20 @@ func _row() -> HBoxContainer:
 func _place() -> void:
 	if not is_node_ready() or ui == null:
 		return
-	var right := (ui._colonization_panel.visible or ui._country_panel.visible) != switched
-	var width := minf(362.0, size.x - 12)
-	var available := maxf(0, size.y - PAGE_INSET * 2 - 90)
+	# 军团编辑器的兵种、人数和保存键都在右侧。进入本节就让出这整列。
+	var left_for_editor: bool = guide.dawn and lesson.get("id") == "recruit"
+	var right := (ui._colonization_panel.visible or (ui._country_panel.visible and not left_for_editor)) != switched
+	var width := minf(412.0 if guide.dawn else 362.0, size.x - 12)
+	var available := maxf(0, size.y - (DAWN_INSET if guide.dawn else PAGE_INSET) * 2 - 90)
 	viewport_page.custom_minimum_size.y = minf(page.get_combined_minimum_size().y, available)
 	card.custom_minimum_size.x = width
 	card.size = Vector2(width, 0)
 	var y := minf(126.0, maxf(0.0, size.y - card.size.y))
 	var left := clampf(size.x - card.size.x - 858.0, 0.0, 76.0)
+	if guide.dawn and ui._colonization_panel.visible:
+		y = 75.0
+	elif guide.dawn and lesson.get("id") == "settlement":
+		y = maxf(0, size.y - card.size.y - 110)
 	if ui._country_panel.visible:
 		y = maxf(0, size.y - card.size.y - 68)
 		left = 0
@@ -126,6 +136,7 @@ func _place() -> void:
 func _expand() -> void:
 	guide.collapsed = false
 	if guide.mode == "manual":
+		index_chapter = -1
 		browsing = true
 		reading = ""
 	elif guide.mode == "off":
@@ -138,6 +149,7 @@ func _expand() -> void:
 
 
 func _set_mode(mode: String) -> void:
+	confirming_end = false
 	guide.mode = mode
 	guide.collapsed = mode in ["finished", "off", "manual"]
 	browsing = false
@@ -152,11 +164,12 @@ func _update() -> void:
 	if guide.mode == "manual" and reading.is_empty():
 		browsing = true
 	elif not reading.is_empty():
-		next = Lessons.find_lesson(reading)
+		next = guide.Dawn.lesson(reading) if guide.dawn else Lessons.find_lesson(reading)
 	elif next.is_empty() and not guide.events().is_empty():
 		next = guide.events()[0]
 	if lesson != next:
 		if coach != null:
+			coach.more = false
 			switched = false
 		status = ""
 		hint = false
@@ -168,6 +181,8 @@ func _update() -> void:
 	card.visible = not off and not guide.collapsed
 	bookmark.visible = not off and guide.collapsed and not finished_idle
 	bookmark.text = "氏族纪事" if guide.events().is_empty() else "氏族纪事 · 新见闻"
+	if guide.dawn and guide.mode == "active" and not next.is_empty():
+		bookmark.text = "教学 · " + String(next.title)
 	for child in page.get_children():
 		page.remove_child(child)
 		child.queue_free()
@@ -200,6 +215,17 @@ func _update() -> void:
 
 func _lesson_page() -> void:
 	var id := String(lesson.id)
+	if guide.dawn:
+		_line(lesson.chapter + " · " + lesson.title, 18, true)
+		var source: String = guide.skipped_by(id)
+		if source != "" and source != id and not guide.completed.has(id):
+			_line("已跳过「%s」，本节只供查阅。" % guide.Dawn.lesson(source).title, 16)
+		_line(lesson.body, 17)
+		_line(lesson.action, 17, true)
+		_line(lesson.hint, 17)
+		_button(page, "返回目录", _browse)
+		if guide.mode == "active": _button(page, "回到当前任务", _read.bind(""))
+		return
 	var number := Lessons.MAIN.find(lesson) + 1
 	var progress := "%d / %d" % [number, Lessons.MAIN.size()] if number > 0 else "新见闻"
 	if id == "founding":
@@ -247,7 +273,57 @@ func _lesson_page() -> void:
 			button.add_theme_stylebox_override(state, style)
 
 
+func _show_chapter(chapter: int) -> void:
+	index_chapter = chapter
+	_update()
+
+
+func _ask_to_end() -> void:
+	confirming_end = true
+	_update()
+
+
+func _dawn_index() -> void:
+	if confirming_end:
+		_line("要结束本局引导吗？", 19, true)
+		_line("暂时收起会保留任务，可从书签继续。结束后仍能查手册，本局将停止记录教学进度。", 17)
+		_button(page, "回到进度", _read.bind(""))
+		_button(page, "暂时收起", _collapse)
+		_button(page, "结束本局引导", _set_mode.bind("manual"))
+		return
+	var current: String = guide.current().get("id", "") if guide.mode == "active" else ""
+	if index_chapter < 0:
+		_line("氏族纪事  /  全部章节", 19, true)
+		for chapter in guide.Dawn.STEPS.size():
+			var prefix := "序章" if chapter == 0 else "第%d章" % chapter
+			var mark := "  ·  当前" if current != "" and guide.chapter() == chapter else ""
+			_button(page, "%s    %s%s" % [prefix, guide.Dawn.TITLES[chapter], mark], _show_chapter.bind(chapter))
+	else:
+		var prefix := "序章" if index_chapter == 0 else "第%d章" % index_chapter
+		_line("%s  /  %s" % [prefix, guide.Dawn.TITLES[index_chapter]], 19, true)
+		var ids: Array = guide.Dawn.STEPS[index_chapter].duplicate()
+		if index_chapter == 0: ids.push_front("founding")
+		for id in ids:
+			var mark := "查阅"
+			if id == current: mark = "当前"
+			elif guide.completed.has(id): mark = "已做"
+			elif not guide.skipped_by(id).is_empty(): mark = "略过"
+			var row := _button(page, "%s  ·  %s" % [mark, guide.Dawn.lesson(id).title], _read.bind(id))
+			if id == current:
+				row.add_theme_color_override("font_color", UITokens.CHRONICLE_RED)
+		_button(page, "全部章节", _show_chapter.bind(-1))
+	var controls := _row()
+	if guide.mode == "active":
+		_button(controls, "回到进度", _read.bind(""))
+		_button(controls, "结束引导…", _ask_to_end)
+	else:
+		_button(controls, "收起目录", _collapse)
+
+
 func _index() -> void:
+	if guide.dawn:
+		_dawn_index()
+		return
 	_line("氏族纪事  ·  目录", 19, true)
 	var scroll := preload("res://scenes/ui/clan_guide_index.tscn").instantiate() as ScrollContainer
 	var rows := clampi(floori(size.y * 0.4 / 36), 3, 7)
@@ -271,21 +347,28 @@ func _index() -> void:
 		_button(controls, "不再显示", _set_mode.bind("off"))
 	else:
 		_button(controls, "回到进度", _read.bind(""))
-		_button(controls, "结束引导", _set_mode.bind("manual" if guide.dawn else "off"))
+		_button(controls, "结束引导", _set_mode.bind("off"))
 
 
 func _read(id: String) -> void:
+	confirming_end = false
 	browsing = false
 	reading = id
 	_update()
 
 
 func _browse() -> void:
+	if guide.dawn and reading.is_empty(): index_chapter = guide.chapter()
+	reading = ""
 	browsing = true
 	_update()
 
 
 func _collapse() -> void:
+	if guide.dawn:
+		confirming_end = false
+		browsing = false
+		reading = ""
 	guide.collapsed = true
 	_update()
 

@@ -51,6 +51,7 @@ struct RuntimeDisplayBatch {
     godot::Array receipts;
     godot::Array construction_receipts;
     godot::Array colonization_receipts;
+    godot::Dictionary council;
     godot::Dictionary gdp, fiscal_history;
     godot::PackedInt32Array changed_cells, changed_classes;
     RuntimeResourceDisplayPatch resources;

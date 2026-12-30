@@ -1,6 +1,9 @@
 extends "res://scripts/game/world_runtime_adapters.gd"
 class_name WorldRuntimeHost
 
+func council_frame() -> Dictionary:
+	return _runtime_last_commit.get("council", {})
+
 func synchronize_environment_display_for_save() -> bool:
 	if not _native_environment_active:
 		return true

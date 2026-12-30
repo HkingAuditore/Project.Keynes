@@ -97,6 +97,10 @@ public:
     using ControlState = RuntimeControlState;
     ControlState control_state() const;
     godot::Dictionary submit_player_confirmation(RuntimePlayerConfirmationRequest request);
+    godot::Dictionary council_snapshot() const;
+    godot::Dictionary capture_council() const;
+    bool restore_council(const godot::Dictionary &state);
+    bool keep_council_record(int64_t id);
 
     // FAULTED describes a business failure, not thread completion. The token
     // is published by the worker wrapper after all worker_main locals unwind.
@@ -255,6 +259,12 @@ public:
 #include "native_simulation_host_rules_transport.inc"
 #include "native_simulation_host_publication.inc"
 private:
+    mutable std::mutex _council_mutex;
+    std::shared_ptr<class AdvisoryCouncil> _council;
+    godot::Dictionary publish_council(const RuntimeCommit &commit, const RuntimeDayRecord &record,
+                                    const godot::Array &expeditions, const godot::Array &buildings);
+    void observe_council_order(const RuntimeCountryCommand &order, bool ok, const char *reason);
+    void observe_council_result(const godot::Dictionary &result);
 #include "native_simulation_host_executor.h"
 
 #include "native_simulation_host_day_state.inc"

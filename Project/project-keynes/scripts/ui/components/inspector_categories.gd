@@ -137,6 +137,7 @@ static func _build_economy_segments(panel, host: Control, data: Dictionary) -> v
 		var spec: Dictionary = raw
 		var button := UIControlParts.button()
 		var segment_id := String(spec.get("id", ""))
+		button.name = "EconomySegment_" + segment_id
 		button.text = String(spec.get("label", ""))
 		button.theme_type_variation = &"PKPrimaryButton" if segment_id == current else &"PKTabButton"
 		button.custom_minimum_size = Vector2(0, 44)

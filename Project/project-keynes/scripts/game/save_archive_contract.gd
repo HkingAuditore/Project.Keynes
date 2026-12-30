@@ -11,6 +11,7 @@ const REQUIRED_SECTIONS := [
 ]
 ## New campaigns only. Container schema and native core move together.
 const PKMI_SCHEMA := 18
+const COUNCIL_SCHEMAS := [1, 2, 3, 4]
 const MILB_SCHEMA := 6
 const LEGACY_MILITARY_REASON := "该存档无法使用。"
 
@@ -37,6 +38,36 @@ const EXECUTION_CONTRACT_MANIFEST_CODE := \
 
 static func result(ok: bool, code: String, message: String) -> Dictionary:
 	return {"ok": ok, "code": code, "message": message}
+
+
+static func council_matches(manifest: Array, sections: Dictionary) -> bool:
+	# Check the cross-section contract before any provider installs its state.
+	var version := 0
+	for entry in manifest:
+		if entry.provider_id == "pkad": version = int(entry.schema_version)
+	var state = sections.get("pkad", {})
+	var view = sections.get("player_view", {})
+	if not state is Dictionary or not view is Dictionary: return false
+	var access = view.get("country_panel_access", {})
+	if not access is Dictionary: return false
+	if version == 0: return state.is_empty() and not access.has("council_seen")
+	if version not in COUNCIL_SCHEMAS or not is_same(state.get("version"), version): return false
+	# WorldClock can already display the following day. PKSR and PKAD are both
+	# dated by the executor's last committed day, never by presentation time.
+	const Header = preload("res://scripts/game/pksr_bundle_header.gd")
+	var runtime = sections.get("simulation_runtime")
+	var date := -1
+	if runtime is PackedByteArray and Header.valid(runtime):
+		date = runtime.decode_s64(Header.OFFSET_COMMITTED_DAY)
+	elif runtime is Dictionary and runtime.get("committed_day") is int:
+		date = runtime.committed_day
+	else: return false
+	if date < -1 or not state.get("day") is int or state.day < -1: return false
+	# An unstarted campaign or an immediately resaved legacy game has no published day.
+	if state.day != -1 and state.day != date: return false
+	if version >= 2 and view.has("country_panel_access") and not access.has("council_seen"): return false
+	var seen = access.get("council_seen", 0)
+	return seen is int and seen >= 0 and state.get("serial") is int and seen <= state.serial
 
 
 ## Preserve the precise save-boundary condition for failure diagnostics.

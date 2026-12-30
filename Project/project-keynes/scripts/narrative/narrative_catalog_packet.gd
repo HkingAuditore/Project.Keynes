@@ -23,7 +23,7 @@ const UNREST_PROFESSIONS := {
 	"miner": "采掘工人", "industrial_worker": "产业工人",
 	"merchant": "商人", "scholar": "学者", "researcher": "研究员",
 	"serf": "依附劳工", "unemployed": "失业者", "landlord": "地主",
-	"industrialist": "工业资本家", "manager": "经理",
+	"industrialist": "工业资本家", "manager": "经理", "state_office": "官署",
 }
 
 

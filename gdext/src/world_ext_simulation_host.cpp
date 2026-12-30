@@ -498,6 +498,7 @@ Dictionary DCWorldExt::poll_runtime_commit(int64_t after_generation, bool take_d
             out["map_lut_pending"] = true;
         out["days"] = publication->records;
         out["notice_history"] = publication->notices;
+        if (!publication->council.is_empty()) out["council"] = publication->council.duplicate(true);
         if (!publication->construction_receipts.is_empty())
             out["construction_receipts"] = publication->construction_receipts;
         if (!publication->colonization_receipts.is_empty())

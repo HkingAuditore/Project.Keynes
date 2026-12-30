@@ -45,6 +45,12 @@ func run():
 			check(left.calls == right.calls, "catalog/restore/pause order")
 			check(bundle == old._pending_load_bundle, "bundle consume")
 			check(options == old._session_prepare_options, "clock restore")
+	for reason in ["dawn_checkpoint", "manual", "dawn_graduation", "dawn_checkpoint_old", ""]:
+		var probe := Probe.new()
+		var options := {"clock_was_paused":true}
+		var bundle := {"header":{"reason":reason}}
+		Adapter.prepare(bundle, probe, 7, probe.restore, probe, options, probe.emit_failure, probe.failure)
+		check(options.clock_was_paused == (reason == "dawn_checkpoint"), "pause only chapter starts " + reason)
 	print("restore preparation: %d checks, %d failures" % [checks, failures])
 	quit(0 if failures == 0 else 1)
 func check(ok: bool, label: String):

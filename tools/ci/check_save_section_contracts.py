@@ -11,14 +11,16 @@ from cpp_source import read_cpp_source
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = Path("tools/ci/cpp_save_section_contracts.json")
+DOMAINS = frozenset("climate country economy military trigger effect modifier ideology "
+                    "family technology host council annual".split())
 
 def violations(root: Path) -> list[str]:
     data = json.loads((root / REGISTRY).read_text())
     rows = data.get("sections", [])
     errors: list[str] = []
     domains = [row.get("domain") for row in rows]
-    if len(rows) != 12 or len(set(domains)) != len(domains):
-        errors.append("descriptor must contain 12 unique domains")
+    if len(rows) != len(DOMAINS) or set(domains) != DOMAINS:
+        errors.append(f"descriptor must contain {len(DOMAINS)} unique domains including council")
     tags = [row.get("tag") for row in rows]
     if any(not isinstance(row.get("version"), int) or row["version"] <= 0 for row in rows):
         errors.append("every section needs a positive integer version")
@@ -77,7 +79,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(); parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(); errors = violations(args.root)
     for error in errors: print(error)
-    print(f"C++ save section contracts: 12 domains, {len(errors)} violations")
+    print(f"C++ save section contracts: {len(DOMAINS)} domains, {len(errors)} violations")
     return 1 if errors else 0
 
 if __name__ == "__main__": raise SystemExit(main())

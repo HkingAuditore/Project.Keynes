@@ -9,7 +9,7 @@
 // National procurement budget + era advancement procurement.
 //
 // Contract: docs/cpp-dots-runtime/era-advancement-runtime.md §2.2-2.4.
-// Everything in this file is transient: no PKEC field, no state-hash input.
+// ECP2 retains the inbox, the frozen allocation and per-period cash counters.
 // Setters run on any thread and only append to a mutex-guarded inbox; the
 // Economy owner thread folds the inbox at the next epoch begin so a policy
 // change never leaks into an already-frozen economy cycle.
@@ -228,6 +228,8 @@ Dictionary NativeEconomyRuntime::set_era_procurement_target(
 // ── Owner-thread state ───────────────────────────────────────────────────
 
 void NativeEconomyRuntime::clear_procurement_runtime_state(bool clear_pending) {
+    _applying_budgets.clear();
+    _committed_budgets.clear();
     _country_procurement.clear();
     _epoch_research_daily.clear();
     _country_trade_orders_by_slot.clear();
@@ -254,6 +256,8 @@ void NativeEconomyRuntime::reset_era_procurement_epoch() {
 }
 
 void NativeEconomyRuntime::apply_pending_procurement_updates(int64_t day_index) {
+    // This runs before trace_begin_epoch, so reset this staging list here.
+    _applying_budgets.clear();
     std::vector<PendingProcurementUpdate> due;
     {
         std::lock_guard<std::mutex> lock(_procurement_inbox->mutex);
@@ -277,6 +281,7 @@ void NativeEconomyRuntime::apply_pending_procurement_updates(int64_t day_index) 
         EconomyProcurementState &state = _country_procurement[update.country_handle];
         state.country_handle = update.country_handle;
         if (update.kind == 1) {
+            _applying_budgets.push_back({update.country_handle, update.effective_day, update.sequence, day_index});
             state.policy_enabled = update.flag;
             state.treasury_share_bp = clamp_bp(update.treasury_share_bp);
             state.research_share_bp = clamp_bp(update.research_share_bp);
