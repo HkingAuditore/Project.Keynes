@@ -125,9 +125,6 @@
     godot::Dictionary restore_annual_report_state(const godot::PackedByteArray &bytes);
     godot::Dictionary annual_report_self_test() const;
     godot::Dictionary get_council_snapshot() const;
-    godot::Dictionary capture_council_state() const;
-    bool restore_council_state(const godot::Dictionary &state);
-    bool keep_council_record(int64_t id);
     godot::Dictionary council_self_test() const;
     godot::Dictionary get_country_treasury_snapshot(int64_t handle) const;
     godot::Dictionary get_country_research_snapshot(int64_t handle) const;

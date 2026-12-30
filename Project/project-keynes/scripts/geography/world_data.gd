@@ -90,6 +90,7 @@ var sea_level: float = 0.42                  # 与 cfg.sea_level 一致，[0,1] 
 var bake_seed: int = 0                       # Phase 2：复刷 biome_tex 时复用同一 seed
 # 高分辨率全驻留视觉 Tile。低分全局 buffer/texture 继续作为生成基线与回退，
 # 因此画质预算不会改变 HexCell、DataCore 或存档结果。
+var border_field: RefCounted
 var visual_tiles: RefCounted
 
 # ─── shader 用 ImageTexture（编码后） ─────────────────────────────────────
@@ -353,6 +354,9 @@ func fog_covers_surface(world_samples: Rect2, hex_size: float) -> bool:
 # 非 tiled 的 surface_baker（扩进 terrain_surface_tex.layer6）与 tiled 的 visual_tile_set
 # （warp kind）。渲染器把 range 推成 shader 的 terrain_warp_range uniform，**不在 shader 里硬编码**。
 var boundary_warp_buf: PackedByteArray = PackedByteArray()
+const BORDER_WARP_SETTINGS = preload("res://data/rendering/border_warp.tres")
+# 同一张地图的整图、分块、材质和拾取共享烘焙开始时的参数。
+var border_warp: Dictionary = BORDER_WARP_SETTINGS.snapshot()
 var boundary_warp_range: float = 1.6        # C++ PK_WARP_RANGE
 var boundary_warp_clamped: int = 0
 # [cell-field 2026-11-18] terrain_surface_tex 的 layer6（boundary_warp）是否真的烘出来了。

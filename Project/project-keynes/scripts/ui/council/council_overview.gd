@@ -1,473 +1,567 @@
 extends Control
 
+## Lightweight Civ6 / Lingbao-style advisor widget:
+## 1) Compact circular badge docked beside CountryActionBar (<1% screen area).
+## 2) Ephemeral 1-line speech bubble for newly triggered top hints (auto-fades in 6s).
+## 3) Non-modal floating popover (~308px wide) listing at most 3 actionable hints.
+
 const Copy = preload("res://scripts/ui/council/council_text.gd")
 const Routes = preload("res://scripts/ui/council/council_routes.gd")
-const INK = UITokens.DOSSIER_INK
-const RED = UITokens.DOSSIER_OXBLOOD
-const SOFT = UITokens.DOSSIER_INK_SOFT
-const GREEN = UITokens.DOSSIER_VERDIGRIS
-const TABS := ["可做的事", "跟进中", "施政史"]
+const BUBBLE_DURATION := 6.0
+const POPOVER_WIDTH := 324.0
+
 var ui: GameUIManager
 var player: PlayerController
 var session
+
 var entry: Button
+var _badge_pill: PanelContainer
+var _badge_count: Label
+var _bubble: PanelContainer
+var _bubble_dot: ColorRect
+var _bubble_btn: Button
+var _bubble_close: Button
+var _bubble_hint: Dictionary = {}
+var _bubble_timer := 0.0
+
 var sheet: PanelContainer
-var page: VBoxContainer
-var scroll: ScrollContainer
-var status: Label
-var tabs: Array[Button] = []
-var active := 0
-var expanded := "land"
-var offsets := [0, 0, 0]
-var _rows := []
-var _signature := []
-var _bindings := {}
-var _first_unread := 0
-var _displayed := 0
-var _limit := 30
-var _history_year := -1
-var _annual := false
-var _map_labels := []
+var _list: VBoxContainer
+var _status: Label
 var _bar: Control
-var _markers: Control
-var _last_notice := ""
-var _prior_notice := -1
+var _card_ids: Array = []
+var _card_refs: Dictionary = {}
+var _layout_key: Array = []
+
 
 func mount(manager: GameUIManager, controller: PlayerController) -> void:
 	ui = manager
 	player = controller
 	session = player.panel_access.council
 	name = "CouncilOverview"
+
 	var hud := ui.get_node("UIRoot/HUDLayer")
 	_bar = hud.get_node("CountryActionBar")
-	_markers = hud.get_node("DecisionMarkerLayer")
-	entry = _button(hud, "国事总览", open)
-	entry.name = "CouncilEntry"
-	entry.hide()
-	entry.clip_text = true
-	entry.focus_mode = Control.FOCUS_NONE
-	for i in 4:
-		var label := _text(hud, "", 15, RED)
-		label.autowrap_mode = TextServer.AUTOWRAP_OFF
-		label.add_theme_stylebox_override("normal", _paper(4, 1))
-		label.hide()
-		_map_labels.append(label)
+
+	_build_entry(hud)
+	_build_bubble(hud)
+
 	hide()
 	ui.get_node("UIRoot/PanelLayer").add_child(self)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = MOUSE_FILTER_STOP
+	# Non-modal: never block map pan/zoom/clicks outside the floating card.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_popover()
+
+	resized.connect(_place_all)
+	session.published.connect(_on_published)
+	_on_published(session.frame)
+
+
+func _build_entry(hud: Control) -> void:
+	entry = Button.new()
+	entry.name = "CouncilEntry"
+	entry.focus_mode = Control.FOCUS_NONE
+	entry.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	entry.tooltip_text = "顾问提示"
+	entry.set_meta(&"ui_sound", &"fold")
+	for state in ["normal", "hover", "pressed", "focus"]:
+		entry.add_theme_stylebox_override(state, _circle_style(state))
+	entry.pressed.connect(_toggle_popover)
+	hud.add_child(entry)
+
+	var icon_tex := IconCatalog.texture_for_key(&"hud.country.ideology")
+	if icon_tex != null:
+		var icon := TextureRect.new()
+		icon.texture = icon_tex
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.offset_left = 10
+		icon.offset_top = 10
+		icon.offset_right = -10
+		icon.offset_bottom = -10
+		entry.add_child(icon)
+	else:
+		entry.text = "策"
+		entry.add_theme_font_override("font", UITokens.dossier_font("serif"))
+		entry.add_theme_font_size_override("font_size", 20)
+		entry.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+
+	_badge_pill = PanelContainer.new()
+	_badge_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill_box := StyleBoxFlat.new()
+	pill_box.bg_color = UITokens.DOSSIER_OXBLOOD
+	pill_box.set_corner_radius_all(9)
+	pill_box.set_content_margin_all(2)
+	pill_box.content_margin_left = 5
+	pill_box.content_margin_right = 5
+	_badge_pill.add_theme_stylebox_override("panel", pill_box)
+	_badge_pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_badge_pill.position = Vector2(-14, -4)
+	entry.add_child(_badge_pill)
+
+	_badge_count = Label.new()
+	_badge_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_badge_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_badge_count.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	_badge_count.add_theme_font_size_override("font_size", 11)
+	_badge_count.add_theme_color_override("font_color", UITokens.DOSSIER_PAPER)
+	_badge_pill.add_child(_badge_count)
+	_badge_pill.hide()
+	entry.hide()
+
+
+func _build_bubble(hud: Control) -> void:
+	_bubble = PanelContainer.new()
+	_bubble.name = "CouncilBubble"
+	_bubble.mouse_filter = Control.MOUSE_FILTER_STOP
+	_bubble.add_theme_stylebox_override("panel", _card_style(8, 1, 10))
+	hud.add_child(_bubble)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	_bubble.add_child(row)
+
+	_bubble_dot = ColorRect.new()
+	_bubble_dot.custom_minimum_size = Vector2(8, 8)
+	_bubble_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bubble_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_bubble_dot)
+
+	_bubble_btn = Button.new()
+	_bubble_btn.flat = true
+	_bubble_btn.focus_mode = Control.FOCUS_NONE
+	_bubble_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_bubble_btn.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	_bubble_btn.add_theme_font_size_override("font_size", 13)
+	_bubble_btn.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+	_bubble_btn.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	_bubble_btn.pressed.connect(_on_bubble_clicked)
+	row.add_child(_bubble_btn)
+
+	_bubble_close = Button.new()
+	_bubble_close.flat = true
+	_bubble_close.text = "×"
+	_bubble_close.focus_mode = Control.FOCUS_NONE
+	_bubble_close.custom_minimum_size = Vector2(22, 22)
+	_bubble_close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_bubble_close.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	_bubble_close.add_theme_font_size_override("font_size", 14)
+	_bubble_close.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+	_bubble_close.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	_bubble_close.pressed.connect(_on_bubble_dismissed)
+	row.add_child(_bubble_close)
+	_bubble.hide()
+
+
+func _build_popover() -> void:
 	sheet = PanelContainer.new()
+	sheet.name = "CouncilPopover"
+	sheet.mouse_filter = Control.MOUSE_FILTER_STOP
+	sheet.add_theme_stylebox_override("panel", _card_style(12, 2, 10))
 	add_child(sheet)
-	sheet.add_theme_stylebox_override("panel", _paper(15, 2))
-	var body := VBoxContainer.new()
-	sheet.add_child(body)
-	body.add_theme_constant_override("separation", 8)
-	var head := HBoxContainer.new()
-	body.add_child(head)
-	_text(head, "国事总览", 26, RED).add_theme_font_override("font", UITokens.dossier_font("serif"))
-	_button(head, "返回地图", close)
-	var nav := HBoxContainer.new()
-	body.add_child(nav)
-	for i in TABS.size():
-		var button := _button(nav, TABS[i], _tab.bind(i))
-		button.toggle_mode = true
-		button.custom_minimum_size.y = 48
-		button.size_flags_horizontal = SIZE_EXPAND_FILL
-		tabs.append(button)
-	status = _text(body, "", 15, SOFT)
-	scroll = ScrollContainer.new()
-	body.add_child(scroll)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
-	page = VBoxContainer.new()
-	page.size_flags_horizontal = SIZE_EXPAND_FILL
-	page.add_theme_constant_override("separation", 9)
-	scroll.add_child(page)
-	resized.connect(_place)
-	page.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
-	_place()
-	session.published.connect(_publish)
-	_publish(session.frame)
 
-func _place() -> void:
-	var margin := 8 if size.x < 640 or size.y < 600 else 22
-	var portrait := size.y > size.x
-	var usable := size - 2 * Vector2(margin, margin)
-	var width := minf(usable.x, 780 if portrait else 556)
-	var height := usable.y
-	var top := float(margin)
-	if portrait:
-		var content := page.get_combined_minimum_size().y + maxf(144.0, scroll.position.y) + 42.0
-		height = minf(size.y * 0.68, maxf(390, content))
-		top = minf(82, maxf(margin, size.y - height - margin))
-	sheet.position = Vector2((size.x - width) * 0.5 if portrait else margin, top)
-	sheet.size = Vector2(width, height)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	sheet.add_child(root)
 
-func _paper(padding: int, border: int) -> StyleBoxFlat:
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	root.add_child(header)
+
+	var heading := Label.new()
+	heading.text = "顾问提示"
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_theme_font_override("font", UITokens.dossier_font("serif"))
+	heading.add_theme_font_size_override("font_size", 17)
+	heading.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	header.add_child(heading)
+
+	var close_btn := Button.new()
+	close_btn.flat = true
+	close_btn.text = "×"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.custom_minimum_size = Vector2(26, 26)
+	close_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	close_btn.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	close_btn.add_theme_font_size_override("font_size", 16)
+	close_btn.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+	close_btn.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	close_btn.pressed.connect(close)
+	header.add_child(close_btn)
+
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_font_override("font", UITokens.dossier_font("sans"))
+	_status.add_theme_font_size_override("font_size", 12)
+	_status.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	_status.hide()
+	root.add_child(_status)
+
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 8)
+	root.add_child(_list)
+
+
+func _circle_style(state: String) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = UITokens.DOSSIER_PAPER if state == "normal" else UITokens.DOSSIER_PAPER.lightened(0.05)
+	if state == "pressed":
+		box.bg_color = UITokens.DOSSIER_PAPER.darkened(0.06)
+	box.border_color = UITokens.DOSSIER_OXBLOOD if state in ["hover", "pressed"] else UITokens.DOSSIER_BRASS
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(24)
+	box.shadow_size = 5
+	box.shadow_color = Color(0.12, 0.06, 0.02, 0.24)
+	return box
+
+
+func _card_style(padding: int, border: int, radius: int) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = UITokens.DOSSIER_PAPER
-	box.set_border_width_all(border)
 	box.border_color = UITokens.DOSSIER_BRASS
+	box.set_border_width_all(border)
+	box.set_corner_radius_all(radius)
 	box.set_content_margin_all(padding)
-	box.shadow_size = border * 3
+	box.shadow_size = 6
 	box.shadow_color = Color(0.12, 0.06, 0.02, 0.26)
 	return box
 
-func _text(parent: Node, content: String, points := 16, color := INK) -> Label:
-	var label := Label.new()
-	label.text = content
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.size_flags_horizontal = SIZE_EXPAND_FILL
-	label.mouse_filter = MOUSE_FILTER_IGNORE
-	label.add_theme_font_override("font", UITokens.dossier_font("sans"))
-	label.add_theme_font_size_override("font_size", points)
-	label.add_theme_color_override("font_color", color)
-	parent.add_child(label)
-	return label
-
-func _button(parent: Node, caption: String, callback: Callable) -> Button:
-	var button := Button.new()
-	button.text = caption
-	button.custom_minimum_size.y = 46
-	button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	button.add_theme_font_size_override("font_size", 16)
-	for state in ["normal", "hover", "pressed", "focus"]:
-		button.add_theme_stylebox_override(state, UITokens.chronicle_button_style(state))
-	button.add_theme_color_override("font_color", INK)
-	button.add_theme_color_override("font_focus_color", RED)
-	button.add_theme_color_override("font_hover_color", RED)
-	for key in ["font_pressed_color", "font_hover_pressed_color"]:
-		button.add_theme_color_override(key, UITokens.DOSSIER_PAPER)
-	button.pressed.connect(callback)
-	parent.add_child(button)
-	return button
 
 func _available() -> bool:
 	return (is_instance_valid(player) and ui._map != null and _bar.is_visible_in_tree()
 		and not ui._loading_overlay.visible and not player.clan_guide.dawn
-		and not ui.is_player_workspace_open() and not Routes.editing_dispatch(ui) and not ui.is_narrative_event_modal_open()
-		and not ui.is_era_ceremony_playing() and not ui.is_family_founding_modal_open()
-		and not player.family_founding_locked() and player.player_confirmation_reason().is_empty())
+		and not ui.is_player_workspace_open() and not Routes.editing_dispatch(ui)
+		and not ui.is_narrative_event_modal_open() and not ui.is_era_ceremony_playing()
+		and not ui.is_family_founding_modal_open() and not player.family_founding_locked()
+		and player.player_confirmation_reason().is_empty())
 
-func _process(_delta: float) -> void:
+
+func _process(delta: float) -> void:
 	var available := _available()
-	if visible and not available: close()
-	entry.visible = available and not visible
-	if entry.visible:
-		var width := minf(332 if not _last_notice.is_empty() else 156, _bar.size.x)
-		entry.size = Vector2(width, 46)
-		entry.position = _bar.position + Vector2((_bar.size.x - width) / 2, -entry.size.y - 4)
-	if visible and active == 0 and expanded == "land": _mark_sites()
-
-func _mark_sites() -> void:
-	var sites: Array = session.frame.get("frontier", [])
-	for i in _map_labels.size():
-		var label: Label = _map_labels[i]
-		label.hide()
-		if i >= sites.size(): continue
-		var site: Dictionary = sites[i]
-		if not _markers._can_show(site.cell): continue
-		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * _markers._screen_center(site.cell)
-		label.text = "%d · %d天" % [site.cell, site.travel]
-		label.reset_size()
-		label.position = point - label.size * 0.5
-		label.visible = Rect2(Vector2.ZERO, size).encloses(label.get_rect()) and not sheet.get_rect().intersects(label.get_rect())
-
-func _gui_input(event: InputEvent) -> void:
-	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed:
-		if not sheet.get_rect().has_point(event.position):
-			accept_event()
+	if not available:
+		if visible:
 			close()
+		entry.hide()
+		_bubble.hide()
+		return
+	entry.show()
+	if _bubble.visible:
+		_bubble_timer -= delta
+		if _bubble_timer <= 0.0 or visible:
+			_bubble.hide()
+			_bubble_hint = {}
+	_place_if_needed()
+
+
+func _right_panel_left() -> float:
+	if not (is_instance_valid(ui) and is_instance_valid(ui._right_panel) and ui._right_panel.visible):
+		return -1.0
+	var rp = ui._right_panel
+	var left: float = rp.position.x
+	if rp.has_method("build_dock_left_edge"):
+		left = minf(left, float(rp.call("build_dock_left_edge")))
+	if rp.has_method("build_dock_reserved_width") and not (size.y > size.x or size.x < 720.0):
+		var dock_w := float(rp.call("build_dock_reserved_width"))
+		if dock_w > 0.0:
+			left = minf(left, rp.position.x - dock_w)
+	return left
+
+
+func _place_if_needed() -> void:
+	if not is_instance_valid(_bar) or not entry.visible:
+		return
+	var rp_left := _right_panel_left()
+	var key := [size, _bar.position, _bar.size, rp_left >= 0.0, rp_left, visible, _bubble.visible]
+	if key == _layout_key:
+		return
+	_layout_key = key
+	_place_all()
+
+
+func _place_all() -> void:
+	if not is_instance_valid(_bar) or not entry.visible:
+		return
+	var compact := size.y > size.x or size.x < 720.0
+	var badge_dim := 44.0 if compact else 48.0
+	var margin := 12.0 if compact else 18.0
+	entry.size = Vector2(badge_dim, badge_dim)
+
+	var right_edge := size.x - margin
+	var rp_left := _right_panel_left()
+	if rp_left >= 0.0:
+		right_edge = minf(right_edge, rp_left - 12.0)
+	var x := maxf(8.0, right_edge - badge_dim)
+	var y := size.y - badge_dim - margin
+	var bar_rect := Rect2(_bar.position, _bar.size)
+	if Rect2(Vector2(x, y), Vector2(badge_dim, badge_dim)).intersects(bar_rect.grow(6.0)):
+		y = maxf(8.0, bar_rect.position.y - badge_dim - 10.0)
+	entry.position = Vector2(x, clampf(y, 8.0, maxf(8.0, size.y - badge_dim - 8.0)))
+	_badge_pill.position = Vector2(badge_dim - 14.0, -4.0)
+
+	if _bubble.visible:
+		var bmin := _bubble.get_combined_minimum_size()
+		var bw := clampf(bmin.x, 150.0, minf(310.0, size.x - 16.0))
+		var bh := maxf(34.0, bmin.y)
+		var bx := clampf(entry.position.x + badge_dim - bw, 8.0, maxf(8.0, right_edge - bw))
+		var by := maxf(8.0, entry.position.y - bh - 8.0)
+		_bubble.position = Vector2(bx, by)
+		_bubble.size = Vector2(bw, bh)
+
+	if visible:
+		_layout_popover()
+
+
+func _layout_popover() -> void:
+	if not visible or not is_instance_valid(sheet):
+		return
+	var compact := size.y > size.x or size.x < 720.0
+	var badge_dim := 44.0 if compact else 48.0
+	var margin := 12.0 if compact else 18.0
+	var right_edge := size.x - margin
+	var rp_left := _right_panel_left()
+	if rp_left >= 0.0:
+		right_edge = minf(right_edge, rp_left - 12.0)
+	var pw := minf(POPOVER_WIDTH, size.x - 16.0)
+	sheet.custom_minimum_size.x = pw
+	var ph := minf(sheet.get_combined_minimum_size().y, size.y * 0.65)
+	var px := clampf(entry.position.x + badge_dim - pw, 8.0, maxf(8.0, right_edge - pw))
+	var py := maxf(8.0, entry.position.y - ph - 10.0)
+	sheet.position = Vector2(px, py)
+	sheet.size = Vector2(pw, ph)
+
 
 func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("ui_cancel"):
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()
+		return
+	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed:
+		var pos: Vector2 = event.position
+		if not sheet.get_rect().has_point(pos) and not entry.get_rect().has_point(pos):
+			close()
 
-func close() -> void:
-	offsets[active] = scroll.scroll_vertical
-	hide()
-	for label in _map_labels: label.hide()
-	_update_entry()
+
+func _toggle_popover() -> void:
+	if visible:
+		close()
+	else:
+		open()
+
 
 func open() -> void:
-	if not _available(): return
-	_first_unread = session.seen
-	_rows = session.frame.get("records", []).duplicate()
-	_rows.sort_custom(func(a, b): return a.serial > b.serial)
-	if _displayed > session.seen: active = 0
+	if not _available():
+		return
+	_bubble.hide()
+	_bubble_hint = {}
+	_status.hide()
 	show()
-	_refresh(true)
-	scroll.set_deferred("scroll_vertical", 0 if _displayed > _first_unread else offsets[active])
+	_refresh_popover(true)
+	_layout_key.clear()
+	_place_all()
+	call_deferred("_layout_popover")
 
-func _tab(index: int) -> void:
-	offsets[active] = scroll.scroll_vertical
-	if index == 2:
-		_annual = false
-		_history_year = -1
-	active = index
-	_refresh(true)
-	scroll.set_deferred("scroll_vertical", offsets[index])
 
-func _expand(key: String) -> void:
-	expanded = "" if expanded == key else key
-	_refresh(true)
-	if _bindings.has("go/" + key): scroll.ensure_control_visible.call_deferred(_bindings["go/" + key])
+func close() -> void:
+	hide()
+	_status.hide()
 
-func _publish(frame: Dictionary) -> void:
-	var serial := int(frame.get("serial", 0))
-	var records: Array = frame.get("records", [])
-	if visible or _displayed != serial or records.size() != _rows.size() or _prior_notice != session.seen:
-		_rows = records.duplicate()
-		_rows.sort_custom(func(a, b): return a.serial > b.serial)
-	_displayed = serial
-	_update_entry()
-	if visible: _refresh(false)
 
-func _update_entry() -> void:
-	_prior_notice = session.seen
-	_last_notice = ""
-	if _displayed > session.seen and not _rows.is_empty(): _last_notice = Copy.headline(_rows[0])
-	entry.text = "国事总览" if _last_notice.is_empty() else "国事总览  ·  " + _last_notice
-	entry.tooltip_text = _last_notice
+func _on_published(_frame: Dictionary) -> void:
+	var hints: Array = session.active_hints()
+	var count := hints.size()
+	_badge_pill.visible = count > 0
+	_badge_count.text = str(count)
+	entry.tooltip_text = "顾问提示（%d 条）" % count if count > 0 else "顾问提示 · 暂无急务"
 
-func _refresh(force: bool) -> void:
-	var f: Dictionary = session.frame
-	var waiting := _rows.filter(func(r): return r.open)
-	var signature := [active, expanded, _displayed, _limit, _annual, _history_year, f.get("summaries", []),
-		floori(float(f.get("day", 0)) / f.get("year_length", 365))]
-	for g in f.get("goals", []):
-		signature.append([g.key, g.reason, g.subject, g.cell, g.actions, g.get("sites", []), g.get("speaker", {}), g.get("other", {})])
-		if g.key == expanded:
-			var source: Dictionary = g.get("research_source", {})
-			signature.append([source.get("type", -1), source.get("cell", -1)])
-			signature.append([g.has("employment_plan"), g.get("options", PackedInt32Array()), g.get("studies", {}).keys()])
-			for item in g.get("sectors", []): signature.append([item.type, item.speaker])
-	status.text = "%s　%d 件跟进中　·　点击候选只定位，由你确认" % [WorldClock.date_text_for_day(f.get("day", 0), f.get("year_length", 365)), waiting.size()]
-	if not force and signature == _signature:
-		_update_figures(f)
+	if not visible and _available():
+		var fresh: Dictionary = session.pop_new_bubble_hint()
+		if not fresh.is_empty():
+			_show_bubble(fresh)
+	if visible:
+		_refresh_popover(false)
+
+
+func _show_bubble(hint: Dictionary) -> void:
+	_bubble_hint = hint
+	_bubble_dot.color = Copy.accent_for(hint)
+	_bubble_btn.text = Copy.bubble(player, hint)
+	_bubble_timer = BUBBLE_DURATION
+	_bubble.show()
+	_place_all()
+
+
+func _on_bubble_clicked() -> void:
+	var hint := _bubble_hint
+	_bubble.hide()
+	_bubble_hint = {}
+	if not hint.is_empty():
+		_activate_hint(hint)
+
+
+func _on_bubble_dismissed() -> void:
+	var id := String(_bubble_hint.get("id", ""))
+	_bubble.hide()
+	_bubble_hint = {}
+	if not id.is_empty():
+		session.dismiss(id)
+
+
+func _refresh_popover(force: bool) -> void:
+	var hints: Array = session.active_hints()
+	var ids: Array = []
+	for h in hints:
+		ids.append(String(h.get("id", "")))
+	# When the card list structure is unchanged, update labels in place to avoid flicker.
+	if not force and ids == _card_ids and not ids.is_empty():
+		for h in hints:
+			var id := String(h.get("id", ""))
+			var refs: Dictionary = _card_refs.get(id, {})
+			if refs.is_empty():
+				continue
+			refs.title.text = Copy.title(player, h)
+			refs.desc.text = Copy.reason(player, h)
+			var sp_text := Copy.speaker_label(player, h)
+			refs.speaker.text = sp_text
+			refs.speaker.tooltip_text = sp_text
+			refs.go_btn.text = Copy.action_label(h)
+			refs.hint_box[0] = h
 		return
-	_signature = signature
-	for label in _map_labels: label.hide()
-	for child in page.get_children():
-		page.remove_child(child)
+
+	_card_ids = ids
+	_card_refs.clear()
+	for child in _list.get_children():
+		_list.remove_child(child)
 		child.queue_free()
-	_bindings.clear()
-	for i in tabs.size():
-		tabs[i].set_pressed_no_signal(active == i)
-		tabs[i].add_theme_color_override("font_focus_color", UITokens.DOSSIER_PAPER if active == i else RED)
-	if active == 0:
-		var news := _rows.filter(func(r): return r.serial > _first_unread)
-		if not news.is_empty():
-			_button(page, "新进展  ·  共 %d 件，查看记录" % news.size(), _tab.bind(2))
-			for title in Copy.news_lines(news).slice(0, 2): _text(page, title, 16, RED)
-			session.seen = _displayed
-		if f.get("goals", []).is_empty(): _text(page, "等待首日结算。先在地图选择母城，可查看人口、资源和家族。")
-		for goal in f.get("goals", []): _goal(goal, f)
-		_update_figures(f)
-	elif active == 1:
-		_history(waiting, int(f.get("year_length", 365)))
+
+	if hints.is_empty():
+		var quiet := Label.new()
+		quiet.text = "城里安安稳稳的，眼下没什么急事要操心。"
+		quiet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		quiet.add_theme_font_override("font", UITokens.dossier_font("sans"))
+		quiet.add_theme_font_size_override("font_size", 14)
+		quiet.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+		_list.add_child(quiet)
+		call_deferred("_layout_popover")
+		return
+
+	for hint in hints:
+		_list.add_child(_build_hint_card(hint))
+	call_deferred("_layout_popover")
+
+
+func _build_hint_card(hint: Dictionary) -> Control:
+	var card := PanelContainer.new()
+	card.set_meta("hint_id", String(hint.get("id", "")))
+	var box := StyleBoxFlat.new()
+	box.bg_color = UITokens.DOSSIER_PAPER.darkened(0.03)
+	box.border_color = UITokens.DOSSIER_BRASS.darkened(0.1)
+	box.set_border_width_all(1)
+	box.border_width_left = 4
+	box.border_color = Copy.accent_for(hint)
+	box.set_corner_radius_all(6)
+	box.set_content_margin_all(8)
+	card.add_theme_stylebox_override("panel", box)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	card.add_child(vbox)
+
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
+	vbox.add_child(top)
+
+	var tex := IconCatalog.texture_for_key(Copy.icon_for(hint))
+	if tex != null:
+		var icon := TextureRect.new()
+		icon.texture = tex
+		icon.custom_minimum_size = Vector2(18, 18)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(icon)
+
+	var title_lbl := Label.new()
+	title_lbl.text = Copy.title(player, hint)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_lbl.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	title_lbl.add_theme_font_size_override("font_size", 14)
+	title_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+	top.add_child(title_lbl)
+
+	var dismiss_btn := Button.new()
+	dismiss_btn.flat = true
+	dismiss_btn.text = "×"
+	dismiss_btn.focus_mode = Control.FOCUS_NONE
+	dismiss_btn.custom_minimum_size = Vector2(22, 22)
+	dismiss_btn.tooltip_text = "暂不提醒"
+	dismiss_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	dismiss_btn.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	dismiss_btn.add_theme_font_size_override("font_size", 13)
+	dismiss_btn.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+	dismiss_btn.add_theme_color_override("font_hover_color", UITokens.DOSSIER_OXBLOOD)
+	dismiss_btn.pressed.connect(session.dismiss.bind(String(hint.get("id", ""))))
+	top.add_child(dismiss_btn)
+
+	var speaker_lbl := Label.new()
+	var speaker_text := Copy.speaker_label(player, hint)
+	speaker_lbl.text = speaker_text
+	speaker_lbl.tooltip_text = speaker_text
+	speaker_lbl.clip_text = true
+	speaker_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	speaker_lbl.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	speaker_lbl.add_theme_font_size_override("font_size", 12)
+	speaker_lbl.add_theme_color_override("font_color", UITokens.DOSSIER_INK_SOFT)
+	vbox.add_child(speaker_lbl)
+
+	var desc := Label.new()
+	desc.text = Copy.reason(player, hint)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.add_theme_font_override("font", UITokens.dossier_font("sans"))
+	desc.add_theme_font_size_override("font_size", 13)
+	desc.add_theme_color_override("font_color", UITokens.DOSSIER_INK)
+	vbox.add_child(desc)
+
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_END
+	vbox.add_child(footer)
+
+	var go_btn := Button.new()
+	go_btn.text = Copy.action_label(hint)
+	go_btn.focus_mode = Control.FOCUS_NONE
+	go_btn.custom_minimum_size = Vector2(68, 28)
+	go_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	go_btn.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
+	go_btn.add_theme_font_size_override("font_size", 12)
+	go_btn.add_theme_color_override("font_color", UITokens.DOSSIER_OXBLOOD)
+	go_btn.add_theme_color_override("font_hover_color", UITokens.DOSSIER_PAPER)
+	for state in ["normal", "hover", "pressed", "focus"]:
+		go_btn.add_theme_stylebox_override(state, UITokens.chronicle_button_style(state))
+	var hint_box := [hint]
+	go_btn.set_meta("route", String(hint.get("action", "")))
+	go_btn.set_meta("subject", int(hint.get("subject", -1)))
+	go_btn.pressed.connect(func() -> void: _activate_hint(hint_box[0]))
+	footer.add_child(go_btn)
+
+	_card_refs[String(hint.get("id", ""))] = {"title": title_lbl, "desc": desc, "speaker": speaker_lbl, "go_btn": go_btn, "hint_box": hint_box}
+	return card
+
+
+func _activate_hint(hint: Dictionary) -> void:
+	var action := String(hint.get("action", ""))
+	var cell := int(hint.get("cell", -1))
+	var subject := int(hint.get("subject", -1))
+	if action == "site" and not session.frame.get("frontier", []).any(func(site): return int(site.get("cell", -1)) == cell):
+		_status.text = "该地点的条件已变化，请查看最新建议。"
+		_status.show()
+		return
+	var err := Routes.locate(ui, player, action, cell, subject)
+	if not err.is_empty():
+		_status.text = err
+		_status.show()
 	else:
-		session.seen = _displayed
-		var length := int(f.get("year_length", 365))
-		if _annual:
-			_button(page, "返回全部记录", _tab.bind(2))
-			_text(page, "按结案年份统计。未结事项仍在跟进，已归档的明细只计一次。", 15, SOFT)
-			for year in f.get("years", []): _summary(year, length)
-			if f.get("years", []).is_empty(): _text(page, "暂无已结事项。")
-		else:
-			_button(page, "按年回看" if _history_year < 0 else "第 %d 年 · 返回年度汇总" % (_history_year + 1), _annual_index)
-			var subset := _rows if _history_year < 0 else _rows.filter(func(row): return not row.open and floori(float(row.date) / length) == _history_year)
-			_history(subset, length)
-
-func _update_figures(f: Dictionary) -> void:
-	for goal in f.get("goals", []):
-		if _bindings.has(goal.key): _bindings[goal.key].text = Copy.advice(player, goal, f)
-		if goal.has("research_source") and _bindings.has("supply"): _bindings.supply.text = Copy.research_supply(player, goal.research_source)
-		if goal.key == "work" and _bindings.has("plans"): _bindings.plans.text = Copy.proposals(player, goal)
-		for id in goal.get("studies", {}):
-			var study := "study/" + str(id)
-			if _bindings.has(study): _bindings[study].text = Copy.study_progress(goal.studies[id])
-		for item in goal.get("sectors", []):
-			var sector := "sector/" + str(item.type)
-			if _bindings.has(sector):
-				_bindings[sector].text = "到岗 %d 人，产出 %s，售出 %s" % [item.filled,
-					String.num(item.output / 1000.0, 2), String.num(item.sold / 1000.0, 2)]
-	for row in _rows:
-		if _bindings.has(row.id): _bindings[row.id].text = Copy.details(player, row, f.get("year_length", 365))
-
-func _actions() -> HFlowContainer:
-	var flow := HFlowContainer.new()
-	page.add_child(flow)
-	return flow
-
-func _link(flow: Control, action: String, cell := -1, subject := -1, caption := "") -> Button:
-	var button := _button(flow, Copy.ACTIONS.get(action, action) if caption.is_empty() else caption, _locate.bind(action, cell, subject))
-	button.set_meta("route", action)
-	button.set_meta("subject", subject)
-	return button
-
-func _locate(action: String, cell: int, subject: int) -> void:
-	if action == "site" and not session.frame.get("frontier", []).any(func(site): return site.cell == cell):
-		status.text = "该地点的条件已变化，请重新比较。"
-		return
-	var reason := Routes.locate(ui, player, action, cell, subject)
-	if not reason.is_empty(): status.text = reason
-	else: close()
-
-func _goal(goal: Dictionary, f: Dictionary) -> void:
-	var selected: bool = expanded == goal.key
-	var choice := _button(page, ("－  " if selected else "＋  ") + Copy.title(goal), _expand.bind(goal.key))
-	choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	choice.custom_minimum_size.y = 48
-	choice.add_theme_font_size_override("font_size", 18)
-	if selected:
-		choice.add_theme_color_override("font_color", RED)
-		choice.add_theme_stylebox_override("normal", UITokens.chronicle_button_style("pressed", true))
-	choice.set_meta("goal", goal.key)
-	_bindings["go/" + goal.key] = choice
-	if not selected: return
-	_bindings[goal.key] = _text(page, Copy.advice(player, goal, f), 17)
-	_text(page, Copy.adviser(player, goal.speaker), 15, SOFT)
-	if goal.has("employment_plan"):
-		_bindings.plans = _text(page, Copy.proposals(player, goal), 16, GREEN)
-	elif goal.has("other") and not goal.other.is_empty():
-		var byline := "兼任财政顾问" if goal.key == "work" else "兼任产业顾问"
-		if not Copy.same_person(goal.speaker, goal.other): byline = Copy.adviser(player, goal.other)
-		_text(page, byline + "　" + Copy.other_view(goal.key), 16, GREEN)
-	if goal.key == "science":
-		if goal.has("research_source"):
-			var source: Dictionary = goal.research_source
-			_bindings.supply = _text(page, Copy.research_supply(player, source), 16, GREEN)
-			var supply := _actions()
-			_link(supply, "producer", source.cell, source.type, "查看" + Copy.building(player, source.type))
-			_link(supply, "market", source.cell)
-		for id in goal.get("studies", {}):
-			var study_row := _actions()
-			_link(study_row, "technology", -1, id, Copy.tech(player, id))
-			var progress := _text(study_row, Copy.study_progress(goal.studies[id]))
-			progress.custom_minimum_size.x = 202
-			progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			_bindings["study/" + str(id)] = progress
-		if not goal.get("options", PackedInt32Array()).is_empty():
-			_text(page, "符合研究条件的候选，点击可查看效果。", 15, SOFT)
-			var compare := _actions()
-			for id in goal.options: _link(compare, "technology", -1, id, Copy.tech(player, id))
-	if not goal.get("sites", []).is_empty():
-		var sites := _actions()
-		for item in goal.sites:
-			var b := _link(sites, "site", item.cell, -1, "%d 地块 · %d 天" % [item.cell, item.travel])
-			b.tooltip_text = "从 %d 出发，首份报价最多可迁 %d 人。查看人选与物资。" % [item.source, item.maximum]
-	for sector in goal.get("sectors", []):
-		var line := _actions()
-		var building := _link(line, "industry", goal.cell, sector.type, "查看" + Copy.building(player, sector.type))
-		building.set_meta("industry_type", sector.type)
-		var figures := _text(line, "")
-		figures.custom_minimum_size.x = 230
-		figures.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_bindings["sector/" + str(sector.type)] = figures
-		var relation := Copy.interest(sector.speaker)
-		if not sector.speaker.is_empty() and not Copy.same_person(goal.speaker, sector.speaker):
-			relation = Copy.adviser(player, sector.speaker)
-		if not relation.is_empty(): _text(page, relation, 15, RED)
-	var actions := _actions()
-	for action in goal.actions: _link(actions, action, goal.cell, goal.subject)
-
-func _history(rows: Array, length: int) -> void:
-	var current_year := floori(float(session.frame.get("day", 0)) / length)
-	if rows.is_empty(): _text(page, "暂无跟进中的决定。" if active == 1 else "暂无施政记录。")
-	for row in rows.slice(0, _limit):
-		var year := floori(float(row.date) / length)
-		var tag := "　永久保留" if row.major or row.pinned else ""
-		_text(page, WorldClock.date_text_for_day(row.date, length) + tag, 15, SOFT)
-		_bindings["entry/" + str(row.id)] = _text(page, Copy.headline(row), 18, RED)
-		var detail := Copy.details(player, row, length)
-		if not detail.is_empty() or row.open: _bindings[row.id] = _text(page, detail)
-		var opinion := Copy.original_opinion(player, row)
-		if not opinion.is_empty(): _text(page, "当时建议　" + opinion, 16, GREEN)
-		if row.kind != "office": _text(page, Copy.adviser(player, row.speaker), 15, SOFT)
-		if row.open and row.has("handler") and not Copy.same_person(row.speaker, row.handler):
-			_text(page, "现由国事总览跟进" if row.handler.is_empty() else "接手跟进　" + Copy.adviser(player, row.handler), 15, RED)
-		if row.has("employment_plan"):
-			_text(page, Copy.proposals(player, row), 15, GREEN)
-		else:
-			var note := Copy.alternate_opinion(player, row)
-			if not note.is_empty(): _text(page, note, 15, GREEN)
-		if row.has("treasury") and not opinion.is_empty():
-			_text(page, "当时国库 %s，母城待业 %d 人、空岗 %d 个。" % [Copy.money(row.treasury), row.unemployed, row.vacancies], 15, SOFT)
-		var actions := _actions()
-		if row.get("unlocked", false): _link(actions, "politics")
-		if (row.status == "check_sales" or row.kind == "sales") and row.has("processor"):
-			_link(actions, "industry", row.cell, row.processor, "查看" + Copy.building(player, row.processor))
-		if row.kind == "sales":
-			_link(actions, "market", row.cell)
-			for earlier in _rows:
-				if earlier.get("followup", -1) == row.id:
-					_button(actions, "回看营造记录 %d" % earlier.id, _show_record.bind(earlier.id))
-		elif row.has("followup") and _rows.any(func(next): return next.id == row.followup):
-			_button(actions, "回看销路", _show_record.bind(row.followup))
-		if row.kind == "expedition" and row.open: _link(actions, "progress")
-		if row.kind == "expedition" and row.status == "available" and row.cell >= 0 and session.frame.get("frontier", []).any(func(s): return s.cell == row.cell):
-			var revisit := _link(actions, "site", row.cell, -1, "核对当前报价")
-			revisit.name = "QuotedSite%d" % row.id
-			revisit.set_meta("target", row.cell)
-		if row.status in ["CLAIMED", "RELOCATED"]: _link(actions, "geography", row.cell)
-		if row.kind == "demolish" and row.cell >= 0: _link(actions, "buildings", row.cell)
-		if row.kind == "family" and row.cell >= 0: _link(actions, "families", row.cell)
-		if row.kind == "research_policy": _link(actions, "technology")
-		if row.has("research_source"):
-			_link(actions, "technology")
-			_link(actions, "market", row.research_source.cell)
-		if row.kind == "remove": _link(actions, "technology", -1, row.subject)
-		if row.kind == "reward": _link(actions, "era")
-		if row.kind in ["district", "capital", "regime", "law", "ideology"] and player.panel_access.lock_reason("politics").is_empty():
-			_link(actions, {"district":"districts", "ideology":"ideology"}.get(row.kind, "politics"))
-		if row.kind in ["tax", "research", "build", "diplomacy", "military", "budget", "era", "trade", "war", "peace"]:
-			var key: String = {"tax":"tax", "research":"technology", "build":"market" if row.status == "check_sales" else "industry",
-				"budget":"treasury", "trade":"diplomacy", "war":"diplomacy", "peace":"diplomacy"}.get(row.kind, row.kind)
-			if player.panel_access.lock_reason(key).is_empty(): _link(actions, key, row.cell, row.subject)
-		if not row.major and not row.pinned: _button(actions, "载入史册", _keep.bind(row.id))
-		if active == 2 and year < current_year:
-			_link(actions, "annual", -1, year)
-		page.add_child(HSeparator.new())
-	if rows.size() > _limit: _button(page, "查看更多", _more)
-
-func _show_record(id: int) -> void:
-	for i in _rows.size():
-		if _rows[i].id != id: continue
-		_limit = maxi(_limit, i + 1)
-		active = 2
-		_annual = false
-		_history_year = -1
-		_refresh(true)
-		scroll.ensure_control_visible.call_deferred(_bindings["entry/" + str(id)])
-		return
-	status.text = "该记录已纳入年度汇总。"
-
-func _annual_index() -> void:
-	_annual = true
-	_refresh(true)
-	scroll.set_deferred("scroll_vertical", 0)
-
-func _annual_details(year: int) -> void:
-	_history_year = year
-	_annual = false
-	_refresh(true)
-	scroll.set_deferred("scroll_vertical", 0)
-
-func _summary(year: Dictionary, length: int) -> void:
-	_text(page, "第 %d 年" % (year.year + 1), 18, RED)
-	for line in Copy.year_lines(year): _text(page, line)
-	var actions := _actions()
-	if _rows.any(func(row): return not row.open and floori(float(row.date) / length) == year.year):
-		_button(actions, "查看保留的明细", _annual_details.bind(year.year)).set_meta("history_year", year.year)
-	if (year.year + 1) * length <= int(session.frame.day): _link(actions, "annual", -1, year.year)
-	page.add_child(HSeparator.new())
-
-func _more() -> void:
-	_limit += 30
-	_refresh(true)
-
-func _keep(id: int) -> void:
-	if session.keep(id): _refresh(true)
-	else: status.text = "记录已变化，请重新查看。"
+		close()

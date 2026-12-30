@@ -216,7 +216,7 @@ func _check_main_menu() -> void:
 	_expect("main menu inherits its atlas theme", _uses_theme(scene, MENU_THEME_PATH))
 	_expect("main menu has papercut atlas backdrop", scene.has_node("Backdrop"))
 	_expect("main menu has static page stack", scene.has_node("PageMargin/PageStack"))
-	for page_name in ["HomePage", "NewGamePage", "LoadGamePage", "SettingsPage"]:
+	for page_name in ["HomePage", "NewGameModePage", "DawnPage", "NewGamePage", "LoadGamePage", "SettingsPage"]:
 		_expect("main menu has %s" % page_name,
 			scene.has_node("PageMargin/PageStack/%s" % page_name))
 	_expect("main menu has map source option", scene.has_node("%MapSourceOption"))
@@ -226,8 +226,8 @@ func _check_main_menu() -> void:
 	_expect("main menu has land layout cards row", scene.has_node("%LayoutCardsRow"))
 	root.add_child(scene)
 	await process_frame
-	_expect("main menu keeps four static pages",
-		scene.get_tree().get_nodes_in_group("main_menu_pages").size() == 4)
+	_expect("main menu keeps six static pages",
+		scene.get_tree().get_nodes_in_group("main_menu_pages").size() == 6)
 	scene.queue_free()
 	await process_frame
 

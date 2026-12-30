@@ -342,8 +342,13 @@ bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner
     const int64_t total_cost = material_plan.total_cost;
     int64_t construction_debt_principal = 0;
     int64_t construction_debt_premium = 0;
-    const int64_t funding_gap = std::max<int64_t>(
-        0, total_cost - std::max<int64_t>(0, population_store().funds[owner_slot]));
+    const int64_t owner_funds_before = population_store().funds[owner_slot];
+    if (owner_funds_before < 0) {
+        _last_building_rejection_reason = "building_owner_funds_insufficient";
+        ++_rejected_commands;
+        return true;
+    }
+    const int64_t funding_gap = std::max<int64_t>(0, total_cost - owner_funds_before);
     if (funding_gap > 0) {
         const bool cached_investment_credit =
             _investment_merchant_cash_by_cell.size() ==
@@ -354,16 +359,29 @@ bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner
                 _investment_cell_finance_stamp.size() &&
             _investment_cell_finance_stamp[cell] ==
                 _investment_scratch_generation;
-        int64_t merchant_cash = cached_investment_credit
-            ? investment_merchant_cash(cell) : 0;
-        if (!cached_investment_credit) {
-            for (int32_t k = _merchant_offsets[cell];
-                 k < _merchant_offsets[cell + 1]; ++k) {
-                merchant_cash = saturating_add(merchant_cash,
-                    std::max<int64_t>(
-                        0, population_store().funds[_merchant_slots[k]]),
-                    _saturation_count);
-            }
+        const bool use_market_pool =
+            market >= 0 &&
+            static_cast<size_t>(market + 1) < _market_merchant_offsets.size() &&
+            _market_merchant_offsets[static_cast<size_t>(market + 1)] >
+                _market_merchant_offsets[static_cast<size_t>(market)];
+        const std::vector<int32_t> &credit_slots =
+            use_market_pool ? _market_merchant_slots : _merchant_slots;
+        const int32_t credit_begin = use_market_pool
+            ? _market_merchant_offsets[static_cast<size_t>(market)]
+            : _merchant_offsets[cell];
+        const int32_t credit_end = use_market_pool
+            ? _market_merchant_offsets[static_cast<size_t>(market + 1)]
+            : _merchant_offsets[cell + 1];
+        // Match debit_local_merchants(..., owner_slot): never borrow from the
+        // owner cohort itself, otherwise debiting owner_slot before adding
+        // funding_gap leaves owner funds short of total_cost.
+        int64_t merchant_cash = 0;
+        for (int32_t k = credit_begin; k < credit_end; ++k) {
+            const int32_t slot = credit_slots[static_cast<size_t>(k)];
+            if (slot == owner_slot) continue;
+            merchant_cash = saturating_add(merchant_cash,
+                std::max<int64_t>(0, population_store().funds[slot]),
+                _saturation_count);
         }
         int64_t outstanding = cached_investment_credit
             ? investment_outstanding_credit(cell) : 0;
@@ -394,7 +412,7 @@ bool NativeEconomyRuntime::apply_build_command(const Command &cmd, int32_t owner
             merchant_cash - std::min(merchant_cash, reserve)));
         if (_merchant_credit_runtime_mode.get() != 2 || funding_gap > available ||
             debit_local_merchants(cell, funding_gap, CASHFLOW_MERCHANT_BUSINESS,
-                                  &_saturation_count) != funding_gap) {
+                                  &_saturation_count, owner_slot) != funding_gap) {
             _last_building_rejection_reason = "building_owner_funds_insufficient";
             ++_rejected_commands;
             return true;

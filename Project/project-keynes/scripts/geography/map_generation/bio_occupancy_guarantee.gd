@@ -138,6 +138,8 @@ static func _place_manual_relicts(knobs: Dictionary, seed_res: Dictionary,
 		var e_mid := 0.5 * (float(elev_lo[species]) + float(elev_hi[species]))
 		var best := -1
 		var best_score := INF
+		var fallback_best := -1
+		var fallback_score := INF
 		for cell in range(n):
 			if is_water[cell] != 0:
 				continue
@@ -145,14 +147,20 @@ static func _place_manual_relicts(knobs: Dictionary, seed_res: Dictionary,
 			if (cell_bits & mask) != 0:
 				best = cell
 				break
-			if _popcount(cell_bits) >= MANUAL_MAX_PER_CELL:
-				continue
 			var score := absf(float(temp[cell]) - t_mid) \
 				+ absf(float(moist[cell]) - m_mid) \
 				+ absf(float(elev[cell]) - e_mid)
+			if score < fallback_score:
+				fallback_score = score
+				fallback_best = cell
+			if _popcount(cell_bits) >= MANUAL_MAX_PER_CELL:
+				continue
 			if score < best_score:
 				best_score = score
 				best = cell
+		if best < 0:
+			# 所有陆地格均已满 3 物种时，不替换已有物种，仅在气候最接近的陆地格临时突破上限补 1 格。
+			best = fallback_best
 		if best < 0:
 			continue
 		if (int(occupancy[best]) & mask) == 0:

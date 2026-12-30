@@ -659,6 +659,19 @@ func _refresh_country_borders(host) -> Dictionary:
 	layer.set_horizontal_wrap(host.map_wrap_period_x())
 	layer.set_player_slot(host._player_country_slot)
 	var stats: Dictionary = layer.rebuild(host._current_map)
+	layer.bind_overlay(host._map_overlay_layer)
+	var names := {}
+	var samples: Dictionary = layer.country_name_samples()
+	var facade = host._generator.get_country_facade() if host._generator != null else null
+	if facade != null:
+		for slot in samples:
+			var idx := int(samples[slot])
+			if host._fog_of_war_enabled and not VisionSolver.displayed_cell_visible(host._current_map, idx):
+				continue
+			var info: Dictionary = facade.cell_summary(idx)
+			if info.get("ok", false) and int(info.get("country_slot", -1)) == slot:
+				names[slot] = info.get("country_name", "")
+	layer.set_country_names(names)
 	stats["ok"] = true
 	return stats
 

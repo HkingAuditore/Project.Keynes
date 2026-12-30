@@ -114,7 +114,8 @@ bool NativeEconomyRuntime::local_merchants_can_receive(int32_t cell) const {
 
 int64_t NativeEconomyRuntime::debit_local_merchants(int32_t cell, int64_t amount,
                                                     int32_t cashflow_source,
-                                                    int64_t *saturation_override) {
+                                                    int64_t *saturation_override,
+                                                    int32_t excluded_slot) {
     int64_t &_saturation_count = saturation_override != nullptr
         ? *saturation_override : this->_saturation_count;
     amount = std::max<int64_t>(0, amount);
@@ -136,6 +137,7 @@ int64_t NativeEconomyRuntime::debit_local_merchants(int32_t cell, int64_t amount
         : _merchant_offsets[cell + 1];
     int64_t total_funds = 0;
     for (int32_t k = begin; k < end; ++k) {
+        if (slots[k] == excluded_slot) continue;
         total_funds = saturating_add(total_funds,
             std::max<int64_t>(0, population_store().funds[slots[k]]), _saturation_count);
     }
@@ -145,6 +147,7 @@ int64_t NativeEconomyRuntime::debit_local_merchants(int32_t cell, int64_t amount
     int64_t distributed = 0;
     for (int32_t k = begin; k < end; ++k) {
         const int32_t slot = slots[k];
+        if (slot == excluded_slot) continue;
         touch_accounting_slot(slot);
         prefix = saturating_add(prefix, std::max<int64_t>(0, population_store().funds[slot]),
                                 _saturation_count);

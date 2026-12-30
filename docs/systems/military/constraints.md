@@ -8,7 +8,7 @@
 - `MilitaryReport.orders` 按日重置。它只发布已受理的玩家命令对应的部队编号、转训实到人数和外交回执。正式编制、训练、战争与付款仍由军事模块维护。桥接层只把本国相关记录交给顾问。
 - 批量部署在命令消耗名单前保留每个军团的编号，同序号下逐军团核实调动、阻断、到达或改令。拒绝整批时所有成员都要结案。未见战事实录不得宣称已经开战或停战。
 - 主动交易根据玩家请求序号续接。玩家答复来使时，先用提议编号关联军事处理结果，再用现金意图编号核实收付。拒绝、撤回或未足额到账不能记作成交。跨日恢复依靠 PKMI 中的现金意图和 PKAD 中的跟进记录，读档不重放旧日报。
-- 测试见 `military_core_diplomacy_envoy_selftest.inc`、`advisory_council_test.cpp` 以及 `tests/game/council_trade_campaign_test.gd`。
+- 测试见 `military_core_diplomacy_envoy_selftest.inc` 和 `advisory_council_test.cpp`。
 
 ## 军事摘要的市场报价和国有建筑清单
 

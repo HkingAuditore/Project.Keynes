@@ -169,7 +169,7 @@ void NativeSimulationHost::publish_display_batch(std::shared_ptr<const RuntimeCo
             colonization_receipts = pack_colonization_receipts(
                 *_economy_production_runtime, static_cast<int64_t>(player), record.header.committed_day);
     }
-    const auto council = publish_council(*commit, record, colonization_receipts, construction_receipts);
+    const auto council = publish_council(*commit, record);
     const auto gdp = commit->day_tail->gdp ? commit->day_tail->gdp->pack() : godot::Dictionary();
     row["receipts"] = receipts;
     if (!notices.is_empty()) {

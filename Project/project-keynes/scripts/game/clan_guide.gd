@@ -60,7 +60,7 @@ func _dawn_current() -> Dictionary:
 				continue
 			if id == "harvest" and not completed.has("production"): continue
 			if id == "expenses" and not completed.has("station"): continue
-			if id in ["politics", "district", "ideology", "settlement", "station", "fieldwork"] and new_cell < 0:
+			if id in ["politics", "ideology", "settlement", "station", "fieldwork"] and new_cell < 0:
 				continue
 			if id in ["station", "expenses"] and (not completed.has("recruit") or int(evidence.get("corps", 0)) <= 0):
 				continue
@@ -147,7 +147,7 @@ func has_pending_events() -> bool:
 
 func _discard_skipped_waits() -> void:
 	if not dawn: return
-	if skipped.has("reinvest") or (skipped.has("build") and evidence.get("decision") != "build"):
+	if skipped.has("reinvest") or skipped.has("knowledge") or (skipped.has("build") and evidence.get("decision") != "build"):
 		pending_build = -1
 		evidence.erase("build_request")
 	if skipped.has("dispatch") or skipped.has("land"):
@@ -156,7 +156,7 @@ func _discard_skipped_waits() -> void:
 	if skipped.has("tax") or skipped.has("review"):
 		pending_tax.clear()
 		previous_tax.clear()
-	var waits := {"research_request":"technology", "research_requested":"technology", "rename":"district",
+	var waits := {"research_request":"technology", "research_requested":"technology",
 			"order":"station", "recruit_requested":"recruit", "lodge_requested":"lodge", "diplomacy_sequence":"peace"}
 	for key in waits:
 		if not skipped_by(waits[key]).is_empty(): evidence.erase(key)
@@ -184,12 +184,13 @@ func admitted(command: StringName, result: Dictionary) -> void:
 		return
 	var key := String({&"construction.build":"build", &"country.tax.set_default":"tax",
 		&"family.colonization.start":"dispatch"}.get(command, ""))
-	if dawn and key == "build" and current().get("id") == "reinvest":
+	if dawn and key == "build" and current().get("id") in ["reinvest", "knowledge"]:
+		var step_id := String(current().get("id", ""))
 		if not result.get("ok", false):
-			_rejected("reinvest", result)
+			_rejected(step_id, result)
 		elif pending_build < 0:
 			pending_build = int(result.get("sequence", -1))
-			feedback.erase("reinvest")
+			feedback.erase(step_id)
 			changed.emit()
 		return
 	if key.is_empty() or completed.has(key) or (dawn and not skipped_by(key).is_empty()):
@@ -225,6 +226,18 @@ func settled(command: StringName, result: Dictionary) -> void:
 	if dawn:
 		_dawn_result(String(command), result)
 	var sequence := int(result.get("sequence", -1))
+	if dawn and command == &"construction.build" and current().get("id") == "knowledge":
+		if pending_build < 0 or pending_build != sequence:
+			return
+		pending_build = -1
+		if not result.get("ok", false):
+			_rejected("knowledge", result)
+		elif String(result.get("building_id", "")) == "early_knowledge_institution":
+			finish("knowledge")
+		else:
+			feedback.knowledge = "刚才建的是其他建筑，请到「知识」分类里建造早期知识机构。"
+			changed.emit()
+		return
 	if dawn and command == &"construction.build" and current().get("id") == "reinvest":
 		if pending_build < 0 or pending_build != sequence:
 			return
@@ -344,9 +357,6 @@ func on_commit(country) -> void:
 				if rejected:
 					evidence.erase("research_requested")
 					_rejected("technology", row)
-			if rejected and request in evidence.get("rename", {}).get("requests", []):
-				evidence.erase("rename")
-				_rejected("district", row)
 			if not pending_tax.has(request):
 				continue
 			match String(row.get("status", "")):
@@ -539,17 +549,6 @@ func track_order(command: StringName, args: Dictionary, result: Dictionary) -> v
 		var building := String(args.get("building_id", ""))
 		evidence.build_request = {"sequence":result.get("sequence", -1), "count":args.get("count", 1),
 			"before":industry_snapshot(cell, building)}
-	elif command == &"country.admin.district.rename" and current().get("id") == "district":
-		var snapshot: Dictionary = _player.get_ref().get_country_districts_snapshot()
-		var home_district := false
-		for entry in snapshot.get("districts", []):
-			if entry.get("district_id") == args.district_id and home in entry.get("cells", []):
-				home_district = not args.display_name.is_empty() and args.display_name != entry.get("name_override", "")
-		if not home_district:
-			_rejected("district", {"message":"本课请选中母城所在的区，给它取一个新名字。"})
-			return
-		feedback.erase("district")
-		evidence.rename = {"id":args.district_id, "name":args.display_name, "requests":result.get("request_ids", [])}
 	elif command == &"family.founding.choose":
 		var dialog = _player.get_ref()._ui_manager._family_founding_dialog
 		var index := int(args.get("choice_index", -1))
@@ -655,14 +654,6 @@ func _dawn_result(command: String, result: Dictionary) -> void:
 func _track_day(player, country) -> void:
 	if player == null or country == null:
 		return
-	if evidence.has("rename") and not completed.has("district"):
-		var districts: Dictionary = player.get_country_districts_snapshot()
-		for district in districts.get("districts", []):
-			if district.district_id == evidence.rename.id and district.get("name_override", "") == evidence.rename.name:
-				evidence.district = district.name_override
-				evidence.erase("rename")
-				finish("district")
-				break
 	if completed.has("tax") and not evidence.has("after_tax"):
 		var values := totals(player)
 		if values.has("实收") and values["结算日"] > evidence.get("tax_day", -1):

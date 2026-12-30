@@ -206,3 +206,71 @@ static func _contract_verdict_message(detail: String, running: int, saved: int) 
 		"contract_no_provider":
 			return "Save predates the ideology provider."
 	return ""
+
+
+## Current runtime economy catalog hash, or 0 if unavailable.
+## Uses the live economy facade when a world is active; otherwise compiles and
+## caches the default authored catalog once so main-menu slot lists can reject
+## catalog-incompatible saves before entering loading.
+static func _running_economy_catalog_hash(owner, host = null) -> int:
+	var target = host if host != null else owner._runtime_host
+	if target != null and target.has_method("generator"):
+		var generator = target.generator()
+		if generator != null and generator.has_method("get_economy_facade"):
+			var facade = generator.get_economy_facade()
+			if facade != null and facade.has_method("is_configured") and facade.is_configured() \
+					and facade.has_method("native_catalog"):
+				var live_hash: int = owner._contract_value(
+					facade.native_catalog().get("catalog_hash", 0))
+				if live_hash != 0:
+					owner._cached_economy_catalog_hash = live_hash
+					return live_hash
+	if int(owner._cached_economy_catalog_hash) != 0:
+		return int(owner._cached_economy_catalog_hash)
+	var catalog_script = load("res://scripts/economy/economy_catalog.gd")
+	if catalog_script == null or not catalog_script.has_method("compile_native_catalog"):
+		return 0
+	var compiled: Dictionary = catalog_script.compile_native_catalog()
+	var computed: int = owner._contract_value(compiled.get("catalog_hash", 0))
+	if computed != 0:
+		owner._cached_economy_catalog_hash = computed
+	return computed
+
+
+## Whole-package economy catalog hash verdict.
+## Returns {ok, code, detail, saved, running, deferred, message}.
+## When `require_stamped` is true (tutorial saves), an archive missing the
+## `economy_catalog_hash` manifest stamp is refused instead of deferred.
+static func _economy_catalog_verdict(owner, raw_manifest, running: int,
+		require_stamped: bool = false) -> Dictionary:
+	var entry := _manifest_entry_for(raw_manifest, ArchiveContract.ECONOMY_CATALOG_PROVIDER_ID)
+	if entry.is_empty():
+		if require_stamped:
+			return _economy_verdict(false, "economy_catalog_no_provider", running, 0, false)
+		return _economy_verdict(true, "economy_catalog_no_provider", running, 0, false)
+	var saved: int = owner._contract_value(entry.get(ArchiveContract.ECONOMY_CATALOG_HASH_KEY, 0))
+	if running == 0:
+		return _economy_verdict(true, "economy_catalog_unverifiable", 0, saved, saved != 0)
+	if saved == 0:
+		if require_stamped:
+			return _economy_verdict(false, "economy_catalog_unstated", running, 0, false)
+		return _economy_verdict(true, "economy_catalog_unstated", running, 0, true)
+	if saved != running:
+		return _economy_verdict(false, "economy_catalog_differs", running, saved, false)
+	return _economy_verdict(true, "economy_catalog_matches", running, saved, false)
+
+
+static func _economy_verdict(ok: bool, detail: String, running: int, saved: int,
+		deferred: bool) -> Dictionary:
+	var message := ""
+	if not ok:
+		message = "存档的经济目录版本与当前游戏不兼容（%s）。" % detail
+	return {
+		"ok": ok,
+		"code": "" if ok else ArchiveContract.ECONOMY_CATALOG_MANIFEST_CODE,
+		"detail": detail,
+		"saved": saved,
+		"running": running,
+		"deferred": deferred,
+		"message": message,
+	}

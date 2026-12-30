@@ -6,6 +6,7 @@ const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip
 const LocalArmyPopulation = preload("res://scripts/ui/local_army_population.gd")
 
 # G5 collaborator. The host owns all mutable state; it is passed per call.
+var _unrest_focus_cursor := 0
 
 func show_era_reward_offer(host, offer: Dictionary) -> void:
 	if host._era_reward_dialog != null:
@@ -145,7 +146,6 @@ func _refresh_era_indicator(host) -> void:
 			host._top_bar.set_country_name("")
 			host._top_bar.set_country_status(0.0, false, 0, false)
 			host._top_bar.set_country_status_direction(NAN, false, NAN)
-			host._top_bar.set_unrest_status(0)
 			host._top_bar.set_dispatch_status(0, 0, 0)
 		if host._alert_strip != null:
 			host._alert_strip.set_alerts([])
@@ -199,7 +199,6 @@ func _refresh_player_country_status(host, country_facade, economy_facade, handle
 		if population_valid and population > 0 else NAN
 	host._top_bar.set_country_status_direction(net_daily, net_valid, satisfaction)
 	var unrest_count := MobilizationCategoryModel.unrest_count(economy_facade, handle)
-	host._top_bar.set_unrest_status(unrest_count)
 	_refresh_hud_alerts_and_badges(host, economy, cash_valid, cash_raw / 10000.0,
 		net_daily, net_valid, unrest_count, research)
 	host._refresh_dispatch_status()
@@ -225,7 +224,7 @@ func _refresh_hud_alerts_and_badges(host, economy: Dictionary, cash_valid: bool,
 		for item in alerts:
 			var route := String(item.get("route", ""))
 			var tone := String(item.get("tone", ""))
-			if route == "economy":
+			if route == "economy" or route == "unrest_cell":
 				if tone == "risk" or econ_tone.is_empty():
 					econ_tone = tone
 			elif route == "technology":
@@ -289,6 +288,8 @@ func _published_active_wars(host) -> Array:
 func on_hud_alert_activated(host, _alert_key: String, payload: Dictionary) -> void:
 	var route := String(payload.get("route", ""))
 	match route:
+		"unrest_cell":
+			_focus_next_unrest_cell(host)
 		"economy":
 			host.open_country_section("economy", String(payload.get("chapter", "overview")))
 		"technology":
@@ -299,6 +300,33 @@ func on_hud_alert_activated(host, _alert_key: String, payload: Dictionary) -> vo
 			host.era_reward_open_requested.emit()
 		"era_panel":
 			_on_era_indicator_pressed(host)
+
+
+func _focus_next_unrest_cell(host) -> void:
+	if host == null or host._player_controller == null:
+		return
+	var handle := int(host._player_controller.get_player_country_handle())
+	var country_facade = host._player_controller.get_country_facade()
+	var economy_facade = host._player_controller.get_economy_facade()
+	var cells := MobilizationCategoryModel.unrest_cells(country_facade, economy_facade, handle)
+	if cells.is_empty():
+		host.open_country_section("economy", "strata")
+		return
+	var idx := posmod(_unrest_focus_cursor, cells.size())
+	_unrest_focus_cursor = (idx + 1) % cells.size()
+	var target_cell := int(cells[idx])
+	if host.has_method("close_country_panel"):
+		host.close_country_panel()
+	if host._player_controller.has_method("focus_cell"):
+		host._player_controller.focus_cell(target_cell)
+	if host._map != null:
+		var cell_obj = host._map.cell_at(target_cell)
+		if cell_obj != null and host._player_controller.has_method("select_cell"):
+			host._player_controller.select_cell(cell_obj)
+	if host._right_panel != null and host._right_panel.visible \
+			and host._right_panel._cell_index == target_cell \
+			and host._right_panel.has_method("select_economy_segment"):
+		host._right_panel.select_economy_segment("population")
 
 
 # ── 顶栏纸签悬浮卡：国库看近期日均收支，人口看阶层构成 ────────────────────
@@ -347,20 +375,6 @@ func _build_status_card_model(host, kind: String) -> Dictionary:
 		return {}
 	var country_facade = host._player_controller.get_country_facade()
 	var economy_facade = host._player_controller.get_economy_facade()
-	if kind == "unrest":
-		var count := MobilizationCategoryModel.unrest_count(economy_facade, handle)
-		return {
-			"kind": "unrest",
-			"title": "离心领土",
-			"icon": "population.heart",
-			"value": "%d 处" % count,
-			"value_money": false,
-			"meta": "示威或叛乱预警",
-			"note": "已有 %d 处本国领土进入示威或叛乱阶段，建议优先检查阶层满意度与粮食供应。" % count,
-			"segments": [],
-			"rows": [],
-			"footer": "点击进入经济 · 阶层民生",
-		}
 	if kind == "treasury":
 		var treasury: Dictionary = country_facade.treasury_snapshot(handle) \
 			if country_facade != null and country_facade.has_method("treasury_snapshot") else {}

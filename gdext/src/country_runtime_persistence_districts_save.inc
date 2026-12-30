@@ -49,3 +49,6 @@
     }
     append_vector(out, _country_district_radii);
     append_vector(out, _country_processed_district_radii);
+
+    // PKCN v23: cumulative goods consumed directly from country treasury.
+    append_vector(out, _country_treasury_goods_consumed_total);

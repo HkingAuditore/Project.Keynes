@@ -489,7 +489,12 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
     }
     PackedInt32Array overall_satisfaction;
     PackedInt32Array living_standard_levels;
+    PackedInt32Array living_standard_blocker_dims;
+    PackedInt32Array living_standard_blocker_values;
+    PackedInt32Array living_standard_blocker_required;
+    PackedByteArray living_standard_capped_by_inapplicable;
     PackedInt32Array satisfaction_dims;
+    PackedInt32Array satisfaction_dim_weights;
     PackedInt32Array worst_dimensions;
     PackedInt32Array worst_needs;
     PackedInt32Array welfare_need_offsets;
@@ -516,9 +521,16 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
             _profession_political_class_index, population_store().population[slot],
             population_store().owner_employed[slot], population_store().funds[slot],
             composite_q16, class_saturation, saturating_add, saturating_mul);
-        living_standard_levels.push_back(consumption_living_standard_level(slot));
+        const LivingStandardEvaluation living_eval =
+            evaluate_consumption_living_standard(slot);
+        living_standard_levels.push_back(living_eval.level);
         if (!include_details)
             continue;
+        living_standard_blocker_dims.push_back(living_eval.blocker_dim);
+        living_standard_blocker_values.push_back(living_eval.blocker_value_q16);
+        living_standard_blocker_required.push_back(living_eval.blocker_required_q16);
+        living_standard_capped_by_inapplicable.push_back(
+            living_eval.capped_by_inapplicable_dim ? 1 : 0);
         const uint64_t handle = population_store().handle_for_slot(slot);
         const CohortWelfareEntry *welfare = nullptr;
         if (settlement_batch != nullptr) {
@@ -536,9 +548,14 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
         const size_t dims_base = static_cast<size_t>(slot) *
             static_cast<size_t>(SAT_DIM_COUNT);
         const uint8_t applicable_mask = satisfaction_applicable_mask(slot);
-        for (int32_t dim = 0; dim < SAT_DIM_COUNT; ++dim)
+        const int64_t era_desire_q16 = satisfaction_era_desire_q16(cell_idx);
+        const auto effective_weights = satisfaction_effective_weights(
+            _signatures[signature], applicable_mask, era_desire_q16);
+        for (int32_t dim = 0; dim < SAT_DIM_COUNT; ++dim) {
             satisfaction_dims.push_back((applicable_mask & (1U << dim))
                 ? static_cast<int32_t>(population_store().satisfaction_dims[dims_base + dim]) : -1);
+            satisfaction_dim_weights.push_back(static_cast<int32_t>(effective_weights[dim]));
+        }
         worst_dimensions.push_back(
             population_store().worst_dimension_id[slot] ==
                     std::numeric_limits<uint8_t>::max()
@@ -590,9 +607,14 @@ Dictionary NativeEconomyRuntime::population_cell_snapshot_impl(
     out["class_discontent"] = class_discontent;
     out["living_standard_level_by_cohort"] = living_standard_levels;
     if (include_details) {
+        out["living_standard_blocker_dim_by_cohort"] = living_standard_blocker_dims;
+        out["living_standard_blocker_value_q16_by_cohort"] = living_standard_blocker_values;
+        out["living_standard_blocker_required_q16_by_cohort"] = living_standard_blocker_required;
+        out["living_standard_capped_by_inapplicable_by_cohort"] = living_standard_capped_by_inapplicable;
         out["welfare_detail_available"] = welfare_complete;
         out["satisfaction_dimension_count"] = SAT_DIM_COUNT;
         out["satisfaction_dims_by_cohort_q16"] = satisfaction_dims;
+        out["satisfaction_dim_weights_by_cohort_q16"] = satisfaction_dim_weights;
         out["worst_satisfaction_dimension_by_cohort"] = worst_dimensions;
         out["worst_need_by_cohort"] = worst_needs;
         out["welfare_need_offsets"] = welfare_need_offsets;

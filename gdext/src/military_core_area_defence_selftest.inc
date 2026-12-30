@@ -120,6 +120,55 @@ bool test_garrison_defence(const MilitaryTerrainInput &t, std::string &report) {
         core._lane_intents.front().kind == MILITARY_INTENT_ARMY_DISEMBARK && core._lane_intents.front().reserved &&
         core._lane_intents.front().count == 9 && core._lane_intents.front().source_id == g.armies.front(),
         "annexation demobilizes the overseas formation exactly once");
+    // Regression: ceding a cell or annexing a country when the receiver already
+    // holds the same garrison good must merge rows rather than emit duplicate
+    // (holder_kind, holder, country_slot, good) keys that fail pkmi_stock_duplicate.
+    {
+        AreaDefence merge_cede;
+        ST_CHECK(merge_cede.init(t, 19), "stock merge cession fixture");
+        auto &mc = merge_cede.sim.core;
+        const int32_t g_cell = merge_cede.target;
+        mc.stock_add(MILITARY_LOT_GARRISON, g_cell, 0, 0, 100);
+        mc.stock_add(MILITARY_LOT_GARRISON, g_cell, 1, 0, 250);
+        mc._ledger_received = 350;
+        mc.on_cells_ceded_or_annexed({g_cell}, 0);
+        int64_t total_rows = 0;
+        for (const auto &s : mc._stocks)
+            if (s.holder_kind == MILITARY_LOT_GARRISON && s.holder == g_cell && s.good == 0) ++total_rows;
+        ST_CHECK(total_rows == 1 && mc.stock_get(MILITARY_LOT_GARRISON, g_cell, 0, 0) == 350 &&
+            mc.stock_get(MILITARY_LOT_GARRISON, g_cell, 1, 0) == 0,
+            "ceded garrison stock merges duplicate country keys and conserves qty");
+        const auto encoded = mc.encode();
+        MilitaryCore restored;
+        std::string restore_error;
+        ST_CHECK(restored.configure(mc.catalog(), 19, restore_error) &&
+            restored.set_terrain(t, restore_error) &&
+            restored.restore(encoded.data(), encoded.size(), restore_error),
+            "ceded merged stock restores without pkmi_stock_duplicate: " + restore_error);
+    }
+    {
+        AreaDefence merge_annex;
+        ST_CHECK(merge_annex.init(t, 23), "stock merge annexation fixture");
+        auto &ma = merge_annex.sim.core;
+        const int32_t g_cell = merge_annex.from.front();
+        ma.stock_add(MILITARY_LOT_GARRISON, g_cell, 0, 0, 70);
+        ma.stock_add(MILITARY_LOT_GARRISON, g_cell, 1, 0, 130);
+        ma._ledger_received = 200;
+        ma.demobilize_annexed(1, 0, merge_annex.sim.dg);
+        int64_t total_rows = 0;
+        for (const auto &s : ma._stocks)
+            if (s.holder_kind == MILITARY_LOT_GARRISON && s.holder == g_cell && s.good == 0) ++total_rows;
+        ST_CHECK(total_rows == 1 && ma.stock_get(MILITARY_LOT_GARRISON, g_cell, 0, 0) == 200 &&
+            ma.stock_get(MILITARY_LOT_GARRISON, g_cell, 1, 0) == 0,
+            "annexed garrison stock merges duplicate country keys and conserves qty");
+        const auto encoded = ma.encode();
+        MilitaryCore restored;
+        std::string restore_error;
+        ST_CHECK(restored.configure(ma.catalog(), 23, restore_error) &&
+            restored.set_terrain(t, restore_error) &&
+            restored.restore(encoded.data(), encoded.size(), restore_error),
+            "annexed merged stock restores without pkmi_stock_duplicate: " + restore_error);
+    }
     int64_t baseline = 0;
     for (uint64_t seed = 1; seed <= 64; ++seed) for (int64_t heads : {int64_t(0), int64_t(1000)}) {
         AreaDefence f;

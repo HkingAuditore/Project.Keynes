@@ -341,7 +341,7 @@ func _show_touch_card(now: int) -> void:
 	var anchor := _touch_down_at
 	var safe := _safe_rect()
 	var world := _camera.safe_screen_to_world(anchor)
-	var cell: HexCell = HexUtils.world_to_wrapped_cell(_map, world, _hex_size)
+	var cell: HexCell = HexUtils.display_cell_at(_map, world, _hex_size)
 	if cell == null or int(cell.index) < 0 or not is_cell_available(int(cell.index)):
 		_abort_touch(true)
 		return
@@ -420,7 +420,7 @@ func _update_hover(now: int) -> void:
 		return
 
 	var world := _camera.safe_screen_to_world(screen)
-	var cell: HexCell = HexUtils.world_to_wrapped_cell(_map, world, _hex_size)
+	var cell: HexCell = HexUtils.display_cell_at(_map, world, _hex_size)
 	if cell == null or int(cell.index) < 0:
 		dismiss(false)
 		return

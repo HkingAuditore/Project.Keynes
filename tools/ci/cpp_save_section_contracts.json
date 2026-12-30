@@ -10,8 +10,7 @@
     "trigger",
     "ideology",
     "host",
-    "annual",
-    "council"
+    "annual"
   ],
   "sections": [
     {
@@ -32,7 +31,7 @@
       "domain": "country",
       "owner": "country",
       "tag": "PKCN",
-      "version": 22,
+      "version": 23,
       "source": "gdext/src/country_runtime_persistence.cpp",
       "version_source": "gdext/src/country_api.h",
       "version_token": "SCHEMA_VERSION",
@@ -163,7 +162,7 @@
       "domain": "technology",
       "owner": "country",
       "tag": "PKCN",
-      "version": 22,
+      "version": 23,
       "source": "gdext/src/country_runtime_persistence.cpp",
       "version_source": "gdext/src/country_api.h",
       "version_token": "SCHEMA_VERSION",
@@ -193,18 +192,6 @@
         "country",
         "economy"
       ]
-    },
-    {
-      "domain": "council",
-      "owner": "history",
-      "tag": "PKAD",
-      "version": 4,
-      "source": "Project/project-keynes/scripts/game/world_state_modules.gd",
-      "version_source": "Project/project-keynes/scripts/game/world_state_modules.gd",
-      "version_token": "&\"pkad\"",
-      "tokens": ["pkad", "_restore_council_provider"],
-      "restore_after": ["annual", "country", "economy"],
-      "delegated": true
     },
     {
       "domain": "annual",

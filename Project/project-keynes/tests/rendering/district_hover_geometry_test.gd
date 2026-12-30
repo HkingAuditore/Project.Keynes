@@ -13,6 +13,7 @@ var _failures := 0
 
 func _init() -> void:
 	_run()
+	_test_baked_surface()
 	print("district hover geometry: %d checks, %d failures" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -145,3 +146,38 @@ func _run() -> void:
 		hole_contours.size() == 2 and bool(hole_contours[0].get("closed", false)) and bool(hole_contours[1].get("closed", false)))
 	_expect("ring with hole disables contour_fill so hole is not painted over",
 		not bool(hole_res.get("contour_fill", true)))
+
+
+func _test_baked_surface() -> void:
+	var map := MapData.new(8, 6)
+	for row in 6:
+		for col in 8:
+			var cube := HexUtils.offset_to_cube(col, row)
+			map.set_cell(HexCell.new(cube.x, cube.y))
+	map.rebuild_soa_from_cells()
+	map.visible_arr.fill(1)
+	var layer := DistrictHoverLayer.new()
+	layer._map = map
+	layer._hex_size = 22.0
+	layer._wrap_period_x = HexUtils.wrap_period_x(8, 22.0)
+	layer._cell_dids.resize(map.cell_count())
+	var center := map.get_cell_by_cube(HexUtils.offset_to_cube(0, 2))
+	for d in 6:
+		layer._cell_dids[map.neighbor_index(center.index, d)] = 7
+	var geometry := layer._build_district_geometry(7)
+	_expect("visible seam ring has a surface", geometry.has("surface"))
+	if geometry.has("surface"):
+		var arrays: Array = geometry.surface.surface_get_arrays(0)
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		_expect("hole excluded from fill", uv.size() == 24)
+		var count := 0
+		for i in range(0, uv.size(), 4):
+			var mask := roundi(absf(uv[i].x)) - 1
+			for d in 6:
+				count += (mask >> d) & 1
+		_expect("shared edges removed, inner and outer edges kept", count == 24)
+	var plan = preload("res://scripts/rendering/district_planning_preview_draw.gd").build(
+		layer, {"abandoned_cells":PackedInt32Array([center.index])}, [])
+	var marks: PackedVector2Array = plan.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	_expect("planning encodes six warped edges and dashed style", marks[0].abs() == Vector2(64,3))
+	layer.free()

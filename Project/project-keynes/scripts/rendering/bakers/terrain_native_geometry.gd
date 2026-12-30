@@ -5,18 +5,18 @@ extends RefCounted
 const TerrainIndexBakerScript = preload("res://scripts/rendering/bakers/terrain_index_baker.gd")
 
 
-static func _init_noise(baker: MapBaker, seed_val: int) -> void:
+static func _init_noise(baker: MapBaker, seed_val: int, warp: Dictionary) -> void:
 	baker._warp_noise_lo = FastNoiseLite.new()
 	baker._warp_noise_lo.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	baker._warp_noise_lo.seed = seed_val + 71
-	baker._warp_noise_lo.frequency = baker.WARP_FREQ
+	baker._warp_noise_lo.frequency = warp.warp_freq
 	baker._warp_noise_lo.fractal_type = FastNoiseLite.FRACTAL_FBM
 	baker._warp_noise_lo.fractal_octaves = 3
 
 	baker._warp_noise_hi = FastNoiseLite.new()
 	baker._warp_noise_hi.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	baker._warp_noise_hi.seed = seed_val + 233
-	baker._warp_noise_hi.frequency = baker.WARP_FREQ * baker.WARP_HIGH_FREQ_MUL
+	baker._warp_noise_hi.frequency = warp.warp_freq * warp.warp_high_freq_mul
 	baker._warp_noise_hi.fractal_type = FastNoiseLite.FRACTAL_FBM
 	baker._warp_noise_hi.fractal_octaves = 3
 
@@ -55,7 +55,7 @@ static func _bake_geometry_fields_native(baker: MapBaker, map: MapData, hex_size
 	if not TerrainIndexBakerScript.native_active(baker._world_ext):
 		return false
 	if baker._warp_noise_lo == null:
-		baker._init_noise(world.bake_seed)
+		baker._init_noise(world.bake_seed, world.border_warp)
 	var W: int = world.hm_size.x
 	var H: int = world.hm_size.y
 	var pix_count: int = W * H
@@ -118,6 +118,7 @@ static func _bake_geometry_fields_native(baker: MapBaker, map: MapData, hex_size
 		"coast_sdf_max_dist_px": baker.COAST_SDF_MAX_DIST_PX,
 	}
 	knobs.merge(TerrainIndexBakerScript.dem_landform_knobs())
+	knobs.merge(world.border_warp)
 	var rep: Dictionary = await NativeLoadingTasks.compute(baker._world_ext,"geometry",knobs, baker._loading_frames)
 	if bool(rep.get("canceled", false)):
 		return false
@@ -171,7 +172,7 @@ static func _bake_terrain_index_native_legacy(baker: MapBaker, map: MapData, hex
 	if not TerrainIndexBakerScript.native_active(baker._world_ext):
 		return false
 	if baker._warp_noise_lo == null:
-		baker._init_noise(world.bake_seed)
+		baker._init_noise(world.bake_seed, world.border_warp)
 	var W: int = world.hm_size.x
 	var H: int = world.hm_size.y
 	var pix_count: int = W * H
@@ -223,6 +224,7 @@ static func _bake_terrain_index_native_legacy(baker: MapBaker, map: MapData, hex
 		"cell_cover": cov_arr,
 		"offset_to_index": o2i,
 	}
+	knobs.merge(world.border_warp)
 	var rep: Dictionary = baker._world_ext.run_bake_terrain_index_pass(knobs)
 	if rep == null or bool(rep.get("fallback", true)):
 		return false

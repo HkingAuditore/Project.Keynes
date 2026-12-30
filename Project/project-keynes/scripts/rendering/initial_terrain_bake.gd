@@ -16,8 +16,8 @@ static func bake_geometry_fallback(baker: MapBaker, map: MapData, world: WorldDa
 		MapBaker.TerrainBakerScript.bake_height_biome_moisture(
 			map, hex_size, world, height_buf, biome_buf, moist_buf, veg_buf, cover_buf,
 			baker._warp_noise_lo, baker._warp_noise_hi, baker._ridge_noise, baker._detail_noise, {
-				"warp_amp": MapBaker.WARP_AMP,
-				"warp_high_amp_ratio": MapBaker.WARP_HIGH_AMP_RATIO,
+				"warp_amp": world.border_warp.warp_amp,
+				"warp_high_amp_ratio": world.border_warp.warp_high_amp_ratio,
 				"relief_amp": MapBaker.RELIEF_AMP,
 				"relief_lo": MapBaker.RELIEF_LO,
 				"relief_hi": MapBaker.RELIEF_HI,

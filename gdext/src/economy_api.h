@@ -659,6 +659,7 @@ void military_read_markets(const NativeEconomyRuntime &economy,
     const std::vector<int32_t> &goods, std::vector<int32_t> &cells,
     std::vector<int32_t> &quoted_goods, std::vector<int64_t> &sellable,
     std::vector<int64_t> &price, std::vector<uint8_t> &stocked);
+int32_t military_market_for_cell(const NativeEconomyRuntime &economy, int32_t cell);
 void military_read_equipment_production(const NativeEconomyRuntime &economy,
     const std::vector<int32_t> &cells, const std::vector<uint8_t> &equipment,
     std::vector<uint8_t> &out);

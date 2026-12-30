@@ -40,6 +40,35 @@ func _run_ui() -> void:
 	var model: Dictionary = CellInspectorViewModel.cohort_dossier_model(row)
 	_expect("the dossier preserves N/A instead of fabricating a percentage",
 		model.dimension_bars[3].text == "不适用" and model.radar_values[3] == -1.0)
+	var zero_weights := PackedInt32Array([45875, 39322, 0, 0, 45875, 32768, 45875, 26214])
+	var dims_with_zero_comfort := dims.duplicate()
+	dims_with_zero_comfort[2] = 0
+	var rows_zero: Array = vm._satisfaction_dimension_rows(dims_with_zero_comfort, 8, 0, 2, zero_weights)
+	_expect("zero-weight applicable dimension displays 不计入 instead of worst shortfall",
+		rows_zero[2].value == "不计入" and not bool(rows_zero[2].counted) and
+		not bool(rows_zero[2].worst) and "0.0%" in String(rows_zero[2].tooltip))
+	var reason_row := row.duplicate(true)
+	reason_row["satisfaction_rows"] = rows_zero
+	reason_row["living_reason"] = "卡在舒适 0.0%（升贫困需 ≥10%）"
+	reason_row["demand_groups"] = vm._PopulationMarket_delegate._group_demand_rows_by_usage(vm, [
+		{
+			"name": "衣物", "visible": true, "quantity_raw": 90, "daily_cost_raw": 22500,
+			"need_names": ["衣着", "家庭用品"],
+			"need_satisfaction_q16": 27525, "need_coverage_q16": 27525, "need_quality_grade_q16": 65536,
+			"need_bonus_ratio_q16": 0,
+			"need_breakdown": [
+				{"id": "clothing", "name": "衣着", "satisfaction_q16": 55050},
+				{"id": "household_goods", "name": "家庭用品", "satisfaction_q16": 0},
+			],
+		},
+	])
+	var reason_model: Dictionary = CellInspectorViewModel.cohort_dossier_model(reason_row)
+	_expect("dossier KPI surfaces living blocker reason and mutes uncounted dim",
+		reason_model.kpis[1].caption == "卡在舒适 0.0%（升贫困需 ≥10%）" and
+		reason_model.dimension_bars[2].text == "不计入" and
+		reason_model.dimension_bars[2].marker == -1.0 and
+		"家庭用品 0%" in String(reason_model.demand_tier_bars[0].tooltip) and
+		"衣着 84%" in String(reason_model.demand_tier_bars[0].tooltip))
 	var container := Control.new()
 	container.theme = load("res://assets/themes/player_session_theme.tres") as Theme
 	root.add_child(container)

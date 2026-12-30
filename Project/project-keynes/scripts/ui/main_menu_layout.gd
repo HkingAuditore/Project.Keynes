@@ -94,6 +94,34 @@ static func _apply_responsive_layout(host) -> void:
 		# 手机上把宽度让给左侧表单（地图预览在 20:9 横屏里本来就压得很扁）。
 		var right_ratio := 0.34 if (touch and host.size.x < 1400.0) else 0.48
 		host._right_column.custom_minimum_size.x = 0.0 if compact_spread else avail_w * right_ratio
+	var mode_spread := host.get_node_or_null("%ModeCardsSpread") as BoxContainer
+	if mode_spread != null:
+		mode_spread.vertical = compact_spread or narrow or host.size.y > host.size.x
+	var dawn_spread := host.get_node_or_null("%DawnDualSpread") as BoxContainer
+	if dawn_spread != null:
+		dawn_spread.vertical = compact_spread
+	var dawn_right := host.get_node_or_null("%DawnRightColumn") as Control
+	if dawn_right != null:
+		var dawn_right_ratio := 0.36 if (touch and host.size.x < 1400.0) else 0.44
+		dawn_right.custom_minimum_size.x = 0.0 if compact_spread else avail_w * dawn_right_ratio
+		dawn_right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if compact_spread else Control.SIZE_EXPAND_FILL
+	var dawn_preview := host.get_node_or_null("%DawnMapPreview") as Control
+	if dawn_preview != null:
+		var dawn_summary := dawn_preview.get_node_or_null("Margin/Column/SummaryGrid") as Control
+		if dawn_summary != null:
+			dawn_summary.visible = false
+		var dawn_canvas_h := 110.0 if phone_cramp else (124.0 if compact_spread else 220.0)
+		var dawn_map_h := 100.0 if phone_cramp else (114.0 if compact_spread else 206.0)
+		var dawn_frame := dawn_preview.get_node_or_null("Margin/Column/CanvasFrame") as Control
+		var dawn_map := dawn_preview.get_node_or_null("Margin/Column/CanvasFrame/MapCanvas") as Control
+		if dawn_frame != null:
+			dawn_frame.custom_minimum_size.y = dawn_canvas_h
+		if dawn_map != null:
+			dawn_map.custom_minimum_size.y = dawn_map_h
+		dawn_preview.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var dawn_chapters_grid := host.get_node_or_null("%DawnChaptersGrid") as GridContainer
+	if dawn_chapters_grid != null:
+		dawn_chapters_grid.columns = 1 if (narrow or compact_spread or avail_w < 780.0) else 2
 	if host._settings_spread != null:
 		host._settings_spread.vertical = compact_spread or narrow or host.size.y > host.size.x
 	# 大缩放档（125%/150%/200%）把逻辑画布压到 640/480 高，设置页的 ScrollContainer

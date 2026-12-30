@@ -108,7 +108,7 @@ static func profession_label(economy_facade, profession: int) -> String:
 	return String(PROFESSION_NAMES.get(key, key))
 
 
-## Count of owned cells at 示威/叛乱 for the top-bar badge. 0 means hide it.
+## Count of owned cells at 示威/叛乱 for the alert strip badge. 0 means hide it.
 static func unrest_count(economy_facade, country_handle: int) -> int:
 	if country_handle == 0 or economy_facade == null or not economy_facade.has_method(
 			"country_mobilization_summary"):
@@ -119,3 +119,52 @@ static func unrest_count(economy_facade, country_handle: int) -> int:
 	if not bool(summary.get("ok", false)) or int(summary.get("country_slot", -1)) != slot:
 		return 0
 	return maxi(0, int(summary.get("unrest_cell_count", 0)))
+
+
+## Sorted unique owned cell indices currently at stage >= 3 (示威/叛乱).
+static func unrest_cells(country_facade, economy_facade, country_handle: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if country_handle == 0 or economy_facade == null:
+		return out
+	var has_summary: bool = economy_facade.has_method("country_mobilization_summary")
+	var has_cell_snap: bool = economy_facade.has_method("cell_mobilization_snapshot")
+	if not has_summary and not has_cell_snap:
+		return out
+	var expected_count := 0
+	var found := {}
+	if has_summary:
+		var slot := country_handle & 0xFFFFFFFF
+		var summary: Dictionary = economy_facade.country_mobilization_summary(slot)
+		if not bool(summary.get("ok", false)) or int(summary.get("country_slot", -1)) != slot:
+			return out
+		expected_count = maxi(0, int(summary.get("unrest_cell_count", 0)))
+		if expected_count == 0:
+			return out
+		for raw in summary.get("top_cells", []):
+			if raw is Dictionary and int((raw as Dictionary).get("stage", 0)) >= 3:
+				var c := int((raw as Dictionary).get("cell", -1))
+				if c >= 0:
+					found[c] = true
+	# top_cells caps at 8 rows including stages 1-2; scan owned cells when incomplete.
+	if (not has_summary or found.size() < expected_count) \
+			and has_cell_snap and country_facade != null and country_facade.has_method("snapshot"):
+		var country_snap: Dictionary = country_facade.snapshot(country_handle)
+		if bool(country_snap.get("ok", false)):
+			for cell_idx in country_snap.get("territory_cells", PackedInt32Array()):
+				var c := int(cell_idx)
+				if c < 0 or found.has(c):
+					continue
+				var cell_snap: Dictionary = economy_facade.cell_mobilization_snapshot(c)
+				if not bool(cell_snap.get("ok", false)):
+					continue
+				for raw_row in cell_snap.get("rows", []):
+					if raw_row is Dictionary and int((raw_row as Dictionary).get("stage", 0)) >= 3:
+						found[c] = true
+						break
+	var sorted_cells: Array[int] = []
+	for cell_key in found.keys():
+		sorted_cells.append(int(cell_key))
+	sorted_cells.sort()
+	for c in sorted_cells:
+		out.append(c)
+	return out

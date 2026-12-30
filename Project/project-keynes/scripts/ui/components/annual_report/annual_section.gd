@@ -53,11 +53,6 @@ func build(p_index: int, chapter: Dictionary, model: Dictionary, layout: Diction
 	_build_visuals()
 	_build_ledger()
 	_build_tail()
-	if index == 0 and not _model.get("council_review", {}).is_empty():
-		_spacer(14.0)
-		var review := preload("res://scripts/ui/council/council_year_review.gd").new()
-		review.setup(_model.council_review, _measure)
-		_column.add_child(review)
 
 
 func charts() -> Array[Control]:

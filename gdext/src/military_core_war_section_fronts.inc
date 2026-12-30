@@ -302,8 +302,24 @@ void MilitaryCore::demobilize_annexed(int defeated, int receiver, const Military
     _training.erase(std::remove_if(_training.begin(), _training.end(), [&](const auto &o) {
         return o.country_slot == defeated;
     }), _training.end());
-    for (auto &stock : _stocks) if (stock.country_slot == defeated) stock.country_slot = receiver;
-    _stock_index_ok = false;
+    {
+        std::vector<MilitaryStockRow> moved;
+        size_t write = 0;
+        for (size_t i = 0; i < _stocks.size(); ++i) {
+            const auto &stock = _stocks[i];
+            if (stock.country_slot == defeated) moved.push_back(stock);
+            else {
+                if (write != i) _stocks[write] = stock;
+                ++write;
+            }
+        }
+        if (!moved.empty()) {
+            _stocks.resize(write);
+            _stock_index_ok = false;
+            for (const auto &stock : moved)
+                stock_add(stock.holder_kind, stock.holder, receiver, stock.good, stock.qty);
+        }
+    }
 }
 
 // Resolve against committed borders. Never infer a handover from proposed terms.
@@ -356,9 +372,25 @@ void MilitaryCore::on_cells_ceded_or_annexed(const std::vector<int32_t> &cells, 
     for (int32_t cell : cells) {
         if (cell < 0 || cell >= _terrain.cell_count) continue;
         clear_controller(cell);   // occupation is void after a cession
-        for (auto &stock : _stocks) if (stock.holder_kind == MILITARY_LOT_GARRISON && stock.holder == cell) {
-            stock.country_slot = new_owner;
-            _stock_index_ok = false;
+        if (new_owner >= 0) {
+            std::vector<MilitaryStockRow> moved;
+            size_t write = 0;
+            for (size_t i = 0; i < _stocks.size(); ++i) {
+                const auto &stock = _stocks[i];
+                if (stock.holder_kind == MILITARY_LOT_GARRISON &&
+                    stock.holder == cell && stock.country_slot != new_owner) {
+                    moved.push_back(stock);
+                } else {
+                    if (write != i) _stocks[write] = stock;
+                    ++write;
+                }
+            }
+            if (!moved.empty()) {
+                _stocks.resize(write);
+                _stock_index_ok = false;
+                for (const auto &stock : moved)
+                    stock_add(stock.holder_kind, stock.holder, new_owner, stock.good, stock.qty);
+            }
         }
 
         // Supply connectivity follows the live owner/controller map (design

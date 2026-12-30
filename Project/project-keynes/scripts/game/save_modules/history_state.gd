@@ -1,57 +1,6 @@
 extends "res://scripts/game/save_modules/state_adapter.gd"
 
-## Owns journal, annual, narrative and council persistence.
-const Council = preload("res://scripts/country/council_session.gd")
-const ArchiveContract = preload("res://scripts/game/save_archive_contract.gd")
-
-func configure_provider(provider: RuntimeStateProvider) -> void:
-	if provider.provider_id() == &"pkad":
-		provider.configure_decoder(_decode_council)
-
-func _decode_council(archive: Dictionary) -> Dictionary:
-	if not archive.has("pkad"):
-		return {"ok": true, "sections": {"pkad": {}}}
-	var bytes = archive.pkad
-	if not bytes is PackedByteArray or bytes.is_empty():
-		return _result(false, "council_decode_failed", "施政记录缺失。")
-	var state = bytes_to_var(bytes)
-	if not state is Dictionary or not state.get("version") is int or state.version not in ArchiveContract.COUNCIL_SCHEMAS \
-			or not state.get("records") is Array or (state.version >= 2 and not is_same(state.get("birth_rule"), 1)):
-		return _result(false, "council_decode_failed", "施政记录版本或内容无效。")
-	return {"ok": true, "sections": {"pkad": state}}
-
-func _can_council_provider(context: Dictionary) -> Dictionary:
-	if context.get("council") == null:
-		return _result(false, "council_provider_missing", "顾问记录服务不可用。")
-	return _result(true, "ok", "")
-
-func _write_council_provider(context: Dictionary) -> Dictionary:
-	var state := Council.capture(context.council)
-	if not is_same(state.get("version"), ArchiveContract.COUNCIL_SCHEMAS.back()):
-		return _result(false, "council_capture_failed", "施政记录保存失败，请检查游戏扩展版本。")
-	return {"ok": true, "sections": {"pkad": state}}
-
-func _restore_council_provider(sections: Dictionary, context: Dictionary) -> Dictionary:
-	var access = sections.get("player_view", {}).get("country_panel_access", {})
-	if not access is Dictionary or not sections.get("pkad") is Dictionary:
-		return _result(false, "council_restore_failed", "施政记录格式错误。")
-	var state: Dictionary = sections.pkad
-	if state.is_empty():
-		if access.has("council_seen"):
-			return _result(false, "council_restore_failed", "存档缺少对应的施政记录。")
-		# A legacy campaign can prove access, never the identity of the expedition or its speaker.
-		state = Council.capture(context.council)
-		if state.get("day") != -1: return _result(false, "council_restore_failed", "旧档初始化失败。")
-		var opened = access.get("opened", {})
-		if opened is Dictionary:
-			for key in ["politics", "military", "diplomacy"]:
-				state[key] = is_same(opened.get(key), true)
-	var seen = access.get("council_seen", 0)
-	var player := int(sections.get("player_context", {}).get("player_country_handle", 0))
-	if (not seen is int or seen < 0 or not state.get("serial") is int or seen > state.serial
-		or (player > 0 and state.get("country", 0) not in [0, player]) or not Council.restore(context.council, state)):
-		return _result(false, "council_restore_failed", "施政记录无效或与本局不符。")
-	return {"ok": true}
+## Owns journal, annual and narrative persistence.
 
 func _can_journal_provider(context: Dictionary) -> Dictionary:
 	var event_bus = context.get("event_bus")
@@ -118,4 +67,4 @@ func _restore_narrative_provider(sections: Dictionary, context: Dictionary) -> D
 
 
 func section_codecs(id: StringName, _sections: PackedStringArray) -> Dictionary:
-	return {String(id): "variant"} if id in [&"journal", &"pknr", &"pkad"] else {}
+	return {String(id): "variant"} if id in [&"journal", &"pknr"] else {}

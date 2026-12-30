@@ -20,6 +20,8 @@
         const std::vector<int32_t> &goods, std::vector<int32_t> &out_cells,
         std::vector<int32_t> &out_goods, std::vector<int64_t> &out_sellable,
         std::vector<int64_t> &out_price, std::vector<uint8_t> &out_stocked) const;
+    // Market index owning `cell`; -1 when the cell is out of bounds or unmapped.
+    int32_t military_market_for_cell(int32_t cell) const;
     void military_read_equipment_production(const std::vector<int32_t> &cells,
         const std::vector<uint8_t> &equipment, std::vector<uint8_t> &out) const;
     // Dense soldier / unemployed profession ids (resolved from the profession

@@ -64,12 +64,7 @@ static func sync_rows(bar, two_rows: bool, host_width: float) -> bool:
 		(status as HBoxContainer).add_theme_constant_override("separation", 3 if narrow_portrait else 6)
 	if dispatch is Button:
 		var dbtn := dispatch as Button
-		dbtn.clip_text = narrow_portrait
-		dbtn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if narrow_portrait else TextServer.OVERRUN_NO_TRIMMING
-		if narrow_portrait:
-			dbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		else:
-			dbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		dbtn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var margin := bar.get_node_or_null("Margin") as MarginContainer
 	if margin != null:
 		margin.add_theme_constant_override("margin_top", 4 if two_rows else 16)
@@ -92,7 +87,7 @@ static func sync_rows(bar, two_rows: bool, host_width: float) -> bool:
 	var date_block := bar.get_node_or_null("%DateBlock") as Control
 	if date_block != null:
 		date_block.custom_minimum_size.y = btn_h
-	for s_path in ["%TreasuryButton", "%PopulationButton"]:
+	for s_path in ["%TreasuryButton", "%PopulationButton", "%DispatchButton"]:
 		var sb := bar.get_node_or_null(s_path) as Control
 		if sb != null:
 			sb.custom_minimum_size.y = 34.0 if two_rows else 50.0

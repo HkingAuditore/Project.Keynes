@@ -1,24 +1,5 @@
-# country_border_layer.gd
-# 国界线渲染层。
-#
-# 为什么走几何而不是 shader 屏幕空间 edge detect：map_index_atlas 的 cell index
-# 在烘焙期带 Bayer dither（map_baker 的 dither_enabled），逐像素反查在 hex 边界
-# 会抖 ±1 texel，描出来的线是碎的。而国界边数极少（60×40 地图最多 7200 条，实际
-# 通常几十到几百条），一次性烘一张 ArrayMesh 完全不是负担。
-#
-# 每个「归属与邻格不同」的 hex 边，由**拥有该格的一侧**生成一条朝本格内侧的
-# ribbon。两个相邻国家各出一条 → 国界线上自然形成「深色分隔线 + 两侧国色带」；
-# 国家 vs 无主地/图边只出一条。这样既避免了去重时选哪一侧的歧义，也免费得到了
-# 双色国界。
-#
-# ribbon 按 RIBBON_WIDTH_RATIO × hex_size 烘死，实际线宽由 shader 的
-# border_world_width uniform 裁出，因此相机缩放只推 uniform，不重建 mesh。
-#
-# ribbon 是**内缩梯形**，不是平行四边形：凸多边形向内偏移 d 时每条边会变短
-# （六边形每端缩短 d·tan30°），所以内侧两点要沿边**向内收**。早期版本反过来把
-# 四个点都沿边向外延伸，于是每条边都越过角点，相邻两条在角外交叉成 X。
-# 外侧两点必须正好落在 hex 角上，六条 ribbon 才严丝合缝围成一圈。
-#
+# 每个国界半边向本国着色。邻格同属一国时在公共顶点形成凹角，
+# 两段色带沿反向角平分线拼接。扭曲场只影响显示，不改变领土拓扑。
 # z_index:
 #   WorldQuad             = 0
 #   DataOverlayLayer      = 5
@@ -33,7 +14,8 @@ const FRONTIER_GRAIN: Texture2D = preload("res://assets/vfx/frontier_grain.png")
 
 ## ribbon 的世界宽度 = 本比例 × hex_size。要能容纳最大 zoom-out 时的期望线宽
 ## （见 _push_border_width 的换算）。
-const RIBBON_WIDTH_RATIO: float = 1.05
+# 必须小于内切圆半径 √3/2，否则两端内缩后次序反转，三角形翻面。
+const RIBBON_WIDTH_RATIO: float = 0.80
 ## 六边形 120° 折角的 miter 系数 tan(30°)：向内偏移 d 时边的每端缩短 d·tan30°，
 ## 向外偏移 e 时每端加长 e·tan30°。两侧都按这个规律走，相邻 ribbon 才严丝合缝。
 const MITER_INSET_RATIO: float = 0.57735027
@@ -54,6 +36,19 @@ const OUTER_BLEED_RATIO: float = 0.18
 @export var border_screen_width_max: float = 15.0
 @export var player_color: Color = Color(0.97, 0.80, 0.32)
 
+const Cells = preload("res://scripts/rendering/border_cells.gd")
+const CHUNK_SIZE := 12
+var _overlay: CanvasItem
+var _names := {}
+var _anchors := {}
+var _labels: Node2D
+var _label_zoom := 0.0
+var _signature := []
+var _previous := PackedInt32Array()
+var _chunk_of := PackedInt32Array()
+var _indices_by_chunk := {}
+var _chunks := {}
+var _summary := {}
 var _mesh_inst: MeshInstance2D
 var _shader_mat: ShaderMaterial
 var _has_valid_shader: bool = false
@@ -62,7 +57,7 @@ var _enabled: bool = true
 
 var _hex_size: float = 22.0
 var _wrap_period_x: float = 0.0
-var _ribbon_width: float = 11.0
+var _ribbon_width: float = _hex_size * RIBBON_WIDTH_RATIO
 var _player_slot: int = -1
 var _last_pushed_world_width: float = -1.0
 var _pulse_age := 2.0
@@ -78,7 +73,7 @@ static func get_white_texture() -> ImageTexture:
 	return _white_tex
 
 
-## 国色。玩家国家固定高辨识度金色，其余按黄金比 hue 展开，保证任意两个相邻
+## 国色。玩家国家固定高辨识度金色，其余先使用固定色表，再按黄金比 hue 展开，保证任意两个相邻
 ## slot 的色相差足够大且跨存档稳定（只依赖 slot，不依赖遍历顺序）。
 static func country_color(slot: int, player_slot: int, player_col: Color) -> Color:
 	if slot < 0:
@@ -86,7 +81,9 @@ static func country_color(slot: int, player_slot: int, player_col: Color) -> Col
 	if slot == player_slot:
 		return player_col
 	var h := fposmod(float(slot) * 0.61803398875 + 0.137, 1.0)
-	return Color.from_hsv(h, 0.46, 0.82)
+	const INKS := [Color("6289ac"), Color("49af9d"), Color("b98bc1"), Color("cf7056"),
+		Color("769cd5"), Color("9aaa61"), Color("bb6380"), Color("5aa4ba")]
+	return INKS[slot] if slot < INKS.size() else Color.from_hsv(h, 0.50, 0.78)
 
 
 func _ready() -> void:
@@ -123,9 +120,13 @@ func _ensure_nodes() -> void:
 	_mesh_inst = MeshInstance2D.new()
 	_mesh_inst.name = "BorderMesh"
 	# 绑定不透明白贴图：canvas_item 的 fragment COLOR = TEXTURE 采样 × 顶点色，
-	# 白贴图让顶点色（国色 + edge seed）原样到达 fragment。
+	# 白贴图让顶点色（国色）原样到达 fragment。
 	_mesh_inst.texture = get_white_texture()
 	add_child(_mesh_inst)
+	_labels = Node2D.new()
+	_labels.z_index = 1
+	add_child(_labels)
+	_labels.draw.connect(_draw_names)
 
 	var sh: Shader = load(SHADER_PATH) as Shader
 	if sh == null:
@@ -135,6 +136,7 @@ func _ensure_nodes() -> void:
 	_shader_mat = MaterialSyncHub.create_runtime_material(&"country_border", sh, SHADER_PATH)
 	_shader_mat.set_shader_parameter("frontier_grain", FRONTIER_GRAIN)
 	_shader_mat.set_shader_parameter("frontier_wrap_period", _wrap_period_x)
+	_shader_mat.set_shader_parameter("hex_size", _hex_size)
 	_shader_mat.set_shader_parameter("ribbon_world_width", _ribbon_width)
 	_shader_mat.set_shader_parameter("border_world_width", border_screen_width)
 	_mesh_inst.material = _shader_mat
@@ -145,6 +147,7 @@ func set_hex_size(size: float) -> void:
 	_hex_size = maxf(1.0, size)
 	_ribbon_width = _hex_size * RIBBON_WIDTH_RATIO
 	if _shader_mat != null:
+		_shader_mat.set_shader_parameter("hex_size", _hex_size)
 		_shader_mat.set_shader_parameter("ribbon_world_width", _ribbon_width)
 
 
@@ -166,30 +169,126 @@ func set_enabled(enabled: bool) -> void:
 
 func clear() -> void:
 	_has_geometry = false
+	_previous = PackedInt32Array()
+	_signature.clear()
+	_indices_by_chunk.clear()
+	_chunk_of.clear()
+	for chunk in _chunks.values():
+		for node in chunk.nodes:
+			if node != _mesh_inst:
+				node.free()
+	_chunks.clear()
+	_summary.clear()
+	_names.clear()
+	_anchors.clear()
+	if _labels != null:
+		_labels.queue_redraw()
 	if _mesh_inst != null:
 		_mesh_inst.mesh = null
 	_update_visibility()
 
 
-## 全量重建国界 mesh。领土变更极少（country_committed 才触发），不做增量。
-## 返回统计信息，便于测试与诊断断言。
+# 每块只生成一次几何，圆柱副本共享 mesh，按独立包围盒剔除。
+func _chunk_nodes(key: int) -> Array:
+	if _chunks.has(key) and not _chunks[key].nodes.is_empty():
+		return _chunks[key].nodes
+	var nodes := []
+	for offset in ([0, -1, 1] if _wrap_period_x > 0.0001 else [0]):
+		var node := _mesh_inst
+		if offset != 0 or key != 0:
+			node = MeshInstance2D.new()
+			node.texture = get_white_texture()
+			node.material = _shader_mat
+			node.position.x = offset * _wrap_period_x
+			add_child(node)
+		nodes.append(node)
+	return nodes
+
+
 func rebuild(map) -> Dictionary:
 	_ensure_nodes()
-	var stats := {"edges": 0, "vertices": 0, "countries": 0, "tiles": 1}
-	if map == null or _mesh_inst == null:
+	var empty := {"edges":0, "vertices":0, "countries":0, "tiles":1, "rebuilt_chunks":0}
+	if map == null or _shader_mat == null:
 		clear()
-		return stats
+		return empty
 	var slots: PackedInt32Array = map.country_slot_arr
-	var cells: Array = map.iter_cells()
-	var n: int = cells.size()
+	var n: int = map.cell_count()
 	if n <= 0 or slots.size() < n:
 		clear()
-		return stats
+		return empty
+	var warped: bool = map.has_meta(&"display_border_field")
+	var field_id: int = map.get_meta(&"display_border_field").get_instance_id() if warped else 0
+	var signature := [map.get_instance_id(), map.cell_index_revision, n, _hex_size,
+		_wrap_period_x, _player_slot, player_color, field_id]
+	var full := signature != _signature
+	if not full and slots == _previous:
+		var cached := _summary.duplicate()
+		cached.rebuilt_chunks = 0
+		return cached
+	var cells: Array = map.iter_cells()
 	var neighbors: PackedInt32Array = map.neighbor_indices_packed()
 	if neighbors.size() < n * 6:
 		clear()
-		return stats
+		return empty
+	var dirty := {}
+	if full:
+		clear()
+		_signature = signature
+		_chunk_of.resize(n)
+		var stride := ceili(float(map.width) / CHUNK_SIZE)
+		for i in n:
+			var cell = cells[i]
+			if cell == null:
+				continue
+			var off := HexUtils.cube_to_offset(cell.q, cell.r)
+			var key := (off.y / CHUNK_SIZE) * stride + off.x / CHUNK_SIZE
+			_chunk_of[i] = key
+			if not _indices_by_chunk.has(key):
+				_indices_by_chunk[key] = []
+			_indices_by_chunk[key].append(i)
+			dirty[key] = true
+	else:
+		# 共享边和两端凹凸性只依赖本格和六邻格，包括东西环绕接缝。
+		for i in n:
+			if slots[i] == _previous[i]:
+				continue
+			dirty[_chunk_of[i]] = true
+			for d in 6:
+				var nb := neighbors[i*6+d]
+				if nb >= 0:
+					dirty[_chunk_of[nb]] = true
+	_previous = slots.duplicate()
+	_shader_mat.set_shader_parameter("cell_mesh", warped)
+	Cells.bind_field(_shader_mat, map, _hex_size)
+	for key in dirty:
+		var chunk := _build_chunk(_indices_by_chunk[key], cells, neighbors, slots, warped)
+		chunk.nodes = _chunk_nodes(key) if chunk.mesh != null else _chunks.get(key, {}).get("nodes", [])
+		for node in chunk.nodes:
+			node.mesh = chunk.mesh
+		_chunks[key] = chunk
+	var owners := {}
+	var tiles := 3 if _wrap_period_x > 0.0001 else 1
+	var stats := {"edges":0, "vertices":0, "countries":0, "tiles":tiles, "rebuilt_chunks":dirty.size()}
+	_anchors.clear()
+	for chunk in _chunks.values():
+		for owner in chunk.anchors:
+			var candidate: Dictionary = chunk.anchors[owner]
+			if not _anchors.has(owner) or candidate.count > _anchors[owner].count:
+				_anchors[owner] = candidate
+		stats.edges += chunk.edges
+		stats.vertices += chunk.vertices * tiles
+		owners.merge(chunk.owners)
+	stats.countries = owners.size()
+	_summary = stats.duplicate()
+	_labels.queue_redraw()
+	_has_geometry = stats.vertices > 0
+	_update_visibility()
+	_push_border_width()
+	return stats
 
+
+func _build_chunk(ids: Array, cells: Array, neighbors: PackedInt32Array,
+		slots: PackedInt32Array, warped: bool) -> Dictionary:
 	# pointy-top hex 的 6 个角，角度 60°*i - 30°（与 cell_highlight 同约定）。
 	var corners := PackedVector2Array()
 	corners.resize(6)
@@ -197,115 +296,101 @@ func rebuild(map) -> Dictionary:
 		var ang: float = deg_to_rad(60.0 * float(i) - 30.0)
 		corners[i] = Vector2(cos(ang), sin(ang)) * _hex_size
 
-	var tile_offsets := PackedFloat32Array([0.0])
-	if _wrap_period_x > 0.0001:
-		tile_offsets = PackedFloat32Array([-_wrap_period_x, 0.0, _wrap_period_x])
-	stats["tiles"] = tile_offsets.size()
-
-	var verts := PackedVector2Array()
-	var uvs := PackedVector2Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
+	var batch := Cells.new()
 	var miter: float = _ribbon_width * MITER_INSET_RATIO
 	var bleed: float = _ribbon_width * OUTER_BLEED_RATIO
 	var bleed_miter: float = bleed * MITER_INSET_RATIO
 	var color_cache: Dictionary = {}
 	var edge_count: int = 0
+	var anchors := {}
 
-	for tile_ox in tile_offsets:
-		var tile_shift := Vector2(float(tile_ox), 0.0)
-		for idx in range(n):
-			var owner: int = slots[idx]
-			if owner < 0:
+	for idx: int in ids:
+		var owner: int = slots[idx]
+		if owner < 0:
+			continue
+		var cell = cells[idx]
+		if cell == null:
+			continue
+		var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, _hex_size)
+		var base_n: int = idx * 6
+		if not color_cache.has(owner):
+			color_cache[owner] = country_color(owner, _player_slot, player_color)
+		var mask := 0
+		var shared := 0
+		for d in range(6):
+			var nb: int = neighbors[base_n + d]
+			var nb_owner: int = slots[nb] if nb >= 0 else -1
+			if nb_owner == owner:
 				continue
-			var cell = cells[idx]
-			if cell == null:
+			edge_count += 1
+			if warped:
+				mask |= 1 << d
+				if nb_owner >= 0:
+					shared |= 1 << d
 				continue
-			var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, _hex_size) + tile_shift
-			var base_n: int = idx * 6
-			for d in range(6):
-				var nb: int = neighbors[base_n + d]
-				var nb_owner: int = slots[nb] if nb >= 0 else -1
-				if nb_owner == owner:
-					continue
-				# dir d 对应的两个 hex 角：va = (6 - d) % 6，vb = va + 1。
-				var va: int = (6 - d) % 6
-				var p0: Vector2 = center + corners[va]
-				var p1: Vector2 = center + corners[(va + 1) % 6]
-				var edge_vec := p1 - p0
-				var edge_len := edge_vec.length()
-				if edge_len < 0.0001:
-					continue
-				var along := edge_vec / edge_len
-				var inward := (center - (p0 + p1) * 0.5).normalized()
-				var inset := inward * _ribbon_width
-				var out_off := inward * bleed
-				# 内侧沿边各收 miter，外侧各放 bleed_miter —— 两侧都是凸多边形的
-				# 正确偏移，因此相邻两条 ribbon 在角点处顶点重合，围成的环没有缝也没有交叉。
-				var a0 := p0 - out_off - along * bleed_miter
-				var a1 := p1 - out_off + along * bleed_miter
-				var b0 := p0 + inset + along * miter
-				var b1 := p1 + inset - along * miter
+			# dir d 对应的两个 hex 角：va = (6 - d) % 6，vb = va + 1。
+			var va: int = (6 - d) % 6
+			var p0: Vector2 = center + corners[va]
+			var p1: Vector2 = center + corners[(va + 1) % 6]
+			var edge_vec := p1 - p0
+			var edge_len := edge_vec.length()
+			if edge_len < 0.0001:
+				continue
+			var along := edge_vec / edge_len
+			var inward := (center - (p0 + p1) * 0.5).normalized()
+			var inset := inward * _ribbon_width
+			var out_off := inward * bleed
+			# 起点靠 d+1，终点靠 d-1。凸角收短，凹角延长。
+			var prev := neighbors[base_n + (d + 1) % 6]
+			var next := neighbors[base_n + (d + 5) % 6]
+			var left := -1.0 if prev >= 0 and slots[prev] == owner else 1.0
+			var right := -1.0 if next >= 0 and slots[next] == owner else 1.0
+			var a0 := p0 - out_off - along * bleed_miter * left
+			var a1 := p1 - out_off + along * bleed_miter * right
+			var b0 := p0 + inset + along * miter * left
+			var b1 := p1 + inset - along * miter * right
 
-				if not color_cache.has(owner):
-					color_cache[owner] = country_color(owner, _player_slot, player_color)
-				var base_col: Color = color_cache[owner]
-				var seed := _edge_seed(idx, d)
-				var vcol := Color(base_col.r, base_col.g, base_col.b, seed)
-
-				# UV 存**世界单位**而非 0..1：两者都是位置的线性函数，因此在梯形
-				# 拆成的两个三角形里插值都精确，不会在对角线上出现折痕。
-				# u = 沿边距 p0 的距离，v = 距国界线的垂距（外侧为负）。
-				var base_v: int = verts.size()
-				verts.append(a0)
-				verts.append(a1)
-				verts.append(b1)
-				verts.append(b0)
-				uvs.append(Vector2(-bleed_miter, -bleed))
-				uvs.append(Vector2(edge_len + bleed_miter, -bleed))
-				uvs.append(Vector2(edge_len - miter, _ribbon_width))
-				uvs.append(Vector2(miter, _ribbon_width))
-				for _k in range(4):
-					colors.append(vcol)
-				indices.append_array(PackedInt32Array([
-					base_v, base_v + 1, base_v + 2,
-					base_v, base_v + 2, base_v + 3,
-				]))
-				edge_count += 1
-
-	stats["edges"] = edge_count / maxi(1, tile_offsets.size())
-	stats["vertices"] = verts.size()
-	stats["countries"] = color_cache.size()
-
-	if verts.is_empty():
-		clear()
-		return stats
-
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_mesh_inst.mesh = mesh
-	_has_geometry = true
-	_last_pushed_world_width = -1.0
-	_update_visibility()
-	_push_border_width()
-	return stats
+			var base_col: Color = color_cache[owner]
+			var base_v: int = batch.verts.size()
+			batch.verts.append(a0)
+			batch.verts.append(a1)
+			batch.verts.append(b1)
+			batch.verts.append(b0)
+			batch.uvs.append(Vector2(-bleed_miter * left, -bleed))
+			batch.uvs.append(Vector2(edge_len + bleed_miter * right, -bleed))
+			batch.uvs.append(Vector2(edge_len - miter * right, _ribbon_width))
+			batch.uvs.append(Vector2(miter * left, _ribbon_width))
+			for _k in range(4):
+				batch.colors.append(base_col)
+			batch.indices.append_array(PackedInt32Array([
+				base_v, base_v + 1, base_v + 2,
+				base_v, base_v + 2, base_v + 3,
+			]))
+		if warped:
+			batch.add(center, _hex_size, mask, color_cache[owner], shared)
+			# 只在六邻都属于本国的腹地落字，避免质心落海或落在邻国。
+			if mask == 0:
+				if not anchors.has(owner):
+					anchors[owner] = {"sum": Vector2.ZERO, "points": {}, "count": 0}
+				var anchor: Dictionary = anchors[owner]
+				anchor.sum += center
+				anchor.points[idx] = center
+				anchor.count += 1
+	for anchor in anchors.values():
+		var mean: Vector2 = anchor.sum / anchor.count
+		var best := INF
+		for idx in anchor.points:
+			var point: Vector2 = anchor.points[idx]
+			var score := point.distance_squared_to(mean)
+			if score < best:
+				best = score
+				anchor.index = idx
+				anchor.center = point
+		anchor.erase("points")
+	return {"anchors":anchors, "mesh":batch.build(), "vertices":batch.verts.size(), "edges":edge_count, "owners":color_cache}
 
 
 # --- 内部 -----------------------------------------------------
-
-## per-edge 噪声种子。只依赖 (cell idx, dir)，因此圆柱地图的三份副本拿到同一
-## 个种子，接缝处的边界起伏完全一致。
-func _edge_seed(idx: int, dir: int) -> float:
-	var h: int = (idx * 6 + dir) * 2654435761
-	h = (h ^ (h >> 15)) & 0xFFFFFF
-	return float(h) / 16777215.0
-
 
 ## 屏幕线宽随 zoom 次线性增长：screen = base × zoom^exp（再夹到上下限），
 ## 世界线宽 = screen / zoom。exp=0 退化为屏幕恒定，exp=1 为世界恒定。
@@ -318,6 +403,10 @@ func _push_border_width() -> void:
 	if vp != null:
 		var s := vp.get_canvas_transform().get_scale()
 		zoom = maxf(0.0001, s.x)
+	if zoom != _label_zoom:
+		_label_zoom = zoom
+		if _labels != null:
+			_labels.queue_redraw()
 	var screen_width := border_screen_width * pow(zoom, border_width_zoom_exp)
 	screen_width = clampf(screen_width, border_screen_width_min, border_screen_width_max)
 	var world_width := clampf(screen_width / zoom, 0.35, _ribbon_width)
@@ -329,3 +418,58 @@ func _push_border_width() -> void:
 
 func _update_visibility() -> void:
 	visible = _enabled and _has_valid_shader and _has_geometry
+
+
+func bind_overlay(overlay: CanvasItem) -> void:
+	if _overlay == overlay:
+		return
+	if is_instance_valid(_overlay):
+		_overlay.visibility_changed.disconnect(_sync_overlay)
+	_overlay = overlay
+	if _overlay != null:
+		_overlay.visibility_changed.connect(_sync_overlay)
+	_sync_overlay()
+
+
+func _sync_overlay() -> void:
+	var active := is_instance_valid(_overlay) and _overlay.visible
+	_shader_mat.set_shader_parameter("thematic_overlay", active)
+	_labels.visible = not active
+
+
+func country_name_samples() -> Dictionary:
+	var samples := {}
+	for slot in _anchors:
+		samples[slot] = _anchors[slot].index
+	return samples
+
+
+func set_country_names(names: Dictionary) -> void:
+	if _names != names:
+		_names = names.duplicate()
+		_labels.queue_redraw()
+
+
+func _draw_names() -> void:
+	var radius := _hex_size * _label_zoom
+	var opacity := 1.0 - smoothstep(28.0, 51.0, radius)
+	if opacity <= 0.0 or radius < 5.0:
+		return
+	var font := UITokens.CHRONICLE_SERIF
+	for slot in _anchors:
+		var title := String(_names.get(slot, "")).strip_edges()
+		if title.is_empty():
+			continue
+		var anchor: Dictionary = _anchors[slot]
+		var size := clampi(roundi(20.0 + 2.1 * sqrt(float(anchor.count))), 20, 36)
+		var width := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		if width > 4.4 * radius:
+			continue
+		var baseline := Vector2(-width * 0.5, (font.get_ascent(size) - font.get_descent(size)) * 0.5)
+		for offset in ([-1, 0, 1] if _wrap_period_x > 0.0 else [0]):
+			var pos: Vector2 = anchor.center + Vector2(offset * _wrap_period_x, 0)
+			_labels.draw_set_transform(pos, 0.0, Vector2.ONE / _label_zoom)
+			_labels.draw_string_outline(font, baseline, title, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				size, 4, Color(0.10, 0.075, 0.055, 0.76 * opacity))
+			_labels.draw_string(font, baseline, title, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				size, Color(1.0, 0.94, 0.79, opacity))

@@ -195,24 +195,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="DawnButton" type="Button" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column" groups=["main_menu_commands"]]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 56)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_type_variation = &"PKMenuChapterButton"
-alignment = 0
-
-[node name="SlipSurface" type="ColorRect" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column/DawnButton"]
-material = SubResource("SlipMat0")
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
 [node name="LoadGameButton" type="Button" parent="PageMargin/PageStack/HomePage/HomeTomeShell/TomeRow/FrontispiecePage/FolioMargin/Column" unique_id=916638279 groups=["main_menu_commands"]]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(268, 52)
@@ -306,6 +288,382 @@ texture = ExtResource("6_hinge")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="NewGameModePage" type="PanelContainer" parent="PageMargin/PageStack" groups=["main_menu_pages"]]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"TabletopSpread"
+
+[node name="Column" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HeaderBar" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column"]
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PKArchivePanel"
+
+[node name="HeaderRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/HeaderBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/HeaderBar/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKArchiveTitle"
+theme_override_font_sizes/font_size = 24
+text = "选择开局方式"
+
+[node name="ModeCardsSpread" type="BoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 18
+
+[node name="ModeDawnCard" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"PKArchivePanel"
+
+[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox/KickerRow"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = "推荐新玩家"
+
+[node name="ModeDawnStatus" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox/KickerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierCaption"
+horizontal_alignment = 2
+text = "未开始"
+
+[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PKArchiveTitle"
+theme_override_font_sizes/font_size = 22
+text = "新手教学"
+
+[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+autowrap_mode = 2
+text = "《氏族的黎明》河谷教学，支持分章练习。"
+
+[node name="Spacer" type="Control" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChooseDawnButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeDawnCard/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"PKSealPrimaryButton"
+text = "进入教学"
+
+[node name="ModeCustomCard" type="PanelContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"PKArchivePanel"
+
+[node name="Margin" type="MarginContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="KickerRow" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Kicker" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox/KickerRow"]
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = "自由沙盒"
+
+[node name="Title" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PKArchiveTitle"
+theme_override_font_sizes/font_size = 22
+text = "自定义世界"
+
+[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+layout_mode = 2
+
+[node name="Summary" type="Label" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+autowrap_mode = 2
+text = "自由配置地图、难度与邻国。"
+
+[node name="Spacer" type="Control" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ChooseCustomButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeCardsSpread/ModeCustomCard/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_type_variation = &"PKSealPrimaryButton"
+text = "开始配置"
+
+[node name="ModeActions" type="HBoxContainer" parent="PageMargin/PageStack/NewGameModePage/Column"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="ModeBackButton" type="Button" parent="PageMargin/PageStack/NewGameModePage/Column/ModeActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 42)
+layout_mode = 2
+text = "返回"
+
+[node name="DawnPage" type="PanelContainer" parent="PageMargin/PageStack" groups=["main_menu_pages"]]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"TabletopSpread"
+
+[node name="Workbench" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeaderBar" type="PanelContainer" parent="PageMargin/PageStack/DawnPage/Workbench"]
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PKArchivePanel"
+
+[node name="HeaderRow" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/HeaderBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/HeaderBar/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKArchiveTitle"
+theme_override_font_sizes/font_size = 24
+text = "氏族的黎明 · 新手教学"
+
+[node name="DawnDualSpread" type="BoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="DawnLeftScroll" type="ScrollContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Body" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="CampaignCard" type="PanelContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body"]
+layout_mode = 2
+theme_type_variation = &"PKArchivePanel"
+
+[node name="CampaignCol" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SectionTitle" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierSectionTitle"
+text = "教学战役"
+
+[node name="DawnCampaignStatus" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol/HeaderRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierKicker"
+text = ""
+
+[node name="DawnCampaignSelectButton" type="Button" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+toggle_mode = true
+theme_type_variation = &"PKPresetCardButton"
+text = "完整战役"
+
+[node name="DawnCampaignSaves" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CampaignFooterRow" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="DawnRestartButton" type="Button" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/CampaignCard/CampaignCol/CampaignFooterRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(112, 34)
+layout_mode = 2
+text = "重新开始"
+
+[node name="ChaptersCard" type="PanelContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body"]
+layout_mode = 2
+theme_type_variation = &"PKArchivePanel"
+
+[node name="ChaptersCol" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/ChaptersCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HeaderRow" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/ChaptersCard/ChaptersCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SectionTitle" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/ChaptersCard/ChaptersCol/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierSectionTitle"
+text = "分章练习"
+
+[node name="Hint" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/ChaptersCard/ChaptersCol/HeaderRow"]
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+text = "独立存档"
+
+[node name="DawnChaptersGrid" type="GridContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnLeftScroll/Body/ChaptersCard/ChaptersCol"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 2
+
+[node name="DawnRightColumn" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="DawnMapPreview" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn" instance=ExtResource("5_preview")]
+unique_name_in_owner = true
+theme_type_variation = &"PKArchivePanel"
+
+[node name="DawnDossierCard" type="PanelContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 0
+theme_type_variation = &"PKArchivePanel"
+
+[node name="DossierCol" type="VBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DossierHeader" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DawnDossierTitle" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol/DossierHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierSectionTitle"
+text = "氏族的黎明"
+
+[node name="DawnDossierBadge" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol/DossierHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierCaption"
+horizontal_alignment = 2
+text = ""
+
+[node name="Rule" type="HSeparator" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol"]
+layout_mode = 2
+
+[node name="DawnDossierBody" type="Label" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PKDossierBody"
+autowrap_mode = 2
+text = ""
+
+[node name="DawnDossierExtraRow" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="DawnCheckpointButton" type="Button" parent="PageMargin/PageStack/DawnPage/Workbench/DawnDualSpread/DawnRightColumn/DawnDossierCard/DossierCol/DawnDossierExtraRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+text = "从我的章首继续练习"
+
+[node name="DawnActions" type="HBoxContainer" parent="PageMargin/PageStack/DawnPage/Workbench"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="DawnBackButton" type="Button" parent="PageMargin/PageStack/DawnPage/Workbench/DawnActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 42)
+layout_mode = 2
+text = "返回"
+
+[node name="DawnPrimaryActionButton" type="Button" parent="PageMargin/PageStack/DawnPage/Workbench/DawnActions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 42)
+layout_mode = 2
+theme_type_variation = &"PKSealPrimaryButton"
+text = "开始教学战役"
+
 [node name="NewGamePage" type="PanelContainer" parent="PageMargin/PageStack" unique_id=319275442 groups=["main_menu_pages"]]
 unique_name_in_owner = true
 visible = false
@@ -335,7 +693,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"PKArchiveTitle"
 theme_override_font_sizes/font_size = 24
-text = "新游戏"
+text = "自定义世界"
 
 [node name="DualSpread" type="BoxContainer" parent="PageMargin/PageStack/NewGamePage/Workbench" unique_id=1716499463]
 unique_name_in_owner = true
@@ -829,6 +1187,75 @@ file_mode = 0
 access = 2
 filters = PackedStringArray("*.pkmap ; 作者地图")
 use_native_dialog = true
+
+[node name="DawnConfirmOverlay" type="ColorRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.05, 0.03, 0.45)
+
+[node name="Center" type="CenterContainer" parent="DawnConfirmOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="DawnConfirmOverlay/Center"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+theme_type_variation = &"PKArchivePanel"
+
+[node name="Margin" type="MarginContainer" parent="DawnConfirmOverlay/Center/Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="DawnConfirmOverlay/Center/Card/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DawnConfirmTitle" type="Label" parent="DawnConfirmOverlay/Center/Card/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierSectionTitle"
+text = "氏族的黎明"
+
+[node name="Rule" type="HSeparator" parent="DawnConfirmOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+
+[node name="DawnConfirmBody" type="Label" parent="DawnConfirmOverlay/Center/Card/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+autowrap_mode = 2
+text = ""
+
+[node name="Buttons" type="HBoxContainer" parent="DawnConfirmOverlay/Center/Card/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="DawnConfirmCancelButton" type="Button" parent="DawnConfirmOverlay/Center/Card/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 38)
+layout_mode = 2
+text = "取消"
+
+[node name="DawnConfirmOkButton" type="Button" parent="DawnConfirmOverlay/Center/Card/Margin/VBox/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 38)
+layout_mode = 2
+theme_type_variation = &"PKSealPrimaryButton"
+text = "确认"
 
 [node name="DifficultyField" type="VBoxContainer" parent="PageMargin/PageStack/NewGamePage/Workbench/DualSpread/NewLeftScroll/Body/PolityCard/PolityCol"]
 layout_mode = 2

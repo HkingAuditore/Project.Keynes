@@ -17,9 +17,9 @@ const SHADER_PATH: String = "res://shaders/district_border.gdshader"
 # 聚落地名在 HUD 上合成，画面上仍盖住这些纸签。
 const DISTRICT_BANNER_Z_INDEX: int = 9
 
-const MITER_INSET_RATIO: float = 0.57735027
+const Cells = preload("res://scripts/rendering/border_cells.gd")
 const RIBBON_WIDTH_RATIO: float = 0.55
-const OUTER_BLEED_RATIO: float = 0.14
+
 
 # 内部省界单侧屏幕半宽（双侧合计约 2.3px @ zoom=1，随缩放轻微增长并夹限），
 # 始终比外圈国界（CountryBorderLayer）更细、更克制。
@@ -258,6 +258,8 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 		return stats
 
 	var hs := maxf(1.0, hex_size)
+	if _shader_mat != null:
+		Cells.bind_field(_shader_mat, map, hs)
 	var topo_hash := int(district_data.get("topology_hash", 0))
 	if topo_hash > 0 and _has_geometry and topo_hash == _cached_topology_hash \
 			and is_equal_approx(hs, _cached_hex_size) \
@@ -294,25 +296,11 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 		if int(cap_c) >= 0:
 			capital_set[int(cap_c)] = true
 
-	var corners := PackedVector2Array()
-	corners.resize(6)
-	for i in range(6):
-		var ang: float = deg_to_rad(60.0 * float(i) - 30.0)
-		corners[i] = Vector2(cos(ang), sin(ang)) * hs
-
 	var tile_offsets := PackedFloat32Array([0.0])
 	if _wrap_period_x > 0.0001:
 		tile_offsets = PackedFloat32Array([-_wrap_period_x, 0.0, _wrap_period_x])
 
-	var ribbon_w := hs * RIBBON_WIDTH_RATIO
-	var ribbon_miter := ribbon_w * MITER_INSET_RATIO
-	var bleed := ribbon_w * OUTER_BLEED_RATIO
-	var bleed_miter := bleed * MITER_INSET_RATIO
-
-	var b_verts := PackedVector2Array()
-	var b_uvs := PackedVector2Array()
-	var b_colors := PackedColorArray()
-	var b_indices := PackedInt32Array()
+	var batch := Cells.new()
 	var edge_count := 0
 
 	var centroid_sum_by_did: Dictionary = {}
@@ -321,105 +309,60 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 	var centroid_cnt_by_did: Dictionary = {}
 	var bucket_by_did: Dictionary = {}
 
-	for tile_ox in tile_offsets:
-		var is_primary_tile := is_zero_approx(float(tile_ox))
-		var tile_shift := Vector2(float(tile_ox), 0.0)
-		for idx in range(n):
-			if d_valid[idx] == 0:
+	for idx in range(n):
+		if d_valid[idx] == 0:
+			continue
+		var cell = cells[idx]
+		if cell == null:
+			continue
+		var did := int(cell_dids[idx]) if idx < cell_dids.size() else -1
+		var owner := int(cell_owners[idx]) if idx < cell_owners.size() else -1
+		var bucket := int(d_buckets[idx]) if idx < d_buckets.size() else 0
+		var is_for := (idx < d_foreign.size() and d_foreign[idx] != 0)
+		var base_col := palette_color(bucket)
+		if is_for:
+			var luma := base_col.r * 0.299 + base_col.g * 0.587 + base_col.b * 0.114
+			base_col = Color(lerpf(luma, base_col.r, 0.15) * 0.35,
+				lerpf(luma, base_col.g, 0.15) * 0.35,
+				lerpf(luma, base_col.b, 0.15) * 0.35, 1.0)
+
+		var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, hs)
+		if not is_for and did > 0:
+			centroid_sum_by_did[did] = Vector2(centroid_sum_by_did.get(did, Vector2.ZERO)) + center
+			if _wrap_period_x > 0.0001:
+				var ang := (center.x / _wrap_period_x) * TAU
+				centroid_cos_by_did[did] = float(centroid_cos_by_did.get(did, 0.0)) + cos(ang)
+				centroid_sin_by_did[did] = float(centroid_sin_by_did.get(did, 0.0)) + sin(ang)
+			centroid_cnt_by_did[did] = int(centroid_cnt_by_did.get(did, 0)) + 1
+			bucket_by_did[did] = bucket
+
+		var base_n := idx * 6
+		var has_bevel := did > 0
+
+		var mask := 0
+		var seams := 0
+		for d in range(6):
+			var nb := int(neighbors[base_n + d])
+			var nb_valid := nb >= 0 and nb < n and d_valid[nb] != 0
+			var nb_did := int(cell_dids[nb]) if (nb_valid and nb < cell_dids.size()) else -1
+			var nb_owner := int(cell_owners[nb]) if (nb_valid and nb < cell_owners.size()) else -1
+			if nb_valid and nb_owner == owner and nb_did == did:
 				continue
-			var cell = cells[idx]
-			if cell == null:
+
+			var is_internal_border := nb_valid and nb_owner == owner and nb_did != did
+			if not has_bevel and not is_internal_border:
 				continue
-			var did := int(cell_dids[idx]) if idx < cell_dids.size() else -1
-			var owner := int(cell_owners[idx]) if idx < cell_owners.size() else -1
-			var bucket := int(d_buckets[idx]) if idx < d_buckets.size() else 0
-			var is_for := (idx < d_foreign.size() and d_foreign[idx] != 0)
-			var base_col := palette_color(bucket)
-			if is_for:
-				var luma := base_col.r * 0.299 + base_col.g * 0.587 + base_col.b * 0.114
-				base_col = Color(lerpf(luma, base_col.r, 0.15) * 0.35,
-					lerpf(luma, base_col.g, 0.15) * 0.35,
-					lerpf(luma, base_col.b, 0.15) * 0.35, 1.0)
 
-			var center: Vector2 = HexUtils.cube_to_world(cell.q, cell.r, hs) + tile_shift
-			if is_primary_tile and not is_for and did > 0:
-				centroid_sum_by_did[did] = Vector2(centroid_sum_by_did.get(did, Vector2.ZERO)) + center
-				if _wrap_period_x > 0.0001:
-					var ang := (center.x / _wrap_period_x) * TAU
-					centroid_cos_by_did[did] = float(centroid_cos_by_did.get(did, 0.0)) + cos(ang)
-					centroid_sin_by_did[did] = float(centroid_sin_by_did.get(did, 0.0)) + sin(ang)
-				centroid_cnt_by_did[did] = int(centroid_cnt_by_did.get(did, 0)) + 1
-				bucket_by_did[did] = bucket
+			mask |= 1 << d
+			if is_internal_border:
+				seams |= 1 << d
+				edge_count += 1
+		if mask:
+			var style := seams | (64 if is_for else 0) | (128 if has_bevel else 0)
+			for ox in tile_offsets:
+				batch.add(center + Vector2(ox, 0), hs, mask, base_col, style)
 
-			var base_n := idx * 6
-			var has_bevel := did > 0
-
-			for d in range(6):
-				var nb := int(neighbors[base_n + d])
-				var nb_valid := nb >= 0 and nb < n and d_valid[nb] != 0
-				var nb_did := int(cell_dids[nb]) if (nb_valid and nb < cell_dids.size()) else -1
-				var nb_owner := int(cell_owners[nb]) if (nb_valid and nb < cell_owners.size()) else -1
-				if nb_valid and nb_owner == owner and nb_did == did:
-					continue
-
-				var is_internal_border := nb_valid and nb_owner == owner and nb_did != did
-				if not has_bevel and not is_internal_border:
-					continue
-
-				var va := (6 - d) % 6
-				var p0: Vector2 = center + corners[va]
-				var p1: Vector2 = center + corners[(va + 1) % 6]
-				var edge_vec := p1 - p0
-				var edge_len := edge_vec.length()
-				if edge_len < 0.0001:
-					continue
-				var along := edge_vec / edge_len
-				var inward := (center - (p0 + p1) * 0.5).normalized()
-				var inset := inward * ribbon_w
-				var out_off := inward * bleed
-				var a0 := p0 - out_off - along * bleed_miter
-				var a1 := p1 - out_off + along * bleed_miter
-				var b0 := p0 + inset + along * ribbon_miter
-				var b1 := p1 + inset - along * ribbon_miter
-
-				var local_mode := (1 if is_internal_border else 0) if has_bevel else 2
-				var style_mode := local_mode + (3 if is_for else 0)
-				var vcol := Color(base_col.r, base_col.g, base_col.b, float(style_mode) / 7.0)
-				var phase_off := _edge_seed(idx, d) * 100.0
-
-				var base_v := b_verts.size()
-				b_verts.append(a0)
-				b_verts.append(a1)
-				b_verts.append(b1)
-				b_verts.append(b0)
-				b_uvs.append(Vector2(phase_off - bleed_miter, -bleed))
-				b_uvs.append(Vector2(phase_off + edge_len + bleed_miter, -bleed))
-				b_uvs.append(Vector2(phase_off + edge_len - ribbon_miter, ribbon_w))
-				b_uvs.append(Vector2(phase_off + ribbon_miter, ribbon_w))
-				for _k in range(4):
-					b_colors.append(vcol)
-				b_indices.append(base_v)
-				b_indices.append(base_v + 1)
-				b_indices.append(base_v + 2)
-				b_indices.append(base_v)
-				b_indices.append(base_v + 2)
-				b_indices.append(base_v + 3)
-
-				if is_internal_border:
-					edge_count += 1
-
-	if b_verts.size() > 0:
-		var b_mesh := ArrayMesh.new()
-		var b_arrays := []
-		b_arrays.resize(Mesh.ARRAY_MAX)
-		b_arrays[Mesh.ARRAY_VERTEX] = b_verts
-		b_arrays[Mesh.ARRAY_TEX_UV] = b_uvs
-		b_arrays[Mesh.ARRAY_COLOR] = b_colors
-		b_arrays[Mesh.ARRAY_INDEX] = b_indices
-		b_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b_arrays)
-		_border_mesh_inst.mesh = b_mesh
-	else:
-		_border_mesh_inst.mesh = null
+	_border_mesh_inst.mesh = batch.build()
 
 	# 3. 治所徽章（本国彩铅剪纸行政中心印章 / 外国治所暗灰淡化印章）
 	var resolved_names := DistrictNaming.resolve_world_map(district_data, settlement_names)
@@ -490,7 +433,7 @@ func rebuild(map: MapData, district_data: Dictionary, hex_size: float = 22.0) ->
 
 	_border_edge_count = edge_count
 	_capital_star_count = star_count
-	_has_geometry = b_verts.size() > 0 or not seal_list.is_empty()
+	_has_geometry = not batch.verts.is_empty() or not seal_list.is_empty()
 	_cached_topology_hash = topo_hash
 	_cached_hex_size = hs
 	_cached_wrap_x = _wrap_period_x
@@ -529,11 +472,3 @@ func _push_border_widths() -> void:
 	if absf(bevel_w - _last_pushed_bevel_w) >= 0.001:
 		_last_pushed_bevel_w = bevel_w
 		_shader_mat.set_shader_parameter("bevel_world_width", bevel_w)
-
-
-static func _edge_seed(idx: int, dir: int) -> float:
-	var h: int = (idx * 6 + dir) * 2654435761
-	h = (h ^ (h >> 15)) & 0xFFFFFF
-	return float(h) / 16777215.0
-
-

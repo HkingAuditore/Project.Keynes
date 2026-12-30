@@ -13,5 +13,3 @@ shader_parameter/frontier_pulse_radius = 44.0
 shader_parameter/overall_alpha = 1.0
 shader_parameter/inner_fade = 0.0
 shader_parameter/band_gain = 1.12
-shader_parameter/noise_amount = 0.10
-shader_parameter/noise_scale = 0.055

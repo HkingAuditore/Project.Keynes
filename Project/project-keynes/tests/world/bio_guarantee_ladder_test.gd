@@ -20,6 +20,7 @@ func _run() -> void:
 	_test_ladder_fixes_species_at_first_level()
 	_test_ladder_reports_unplaceable()
 	_test_disabled_when_every_species_lands()
+	_test_manual_relict_breaks_cap_when_all_land_full()
 	print("=== bio guarantee ladder: %d checks, %d failures ===" % [_checks, _failures])
 	quit(0 if _failures == 0 else 1)
 
@@ -79,6 +80,37 @@ func _test_disabled_when_every_species_lands() -> void:
 	_expect("no extra seed request when everyone landed", calls.size() == 1)
 	_expect("no species marked relaxed",
 		result.get("relaxed_levels", PackedInt32Array()) == PackedInt32Array([-1, -1, -1]))
+
+
+func _test_manual_relict_breaks_cap_when_all_land_full() -> void:
+	var knobs := _knobs()
+	knobs["species_occupancy_bits"] = PackedInt32Array([0, 1, 2])
+	knobs["is_water"] = PackedByteArray([0, 0, 1])
+	# species 1 center: temp=0.65, moist=0.625, elev=0.5
+	# cell 0 is farther; cell 1 is closest; cell 2 is water.
+	knobs["temperature"] = PackedFloat32Array([0.1, 0.64, 0.65])
+	knobs["moisture"] = PackedFloat32Array([0.1, 0.62, 0.62])
+	knobs["elevation"] = PackedFloat32Array([0.1, 0.50, 0.50])
+	# Both land cells are full with 3 existing species (bits 0, 2, 3 = 0b1101).
+	var full_mask := 0b1101
+	var seed_pass := func(_call_knobs: Dictionary) -> Dictionary:
+		return {
+			"ok": true,
+			"occupied_cell_counts": PackedInt32Array([2, 0, 2]),
+			"occupancy_bits": PackedInt32Array([full_mask, full_mask, 0]),
+		}
+	var first: Dictionary = seed_pass.call(knobs)
+	var result: Dictionary = Guarantee.run(knobs, first, seed_pass)
+	var final_occ: PackedInt32Array = result["seed_res"]["occupancy_bits"]
+	var final_counts: PackedInt32Array = result["seed_res"]["occupied_cell_counts"]
+	_expect("full land map places missing species instead of unplaceable",
+		(result.get("unplaceable", PackedStringArray()) as PackedStringArray).is_empty())
+	_expect("missing species count becomes 1", int(final_counts[1]) == 1)
+	_expect("missing species placed on closest land cell",
+		(int(final_occ[1]) & (1 << 1)) != 0 and (int(final_occ[0]) & (1 << 1)) == 0)
+	_expect("existing three species on closest cell are preserved",
+		(int(final_occ[1]) & full_mask) == full_mask)
+	_expect("water cell stays empty", int(final_occ[2]) == 0)
 
 
 func _knobs() -> Dictionary:

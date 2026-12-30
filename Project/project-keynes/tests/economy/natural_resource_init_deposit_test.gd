@@ -72,6 +72,7 @@ func _run() -> void:
 	_test_geology_fields(profiles)
 	_test_mineral_abundance(profiles)
 	_test_landmass_deposit_quota()
+	_test_world_floor_breaks_genesis_gate()
 	_test_script_fallback_landmass_quota(profiles)
 
 	print("=== init deposit summary: %d checks, %d failures ===" % [_checks, _failures])
@@ -506,6 +507,89 @@ func _test_landmass_deposit_quota() -> void:
 	_expect("resource quota ranks by suitability and falls back to cell order on a tie",
 		values[0] == 10.0 and values[96] == 0.0 and values[110] == 10.0)
 	_expect("resource quota leaves the eight-cell island unchanged", values[114] == 0.0)
+
+
+func _test_world_floor_breaks_genesis_gate() -> void:
+	# Wet cold map where evaporite_arid stays below threshold on every cell.
+	var n := 6
+	var water := PackedByteArray(); water.resize(n); water.fill(0)
+	var habitat := PackedByteArray(); habitat.resize(n); habitat.fill(1)
+	var temp := PackedFloat32Array([0.1, 0.2, 0.15, 0.2, 0.1, 0.1])
+	var moist := PackedFloat32Array([0.9, 0.85, 0.95, 0.65, 0.92, 0.98])
+	var elev := PackedFloat32Array(); elev.resize(n); elev.fill(0.5)
+	var lf := PackedByteArray(); lf.resize(n); lf.fill(LandformType.LF.MOUNTAIN)
+	var terrain := PackedByteArray(); terrain.resize(n); terrain.fill(0)
+	var veg := PackedByteArray(); veg.resize(n); veg.fill(0)
+	var scalars := PackedFloat32Array(); scalars.resize(32); scalars.fill(0.0)
+	scalars[3] = 1.0 # init_reserve_scale
+	scalars[6] = 100.0 # init_min_reserve
+	scalars[7] = 0.04 # init_target_coverage
+	scalars[23] = 0.72 # climate_temp_opt
+	scalars[24] = 0.45 # climate_temp_tol
+	scalars[25] = 0.18 # climate_moisture_opt
+	scalars[26] = 0.28 # climate_moisture_tol
+	scalars[29] = 1.0 # temp_hi
+	var native := DCWorldExt.new()
+	var result := native.run_resource_deposit_pass({
+		"cell_count": n,
+		"cell_area_resource_scale": 1.0,
+		"temperature": temp,
+		"moisture": moist,
+		"plant_available_water": moist,
+		"elevation": elev,
+		"landform": lf,
+		"terrain": terrain,
+		"vegetation": veg,
+		"is_water": water,
+		"habitat_mask": habitat,
+		"field_names": PackedStringArray(["test_salt"]),
+		"habitat_codes": PackedInt32Array([1]),
+		"genesis_channels": PackedInt32Array([5]), # kGenesisEvaporiteArid
+		"genesis_powers": PackedFloat32Array([1.5]),
+		"genesis_min_thresholds": PackedFloat32Array([0.12]),
+		"climate_fit_multiplicative": PackedByteArray([0]),
+		"scalars": scalars,
+		"lf_offsets": PackedInt32Array([0, 0]),
+		"veg_offsets": PackedInt32Array([0, 0]),
+		"noise": [null],
+		"province_noise": [null],
+		"belt_noise": [null],
+	})
+	var columns: Array = result.get("reserves", [])
+	_expect("world floor genesis test returns one resource",
+		bool(result.get("ok", false)) and columns.size() == 1)
+	if columns.size() == 1:
+		var values: PackedFloat32Array = columns[0]
+		_expect("world floor places salt despite evaporite gate rejecting all cells",
+			_count_full_deposits(values, 0, n, 100.0) == 1)
+	# Also verify excluded_terrain cannot wipe a resource to zero when valid habitat exists.
+	var excl_result := native.run_resource_deposit_pass({
+		"cell_count": n,
+		"cell_area_resource_scale": 1.0,
+		"temperature": temp,
+		"moisture": moist,
+		"terrain": terrain,
+		"vegetation": veg,
+		"is_water": water,
+		"habitat_mask": habitat,
+		"excluded_terrain_width": 1,
+		"excluded_terrain": PackedByteArray([1]),
+		"field_names": PackedStringArray(["test_excluded"]),
+		"habitat_codes": PackedInt32Array([1]),
+		"scalars": scalars,
+		"lf_offsets": PackedInt32Array([0, 0]),
+		"veg_offsets": PackedInt32Array([0, 0]),
+		"noise": [null],
+		"province_noise": [null],
+		"belt_noise": [null],
+	})
+	var excl_cols: Array = excl_result.get("reserves", [])
+	_expect("world floor excluded test returns one resource",
+		bool(excl_result.get("ok", false)) and excl_cols.size() == 1)
+	if excl_cols.size() == 1:
+		var excl_vals: PackedFloat32Array = excl_cols[0]
+		_expect("world floor places deposit even when every cell hits excluded_terrain",
+			_count_full_deposits(excl_vals, 0, n, 100.0) == 1 and excl_vals[0] == 100.0)
 
 
 func _test_script_fallback_landmass_quota(profiles: Array) -> void:

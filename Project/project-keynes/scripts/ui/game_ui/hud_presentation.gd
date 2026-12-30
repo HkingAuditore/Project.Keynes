@@ -404,16 +404,6 @@ func _announce_annual_report_workspace() -> void:
 
 
 func show_annual_report(model: Dictionary, ceremonial: bool) -> void:
-	# Attach an optional reader to the final local display only. The chronicle
-	# draft, AI polish, copied report and acknowledgement remain independent.
-	if _player_controller is PlayerController and model.get("available", false) and not _player_controller.clan_guide.dawn:
-		var frame: Dictionary = _player_controller.panel_access.council.frame
-		if not frame.is_empty() and frame.get("country", 0) == _player_controller.get_player_country_handle():
-			var year := int(model.get("year", 0)) - 1
-			var review := preload("res://scripts/ui/council/council_text.gd").year_review(_player_controller, frame, year)
-			if not review.is_empty():
-				model = model.duplicate()
-				model["council_review"] = review
 	_overlay_component.show_annual_report(self, model, ceremonial)
 
 

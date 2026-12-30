@@ -70,6 +70,10 @@ func attach(manager: GameUIManager, player: PlayerController, start_cell: int) -
 	ui._colonization_panel.visibility_changed.connect(_place)
 	ui._country_panel.visibility_changed.connect(_place)
 	ui._family_founding_dialog.visibility_changed.connect(_place)
+	if guide.dawn and coach != null:
+		ui._loading_overlay.visibility_changed.connect(coach.render)
+		ui._pause_menu.visibility_changed.connect(coach.render)
+		ui._family_founding_dialog.visibility_changed.connect(coach.render)
 	_update()
 
 
@@ -135,6 +139,13 @@ func _place() -> void:
 
 func _expand() -> void:
 	guide.collapsed = false
+	if guide.dawn:
+		if guide.mode != "active":
+			guide.mode = "active"
+		browsing = false
+		reading = ""
+		_update()
+		return
 	if guide.mode == "manual":
 		index_chapter = -1
 		browsing = true
@@ -168,21 +179,28 @@ func _update() -> void:
 	elif next.is_empty() and not guide.events().is_empty():
 		next = guide.events()[0]
 	if lesson != next:
-		if coach != null:
-			coach.more = false
-			switched = false
+		switched = false
 		status = ""
 		hint = false
 	viewport_page.scroll_vertical = 0
 	lesson = next
+	# 河谷黎明（dawn）采用纯悬浮气泡引导，彻底隐藏固定羊皮纸大卡。
+	if guide.dawn:
+		card.visible = false
+		var graduated: bool = guide.completed.has("recap") and guide.mode != "active"
+		var active_bubble: bool = guide.mode == "active" and not guide.collapsed and not next.is_empty()
+		bookmark.visible = not active_bubble and not graduated
+		bookmark.text = "恢复引导"
+		if coach != null:
+			coach.render()
+		_place.call_deferred()
+		return
 	# 教程结业后也使用手册模式，只有教程保留查阅入口。
 	var off: bool = guide.mode == "off" or (guide.mode == "manual" and not guide.dawn)
 	var finished_idle: bool = guide.mode == "finished" and guide.collapsed and guide.events().is_empty()
 	card.visible = not off and not guide.collapsed
 	bookmark.visible = not off and guide.collapsed and not finished_idle
 	bookmark.text = "氏族纪事" if guide.events().is_empty() else "氏族纪事 · 新见闻"
-	if guide.dawn and guide.mode == "active" and not next.is_empty():
-		bookmark.text = "教学 · " + String(next.title)
 	for child in page.get_children():
 		page.remove_child(child)
 		child.queue_free()

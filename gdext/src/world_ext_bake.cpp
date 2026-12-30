@@ -6,6 +6,7 @@
 #include "parallel_dispatcher.h"       // Phase C.3a — 并行分发 helper（统一 5 个手写 _thread）
 #include "bake_parallel.h"
 #include "bake_warp_row.h"
+#include "bake_border_connectivity.h"
 #include "bake_dem_landform.h"
 #include "bake_erosion_spl.h"      // SPL 汇流侵蚀核（纯函数 header-only，契约见 terrain-erosion-spl-contracts.md §2）
 #include "bake_terrain_relief.h"

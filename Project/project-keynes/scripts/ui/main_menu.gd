@@ -2,12 +2,13 @@ extends "res://scripts/ui/main_menu_world_setup.gd"
 
 const MenuLayout = preload("res://scripts/ui/main_menu_layout.gd")
 const DiagnosticsPanel = preload("res://scripts/ui/main_menu_diagnostics_panel.gd")
+const DawnPanel = preload("res://scripts/ui/main_menu_dawn_panel.gd")
+const Dawn = preload("res://scripts/game/dawn_chapters.gd")
 const TouchUI := preload("res://scripts/ui/touch_ui.gd")
 const TouchInspectable := preload("res://scripts/ui/components/touch_inspectable.gd")
 const SavePreviewCodecScript = preload("res://scripts/game/save_preview_codec.gd")
 const MainMenuSaveShare = preload("res://scripts/ui/main_menu_save_share.gd")
 const ButtonContentScene := preload("res://scenes/ui/main_menu_button_content.tscn")
-const MenuButtonScene := preload("res://scenes/ui/main_menu_button.tscn")
 const SaveSlotRowScene := preload("res://scenes/ui/save_slot_row.tscn")
 
 # Web 自动测试入口。用 preload 而不是 class_name：新文件还没进 global_script_class_cache，
@@ -40,6 +41,7 @@ var _settings_subpage := "main"
 ## Web 预热进度条。**桌面上永远是 null**（不创建任何节点）。
 var _shader_progress: Control = null
 var _diagnostics_panel = null
+var _dawn_panel = null
 
 
 ## 主菜单背景音乐。GameAudio 是 autoload，bank 可能还没加载完，
@@ -78,6 +80,8 @@ func _ready() -> void:
 	_configure_new_game_form()
 	_bind_settings_controls()
 	_connect_static_actions()
+	_dawn_panel = DawnPanel.new()
+	_dawn_panel.attach(self)
 	_diagnostics_panel = DiagnosticsPanel.new()
 	_diagnostics_panel.attach(self)
 	resized.connect(_apply_responsive_layout)
@@ -109,6 +113,10 @@ func _apply_web_entry_page() -> void:
 	match page:
 		"new":
 			_show_new_game()
+		"new_mode":
+			_show_new_game_mode()
+		"dawn":
+			_show_dawn()
 		"load":
 			_show_load_game()
 		"settings":
@@ -155,10 +163,15 @@ func _start_web_autotest() -> bool:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _dawn_panel != null and _dawn_panel.dismiss_confirm():
+			return
 		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
 			return
 		if _current_page_key == "settings" and _settings_subpage == "ai":
 			_show_settings()
+			return
+		if _current_page_key == "new" or _current_page_key == "dawn":
+			_show_new_game_mode()
 			return
 		if _current_page_key != "home":
 			_show_home()
@@ -166,11 +179,18 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
+		if _dawn_panel != null and _dawn_panel.dismiss_confirm():
+			get_viewport().set_input_as_handled()
+			return
 		if _diagnostics_panel != null and _diagnostics_panel.dismiss_modal():
 			get_viewport().set_input_as_handled()
 			return
 		if _current_page_key == "settings" and _settings_subpage == "ai":
 			_show_settings()
+			get_viewport().set_input_as_handled()
+			return
+		if _current_page_key == "new" or _current_page_key == "dawn":
+			_show_new_game_mode()
 			get_viewport().set_input_as_handled()
 			return
 		if _current_page_key != "home":
@@ -189,15 +209,18 @@ func _bind_settings_controls() -> void:
 
 
 func _connect_static_actions() -> void:
-	for button in [%NewGameButton, %DawnButton, %LoadGameButton, %SettingsButton, %BrowsePkmapButton]:
+	for button in [%NewGameButton, %ChooseDawnButton, %ChooseCustomButton, %LoadGameButton, %SettingsButton, %BrowsePkmapButton]:
 		button.set_meta(&"ui_sound", &"open")
-	for button in [%NewBackButton, %LoadBackButton, %SettingsBackButton, %QuitButton]:
+	for button in [%ModeBackButton, %DawnBackButton, %DawnConfirmCancelButton, %NewBackButton, %LoadBackButton, %SettingsBackButton, %QuitButton]:
 		button.set_meta(&"ui_sound", &"close")
-	for button in [%StartButton, %ApplySettingsButton]:
+	for button in [%StartButton, %DawnPrimaryActionButton, %DawnCheckpointButton, %DawnConfirmOkButton, %ApplySettingsButton]:
 		button.set_meta(&"ui_sound", &"confirm")
 	%AdvancedButton.set_meta(&"ui_sound", &"fold")
-	%NewGameButton.pressed.connect(_show_new_game)
-	%DawnButton.pressed.connect(_show_dawn)
+	%NewGameButton.pressed.connect(_show_new_game_mode)
+	%ChooseDawnButton.pressed.connect(_show_dawn)
+	%ChooseCustomButton.pressed.connect(_show_new_game)
+	%ModeBackButton.pressed.connect(_show_home)
+	%DawnBackButton.pressed.connect(_show_new_game_mode)
 	%LoadGameButton.pressed.connect(_show_load_game)
 	%SettingsButton.pressed.connect(_show_settings)
 	%QuitButton.pressed.connect(func() -> void:
@@ -205,7 +228,7 @@ func _connect_static_actions() -> void:
 		if flow != null:
 			flow.quit_game()
 	)
-	%NewBackButton.pressed.connect(_show_home)
+	%NewBackButton.pressed.connect(_show_new_game_mode)
 	%LoadBackButton.pressed.connect(_show_home)
 	%SettingsBackButton.pressed.connect(_on_settings_back_pressed)
 	%StartButton.pressed.connect(_start_new_game)
@@ -233,7 +256,6 @@ func _connect_static_actions() -> void:
 
 	for entry in [
 		[%NewGameButton, "新游戏", "plus", 20],
-		[%DawnButton, "新手教学", "history", 18],
 		[%LoadGameButton, "加载游戏", "history", 18],
 		[%SettingsButton, "设置", "settings", 16],
 		[%QuitButton, "退出", "close", 16],
@@ -241,6 +263,15 @@ func _connect_static_actions() -> void:
 		_decorate_chapter_button(entry[0], entry[1], entry[2], entry[3])
 
 	for entry in [
+		[%ModeBackButton, "返回", "back", 15],
+		[%ChooseDawnButton, "进入教学", "play", 16],
+		[%ChooseCustomButton, "开始配置", "world", 16],
+		[%DawnBackButton, "返回", "back", 15],
+		[%DawnPrimaryActionButton, "开始战役", "play", 16],
+		[%DawnRestartButton, "重新开始", "plus", 14],
+		[%DawnCheckpointButton, "从我的章首继续", "history", 14],
+		[%DawnConfirmCancelButton, "取消", "close", 14],
+		[%DawnConfirmOkButton, "确认", "confirm", 14],
 		[%NewBackButton, "返回", "back", 15],
 		[%StartButton, "开始游戏", "play", 16],
 		[%LoadBackButton, "返回", "back", 15],
@@ -306,6 +337,12 @@ func _focus_default_for_page(page_key: String) -> void:
 		"home":
 			if %NewGameButton != null and %NewGameButton.is_visible_in_tree():
 				%NewGameButton.grab_focus()
+		"new_mode":
+			if %ChooseDawnButton != null and %ChooseDawnButton.is_visible_in_tree():
+				%ChooseDawnButton.grab_focus()
+		"dawn":
+			if %DawnPrimaryActionButton != null and %DawnPrimaryActionButton.is_visible_in_tree():
+				%DawnPrimaryActionButton.grab_focus()
 		"new":
 			if %StartButton != null and %StartButton.is_visible_in_tree():
 				%StartButton.grab_focus()
@@ -324,6 +361,18 @@ func _show_home(animate: bool = true) -> void:
 	_show_page(%HomePage, "home", animate)
 
 
+func _show_new_game_mode() -> void:
+	if _dawn_panel != null:
+		_dawn_panel.refresh_mode_status()
+	_show_page(%NewGameModePage, "new_mode", true)
+
+
+func _show_dawn() -> void:
+	if _dawn_panel != null:
+		_dawn_panel.open(true)
+	_show_page(%DawnPage, "dawn", true)
+
+
 func _show_new_game() -> void:
 	_refresh_user_pkmap_list()
 	_sync_map_preview(true)
@@ -331,7 +380,6 @@ func _show_new_game() -> void:
 
 
 func _show_load_game() -> void:
-	%LoadGamePage.get_node("Column/HeaderBar/HeaderRow/Title").text = "加载游戏"
 	_show_page(%LoadGamePage, "load", true)
 	for child in _load_slots.get_children():
 		child.queue_free()
@@ -446,15 +494,6 @@ func _on_settings_apply_pressed() -> void:
 	_apply_settings()
 
 
-func _make_button(text_value: String, icon: String, callback: Callable) -> Button:
-	var button := MenuButtonScene.instantiate() as Button
-	_configure_button(button, text_value, icon, callback, 15)
-	# 居中的 HBox 按子项最小宽度排版。省略模式会把章节标题缩到一个像素。
-	var title: Label = button.get_node("Content/Row/Label")
-	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	return button
-
-
 func _decorate_chapter_button(button: Button, title_value: String, icon: String, font_size: int) -> void:
 	button.text = ""
 	button.tooltip_text = title_value
@@ -542,9 +581,9 @@ func _decorate_text_button(button: Button, text_value: String, icon: String, fon
 	IconButton.apply_to_label(icon_label, StringName(icon), font_size)
 	var text_label := content.get_node("Row/Label") as Label
 	text_label.text = text_value
-	text_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	text_label.add_theme_font_size_override("font_size", font_size)
-	if button.theme_type_variation == &"PKSealPrimaryButton":
+	if button.theme_type_variation == &"PKSealPrimaryButton" or button.theme_type_variation == &"PKPrimaryButton":
 		icon_label.add_theme_color_override("font_color", UITokens.PAPERCUT_SEAL_GOLD)
 		text_label.add_theme_color_override("font_color", UITokens.PAPERCUT_SEAL_GOLD)
 	UIAnimation.bind_tactile_button(button, content, 3.0)
@@ -617,85 +656,3 @@ func _ui_layout_mode_active() -> bool:
 	if scaling == null or not scaling.has_method("is_touch_profile"):
 		return false
 	return bool(scaling.call("is_touch_profile"))
-
-
-const Dawn = preload("res://scripts/game/dawn_chapters.gd")
-
-
-func _show_dawn() -> void:
-	_show_page(%LoadGamePage, "dawn")
-	%LoadGamePage.get_node("Column/HeaderBar/HeaderRow/Title").text = "氏族的黎明   ·   新手教学"
-	for child in _load_slots.get_children():
-		_load_slots.remove_child(child)
-		child.queue_free()
-	var saves := get_node("/root/GameSave")
-	var campaign: Array = saves.dawn_slots("campaign")
-	var start := _make_button("开始教学战役   ·   带族人在河谷安家   ·   约 30–45 分钟", "play", _launch_dawn.bind("campaign", "", ""))
-	_load_slots.add_child(start)
-	start.grab_focus()
-	for profile in ["campaign", "practice"]:
-		var slots: Array = campaign if profile == "campaign" else saves.dawn_slots(profile)
-		for slot in slots:
-			if not slot.loadable:
-				continue
-			var title := "继续教学" if profile == "campaign" else "继续练习"
-			var kind := "自动存档" if slot.slot_id == "autosave" else "手动存档 " + String(slot.slot_id).right(1)
-			_load_slots.add_child(_make_button("%s  ·  %s  ·  第 %d 天" % [title, kind, slot.day], "history",
-				_launch_dawn.bind(profile, slot.slot_id, "")))
-			if profile == "campaign" and slot.slot_id == "autosave":
-				start.hide()
-				_load_slots.get_child(-1).grab_focus()
-	var latest := ""
-	var newest := ""
-	for key in Dawn.CHECKPOINTS:
-		var checkpoint: Dictionary = saves.dawn_slots(key).back()
-		if checkpoint.loadable and checkpoint.saved_at >= newest:
-			latest = key
-			newest = checkpoint.saved_at
-	if not latest.is_empty():
-		start.hide()
-		var chapter: int = Dawn.CHECKPOINTS.find(latest)
-		_load_slots.add_child(_make_button("继续教学 · 章首 · " + Dawn.TITLES[chapter], "history",
-			_launch_dawn.bind("campaign", "autosave", "checkpoint/" + latest)))
-	if not start.visible:
-		_load_slots.add_child(_make_button("重新开始教学", "plus", _confirm_dawn.bind("campaign", "", "")))
-	_load_slots.add_child(_make_button("选择章节   ·   独立练习", "history", _show_dawn_chapters))
-
-
-func _show_dawn_chapters() -> void:
-	for child in _load_slots.get_children():
-		child.queue_free()
-	var saves := get_node("/root/GameSave")
-	for i in Dawn.TITLES.size():
-		var key: String = Dawn.CHECKPOINTS[i]
-		var available: bool = saves.dawn_slots(key).back().loadable
-		var title: String = ("序章" if i == 0 else "第 %d 章" % i) + "    " + Dawn.TITLES[i]
-		_load_slots.add_child(_make_button(title, "play", _confirm_dawn.bind("practice", "" if i == 0 else "autosave", "" if i == 0 else key)))
-		if available:
-			_load_slots.add_child(_make_button("从我的章首继续练习 · " + Dawn.TITLES[i], "history",
-				_confirm_dawn.bind("practice", "autosave", "checkpoint/" + key)))
-	_load_slots.add_child(_make_button("返回教学", "back", _show_dawn))
-
-
-func _confirm_dawn(profile: String, slot: String, source: String) -> void:
-	var popup := ConfirmationDialog.new()
-	popup.title = "氏族的黎明"
-	popup.dialog_text = "练习使用独立存档，将替换上一次练习进度。连续战役会保留。" if profile == "practice" else "重新开始后将逐章替换教学检查点及自动存档。"
-	popup.confirmed.connect(_launch_dawn.bind(profile, slot, source))
-	popup.visibility_changed.connect(func():
-		if not popup.visible:
-			popup.queue_free())
-	add_child(popup)
-	popup.popup_centered()
-
-
-func _launch_dawn(profile: String, slot: String, source: String) -> void:
-	var saves := get_node("/root/GameSave")
-	if not saves.use_dawn_profile(profile, source):
-		_status_label.text = "正在存档，请稍后再试。"
-		return
-	var flow := get_node("/root/GameFlow")
-	var result: Dictionary = flow.begin_new_game(Dawn.config()) if slot.is_empty() else flow.begin_load_game(slot)
-	if not result.ok:
-		saves.use_dawn_profile("")
-		_status_label.text = result.message

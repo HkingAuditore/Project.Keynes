@@ -216,6 +216,118 @@ bool EconomyInvariantProbe::run(std::string &error) {
             return false;
         }
     }
+    // Regression: multi-cell market pool consistency for investment preflight,
+    // plus apply_build_command refusing negative owner funds and never debiting
+    // the owner cohort itself when covering a funding gap.
+    {
+        auto economy = std::make_unique<NativeEconomyRuntime>();
+        economy->_cell_count = 2;
+        economy->_merchant_profession_id = 0;
+        economy->_merchant_credit_runtime_mode = 2;
+        economy->_merchant_credit_exposure_q16 = NativeEconomyRuntime::Q16_ONE;
+        economy->_merchant_procurement_cash_reserve_q16 = 0;
+        for (int32_t profession = 0; profession < 2; ++profession) {
+            NativeEconomyRuntime::Signature signature;
+            signature.profession_id = profession;
+            economy->_signatures.push_back(signature);
+        }
+        NativeEconomyRuntime::BuildingType type;
+        type.owner_slots_per_building = 1;
+        type.owner_profession_id = 0;
+        economy->_building_types.push_back(type);
+        economy->_building_type_ids.push_back("test_shop");
+        auto &population = economy->population_store();
+        population.clear(2);
+        const int32_t m0 = population.allocate_slot(0, 0);
+        const int32_t m1 = population.allocate_slot(1, 0);
+        const int32_t s0 = population.allocate_slot(0, 1);
+        population.population.write_scalar(m0, 10);
+        population.population.write_scalar(m1, 10);
+        population.population.write_scalar(s0, 10);
+        population.funds.write_scalar(m0, 100);
+        population.funds.write_scalar(m1, 100);
+        population.funds.write_scalar(s0, 0);
+        economy->market_store().cell_to_market.resize(2);
+        economy->market_store().cell_to_market.write_scalar(0, 0);
+        economy->market_store().cell_to_market.write_scalar(1, 0);
+        if (!economy->rebuild_merchant_ranges(error)) return false;
+        economy->_market_merchant_offsets = {0, 2};
+        economy->_market_merchant_slots = {m0, m1};
+        // Credit=150 exceeds single-cell merchant m0 (100), but succeeds under
+        // the shared market pool (m0 + m1 = 200).
+        NativeEconomyRuntime::InvestmentCandidatePlan p;
+        p.type_id = 0;
+        p.sponsor = s0;
+        p.owner_signature_id = 1;
+        p.allocated_count = 1;
+        p.merchant_credit = 150;
+        NativeEconomyRuntime::ConstructionMaterialPlan mat;
+        mat.feasible = true;
+        mat.total_cost = 150;
+        const NativeEconomyRuntime::InvestmentCandidatePlan *plans[] = {&p};
+        if (!economy->investment_portfolio_funds_feasible(0, plans, &mat, 1)) {
+            error = "investment_portfolio_ignored_market_merchant_pool";
+            return false;
+        }
+        // Excluding m0 from debit_local_merchants must only debit m1.
+        const int64_t debited = economy->debit_local_merchants(
+            0, 60, NativeEconomyRuntime::CASHFLOW_MERCHANT_BUSINESS, nullptr, m0);
+        if (debited != 60 || population.funds[m0] != 100 || population.funds[m1] != 40) {
+            error = "debit_local_merchants_failed_to_exclude_owner_slot";
+            return false;
+        }
+        // apply_build_command must reject negative owner funds cleanly rather
+        // than under-computing funding_gap and hitting funds drift.
+        NativeEconomyRuntime::Command build_cmd;
+        build_cmd.opcode = NativeEconomyRuntime::COMMAND_BUILD;
+        build_cmd.i32_0 = 0;
+        build_cmd.i32_1 = 0;
+        build_cmd.i64_0 = 1;
+        population.funds.write_scalar(m0, -5);
+        economy->_good_ids = {"wood"};
+        economy->_building_types[0].construction_begin = 0;
+        economy->_building_types[0].construction_count = 1;
+        economy->_building_construction_goods = {{0, 1000}};
+        economy->_building_construction_candidate_offsets = {0, 1};
+        economy->_building_construction_candidates = {{0, NativeEconomyRuntime::Q16_ONE}};
+        economy->market_store().good_count = 1;
+        economy->market_store().market_count = 1;
+        economy->market_store().stock.resize(1);
+        economy->market_store().price.resize(1);
+        economy->market_store().stock.write_scalar(0, 10000);
+        economy->market_store().price.write_scalar(0, 50);
+        economy->_epoch_active = true;
+        economy->_epoch_country_count = 1;
+        economy->_epoch_cell_country = {0, 0};
+        economy->_epoch_country_building_available = {1};
+        economy->_epoch_country_good_available = {1};
+        economy->_good_default_price = {50};
+        economy->_good_storage_modes = {0};
+        economy->_good_monetary_issue_values = {0};
+        std::string build_error;
+        if (!economy->apply_build_command(build_cmd, m0, build_error) ||
+            economy->_last_building_rejection_reason != "building_owner_funds_insufficient" ||
+            population.funds[m0] != -5) {
+            error = "apply_build_command_negative_funds_not_rejected:" +
+                economy->_last_building_rejection_reason + ":funds=" +
+                std::to_string(population.funds[m0]);
+            return false;
+        }
+        // When m0 is a merchant with 10 funds and total_cost=50 (gap=40),
+        // m1 alone only has 30, so apply_build_command must reject cleanly
+        // without debiting m0 or hitting funds drift.
+        population.funds.write_scalar(m0, 10);
+        population.funds.write_scalar(m1, 30);
+        if (!economy->apply_build_command(build_cmd, m0, build_error) ||
+            economy->_last_building_rejection_reason != "building_owner_funds_insufficient" ||
+            population.funds[m0] != 10 || population.funds[m1] != 30) {
+            error = "apply_build_command_borrowed_from_owner_or_drifted:" +
+                economy->_last_building_rejection_reason + ":m0=" +
+                std::to_string(population.funds[m0]) + ":m1=" +
+                std::to_string(population.funds[m1]);
+            return false;
+        }
+    }
     for (bool family_sponsored : {true, false}) {
         auto economy = std::make_unique<NativeEconomyRuntime>();
         economy->_cell_count = 1;

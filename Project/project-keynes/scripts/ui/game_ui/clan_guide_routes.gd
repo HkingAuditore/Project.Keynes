@@ -40,11 +40,11 @@ static func locate(ui: GameUIManager, guide, id: String) -> String:
 				ui._colonization_panel._on_tab_selected("quotes")
 			return ""
 		return "请先关闭开拓窗口，保留当前计划。"
-	if id in ["district", "ideology"]:
+	if id == "ideology":
 		var reason: String = player.panel_access.lock_reason("politics")
 		if reason.is_empty():
 			ui.open_country_section("politics")
-			ui._country_panel._politics_workspace.select_tab("districts" if id == "district" else "ideology")
+			ui._country_panel._politics_workspace.select_tab("ideology")
 		return reason
 	if id in SECTIONS:
 		var reason: String = player.panel_access.lock_reason(id)
@@ -98,9 +98,10 @@ static func locate(ui: GameUIManager, guide, id: String) -> String:
 		panel.select_economy_segment(SEGMENTS[id])
 	elif id == "families":
 		panel.select_tab("families")
-	elif id in ["build", "lodge"]:
+	elif id in ["build", "knowledge", "lodge"]:
 		panel.select_economy_segment("buildings")
-		panel.open_construction_for_building("military" if id == "lodge" else "", "战士营地" if id == "lodge" else "")
+		var sector := "military" if id == "lodge" else ("knowledge" if id == "knowledge" else "")
+		panel.open_construction_for_building(sector, "")
 	elif id in ["resources", "settlement"]:
 		panel.select_tab("geography")
 	else:
@@ -152,15 +153,12 @@ static func target(ui: GameUIManager, guide, id: String) -> Control:
 		"founding": return ui.get_node("UIRoot/HUDLayer/DecisionMarkerLayer")._family_marker
 		"clock": return ui._top_bar._pause_button
 		"speed": return ui._top_bar._speed_button
-		"district", "politics":
+		"politics":
 			if not country.is_panel_open() or country.current_section() != "politics": return null
 			var districts = country._politics_workspace._districts
 			if not guide.dawn: return country._politics_workspace
 			if not districts.is_visible_in_tree(): return null
-			if id == "politics": return district_card(districts, guide.new_cell)
-			if guide.home not in districts._selected_district_cells(): return district_card(districts, guide.home)
-			if not districts._rename_row.visible: return districts._btn_rename
-			return districts._rename_input if districts._rename_input.has_focus() else districts._btn_rename_save
+			return district_card(districts, guide.new_cell)
 		"ideology":
 			if not country.is_panel_open() or country.current_section() != "politics":
 				return null
@@ -189,8 +187,10 @@ static func target(ui: GameUIManager, guide, id: String) -> Control:
 			if guide.dawn and id == "technology" and country._technology_workspace._detail_host.is_visible_in_tree():
 				var detail = country._technology_workspace._detail
 				return detail._action if is_instance_valid(detail) and is_instance_valid(detail._action) and detail._action.is_visible_in_tree() else country._technology_workspace._detail_host
-			if guide.dawn and id == "military" and country._military_workspace._corps_page.is_visible_in_tree():
+			if guide.dawn and id == "military":
 				var corps = country._military_workspace._corps_page
+				if not corps.is_visible_in_tree():
+					return null
 				if guide.current().get("id") == "station":
 					return null
 				if guide.current().get("id") == "military":
@@ -231,13 +231,18 @@ static func target(ui: GameUIManager, guide, id: String) -> Control:
 	var panel := ui._right_panel
 	if not panel.visible or country.visible or panel._cell_index != cell_for(guide, id):
 		return null
-	if id in ["build", "lodge"] and panel.building_workspace_open():
+	if id in ["build", "knowledge", "lodge"] and panel.building_workspace_open():
 		var workspace := panel._construction_workspace
+		if id == "knowledge":
+			for option in workspace._rows_by_id.values():
+				if option is BuildingOptionRow and option.building_id == "early_knowledge_institution" and option._build.is_visible_in_tree():
+					return option._build
+			return null
 		if id == "lodge":
 			for option in workspace._rows_by_id.values():
 				if option is BuildingOptionRow and option._row_data.get("name") == "战士营地" and option._build.is_visible_in_tree():
 					return option._build
-			return workspace._search
+			return null
 		if guide.dawn:
 			for candidate in ["gathering_ground", "subsistence_farm", "deadwood_gathering_camp"]:
 				for option in workspace._rows_by_id.values():

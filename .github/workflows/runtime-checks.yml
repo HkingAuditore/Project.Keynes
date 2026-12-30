@@ -43,10 +43,12 @@ jobs:
             /gdext/tests/
             /Project/project-keynes/**/*.gd
             /Project/project-keynes/data/native_binding_manifest.json
+            /Project/project-keynes/data/military/military_catalog.json
             /Project/project-keynes/data/technology/technology_network.json
             /Project/project-keynes/data/economy/buildings/*.tres
             /Project/project-keynes/data/goods/*.tres
             /Project/project-keynes/data/resources/*.tres
+            /Project/project-keynes/data/world/dawn/
             /Project/project-keynes/tools/technology_tree/building_distinction_review.json
             /Project/project-keynes/tools/technology_tree/audit_tech_dag_integrity.py
             /skills/
@@ -64,7 +66,7 @@ jobs:
           for guard in check_size_ratchet.py check_cpp_deps.py check_cross_domain_inventory.py \
               check_runtime_advancers.py check_runtime_switches.py check_committed_views.py \
               check_save_contracts.py check_module_contracts.py check_resolve_apply.py \
-              check_module_api.py check_skill_mirrors.py check_module_map.py check_docs_hygiene.py test_docs_hygiene.py world_ext_bindings.py check_world_ext_bindings.py check_script_native_access.py check_no_git_lfs.py test_no_git_lfs.py test_architecture_guards.py \
+              check_module_api.py check_skill_mirrors.py check_module_map.py check_docs_hygiene.py test_docs_hygiene.py world_ext_bindings.py check_world_ext_bindings.py check_script_native_access.py check_no_git_lfs.py test_no_git_lfs.py check_dawn_chapters.py test_dawn_chapters_guard.py test_architecture_guards.py \
               test_regression_evidence.py test_runtime_load_consistency.py; do
             echo "::group::$guard"
             python "$guard" || { status=1; echo "::error::$guard failed"; }

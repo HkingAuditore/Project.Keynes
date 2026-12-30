@@ -507,6 +507,14 @@ bool NativeEconomyRuntime::military_purchase_receipt(int64_t sequence, int64_t &
     return false;
 }
 
+int32_t NativeEconomyRuntime::military_market_for_cell(int32_t cell) const {
+    const MarketStore &market = market_store();
+    if (cell < 0 || static_cast<size_t>(cell) >= market.cell_to_market.size())
+        return -1;
+    const int32_t index = market.cell_to_market[static_cast<size_t>(cell)];
+    return (index >= 0 && index < market.market_count.get()) ? index : -1;
+}
+
 bool NativeEconomyRuntime::military_command_window_open() const {
     return _bootstrapped && !_epoch_active && !_save.active && !_restore.active &&
         !_fatal;

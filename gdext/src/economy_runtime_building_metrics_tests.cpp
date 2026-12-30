@@ -752,4 +752,88 @@ bool EconomyTargetSelectorTests::run_building_investment_review(std::string &err
     return true;
 }
 
+// Regression: commit_ready_construction(..., true) must prune zero-count
+// building rows even when ModifierRuntime has no live identity for them;
+// otherwise the tombstone remains in _building_cell_offsets and aborts the
+// next BUILDING_PLAN with building_economic_plan_group_invalid.
+bool EconomyTargetSelectorTests::run_prune_zero_group(
+        NativeEconomyRuntime &rt, std::string &error) {
+    rt._cell_count = 1;
+    rt._epoch_days = 1;
+    rt._epoch_active = true;
+    rt._epoch_id = 10;
+    rt._epoch_country_count = 1;
+    rt._epoch_cell_country = {0};
+    rt._epoch_country_building_available = {1};
+    rt._epoch_country_good_available = {1};
+    rt.market_store().market_count = 1;
+    rt.market_store().good_count = 1;
+    rt.market_store().cell_to_market = {0};
+    rt.market_store().price = {1000};
+    rt.market_store().stock = {1000};
+    rt._good_ids = {"wood"};
+    rt._good_storage_modes = {0};
+    rt._good_monetary_issue_values = {0};
+    rt._survival_food_good_mask = {0};
+    rt._survival_clothing_good_mask = {0};
+    rt._market_signals.clear(1);
+    rt._labor_signals.clear(1);
+    rt.population_store().clear(1);
+    rt._merchant_offsets = {0, 0};
+    rt._building_types.resize(1);
+    rt._building_type_ids = {"test_zero_group"};
+    rt._building_types[0].owner_slots_per_building = 1;
+    rt._building_types[0].owner_profession_id = 0;
+    rt._signatures = {{0, 0, 0}};
+    rt._plans = {{0, 1}};
+    NativeEconomyRuntime::BuildingGroup dead;
+    dead.cell = 0;
+    dead.type_id = 0;
+    dead.owner_signature_id = 0;
+    dead.count = 0;
+    rt.append_building_group(dead);
+    rt._building_cell_offsets = {0, 1};
+    rt._building_active_cells = {0};
+    std::vector<int32_t> changed_cells;
+    if (!rt.commit_ready_construction(changed_cells, true)) {
+        error = "commit_ready_construction_zero_group_did_not_report_change";
+        return false;
+    }
+    if (rt.building_count() != 0) {
+        error = "commit_ready_construction_left_unregistered_zero_group";
+        return false;
+    }
+    NativeEconomyRuntime::BuildingPlanResult plan_result;
+    std::vector<int32_t> plan_cells = {0};
+    if (!rt.prepare_building_economic_plan_body(0, 1, &plan_cells, plan_result, error)) {
+        return false;
+    }
+    return true;
+}
+
+// Regression: military requisition translates a cell id through
+// cell_to_market before emitting COMMAND_REMOVE_STOCK (which expects a market
+// index). Verify merged-market mapping and rejection of invalid/unmapped cells.
+bool EconomyTargetSelectorTests::run_military_market_for_cell(std::string &error) {
+    NativeEconomyRuntime rt;
+    rt.market_store().market_count = 2;
+    rt.market_store().good_count = 1;
+    rt.market_store().cell_to_market = {1, 1, 0, -1, 2};
+    rt.market_store().stock = {500, 900};
+    if (rt.military_market_for_cell(0) != 1 ||
+        rt.military_market_for_cell(1) != 1 ||
+        rt.military_market_for_cell(2) != 0) {
+        error = "military_market_for_cell_merged_mapping_mismatch";
+        return false;
+    }
+    if (rt.military_market_for_cell(-1) != -1 ||
+        rt.military_market_for_cell(3) != -1 ||
+        rt.military_market_for_cell(4) != -1 ||
+        rt.military_market_for_cell(5) != -1) {
+        error = "military_market_for_cell_accepted_invalid_cell";
+        return false;
+    }
+    return true;
+}
+
 } // namespace pk

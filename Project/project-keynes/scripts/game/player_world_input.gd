@@ -156,7 +156,7 @@ static func _on_tile_tapped(owner: PlayerController, world_pos: Vector2) -> void
 	if owner._runtime_host == null or owner._runtime_host.current_map() == null:
 		return
 	var map = owner._runtime_host.current_map()
-	var cell: Variant = HexUtils.world_to_wrapped_cell(map, world_pos,
+	var cell: Variant = HexUtils.display_cell_at(map, world_pos,
 		owner._runtime_host.hex_size)
 	# A unit flag over a highlighted settlement must not steal the pick.
 	if _rally_picking(owner):
@@ -249,7 +249,7 @@ static func _paint_screen_pos(owner: PlayerController, screen_pos: Vector2, add_
 	if owner._camera == null or owner._runtime_host == null or owner._runtime_host.current_map() == null:
 		return
 	var world_pos: Vector2 = owner._camera.safe_screen_to_world(screen_pos)
-	var cell: Variant = HexUtils.world_to_wrapped_cell(
+	var cell: Variant = HexUtils.display_cell_at(
 		owner._runtime_host.current_map(), world_pos, owner._runtime_host.hex_size)
 	if cell != null and owner._ui_manager != null:
 		if bool(owner._ui_manager.call("handle_tax_paint_map_cell", int(cell.index), add_only)):

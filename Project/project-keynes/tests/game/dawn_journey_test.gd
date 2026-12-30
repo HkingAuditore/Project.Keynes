@@ -41,30 +41,35 @@ func launch_world(_flow: Node, _config: NewGameConfig) -> bool:
 	menu._diagnostics_panel.dismiss_modal()
 	await create_timer(0.5).timeout
 	await capture("dawn-menu")
-	if not await _click_button(menu.get_node("%DawnButton"), "tutorial menu"): return false
+	if not await _click_button(menu.get_node("%NewGameButton"), "new game mode menu"): return false
+	await create_timer(0.35).timeout
+	await capture("dawn-mode")
+	if not await _click_button(menu.get_node("%ChooseDawnButton"), "tutorial menu"): return false
 	await create_timer(0.5).timeout
 	await capture("dawn-start")
-	for entry in menu._load_slots.get_children():
-		if entry is Button and entry.is_visible_in_tree():
-			var title: Label = entry.get_node("Content/Row/Label")
-			check(not title.text.is_empty() and title.size.x >= title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x, "visible menu label " + title.text)
-	if not await _click_button(menu._load_slots.get_child(-1), "practice selector"): return false
-	await process_frame
-	await process_frame
-	await capture("chapter-list")
+	var chapters_grid: GridContainer = menu.get_node("%DawnChaptersGrid")
 	var titles := PackedStringArray()
-	for entry in menu._load_slots.get_children():
-		var title: Label = entry.get_node("Content/Row/Label")
-		check(title.size.x > 0 and not title.text.is_empty(), "visible practice " + title.text)
-		titles.append(title.text)
+	for card in chapters_grid.get_children():
+		if card is Button and card.is_visible_in_tree():
+			var title: Label = card.call("title_label")
+			check(title != null and title.size.x > 0 and not title.text.is_empty(), "visible practice " + (title.text if title != null else ""))
+			if title != null:
+				titles.append(title.text)
 	for name in menu.Dawn.TITLES:
 		if not check(name in " ".join(titles), "practice title " + name): return false
-	var back: Button = menu._load_slots.get_child(-1)
-	menu._load_slots.get_parent().ensure_control_visible(back)
-	if not await _click_button(back, "back to campaign"): return false
-	await process_frame
-	await process_frame
-	if not await _click_button(menu._load_slots.get_child(0), "start campaign"): return false
+	if chapters_grid.get_child_count() > 1:
+		var second_card: Button = chapters_grid.get_child(1)
+		if not await _click_button(second_card, "inspect chapter card"): return false
+		await process_frame
+		await process_frame
+		await capture("chapter-dossier")
+		var dossier_title: Label = menu.get_node("%DawnDossierTitle")
+		check(menu.Dawn.TITLES[1] in dossier_title.text, "selected chapter dossier title")
+		var campaign_btn: Button = menu.get_node("%DawnCampaignSelectButton")
+		if not await _click_button(campaign_btn, "back to campaign dossier"): return false
+		await process_frame
+		await process_frame
+	if not await _click_button(menu.get_node("%DawnPrimaryActionButton"), "start campaign"): return false
 	var deadline := Time.get_ticks_msec() + 45000
 	while Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -142,12 +147,12 @@ func _choose_investment() -> bool:
 	var repeat_build: bool = root.get_node("GameSave").dawn_profile == "practice"
 	var choice := "再投资一次" if repeat_build else "先查税负"
 	var button: Button
-	for item in book.page.find_children("*", "Button", true, false):
+	for item in book.coach.bubble_panel.find_children("*", "Button", true, false):
 		if item.text == choice: button = item
 	if not await _click_button(button, "economic decision " + choice): return false
 	if not repeat_build: return check(guide.current().id == "treasury", "check treasury before spending")
 	await capture("find-again")
-	if not check(guide.current().id == "reinvest" and not book.outline.visible, "recall without automatic cue"): return false
+	if not check(guide.current().id == "reinvest" and book.coach.bubble_panel.visible, "reinvest shows bubble cue"): return false
 	if not await _inspect_path("build"): return false
 	var until := Time.get_ticks_msec() + 5000
 	while not Routes.target(ui, guide, "build") is Button and Time.get_ticks_msec() < until: await process_frame
@@ -180,7 +185,7 @@ func _choose_idea() -> bool:
 	if not check(ideas.offer_choice_summaries().size() >= 2, "compare published ideology choices"): return false
 	if not await _click_button(ideas._dismiss_button, "put choices aside"): return false
 	while (not player.player_confirmation_reason().is_empty() or not book.coach.instruction.text.contains("查看候选")) and Time.get_ticks_msec() < until: await process_frame
-	if not check(ideas._offer_button.text == "查看候选" and book.coach.instruction.text.contains("查看候选") and not book.coach.data_label.text.contains("暂不可抽取"), "return to the same paid offer without drawing twice"): return false
+	if not check(ideas._offer_button.text == "查看候选" and book.coach.instruction.text.contains("查看候选") and not book.coach._metrics("ideology").contains("暂不可抽取"), "return to the same paid offer without drawing twice"): return false
 	await capture("idea-return")
 	if not await _click_button(ideas._offer_button, "reopen existing choices"): return false
 	until = Time.get_ticks_msec() + 5000
@@ -197,43 +202,42 @@ func _choose_idea() -> bool:
 
 
 func _book_button(title: String) -> Button:
-	for item in book.page.find_children("*", "Button", true, false):
+	for item in book.coach.bubble_panel.find_children("*", "Button", true, false):
 		if item.text == title and item.is_visible_in_tree(): return item
 	return null
 
 
-func _check_handbook() -> bool:
-	for title in ["更多", "手册", "当前  ·  自己查一次供需", "返回目录", "全部章节", "第6章    守卫家园", "已做  ·  组建巡卫军团", "返回目录", "结束引导…", "暂时收起"]:
-		if not await _click_button(_book_button(title), "handbook " + title): return false
-		await process_frame
-		if not check(guide.mode == "active" and guide.current().id == "fieldwork", "retain task while reading " + title): return false
-	if not check(book.bookmark.visible and not book.card.visible, "temporary close keeps the task bookmark"): return false
-	if not await _click_button(book.bookmark, "return to unfinished exercise"): return false
+func _check_collapse_and_restore() -> bool:
+	if not await _click_button(book.coach._close_btn, "dismiss bubble guide"): return false
 	await process_frame
-	return check(book.card.visible and not book.browsing and book.reading.is_empty() and book.lesson.id == "fieldwork", "return from handbook to the actual exercise")
+	if not check(guide.mode == "active" and guide.current().id == "fieldwork", "retain task when dismissed"): return false
+	if not check(book.bookmark.visible and not book.coach.bubble_panel.visible and not book.card.visible, "temporary close keeps restore bookmark"): return false
+	if not await _click_button(book.bookmark, "restore unfinished bubble guide"): return false
+	await process_frame
+	return check(book.coach.bubble_panel.visible and not book.card.visible and book.lesson.id == "fieldwork", "restore bubble to the actual exercise")
 
 
 func _fieldwork() -> bool:
 	if not check(guide.current().id == "fieldwork" and not guide.completed.has("recap"), "last exercise before graduation"): return false
-	if not check(book.coach.action == "close" and not book.outline.visible, "no automatic route during recall"): return false
-	if not await _click_button(book.coach.primary, "return from diplomacy to map"): return false
+	var close_btn := ui._country_panel.get_node_or_null("Center/Dialog/Main/PageSurface/PageArea/Header/HeaderRow/CloseButton") as Button
+	if close_btn != null and close_btn.is_visible_in_tree():
+		if not await _click_button(close_btn, "return from diplomacy to map"): return false
+	else:
+		ui.close_country_panel()
 	var panel := ui._right_panel
 	await create_timer(0.36).timeout
 	if not check(not book.coach.answers.visible, "no answer before finding a good"): return false
 	var practice: bool = root.get_node("GameSave").dawn_profile == "practice"
 	if practice:
-		if not await _check_handbook(): return false
-		if not await _click_button(_book_button("提示"), "ask for help"): return false
-		await process_frame
-		if not check(_book_button("带我去当前页面") == null, "show a single action to find the settlement"): return false
-		if not await _click_button(_book_button("查看新聚落物资"), "locate the new settlement"): return false
+		if not await _check_collapse_and_restore(): return false
+		await book._locate()
 		await process_frame
 		var population := panel.find_child("EconomySegment_population", true, false) as Button
 		if not await _click_button(population, "look in the wrong segment"): return false
 		var limit := Time.get_ticks_msec() + 5000
-		while (not book.coach.bubble.visible or book.coach.bubble.text != "点物资") and Time.get_ticks_msec() < limit: await process_frame
+		while (not book.coach.bubble_panel.visible or book.coach.instruction.text != "点物资") and Time.get_ticks_msec() < limit: await process_frame
 		var goods := panel.find_child("EconomySegment_market", true, false) as Button
-		if not check(book.coach.bubble.visible and book.coach.bubble.text == "点物资" and book.outline.get_global_rect().has_point(goods.get_global_rect().get_center()), "caption and frame both identify the goods tab"): return false
+		if not check(book.coach.bubble_panel.visible and book.coach.instruction.text == "点物资" and book.coach._highlight_rect.has_point(goods.get_global_rect().get_center()), "caption and frame both identify the goods tab"): return false
 		if not await _click_button(goods, "return to the indicated goods segment"): return false
 	else:
 		if not panel.visible or panel._cell_index != guide.new_cell:
@@ -273,7 +277,7 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	var deadline := Time.get_ticks_msec() + 15000
 	while (ui._loading_overlay.visible or not player.family_founding_locked()) and Time.get_ticks_msec() < deadline:
 		await process_frame
-	check(guide.dawn and book.card.visible, "tutorial active")
+	check(guide.dawn and not book.card.visible and book.coach.bubble_panel.visible, "tutorial bubble active without heavy card")
 	check(ui._map.cell_at(guide.home).has_river, "river settlement")
 	await process_frame
 	await root.get_node("GameSave").wait_for_pending_io()
@@ -347,10 +351,24 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	await capture("harvest")
 	if not await _click_button(book.coach.primary, "pause and investigate the market"): return
 	if not check(clock.paused and guide.current().id == "market", "time to read the market"): return
-	for id in ["market", "consumer", "treasury", "tax", "review", "technology", "dispatch", "land", "settlement", "politics", "district"]:
-		var starts := {"market":2, "treasury":3, "technology":4, "politics":5}
+	for id in ["market", "consumer", "treasury", "tax", "review", "dispatch", "land", "settlement", "politics", "district"]:
+		var starts := {"market":2, "treasury":3, "dispatch":4, "politics":5}
 		if starts.has(id) and not await enter_chapter(starts[id]): return
 		if not check(guide.current().id == id, "reached " + id + " got " + guide.current().id): return
+		if id == "dispatch":
+			await process_frame
+			await process_frame
+			check(not book.coach.instruction.text.contains("丘陵") and not book.coach.reason_label.text.contains("丘陵"), "dispatch uses real settlement name instead of landform")
+			if ui._country_panel.is_panel_open():
+				check(book.coach.instruction.text.contains("关闭国家面板"), "dispatch guides closing country panel first")
+				ui.close_country_panel()
+				await process_frame
+				await process_frame
+				await process_frame
+			var col_btn = ui._right_panel._colonization_button as Control
+			if ui._right_panel.visible and is_instance_valid(col_btn) and col_btn.is_visible_in_tree():
+				check(not book.coach.bubble_panel.get_global_rect().intersects(col_btn.get_global_rect()), "bubble does not cover colonization button")
+			check(not book.coach.pins.is_empty() or (ui._right_panel.visible and is_instance_valid(col_btn) and col_btn.is_visible_in_tree()), "dispatch provides map pin or colonization button cue before planner opens")
 		if id in ["market", "consumer"]:
 			if not await _inspect_path(id): return
 		else:
@@ -381,21 +399,6 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 				field.text_submitted.emit(field.text)
 				field.release_focus()
 				if not await _resume_wait("tax"): return
-			"technology":
-				var country = player._country_facade
-				var handle := player.get_player_country_handle()
-				var first: int = guide.thinking
-				var tech = ui._country_panel._technology_workspace
-				if not check(first >= 0 and guide.war_bands >= 0, "teaching technology ids resolved"): return
-				while (tech._selected_technology != first or not Routes.target(ui, guide, id) is Button) and Time.get_ticks_msec() < until: await process_frame
-				if not check(tech._selected_technology == first and Routes.target(ui, guide, id) == tech._detail._action, "visible thinking action matches the guide"): return
-				if not await _click_button(tech._detail._action, "research thinking"): return
-				if not await _resume_wait("technology"): return
-				until = Time.get_ticks_msec() + 20000
-				while not country.has_completed_technology(handle,first) and Time.get_ticks_msec() < until: await process_frame
-				while tech._selected_technology != guide.war_bands and Time.get_ticks_msec() < until: await process_frame
-				if not check(tech._selected_technology == guide.war_bands, "focus unlocked technology"): return
-				if not await _click_button(tech._detail._action, "research war bands"): return
 			"dispatch":
 				var planner := ui._colonization_panel
 				while planner._quote_row_refs.is_empty() and Time.get_ticks_msec() < until: await process_frame
@@ -448,10 +451,7 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 				if not check(book.coach._seen(), "visible " + id + str(book.status)): return
 				if id == "review" and root.get_node("GameSave").dawn_profile == "practice":
 					if not check(guide.can_restore_tax(), "offer to restore the initial rate"): return
-					var restore: Button
-					for child in book.page.get_children():
-						if child is Button and child.text == "恢复调整前的税率": restore = child
-					if not await _click_button(restore, "request previous tax rate"): return
+					if not await _click_button(book.coach.restore_tax_btn, "request previous tax rate"): return
 					if not await _resume_wait("restore tax"): return
 					while not guide.pending_tax.is_empty() and Time.get_ticks_msec() < until: await process_frame
 					clock.pause(true)
@@ -472,6 +472,34 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	await book._locate()
 	if not await _choose_idea(): return
 	if not await enter_chapter(6): return
+	# 第 6 章「守卫家园」从研究「思考 → 战团组织」开始。
+	if not check(guide.current().id == "technology", "guard chapter begins with war bands research"): return
+	await book._locate()
+	await process_frame
+	await process_frame
+	await root.get_node("GameSave").wait_for_pending_io()
+	await capture("technology")
+	var tech_until := Time.get_ticks_msec() + 6000
+	var tech_country = player._country_facade
+	var tech_handle := player.get_player_country_handle()
+	var first_tech: int = guide.thinking
+	var tech_ws = ui._country_panel._technology_workspace
+	if not check(first_tech >= 0 and guide.war_bands >= 0, "teaching technology ids resolved"): return
+	while (tech_ws._selected_technology != first_tech or not Routes.target(ui, guide, "technology") is Button) and Time.get_ticks_msec() < tech_until: await process_frame
+	if not check(tech_ws._selected_technology == first_tech and Routes.target(ui, guide, "technology") == tech_ws._detail._action, "visible thinking action matches the guide"): return
+	if not await _click_button(tech_ws._detail._action, "research thinking"): return
+	if not await _resume_wait("technology"): return
+	tech_until = Time.get_ticks_msec() + 20000
+	while not tech_country.has_completed_technology(tech_handle, first_tech) and Time.get_ticks_msec() < tech_until: await process_frame
+	while tech_ws._selected_technology != guide.war_bands and Time.get_ticks_msec() < tech_until: await process_frame
+	if not check(tech_ws._selected_technology == guide.war_bands, "focus unlocked technology"): return
+	if not await _click_button(tech_ws._detail._action, "research war bands"): return
+	clock.pause(false)
+	tech_until = Time.get_ticks_msec() + 35000
+	while not guide.completed.has("technology") and Time.get_ticks_msec() < tech_until: await process_frame
+	clock.pause(true)
+	if not check(guide.completed.has("technology"), "confirmed technology"): return
+	await root.get_node("GameSave").wait_for_pending_io()
 	await book._locate()
 	await process_frame
 	await process_frame
@@ -559,12 +587,7 @@ func exercise(_runtime: WorldRuntimeHost) -> void:
 	if not check(guide.current().id == "recap", "diplomacy receipt and recap " + str([guide.current().id, guide.feedback, clock.day_index(), player.player_confirmation_reason()])): return
 	await capture("recap")
 	if not await _click_button(book.coach.primary, "finish campaign"): return
-	check(guide.mode == "manual" and book.bookmark.visible, "free play")
-	if not await _click_button(book.bookmark, "open the graduation handbook"): return
-	check(book.card.visible and book.browsing, "open handbook")
-	await capture("guide-handbook")
-	if not await _click_button(_book_button("收起目录"), "put the handbook away"): return
-	check(book.bookmark.visible and not book.card.visible, "collapse handbook")
+	check(guide.mode == "manual" and not book.coach.bubble_panel.visible and not book.card.visible and not book.bookmark.visible, "free play without guide UI")
 	var saved: Dictionary = await root.get_node("GameSave").request_autosave("dawn_graduation")
 	check(saved.ok, "graduated campaign save")
 	if not await _reload_slot("manual_1"): return

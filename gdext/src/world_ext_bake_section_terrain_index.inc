@@ -47,6 +47,7 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     const double size_y = double(knobs.get("size_y", 0.0));
     const double hex_size = double(knobs.get("hex_size", 1.0));
     const double wrap_period_x = double(knobs.get("wrap_period_x", 0.0));
+    if (!(hex_size > 0.0 && size_x > 0.0 && size_y > 0.0)) return fail("invalid world extent");
     const int seed = int(knobs.get("seed", 0));
     // [P1 hypsometric Layer A 2026-06-25] sea_level 供锚定陆地段残差重映射（caller 传 world.sea_level）。
     const double sea_level = double(knobs.get("sea_level", 0.64));
@@ -75,12 +76,17 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     const int32_t * const __restrict O2I = o2i_in.ptr();
 
     // ── 与 map_baker.gd 常量逐一对齐 ──
-    constexpr double WARP_AMP = 0.4;
-    constexpr double WARP_FREQ = 0.024;
-    constexpr double WARP_HIGH_FREQ_MUL = 3.4;
-    constexpr double WARP_HIGH_AMP_RATIO = 0.55;
+    // 与 border_warp.tres 的滑杆范围一致。0.42 × 1.6 的偏移仍在边界网格预留范围内。
+    auto warp_parameter = [&](const char *name, double fallback, double lo, double hi) {
+        const double value = double(knobs.get(name, fallback));
+        return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback;
+    };
+    const double WARP_AMP = warp_parameter("warp_amp", 0.4, 0.0, 0.42);
+    const double WARP_FREQ = warp_parameter("warp_freq", 0.024, 0.001, 0.1);
+    const double WARP_HIGH_FREQ_MUL = warp_parameter("warp_high_freq_mul", 3.4, 1.0, 8.0);
+    const double WARP_HIGH_AMP_RATIO = warp_parameter("warp_high_amp_ratio", 0.55, 0.0, 0.6);
     // [cell-field warp 2026-11-18] 边界扭曲场编码的归一化分母（契约 §2）。每个分量
-    //   |warp| ≤ 1，hi 再乘 WARP_HIGH_AMP_RATIO ⇒ 理论上界 1.55 < 1.6，正常应零 clamp。
+    //   |warp| ≤ 1，hi 再乘 WARP_HIGH_AMP_RATIO ⇒ 理论上界 1.6，正常应零 clamp。
     //   与 GDScript DCHexCellField.WARP_RANGE、shader terrain_warp_range 同源。
     constexpr double PK_WARP_RANGE = 1.6;
     // [DEM 地貌 2026-10-09] P0 起伏 = 山脊网络（脊状 fBm）+ 顺坡沟谷（bake_dem_landform.h）。
@@ -307,16 +313,14 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     const double hy_above = 1.0 - sea_level;
     const double hy_inv_above = (hy_above > 1e-6) ? (1.0 / hy_above) : 0.0;
 
-    // [cell-field warp 2026-11-18] warp clamp 计数按行分槽：run_rows 是并行体，跨行共享一个
+    // [cell-field warp 2026-11-18] warp clamp 计数按行分槽：warp_rows 是并行体，跨行共享一个
     // 累加器就是 data race（理由与下方 CSR 直方图注释相同）。每行只写自己的槽（该行只被一个
     // task 处理），并行区结束后再串行求和，与 CSR 直方图同一模式。
     std::vector<int> warp_clamp_rows(size_t(H), 0);
     int * const __restrict WCLAMP_ROW = warp_clamp_rows.data();
 
-    // 逐行并行：每像素只写自己的 idx 槽，CGX/CGY/CREL 与四个 FastNoiseLite 实例
-    // 在此之后只读——噪声参数全部在进入并行区前设完，get_noise_2d 是纯读，
-    // 多线程共享同一实例安全。唯一的跨行共享写（CSR 直方图）已移到并行区之后。
-    auto run_rows = [&](int y_begin, int y_end) {
+    // Bake once into the exact RG8 representation used by both CPU picking and GPU sampling.
+    auto warp_rows = [&](int y_begin, int y_end) {
         for (int y = y_begin; y < y_end; ++y) {
             const double wy_base = origin_y + (double(y) + 0.5) * step_y;
             using WarpRow = pk::WarpNoiseRow<FastNoiseLite>;
@@ -334,19 +338,59 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
                 const double warp_y = low_y.sample(wx_base);
                 const double hi_x = high_x.sample(wx_base) * WARP_HIGH_AMP_RATIO;
                 const double hi_y = high_y.sample(wx_base) * WARP_HIGH_AMP_RATIO;
-                const double wx = wx_base + (warp_x + hi_x) * warp_scale;
-                const double wy = wy_base + (warp_y + hi_y) * warp_scale;
+                const int idx = row + x;
+                {
+                    const double total_x = warp_x + hi_x;
+                    const double total_y = warp_y + hi_y;
+                    double vx = total_x / PK_WARP_RANGE;
+                    double vy = total_y / PK_WARP_RANGE;
+                    if (vx < -1.0) { vx = -1.0; ++row_clamp; }
+                    else if (vx > 1.0) { vx = 1.0; ++row_clamp; }
+                    if (vy < -1.0) { vy = -1.0; ++row_clamp; }
+                    else if (vy > 1.0) { vy = 1.0; ++row_clamp; }
+                    BWARP[idx * 2] = uint8_t(std::round((vx * 0.5 + 0.5) * 255.0));
+                    BWARP[idx * 2 + 1] = uint8_t(std::round((vy * 0.5 + 0.5) * 255.0));
+                }
+            }
+            WCLAMP_ROW[y] = row_clamp;
+        }
+    };
+    // Pre-initialize godot-cpp static MethodBindPtrs before worker fan-out.
+    (void)NW_LO->get_noise_2d(0.0f, 0.0f);
+    if (dem_ridge_octaves > 0 && wrap_period_x > 0.0001) {
+        (void)NRG->get_noise_3d(0.0f, 0.0f, 0.0f);
+    }
+    if (WARP_AMP > 0.0) {
+        pk::parallel_for_bake_rows("pk_bake_boundary_warp", H, bake_row_tasks(H), 8, warp_rows);
+    } else {
+        std::fill_n(BWARP, n_pix * 2, uint8_t(128));
+    }
+    const auto repair_start = std::chrono::steady_clock::now();
+    const bool full_wrap = wrap_period_x > 0.0001 &&
+            std::abs(size_x-wrap_period_x) < step_x*0.001;
+    const border_bake::Grid grid{W,H,full_wrap ? map_w : 0,origin_x,origin_y,
+            step_x,step_y,hex_size,warp_scale*PK_WARP_RANGE};
+    border_bake::Result repaired;
+    if (WARP_AMP > 0.0) {
+        pk::parallel_for_bake_rows("pk_bake_boundary_runs", H, bake_row_tasks(H), 8,
+                [&](int begin, int end) { border_bake::scan_rows(grid, BWARP, P2C, begin, end); });
+        repaired = border_bake::repair_runs(grid, BWARP, P2C);
+    }
+    out["border_repaired_texels"] = repaired.repaired;
+    out["border_unresolved_texels"] = repaired.remaining;
+    out["border_repair_ms"] = std::chrono::duration<double,std::milli>(
+            std::chrono::steady_clock::now()-repair_start).count();
 
-                // 2. cube 归属（world_to_cube_f + cube_round）
-                const double qf = (SQRT3 / 3.0 * wx - (1.0 / 3.0) * wy) / hex_size;
-                const double rf = (2.0 / 3.0 * wy) / hex_size;
-                const double sf = -qf - rf;
-                double rq = std::round(qf), rr = std::round(rf), rs = std::round(sf);
-                const double dq = std::fabs(rq - qf), dr = std::fabs(rr - rf), ds = std::fabs(rs - sf);
-                if (dq > dr && dq > ds) rq = -rr - rs;
-                else if (dr > ds) rr = -rq - rs;
-                else rs = -rq - rr;
-                const int cq = int(rq), cr = int(rr);
+    auto run_rows = [&](int y_begin, int y_end) {
+        for (int y = y_begin; y < y_end; ++y) {
+            const double wy_base = origin_y + (double(y) + 0.5) * step_y;
+            const int row = y * W;
+            for (int x = 0; x < W; ++x) {
+                const double wx_base = origin_x + (double(x) + 0.5) * step_x;
+                const double wx = wx_base + grid.decode(BWARP[2*(row+x)]);
+                const double wy = wy_base + grid.decode(BWARP[2*(row+x)+1]);
+                const auto cube = border_bake::cube_at(wx,wy,hex_size);
+                const int cq = cube.q, cr = cube.r;
                 const int self_idx = cell_at_cube(cq, cr);
 
                 // 3. sextant 邻居
@@ -521,30 +565,9 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
                     EDIST[idx] = 0xFF;
                 }
 
-                // 9.5 [cell-field warp 2026-11-18] 边界扭曲场 RG8（契约 §2）：与 height/biome 等
-                //     buffer 同行并行，每像素只写自己的 2 字节，不碰任何跨行状态。total 取的是
-                //     第 1 步里乘 warp_scale **之前**的 (warp + hi)，与 CPU 高程/海滩坡同源。
-                {
-                    const double total_x = warp_x + hi_x;
-                    const double total_y = warp_y + hi_y;
-                    double vx = total_x / PK_WARP_RANGE;
-                    double vy = total_y / PK_WARP_RANGE;
-                    if (vx < -1.0) { vx = -1.0; ++row_clamp; }
-                    else if (vx > 1.0) { vx = 1.0; ++row_clamp; }
-                    if (vy < -1.0) { vy = -1.0; ++row_clamp; }
-                    else if (vy > 1.0) { vy = 1.0; ++row_clamp; }
-                    BWARP[idx * 2] = uint8_t(std::round((vx * 0.5 + 0.5) * 255.0));
-                    BWARP[idx * 2 + 1] = uint8_t(std::round((vy * 0.5 + 0.5) * 255.0));
-                }
             }
-            WCLAMP_ROW[y] = row_clamp;
         }
     };
-    // Pre-initialize godot-cpp static MethodBindPtrs before worker fan-out.
-    (void)NW_LO->get_noise_2d(0.0f, 0.0f);
-    if (dem_ridge_octaves > 0 && wrap_period_x > 0.0001) {
-        (void)NRG->get_noise_3d(0.0f, 0.0f, 0.0f);
-    }
     pk::parallel_for_bake_rows("pk_bake_terrain_index", H, bake_row_tasks(H),
             /*seq_threshold=*/8, run_rows);
 

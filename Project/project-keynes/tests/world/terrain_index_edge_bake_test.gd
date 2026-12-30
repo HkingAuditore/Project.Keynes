@@ -36,6 +36,8 @@ func _run() -> void:
 		second.get("edge_distance_buffer", PackedByteArray())),
 		"same seed produces byte-identical edge distances")
 	_validate_primary_and_csr(first, knobs)
+	_validate_connectivity(ext)
+	_validate_warp_settings(ext, knobs, first)
 	_validate_edge_domains(first, knobs)
 	_validate_same_biome_edges(ext, knobs)
 	_validate_cross_domain_edges(ext, knobs)
@@ -203,3 +205,109 @@ func _expect(condition: bool, label: String) -> void:
 	else:
 		push_error("  [FAIL] %s" % label)
 		_failures += 1
+
+
+func _validate_connectivity(ext: Object) -> void:
+	var knobs := _base_knobs()
+	var w := 192
+	var h := 164
+	var period := 3.0 * sqrt(3.0) * 22.0
+	knobs.merge({"width":w, "height":h, "hex_size":22.0, "origin_x":0.0, "origin_y":-25.0,
+		"size_x":period, "size_y":118.0, "wrap_period_x":period}, true)
+	var fixes := 0
+	for seed_value in [90421, 20260727, 1937]:
+		knobs.seed = seed_value
+		var result: Dictionary = ext.run_bake_terrain_index_pass(knobs)
+		fixes += int(result.get("border_repaired_texels", 0))
+		_expect(result.get("border_unresolved_texels", -1) == 0, "all orphan pixels repaired")
+		var owners: PackedInt32Array = result.pixel_to_cell_index
+		var rg: PackedByteArray = result.boundary_warp_buffer
+		var points := PackedVector2Array()
+		points.resize(w * h)
+		var matches := true
+		for i in w * h:
+			var point := Vector2((i % w + 0.5) * period / w, -25.0 + (floori(float(i) / w) + 0.5) * 118.0 / h)
+			var encoded := Vector2(rg[i * 2], rg[i * 2 + 1])
+			points[i] = point + (encoded * (2.0 / 255.0) - Vector2.ONE) * (22.0 * 0.64)
+			if _fixture_owner(points[i]) != owners[i]:
+				matches = false
+		_expect(matches, "decoded RG8 agrees with baked cell indices")
+		var seen := PackedByteArray()
+		seen.resize(w*h)
+		var components := {}
+		for i in w*h:
+			var cell := owners[i]
+			if seen[i] != 0 or cell < 0:
+				continue
+			components[cell] = int(components.get(cell, 0)) + 1
+			var stack: Array[int] = [i]
+			seen[i] = 1
+			while not stack.is_empty():
+				var j: int = stack.pop_back()
+				var x := j % w
+				var west := j - 1 if x else j + w - 1
+				var east := j + 1 if x < w - 1 else j - w + 1
+				for n: int in [j-w, j+w, west, east]:
+					if n >= 0 and n < w*h and not seen[n] and owners[n] == cell:
+						seen[n] = 1
+						stack.append(n)
+				for side: int in [west, east]:
+					if owners[side] == cell:
+						continue
+					for dy: int in [-w, w]:
+						var across := side + dy
+						if across < 0 or across >= w*h or seen[across] or owners[across] != cell or owners[j+dy] == cell:
+							continue
+						var shift := Vector2.ZERO
+						if absi(side - j) > 1:
+							shift.x = -period if x == 0 else period
+						if _has_sampled_bridge(cell, points[j], points[side]+shift, points[j+dy], points[across]+shift):
+							seen[across] = 1
+							stack.append(across)
+		_expect(components.size() == 9 and components.values().max() == 1,
+			"one connected region per cell after bilinear sampling including longitude seam %d" % seed_value)
+		_validate_primary_and_csr(result, knobs)
+	_expect(fixes > 0, "fixture actually exercises detached components")
+
+
+func _fixture_owner(point: Vector2) -> int:
+	var off := HexUtils.v3_to_offset(HexUtils.world_to_cube(point, 22.0))
+	return off.y * 3 + posmod(off.x, 3) if off.y >= 0 and off.y < 3 else -1
+
+
+# 双线性插值在固定横坐标上是直线。若上下端都在同一凸六边形内，整条线都在格内。
+func _has_sampled_bridge(cell: int, a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> bool:
+	for step in range(1, 257):
+		var t := step / 257.0
+		if _fixture_owner(a.lerp(b, t)) == cell and _fixture_owner(c.lerp(d, t)) == cell:
+			return true
+	return false
+
+
+func _validate_warp_settings(ext: Object, knobs: Dictionary, baseline: Dictionary) -> void:
+	var profile = preload("res://scripts/rendering/border_warp_settings.gd").new()
+	var options := knobs.duplicate()
+	var defaults: Dictionary = profile.snapshot()
+	options.merge(defaults, true)
+	var reference: Dictionary = ext.run_bake_terrain_index_pass(options)
+	_expect(reference.boundary_warp_buffer == baseline.boundary_warp_buffer,
+		"explicit defaults preserve previous warp bytes")
+	for key in ["warp_freq", "warp_high_freq_mul", "warp_high_amp_ratio"]:
+		options[key] = defaults[key] * 0.5
+		var changed: Dictionary = ext.run_bake_terrain_index_pass(options)
+		_expect(changed.boundary_warp_buffer != reference.boundary_warp_buffer, "%s changes the baked field" % key)
+		options[key] = defaults[key]
+	profile.warp_amp = 0.25
+	var light: Dictionary = profile.snapshot()
+	profile.warp_amp = 0.0
+	_expect(light.warp_amp == 0.25 and light.is_read_only(), "a captured profile survives later edits")
+	options.merge(light, true)
+	var reduced: Dictionary = ext.run_bake_terrain_index_pass(options)
+	_expect(reduced.pixel_to_cell_index != reference.pixel_to_cell_index, "amplitude changes native cell ownership at edges")
+	options.merge(profile.snapshot(), true)
+	var flat: Dictionary = ext.run_bake_terrain_index_pass(options)
+	var neutral := PackedByteArray()
+	neutral.resize(knobs.width * knobs.height * 2)
+	neutral.fill(128)
+	_expect(flat.boundary_warp_buffer == neutral and flat.border_repaired_texels == 0,
+		"zero amplitude disables displacement and topology repair")

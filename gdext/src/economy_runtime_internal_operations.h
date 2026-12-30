@@ -131,6 +131,14 @@
     int64_t satisfaction_era_desire_q16(int32_t cell) const;
     int64_t satisfaction_desire_weight_q16(
         const Signature &signature, int32_t dimension, int64_t era_desire_q16) const;
+    struct LivingStandardEvaluation {
+        int32_t level = 0;
+        int32_t blocker_dim = -1;
+        int32_t blocker_value_q16 = -1;
+        int32_t blocker_required_q16 = 0;
+        bool capped_by_inapplicable_dim = false;
+    };
+    LivingStandardEvaluation evaluate_consumption_living_standard(int32_t slot) const;
     int32_t consumption_living_standard_level(int32_t slot) const;
     // `out_pending_city_factors` (optional) is set when the city-factor shard
     // yielded and needs another call. It is NOT an error: `start_epoch` must

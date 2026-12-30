@@ -61,7 +61,9 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
             3u * sizeof(uint64_t) +
             fixture._cell_admin_manual_release.size() * 2u * sizeof(int32_t) +
             fixture._country_district_radii.size() * sizeof(int32_t) +
-            fixture._country_processed_district_radii.size() * sizeof(int32_t);
+            fixture._country_processed_district_radii.size() * sizeof(int32_t) +
+            sizeof(uint64_t) +
+            fixture._country_treasury_goods_consumed_total.size() * sizeof(int64_t);
         if (bytes.size() < v22_tail_bytes + 4u) {
             error = "country_investment_legacy_fixture_truncated";
             return false;
@@ -124,16 +126,18 @@ bool NativeCountryRuntime::protocol_contract_self_test(std::string &error) {
             error = "country_protocol_modern_release_invalid_hash_accepted";
             return false;
         }
-        static_assert(CountryApi::SCHEMA_VERSION == 22, "Review legacy PKCN fixture layout");
+        static_assert(CountryApi::SCHEMA_VERSION == 23, "Review legacy PKCN fixture layout");
         auto &payload = old.canonical_pkcn;
         const size_t decree_bytes = legacy._admin_districts.size() * 2;
         const size_t v22_tail_bytes =
             3u * sizeof(uint64_t) +
             legacy._cell_admin_manual_release.size() * 2u * sizeof(int32_t) +
             legacy._country_district_radii.size() * sizeof(int32_t) +
-            legacy._country_processed_district_radii.size() * sizeof(int32_t);
+            legacy._country_processed_district_radii.size() * sizeof(int32_t) +
+            sizeof(uint64_t) +
+            legacy._country_treasury_goods_consumed_total.size() * sizeof(int64_t);
         if (payload.size() < v22_tail_bytes + 4u + decree_bytes + 12u ||
-            old.country_schema_version != 22) {
+            old.country_schema_version != 23) {
             error = "country_protocol_legacy_fixture_truncated";
             return false;
         }
@@ -653,6 +657,77 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
         restored._countries.active[static_cast<size_t>(b)] != 0) {
         if (error.empty()) error = "country_military_test_save_roundtrip";
         return false;
+    }
+    // PKCN v23 round-trip and validation for _country_treasury_goods_consumed_total.
+    {
+        NativeCountryRuntime tracked(*this);
+        tracked._modifier_runtime = nullptr;
+        tracked._country_treasury_goods_consumed_total.assign(
+            tracked._countries.active.size(), 0);
+        tracked._country_treasury_goods_consumed_total[static_cast<size_t>(a)] = 12345;
+        std::vector<uint8_t> v23_bytes;
+        if (!tracked.encode_save(v23_bytes, error)) return false;
+        NativeCountryRuntime loaded(tracked);
+        loaded._modifier_runtime = nullptr;
+        loaded._country_treasury_goods_consumed_total.clear();
+        if (!loaded.decode_save(v23_bytes, error) ||
+            loaded._country_treasury_goods_consumed_total.size() !=
+                tracked._countries.active.size() ||
+            loaded._country_treasury_goods_consumed_total[static_cast<size_t>(a)] != 12345 ||
+            loaded._country_treasury_goods_consumed_total[static_cast<size_t>(b)] != 0) {
+            if (error.empty()) error = "country_v23_treasury_goods_consumed_roundtrip_failed";
+            return false;
+        }
+        // Negative entry must be refused without mutating installed state.
+        const size_t tail_vec_bytes =
+            sizeof(uint64_t) +
+            tracked._country_treasury_goods_consumed_total.size() * sizeof(int64_t);
+        const size_t vec_offset = v23_bytes.size() - 4u - tail_vec_bytes;
+        std::vector<uint8_t> neg_bytes = v23_bytes;
+        const size_t first_elem = vec_offset + sizeof(uint64_t);
+        for (size_t i = 0; i < sizeof(int64_t); ++i) neg_bytes[first_elem + i] = 0xffu;
+        std::string refused;
+        if (loaded.decode_save(neg_bytes, refused) ||
+            refused != "country_save_treasury_goods_consumed_entry_invalid" ||
+            loaded._country_treasury_goods_consumed_total[static_cast<size_t>(a)] != 12345) {
+            error = "country_v23_negative_treasury_goods_consumed_accepted";
+            return false;
+        }
+        // Wrong vector length (country_count - 1) must be refused.
+        if (tracked._countries.active.size() > 1u) {
+            std::vector<uint8_t> short_bytes = v23_bytes;
+            const uint64_t bad_count =
+                static_cast<uint64_t>(tracked._countries.active.size() - 1u);
+            for (size_t i = 0; i < sizeof(uint64_t); ++i) {
+                short_bytes[vec_offset + i] =
+                    static_cast<uint8_t>((bad_count >> (i * 8u)) & 0xffu);
+            }
+            short_bytes.erase(short_bytes.end() - 4 - static_cast<ptrdiff_t>(sizeof(int64_t)),
+                              short_bytes.end() - 4);
+            refused.clear();
+            if (loaded.decode_save(short_bytes, refused) ||
+                refused != "country_save_treasury_goods_consumed_shape_invalid" ||
+                loaded._country_treasury_goods_consumed_total[static_cast<size_t>(a)] != 12345) {
+                error = "country_v23_short_treasury_goods_consumed_accepted";
+                return false;
+            }
+        }
+        // Legacy PKCN v22 without the v23 vector must still load and default to zero.
+        std::vector<uint8_t> v22_bytes = v23_bytes;
+        v22_bytes.erase(v22_bytes.begin() + static_cast<ptrdiff_t>(vec_offset),
+                        v22_bytes.end() - 4);
+        v22_bytes[4] = 22;
+        NativeCountryRuntime legacy_loaded(tracked);
+        legacy_loaded._modifier_runtime = nullptr;
+        legacy_loaded._country_treasury_goods_consumed_total.assign(
+            tracked._countries.active.size(), 99);
+        if (!legacy_loaded.decode_save(v22_bytes, error) ||
+            legacy_loaded._country_treasury_goods_consumed_total.size() !=
+                tracked._countries.active.size() ||
+            legacy_loaded._country_treasury_goods_consumed_total[static_cast<size_t>(a)] != 0) {
+            if (error.empty()) error = "country_v22_legacy_treasury_goods_consumed_load_failed";
+            return false;
+        }
     }
     return true;
 }

@@ -2,8 +2,8 @@ extends "res://scripts/simulation/generator_context.gd"
 
 ## Initial natural-resource reserves, deposit inputs, and distribution.
 
+const DepositQuotas = preload("res://scripts/simulation/economy/map_resource_deposit_quotas.gd")
 const RESOURCE_SCALAR_STRIDE := 32
-const MIN_DEPOSIT_QUOTA_LANDMASS_CELLS := 8
 
 func _mineral_density_multiplier(cfg) -> float:
 	return cfg.resource_density_multiplier() if cfg is MapConfig else 1.0
@@ -58,7 +58,7 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 	var landmass_sizes := PackedInt32Array([0])
 	var water: PackedByteArray = map_ref.is_water_arr
 	if have_neighbors and water.size() >= n_cells:
-		_label_landmasses(water, neighbor_indices, n_cells, landmass_labels, landmass_sizes)
+		DepositQuotas.label_landmasses(water, neighbor_indices, n_cells, landmass_labels, landmass_sizes)
 	var quota_totals := Vector2i.ZERO
 	var base_seed: int = 0
 	if cfg != null and cfg.get("seed") != null:
@@ -148,6 +148,12 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 				belt_noise.seed = base_seed ^ int(hash("belt:" + family_id))
 				belt_noise.frequency = maxf(0.0001, float(p.init_belt_scale))
 				belt_noises[belt_key] = belt_noise
+		var has_world_floor_candidate := false
+		var world_floor_cell := -1
+		var world_floor_score := 0.0
+		var has_world_floor_any_candidate := false
+		var world_floor_any_cell := -1
+		var world_floor_any_score := 0.0
 		for i in range(n_cells):
 			if cooperative and _generator._generation_slice_due():
 				await _generator._yield_generation_frame()
@@ -156,11 +162,15 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 					p, int(habitat_arr[i])):
 				arr[i] = 0.0
 				continue
-			if have_terrain and excluded_terrain.has(int(terrain_arr[i])):
+			var is_excluded: bool = (have_terrain and excluded_terrain.has(int(terrain_arr[i]))) \
+				or (have_veg and excluded_vegetation.has(int(veg_arr[i])))
+			if is_excluded:
 				arr[i] = 0.0
-				continue
-			if have_veg and excluded_vegetation.has(int(veg_arr[i])):
-				arr[i] = 0.0
+				var excluded_score: float = -1e18
+				if not has_world_floor_any_candidate or excluded_score > world_floor_any_score:
+					has_world_floor_any_candidate = true
+					world_floor_any_cell = i
+					world_floor_any_score = excluded_score
 				continue
 			var temp_v: float = temp_arr[i] if i < temp_arr.size() else 0.0
 			var m: float = moist_arr[i] if i < moist_arr.size() else 0.0
@@ -222,6 +232,14 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 			arr[i] = maxf(0.0, suit) * reserve_scale
 			if floor_reserve > 0.0:
 				arr[i] = maxf(arr[i], floor_reserve)
+			if not has_world_floor_any_candidate or suit > world_floor_any_score:
+				has_world_floor_any_candidate = true
+				world_floor_any_cell = i
+				world_floor_any_score = suit
+			if not has_world_floor_candidate or suit > world_floor_score:
+				has_world_floor_candidate = true
+				world_floor_cell = i
+				world_floor_score = suit
 			if collect_ranked:
 				ranked_cells.append({"cell": i, "suit": suit})
 		var target_cells := 0
@@ -291,76 +309,16 @@ func _bootstrap_natural_resource_deposits(map_ref, cfg, cooperative: bool = fals
 			# raised to this same stored floor as a complete deposit.
 			var minimum := PackedFloat32Array([float(p.init_min_reserve) \
 				* ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE])[0]
-			quota_totals += _apply_landmass_quota(arr, ranked_cells, minimum,
+			quota_totals += DepositQuotas.apply_landmass_quota(arr, ranked_cells, minimum,
 				int(p.init_continent_floor_cells), landmass_labels, landmass_sizes)
+		var world_floor_minimum := PackedFloat32Array([float(p.init_min_reserve) \
+			* ResourceProfileRegistry.CELL_AREA_RESOURCE_SCALE])[0]
+		var fallback_cell := world_floor_cell if has_world_floor_candidate \
+			else (world_floor_any_cell if has_world_floor_any_candidate else -1)
+		DepositQuotas.ensure_world_deposit_floor(arr, world_floor_minimum, reserve_scale, fallback_cell)
 		map_ref.set(field, arr)
 	print("[resource-deposits] path=gdscript quota_cells=%d quota_unmet=%d" \
 		% [quota_totals.x, quota_totals.y])
-
-
-static func _label_landmasses(water: PackedByteArray, neighbors: PackedInt32Array,
-		cell_count: int, labels: PackedInt32Array, sizes: PackedInt32Array) -> void:
-	labels.resize(cell_count)
-	labels.fill(0)
-	var pending: Array[int] = []
-	for cell in range(cell_count):
-		if water[cell] != 0 or labels[cell] != 0:
-			continue
-		var landmass := sizes.size()
-		var size := 0
-		labels[cell] = landmass
-		pending.append(cell)
-		while not pending.is_empty():
-			var current: int = pending.pop_back()
-			size += 1
-			for direction in range(6):
-				var neighbor := neighbors[current * 6 + direction]
-				if neighbor < 0 or neighbor >= cell_count or water[neighbor] != 0 \
-						or labels[neighbor] != 0:
-					continue
-				labels[neighbor] = landmass
-				pending.append(neighbor)
-		sizes.append(size)
-
-
-static func _apply_landmass_quota(reserves: PackedFloat32Array, ranked_cells: Array,
-		minimum: float, quota: int, labels: PackedInt32Array,
-		sizes: PackedInt32Array) -> Vector2i:
-	var max_landmass := 0
-	for landmass in range(1, sizes.size()):
-		max_landmass = maxi(max_landmass, int(sizes[landmass]))
-	var quota_min_cells := maxi(
-		MIN_DEPOSIT_QUOTA_LANDMASS_CELLS, int(round(0.18 * float(max_landmass))))
-	var remaining := PackedInt32Array()
-	remaining.resize(sizes.size())
-	remaining.fill(0)
-	for landmass in range(1, sizes.size()):
-		if sizes[landmass] >= quota_min_cells:
-			remaining[landmass] = mini(quota, ceili(0.01 * sizes[landmass]))
-	for cell in range(labels.size()):
-		var landmass := labels[cell]
-		if remaining[landmass] > 0 and reserves[cell] >= minimum:
-			remaining[landmass] -= 1
-	var unmet := 0
-	for count in remaining:
-		unmet += count
-	if unmet == 0:
-		return Vector2i.ZERO
-	# Native quota ranking uses exact suitability and breaks ties by cell ID.
-	ranked_cells.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a.suit) > float(b.suit) if a.suit != b.suit else int(a.cell) < int(b.cell))
-	var added := 0
-	for ranked in ranked_cells:
-		var cell := int(ranked.cell)
-		var landmass := labels[cell]
-		if remaining[landmass] <= 0 or reserves[cell] >= minimum:
-			continue
-		reserves[cell] = minimum
-		remaining[landmass] -= 1
-		added += 1
-		if added == unmet:
-			break
-	return Vector2i(added, unmet - added)
 
 
 func _deposit_noise_instance(cache_key: String, seed_value: int,

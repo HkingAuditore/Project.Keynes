@@ -102,10 +102,8 @@ static func validate_header(header: Dictionary, payload_length: int) -> Dictiona
 				or not entry.get("sections", []) is Array:
 			return _error("save_header_invalid", "存档版本清单无效。")
 		providers[entry.provider_id] = true
-		if entry.provider_id == "pkad" and (entry.get("sections", []) != ["pkad"] or int(entry.schema_version) not in ArchiveContract.COUNCIL_SCHEMAS):
-			return _error("save_header_invalid", "施政记录的版本或数据目录无效。")
 		for id in entry.get("sections", []):
-			if not id is String or (id == "pkad" and entry.provider_id != "pkad"):
+			if not id is String:
 				return _error("save_header_invalid", "存档版本清单无效。")
 	var sections = header.get("sections")
 	if not sections is Array or sections.is_empty() or sections.size() > MAX_SECTIONS:
@@ -132,8 +130,6 @@ static func validate_header(header: Dictionary, payload_length: int) -> Dictiona
 		total += size
 		if length > 0:
 			intervals.append([offset, offset + length])
-	if providers.has("pkad") != ids.has("pkad"):
-		return _error("save_section_table_invalid", "施政记录与存档清单不一致。")
 	intervals.sort_custom(func(a, b): return a[0] < b[0])
 	var previous_end := 0
 	for interval in intervals:

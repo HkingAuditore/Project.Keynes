@@ -147,7 +147,7 @@ static func _apply_water_uniforms(
 	# （旧存档 / 未 bake / 发布失败）时推 false，shader 不读那一层。
 	sm.set_shader_parameter("cell_class_index_bound", _world.cell_table_layers >= 4)
 	sm.set_shader_parameter("terrain_warp_range", _world.boundary_warp_range)
-	sm.set_shader_parameter("terrain_warp_amp", MapBaker.WARP_AMP)
+	sm.set_shader_parameter("terrain_warp_amp", _world.border_warp.warp_amp)
 	sm.set_shader_parameter("world_origin", bounds.position)
 	sm.set_shader_parameter("world_size", bounds.size)
 	sm.set_shader_parameter("wrap_origin_x", 0.0)

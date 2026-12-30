@@ -12,7 +12,7 @@ from cpp_source import read_cpp_source
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = Path("tools/ci/cpp_save_section_contracts.json")
 DOMAINS = frozenset("climate country economy military trigger effect modifier ideology "
-                    "family technology host council annual".split())
+                    "family technology host annual".split())
 
 def violations(root: Path) -> list[str]:
     data = json.loads((root / REGISTRY).read_text())
@@ -20,7 +20,7 @@ def violations(root: Path) -> list[str]:
     errors: list[str] = []
     domains = [row.get("domain") for row in rows]
     if len(rows) != len(DOMAINS) or set(domains) != DOMAINS:
-        errors.append(f"descriptor must contain {len(DOMAINS)} unique domains including council")
+        errors.append(f"descriptor must contain {len(DOMAINS)} unique domains")
     tags = [row.get("tag") for row in rows]
     if any(not isinstance(row.get("version"), int) or row["version"] <= 0 for row in rows):
         errors.append("every section needs a positive integer version")

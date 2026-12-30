@@ -28,6 +28,7 @@ bool NativeEconomyRuntime::investment_portfolio_funds_feasible(
         int32_t slot;
         int64_t population;
         int64_t funds;
+        bool in_cell = true;
         bool families_loaded = false;
         std::vector<Claim> families{};
 
@@ -40,18 +41,44 @@ bool NativeEconomyRuntime::investment_portfolio_funds_feasible(
     std::vector<Account> accounts;
     population_store().for_each_in_cell(cell, [&](int32_t slot) {
         accounts.push_back({static_cast<int32_t>(population_store().signature_id[slot]), slot,
-            population_store().population[slot], population_store().funds[slot]});
+            population_store().population[slot], population_store().funds[slot], true});
     });
     const auto account_index = [&](int32_t signature) {
         for (size_t i = 0; i < accounts.size(); ++i)
-            if (accounts[i].signature == signature) return i;
-        accounts.push_back({signature, -1, 0, 0});
+            if (accounts[i].in_cell && accounts[i].signature == signature) return i;
+        accounts.push_back({signature, -1, 0, 0, true});
         return accounts.size() - 1;
     };
+    const auto merchant_account_index = [&](int32_t slot) {
+        for (size_t i = 0; i < accounts.size(); ++i)
+            if (accounts[i].slot == slot) return i;
+        accounts.push_back({static_cast<int32_t>(population_store().signature_id[slot]), slot,
+            population_store().population[slot], population_store().funds[slot], false});
+        return accounts.size() - 1;
+    };
+    // Match debit_local_merchants() / credit_local_merchants(): when the market
+    // has a populated merchant pool, lending and construction proceeds settle
+    // across the whole market pool rather than only this cell's merchants.
+    const int32_t market =
+        cell >= 0 && static_cast<size_t>(cell) < market_store().cell_to_market.size()
+            ? market_store().cell_to_market[static_cast<size_t>(cell)] : -1;
+    const bool use_market_pool =
+        market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_merchant_offsets.size() &&
+        _market_merchant_offsets[static_cast<size_t>(market + 1)] >
+            _market_merchant_offsets[static_cast<size_t>(market)];
+    const std::vector<int32_t> &merchant_slots =
+        use_market_pool ? _market_merchant_slots : _merchant_slots;
+    const int32_t merchant_begin = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market)]
+        : _merchant_offsets[cell];
+    const int32_t merchant_end = use_market_pool
+        ? _market_merchant_offsets[static_cast<size_t>(market + 1)]
+        : _merchant_offsets[cell + 1];
     std::vector<size_t> merchants;
-    for (int32_t k = _merchant_offsets[cell]; k < _merchant_offsets[cell + 1]; ++k) {
-        merchants.push_back(account_index(static_cast<int32_t>(
-            population_store().signature_id[_merchant_slots[k]])));
+    merchants.reserve(static_cast<size_t>(std::max(0, merchant_end - merchant_begin)));
+    for (int32_t k = merchant_begin; k < merchant_end; ++k) {
+        merchants.push_back(merchant_account_index(merchant_slots[static_cast<size_t>(k)]));
     }
     int64_t sat = 0;
     std::vector<int32_t> family_edges;

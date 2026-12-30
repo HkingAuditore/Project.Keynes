@@ -7,6 +7,7 @@ func _init() -> void:
 	var failures: Array[String] = []
 	_test_world_area_scaling(failures)
 	_test_device_profiles(failures)
+	_test_pick_cache(failures)
 	_test_budget_cap_is_secondary(failures)
 	_test_device_clamp(failures)
 	_test_extreme_aspects(failures)
@@ -21,6 +22,17 @@ func _init() -> void:
 	for failure in failures:
 		push_error(failure)
 	quit(1)
+
+
+func _test_pick_cache(failures: Array[String]) -> void:
+	var l = VisualTileLayout.resolve(Rect2(0,0,2200,1400), 2200, "high", false,
+		{"mode":"tiled", "hex_size":22.0, "pick_cache_mb":1.0, "texels_per_hex":16.0,
+		"resident_cap_mb":512, "peak_cap_mb":768, "max_texture_size":4096, "max_array_layers":64})
+	_expect(l.mode == "tiled" and "pick_cache_limit" in l.degradation_reason
+		and l.pick_cache_bytes == l.layer_size.x*l.layer_size.y*l.layer_count*2
+		and l.pick_cache_bytes <= 1048576, "RG8 pick budget must include tile gutters", failures)
+	_expect(l.estimated_peak_bytes >= l.estimated_resident_bytes + l.pick_cache_bytes,
+		"peak estimate must account for the CPU copy", failures)
 
 
 func _test_world_area_scaling(failures: Array[String]) -> void:

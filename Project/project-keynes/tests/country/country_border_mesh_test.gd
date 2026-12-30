@@ -16,6 +16,9 @@ var _failures := 0
 func _init() -> void:
 	_test_single_cell_country()
 	_test_ribbons_meet_at_corners()
+	_test_concave_joins()
+	_test_display_pick()
+	_test_chunks()
 	_test_shared_border_emits_both_sides()
 	_test_unowned_map_is_empty()
 	_test_wrap_tiling()
@@ -64,6 +67,140 @@ func _test_ribbons_meet_at_corners() -> void:
 	_expect("ribbon outer edges are emitted for all six sides", verts.size() == 12)
 	_expect("adjacent ribbons meet exactly at the hex corners (no overshoot)",
 		unique.size() == 6)
+
+
+## 两格并排时有两个凹角。逐方向核对内外缘闭合，并检查三角形没有翻面。
+func _test_concave_joins() -> void:
+	for direction in range(6):
+		var map := _make_map()
+		var a := _index_at(map, 5, 4)
+		map.country_slot_arr[a] = 0
+		map.country_slot_arr[map.neighbor_index(a, direction)] = 0
+		var layer := BorderLayerScript.new()
+		layer.set_hex_size(22.0)
+		layer.rebuild(map)
+		var mesh := layer.get_node("BorderMesh") as MeshInstance2D
+		var arrays := mesh.mesh.surface_get_arrays(0)
+		var pts: PackedVector2Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var joined := true
+		var unfolded := true
+		var concave := 0
+		for i in range(0, pts.size(), 4):
+			var matches := 0
+			for j in range(0, pts.size(), 4):
+				if pts[i].distance_to(pts[j + 1]) < 0.01 and pts[i + 3].distance_to(pts[j + 2]) < 0.01:
+					matches += 1
+			joined = joined and matches == 1
+			unfolded = unfolded and (pts[i + 1] - pts[i]).dot(pts[i + 2] - pts[i + 3]) > 0.0
+			if uv[i + 3].x < 0.0:
+				concave += 1
+		_expect("direction %d: both sides of every join meet" % direction, joined)
+		_expect("direction %d: no inverted quads" % direction, unfolded)
+		_expect("direction %d: two reentrant corners" % direction, concave == 2)
+		layer.free()
+
+
+func _test_chunks() -> void:
+	var map := _make_map(36, 24)
+	var layer := BorderLayerScript.new()
+	var period := HexUtils.wrap_period_x(map.width, 22.0)
+	layer.set_horizontal_wrap(period)
+	var field = preload("res://scripts/rendering/border_field.gd").new(Rect2(0,0,period,800),22.0,period)
+	field.add_tile(PackedByteArray([128,128]), Vector2i.ONE, 0)
+	map.set_meta(&"display_border_field", field)
+	map.country_slot_arr.fill(0)
+	var initial := layer.rebuild(map)
+	_expect("one quad per owned cell per wrap copy", initial.vertices == map.cell_count() * 12)
+	var samples: Dictionary = layer.country_name_samples()
+	_expect("one hinterland label per owner", samples.size() == 1 and samples.has(0))
+	for d in 6:
+		_expect("country label stays inland", map.neighbor_index(samples[0], d) >= 0)
+	var overlay := Node2D.new()
+	layer.bind_overlay(overlay)
+	_expect("thematic maps hide names and suppress wash",
+		not layer._labels.visible and layer._shader_mat.get_shader_parameter("thematic_overlay"))
+	overlay.hide()
+	layer._sync_overlay()
+	_expect("returning to terrain restores names and wash",
+		layer._labels.visible and not layer._shader_mat.get_shader_parameter("thematic_overlay"))
+	layer.bind_overlay(null)
+	overlay.free()
+	_expect("six spatial chunks", initial.rebuilt_chunks == 6)
+	_expect("unchanged ownership skips rebuild", layer.rebuild(map).rebuilt_chunks == 0)
+	var coast_uvs: PackedVector2Array = layer._chunks[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var only_frontier := true
+	for uv in coast_uvs:
+		only_frontier = only_frontier and absf(uv.y) == 1.0
+	_expect("unclaimed edges carry no shared flags", only_frontier)
+	var saved = layer._chunks[4].mesh
+	for col in [5, 11, 0]:
+		map.country_slot_arr[_index_at(map, col, 5)] = 1
+		var partial := layer.rebuild(map)
+		if col == 5:
+			var uvs: PackedVector2Array = layer._chunks[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			var shared_sides := 0
+			for i in range(0, uvs.size(), 4):
+				var bits := int(absf(uvs[i].y)) - 1
+				for d in 6:
+					shared_sides += (bits >> d) & 1
+			_expect("foreign enclave has six double-sided seams", shared_sides == 12)
+			_expect("single-cell enclave has no country label", not layer.country_name_samples().has(1))
+		_expect("only affected chunks at %d" % col, partial.rebuilt_chunks == (1 if col == 5 else 2))
+		_expect("distant chunk mesh retained", layer._chunks[4].mesh == saved)
+		var fresh := BorderLayerScript.new()
+		fresh.set_horizontal_wrap(period)
+		var all := fresh.rebuild(map)
+		var same: bool = all.edges == partial.edges and all.vertices == partial.vertices
+		for key in layer._chunks:
+			var a: ArrayMesh = layer._chunks[key].mesh
+			var b: ArrayMesh = fresh._chunks[key].mesh
+			if a == null or b == null:
+				same = same and a == b
+			else:
+				same = same and a.surface_get_arrays(0) == b.surface_get_arrays(0)
+		_expect("incremental and fresh geometry agree at %d" % col, same)
+		fresh.free()
+	_expect("wrap copies share geometry", layer._chunks[0].nodes[1].mesh == layer._chunks[0].nodes[0].mesh)
+	layer.set_player_slot(1)
+	_expect("player colour change invalidates geometry", layer.rebuild(map).rebuilt_chunks == 6)
+	map.country_slot_arr.fill(-1)
+	_expect("last border removed", layer.rebuild(map).edges == 0 and not layer.visible)
+	layer.clear()
+	_expect("clear resets snapshot", layer.rebuild(map).rebuilt_chunks == 6)
+	layer.free()
+
+
+func _test_display_pick() -> void:
+	var map := _make_map()
+	var center := map.cell_at(_index_at(map, 5, 4))
+	var period := HexUtils.wrap_period_x(WIDTH, 22.0)
+	var p := HexUtils.cube_to_world(center.q, center.r, 22.0) + Vector2(18, 0)
+	var east := map.cell_at(map.neighbor_index(center.index, 0))
+	var bounds := Rect2(0, 0, period, 300)
+	var field = preload("res://scripts/rendering/border_field.gd").new(bounds, 22.0, period)
+	field.add_tile(PackedByteArray([176,128,176,128,176,128,176,128]), Vector2i(2,2), 0)
+	_expect("without a bake the pointer uses the logical cell", HexUtils.display_cell_at(map, p, 22.0) == center)
+	map.set_meta(&"display_border_field", field)
+	for dx in [-period, 0.0, period]:
+		_expect("baked pick crosses the old edge on copy %s" % dx,
+			HexUtils.display_cell_at(map, p + Vector2(dx, 0), 22.0) == east)
+	_expect("logical topology stays intact", HexUtils.world_to_wrapped_cell(map, p, 22.0) == center)
+	var layout := VisualTileLayout.new()
+	layout.grid_size = Vector2i(2,1)
+	layout.layer_count = 2
+	layout.visual_domain = bounds
+	layout.interior_size = Vector2i.ONE
+	layout.gutter_px = 1
+	var tiled = preload("res://scripts/rendering/border_field.gd").new(bounds, 22.0, period, layout)
+	for i in 2:
+		var data := PackedByteArray()
+		for y in 3:
+			data.append_array(PackedByteArray([255,128,0,128,255,128]) if i == 0 else PackedByteArray([0,128,255,128,0,128]))
+		tiled.add_tile(data, Vector2i(3,3), i)
+	_expect("bilinear seam reads both tile gutters", absf(tiled.offset_at(Vector2(period * 0.5, 150)).x) < 0.001)
+	_expect("western tile uses its interior", tiled.offset_at(Vector2(period * 0.25, 150)).x < -14.0)
+	_expect("eastern tile uses its interior", tiled.offset_at(Vector2(period * 0.75, 150)).x > 14.0)
 
 
 ## 取每条 ribbon 的前两个顶点（外缘两端）。顶点按 4 个一组写入。
@@ -167,10 +304,10 @@ func _rebuild(map: MapData, wrap_period_x: float) -> Dictionary:
 	return stats
 
 
-func _make_map() -> MapData:
-	var map := MapData.new(WIDTH, HEIGHT)
-	for row in range(HEIGHT):
-		for col in range(WIDTH):
+func _make_map(width := WIDTH, height := HEIGHT) -> MapData:
+	var map := MapData.new(width, height)
+	for row in range(height):
+		for col in range(width):
 			var cube := HexUtils.offset_to_cube(col, row)
 			var cell := HexCell.new(cube.x, cube.y)
 			cell.landform = LF.PLAIN

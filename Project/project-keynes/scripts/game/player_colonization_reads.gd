@@ -125,8 +125,10 @@ static func dispatch_cell_display_name(owner: PlayerController, cell: int) -> St
 		if fog != VisionSolver.FOG_VISIBLE and fog != VisionSolver.FOG_EXPLORED:
 			return "待选择"
 	var settlement_name := ""
-	if owner._economy_facade.has_method("settlement_name"):
-		settlement_name = String(owner._economy_facade.settlement_name(cell)).strip_edges()
+	if owner._economy_facade.has_method("settlement_display_name"):
+		var raw_name := String(owner._economy_facade.settlement_display_name(cell)).strip_edges()
+		if not raw_name.is_empty() and not raw_name.begins_with("地块 "):
+			settlement_name = raw_name
 	if not settlement_name.is_empty():
 		return settlement_name
 	if map != null:

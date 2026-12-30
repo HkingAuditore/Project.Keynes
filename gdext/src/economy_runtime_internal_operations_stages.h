@@ -198,7 +198,8 @@
     bool local_merchants_can_receive(int32_t cell) const;
     int64_t debit_local_merchants(int32_t cell, int64_t amount,
                                   int32_t cashflow_source = CASHFLOW_MERCHANT_PROCUREMENT,
-                                  int64_t *saturation_override = nullptr);
+                                  int64_t *saturation_override = nullptr,
+                                  int32_t excluded_slot = -1);
     int64_t pay_building_wage_amount(int32_t cell, int32_t owner_slot,
                                      int32_t profession_id, int64_t filled_jobs,
                                      int64_t due, int64_t payment_cap,

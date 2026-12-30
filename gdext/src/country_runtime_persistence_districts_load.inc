@@ -200,6 +200,27 @@
             return false;
         }
     }
+    // PKCN v23: cumulative goods consumed directly from country treasury.
+    std::vector<int64_t> saved_treasury_goods_consumed_total;
+    if (version >= 23) {
+        if (!read_vector(bytes, cursor, saved_treasury_goods_consumed_total,
+                         static_cast<uint64_t>(country_count))) {
+            error = "country_save_treasury_goods_consumed_header_invalid";
+            return false;
+        }
+        if (!saved_treasury_goods_consumed_total.empty() &&
+            saved_treasury_goods_consumed_total.size() !=
+                static_cast<size_t>(country_count)) {
+            error = "country_save_treasury_goods_consumed_shape_invalid";
+            return false;
+        }
+        for (const int64_t total : saved_treasury_goods_consumed_total) {
+            if (total < 0) {
+                error = "country_save_treasury_goods_consumed_entry_invalid";
+                return false;
+            }
+        }
+    }
     for (const Command &command : commands) {
         if (command.opcode < COMMAND_ADD_ADMIN_DISTRICT ||
             command.opcode > COMMAND_ADMIN_DISTRICT_LAST) {

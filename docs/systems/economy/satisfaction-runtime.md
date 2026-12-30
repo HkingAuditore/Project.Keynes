@@ -366,9 +366,18 @@ payload 布局：`i0` 新等级、`i1` 最差维度、`i2` 最差需求、`i3` �
 | 奢华 | 99% | 95% | 90% | 80% |
 
 基本生活、舒适、奢侈不适用时，分别最高为贫困、温饱、小康，在上限内豁免该维度。
-多项不适用时取最低上限。适用但零满足的维度按 0% 检查。
-存款与综合满意度不直接提升此档位。该七档规则目前用于 cohort snapshot、explain 和 welfare trace；
-旧的格级建筑视觉社会分档仍沿用原有 presentation 规则，不在本轮改动范围。
+多项不适用时取最低上限。对于舒适与奢侈，除 `satisfaction_applicable_mask` 外，
+还要求当前时代欲望 `satisfaction_era_desire_q16` 达到
+`EconomyProfile.living_standard_desire_floor_q16`（默认 `16384` = 0.25）且
+`satisfaction_desire_weight_q16 > 0`，避免石器时代（欲望 0）被 0% 舒适卡死在「挣扎」，
+并防止跨入第 1 时代（欲望 0.10）当天出现「温饱 → 挣扎」的断崖。
+已经纳入硬门槛但零满足的维度仍按 0% 检查。
+存款与综合满意度不直接提升此档位。该七档规则由 `evaluate_consumption_living_standard()`
+统一计算，同时向人口快照与 `explain_cohort_satisfaction()` 发布阻塞维度、当前值、
+升下一档所需阈值及 `capped_by_inapplicable_dim` 标记（前台只读展示，不重算规则）。
+人口快照另发布 `satisfaction_dim_weights_by_cohort_q16`，用于前台把「权重为 0（不计入综合满意度）」
+与「技术未解锁（不适用）」区分展示；旧的格级建筑视觉社会分档仍沿用原有 presentation 规则，
+不在本轮改动范围。
 
 对外 `satisfaction_dims_by_cohort_q16` / `dim_values_q16` 中 -1 表示该消费维度不适用；
 存储列仍为 uint16，未适用的内部值为 0。适用性按职业计划、正需求权重、族群需求系数、

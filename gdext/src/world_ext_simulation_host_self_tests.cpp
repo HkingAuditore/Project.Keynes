@@ -165,9 +165,13 @@ bool DCWorldExt::runtime_economy_authority_fault_gate_self_test() const {
     return ok;
 }
 
+bool run_economy_prune_zero_group_with_modifier(std::string &error);
+
 bool DCWorldExt::runtime_economy_target_selector_self_test() const {
     std::string error;
-    const bool ok = EconomyTargetSelectorTests::run(error);
+    const bool ok = EconomyTargetSelectorTests::run(error) &&
+        EconomyTargetSelectorTests::run_military_market_for_cell(error) &&
+        run_economy_prune_zero_group_with_modifier(error);
     if (!ok) {
         godot::UtilityFunctions::printerr(
             godot::String("runtime_economy_target_selector_self_test: ") +

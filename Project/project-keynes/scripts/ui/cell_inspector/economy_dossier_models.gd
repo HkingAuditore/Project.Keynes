@@ -351,6 +351,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 		identity_text = "本地常住"
 	var wealth_text = String(row.get("wealth", "—")).trim_prefix("人均 ").strip_edges()
 	var living_name = String(row.get("living_standard", "待评估"))
+	var living_reason = String(row.get("living_reason", ""))
 	var living_level = int(row.get("living_level", -1))
 	if living_level < 0:
 		living_level = ["赤贫", "挣扎", "贫困", "温饱", "小康", "富裕", "奢华"].find(living_name)
@@ -393,7 +394,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 			"value": float(maxi(0, living_level)),
 			"kind": "text",
 			"text": living_name,
-			"caption": "人均存款 %s" % wealth_text,
+			"caption": living_reason if not living_reason.is_empty() else ("人均存款 %s" % wealth_text),
 			"tone": "risk" if (living_level >= 0 and living_level <= 1) else ("warn" if living_level == 2 else ""),
 			"positive_good": true,
 			"icon": &"family.metric.wealth",
@@ -455,22 +456,31 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 				continue
 			var sname = String(sdict.get("name", ""))
 			var sval_text = String(sdict.get("value", "0%"))
-			var sval = clampf(_parse_leading_float(sval_text, 0.0) / 100.0, 0.0, 1.0)
-			var is_worst = bool(sdict.get("worst", sname == worst_dim_name))
-			var marker = ref_dims_float[idx] if idx < ref_dims_float.size() and bool(sdict.get("applicable", true)) else -1.0
+			var is_applicable = bool(sdict.get("applicable", true))
+			var is_counted = bool(sdict.get("counted", true))
+			var parsed_val = float(sdict.get("value_float", _parse_leading_float(sval_text, 0.0) / 100.0))
+			var sval = clampf(parsed_val, 0.0, 1.0) if is_applicable else 0.0
+			var is_worst = is_applicable and is_counted and bool(sdict.get("worst", sname == worst_dim_name))
+			var marker = ref_dims_float[idx] if idx < ref_dims_float.size() and is_applicable and is_counted else -1.0
 			var color = UITokens.DOSSIER_OXBLOOD if (is_worst or sval < 0.45) \
 				else (UITokens.DOSSIER_BRASS if sval < 0.72 else UITokens.DOSSIER_VERDIGRIS)
+			var dim_active = is_applicable and is_counted
+			var dim_suffix = ""
+			if is_worst:
+				dim_suffix = "（当前最短板）"
+			elif is_applicable and not is_counted:
+				dim_suffix = "（不计入综合满意度）"
 			dimension_bars.append({
 				"id": String(sdict.get("id", "dim_%d" % idx)),
 				"label": sname,
 				"value": sval,
 				"marker": marker,
 				"text": sval_text,
-				"color": color if bool(sdict.get("applicable", true)) else UITokens.DOSSIER_RULE,
-				"text_color": UITokens.DOSSIER_INK_MUTED if not bool(sdict.get("applicable", true)) else (UITokens.DOSSIER_OXBLOOD if is_worst else UITokens.DOSSIER_INK),
+				"color": color if dim_active else UITokens.DOSSIER_RULE,
+				"text_color": UITokens.DOSSIER_INK_MUTED if not dim_active else (UITokens.DOSSIER_OXBLOOD if is_worst else UITokens.DOSSIER_INK),
 				"tooltip": String(sdict.get("tooltip", "")) + "\n" + "%s满意度 %s%s%s" % [
 					sname, sval_text,
-					"（当前最短板）" if is_worst else "",
+					dim_suffix,
 					("（本地均值 %.0f%%）" % (marker * 100.0)) if marker >= 0.0 else ""],
 			})
 
@@ -638,6 +648,7 @@ static func cohort_dossier_model(row: Dictionary) -> Dictionary:
 		"insights": insights,
 		"living_level": living_level,
 		"living_name": living_name,
+		"living_reason": living_reason,
 		"wealth_text": wealth_text,
 		"radar_axes": radar_axes,
 		"radar_values": radar_values,

@@ -9,6 +9,25 @@ class Receipts extends RefCounted:
 		return {"last_publication_sequence": cursor + rows.size(), "receipts": rows}
 
 
+class FakeEconomy extends RefCounted:
+	var names := {}
+	func settlement_display_name(cell: int) -> String:
+		return String(names.get(cell, "地块 %d" % (cell + 1)))
+
+class FakeCountry extends RefCounted:
+	var rates := PackedInt32Array([1000])
+	var modes := PackedInt32Array([0])
+	func tax_policy_snapshot(_handle: int) -> Dictionary:
+		return {"default_rates_basis_points": rates, "default_assessment_modes": modes}
+	func snapshot(_handle: int) -> Dictionary:
+		return {"cash": 120000}
+
+class FakePlayer extends RefCounted:
+	var _economy_facade := FakeEconomy.new()
+	var _country_facade := FakeCountry.new()
+	func get_economy_facade(): return _economy_facade
+	func get_player_country_handle() -> int: return 1
+
 func _check(ok: bool, description: String) -> void:
 	if not ok:
 		failures += 1
@@ -220,6 +239,38 @@ func _initialize() -> void:
 	_check(help.flow_question(good).answer == 1, "displayed supply includes market imports")
 	for invalid in [{}, {"good_id":"grain"}, good.merged({"supply_float":NAN}, true), good.merged({"import_flow_float":INF}, true), good.merged({"household_demand_float":"?"}, true)]:
 		_check(help.flow_question(invalid).is_empty(), "incomplete flow is not a valid question")
+	# 章节归属：第 4 章「未知的土地」不强绑战团组织，第 6 章「守卫家园」以研究战团组织开头。
+	_check("technology" not in Guide.Dawn.STEPS[4] and Guide.Dawn.STEPS[4][0] == "dispatch", "frontier chapter decoupled from war_bands")
+	_check(Guide.Dawn.STEPS[6][0] == "technology", "guard chapter starts with war_bands research")
+	# 地名与动态税率提示。
+	var fake_player := FakePlayer.new()
+	fake_player._economy_facade.names[5] = "塞图巴尔"
+	_check(help.city_name(fake_player, 5, "首都") == "塞图巴尔", "city_name uses settlement_display_name")
+	_check(help.city_name(fake_player, 99, "首都") == "首都", "city_name ignores placeholder 地块 N")
+	fake_player._country_facade.rates = PackedInt32Array([1200])
+	_check(help.tax_target_hint(fake_player).contains("12%") and help.tax_target_hint(fake_player).contains("11%"), "tax hint follows actual current rate")
+	fake_player._country_facade.rates = PackedInt32Array([0])
+	_check(help.tax_target_hint(fake_player).contains("1%"), "tax hint bumps up when rate is zero")
+	# 关键步骤数据层输出。
+	var data_guide := Guide.new()
+	data_guide.start_dawn()
+	data_guide.evidence = {
+		"family": "陈氏 · 农耕+10%",
+		"harvest": "采集营地 · 到岗 2/2 · 产出 1.2",
+		"cost": 50000,
+		"market_note": "谷物供不应求",
+		"consumer_note": "农夫净收为正",
+		"before_tax": {"国库": 100000, "实收": 5000, "人口": 40},
+		"after_tax": {"国库": 105000, "实收": 4800, "人口": 42},
+		"payroll": 12000,
+	}
+	var fake_ui := {"_right_panel": null}
+	_check(help.step_data_text({"id": "home"}, fake_ui, data_guide, fake_player).contains("陈氏"), "home step shows founding family")
+	_check(help.step_data_text({"id": "harvest"}, fake_ui, data_guide, fake_player).contains("采集营地"), "harvest step shows output evidence")
+	var dec_text: String = help.step_data_text({"id": "decision"}, fake_ui, data_guide, fake_player)
+	_check(dec_text.contains("谷物供不应求") and dec_text.contains("农夫净收为正"), "decision step shows market and consumer evidence")
+	_check(help.step_data_text({"id": "review"}, fake_ui, data_guide, fake_player).contains("→"), "review step shows tax comparison")
+	_check(help.step_data_text({"id": "expenses"}, fake_ui, data_guide, fake_player).contains("军饷"), "expenses step shows payroll evidence")
 	var bar = preload("res://scripts/ui/components/military/military_headcount_bar.gd").new()
 	root.add_child(bar)
 	await process_frame

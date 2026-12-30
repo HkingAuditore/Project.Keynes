@@ -231,12 +231,16 @@ void NativeMilitaryRuntime::translate_military_intent(const MilitaryIntent &inte
         if (economy_runtime == nullptr || intent.cell < 0 || intent.good < 0 ||
             intent.count <= 0)
             return;
+        const int32_t market =
+            economy_api::military_market_for_cell(*economy_runtime, intent.cell);
+        if (market < 0)
+            return;
         MilitaryEconomyCommand command;
         command.opcode = MECONOMY_REMOVE_STOCK;
         command.effective_day = effective_day;
         command.sequence = next_sequence();
         command.target_handle = 0;
-        command.i32_0 = intent.cell;
+        command.i32_0 = market;
         command.i32_1 = intent.good;
         command.i64_0 = std::max<int64_t>(0, intent.count);
         row.authority = 2;

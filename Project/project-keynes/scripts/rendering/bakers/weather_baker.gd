@@ -148,12 +148,14 @@ static func bake_weather_field_only(baker: MapBaker, map: MapData, world: WorldD
 
 # ─── Phase 6：风带 buffer（每像素盛行风向，RG8） ──────────────────────────
 # 用 WindBelt.wind_at(ny, season_phase, lat_jitter) 算每像素风向。
-# 加 baker._warp_noise_lo 给 ny 做小扰动（±0.04），避免风带边界呈现明显纬向条纹。
+# 风带保留原有的纬向扰动频率，避免调地块边界时一并改变后备风场。
 # season_phase 仅保留给 WindBelt.wind_at 的旧签名；运行时物理风场由 C++ SLP/pressure
 # chain 每日写入，静态 wind_field bake 只作为缺失物理风时的纬向基线。
 
 
 static func bake_wind_field(baker: MapBaker, bounds: Rect2, size: Vector2i, season_phase: float) -> PackedByteArray:
+	var wind_noise := baker._warp_noise_lo.duplicate() as FastNoiseLite
+	wind_noise.frequency = 0.024
 	var W := size.x
 	var H := size.y
 	var origin := bounds.position
@@ -166,7 +168,7 @@ static func bake_wind_field(baker: MapBaker, bounds: Rect2, size: Vector2i, seas
 		var wy_base := origin.y + (float(y) + 0.5) * step_y
 		for x in range(W):
 			var wx_base := origin.x + (float(x) + 0.5) * step_x
-			var jitter: float = baker._warp_noise_lo.get_noise_2d(wx_base * 0.3, wy_base * 0.3) * 0.04
+			var jitter: float = wind_noise.get_noise_2d(wx_base * 0.3, wy_base * 0.3) * 0.04
 			var w: Vector2 = WindBeltScript.wind_at(ny, season_phase, jitter)
 			var idx := (y * W + x) * 2
 			buf[idx]     = clampi(int(round((w.x * 0.5 + 0.5) * 255.0)), 0, 255)

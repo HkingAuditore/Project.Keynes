@@ -8,9 +8,9 @@ const STEPS := [
 	["population", "resources", "build", "speed", "production", "harvest"],
 	["market", "consumer", "decision", "reinvest"],
 	["treasury", "tax", "review"],
-	["technology", "dispatch", "land", "settlement"],
-	["politics", "district", "ideology"],
-	["military", "lodge", "recruit", "station", "expenses"],
+	["dispatch", "land", "settlement"],
+	["politics", "ideology"],
+	["technology", "knowledge", "military", "lodge", "recruit", "station", "expenses"],
 	["diplomacy", "peace", "fieldwork", "recap"],
 ]
 # 跳过只改变教学路径，不撤销已提交的游戏命令。提示、目录和进度共用同一组依赖。
@@ -18,60 +18,100 @@ const SKIP := {
 	"build":{"omit":["speed", "production", "harvest"], "note":"将直接去集市，略过加速、到岗和收获。"},
 	"production":{"omit":["harvest"], "note":"将直接去集市，略过本次收获报告。"},
 	"tax":{"omit":["review"], "note":"将略过税收对照和恢复税率的练习。"},
-	"technology":{"omit":["military", "lodge", "recruit", "station", "expenses"], "note":"将略过第六章的守卫训练。"},
-	"dispatch":{"omit":["land", "settlement", "politics", "district", "ideology", "station", "expenses", "fieldwork"], "note":"将略过新聚落、两地治理、驻防与新地查账。"},
-	"land":{"omit":["settlement", "politics", "district", "ideology", "station", "expenses", "fieldwork"], "note":"队伍仍可到达。本次略过新地治理、驻防与查账。"},
+	"technology":{"omit":["knowledge", "military", "lodge", "recruit", "station", "expenses"], "note":"将略过第六章的科研建筑与守卫训练。"},
+	"dispatch":{"omit":["land", "settlement", "politics", "ideology", "station", "expenses", "fieldwork"], "note":"将略过新聚落、两地治理、驻防与新地查账。"},
+	"land":{"omit":["settlement", "politics", "ideology", "station", "expenses", "fieldwork"], "note":"队伍仍可到达。本次略过新地治理、驻防与查账。"},
 	"lodge":{"omit":["recruit", "station", "expenses"], "note":"将略过编组、驻防和军费练习。"},
 	"recruit":{"omit":["station", "expenses"], "note":"将略过驻防和军费练习。"},
 	"station":{"omit":["expenses"], "note":"将略过驻防后的军费对照。"},
 	"diplomacy":{"omit":["peace"], "note":"将一并略过和平外交。"},
 }
-# 目标、长老短句、实景操作、定位入口、求助说明。
+# 目标、极短原因、柔和路标、定位入口、备用说明。{home} 与 {new_city} 运行时替换为真实城市名。
 const CONTENT := {
-	"founding":["选一户家族立族", "母城临河。想先省粮，还是发展农田？", "点母城上方的家徽，比较三户家风", "founding", "先看每张卡的家风和生效条件。省粮能马上减轻负担，水利取决于河流与降雨。选定后其余候选会离开。"],
-	"home":["认出母城", "河谷是我们的家。先认清母城和人口。", "点金圈里的母城，查看右侧人口", "home", "金色六边形是母城。档案右上显示人口，家族页能回看你刚才选中的家风。"],
-	"clock":["先停下时间", "先让日期停住，慢慢看清谁需要工作。", "点右上角暂停键或按空格，让日期停住", "clock", "播放与暂停共用一个键。暂停时可以查账和发出请求，继续时间后才会结算。"],
-	"speed":["等待第一次开工", "现在需要等工人到岗，可以让日子过快一点。", "点右上角的倍率，加快时间", "speed", "桌面左键切换倍率，右键回退。触屏轻点切换，长按选择。查数据时可再暂停。"],
-	"population":["谁在找工作？", "岗位空着，也可能有人还没找到合适的活。", "母城 → 经济 → 人口，点一行看职业", "population", "请用右侧地块档案里的经济页。空岗需要合适的职业和劳力。先记住待业人数，扩建后再看新增岗位。"],
-	"resources":["土地能提供什么？", "有野生资源可以采集，有旱地可以耕种。", "母城 → 地理，点一种资源看储量", "resources", "看储量和每日变化。资源正在减少时，别只看现有储量。原料不足的加工产业也可能停工。"],
-	"build":["为族人添一个岗位", "先看本地原料，再看添一个岗位要花多少。", "点“建造”，核对岗位和费用再购买", "build", "母城档案左下角有建造入口。支付绿色按钮上的价格即可扩建。采集依赖野生资源，农业依赖耕地。"],
-	"production":["新岗位开工了吗？", "有了岗位，还要有人到岗、有原料可用。", "对照扩建前后的到岗与产出", "production", "人员不足看人口，缺料看物资。到岗数字和产出都是本地同类产业的合计。"],
-	"harvest":["第一笔投资的结果", "这是首次增员的记录。查查货卖得动吗？", "找回母城的物资页", "production", "先试着自己找。地块档案 → 经济 → 物资。到岗人数和产出包含同类旧产业。"],
-	"market":["追踪商品去向", "库存是存下来的货，成交才是卖出去的货。", "打开物资页，点开刚才产出的商品", "market", "母城 → 经济 → 物资。比较市场日供给与日需求，本地产量另算。库存属于商人，国库物资另计。"],
-	"consumer":["族人买得起吗？", "全城吃得饱，不代表每户都能存下钱。", "点开一个职业，看净收和人均积蓄", "population", "全城生存满足只反映生存需要。右侧全城满意度和各职业综合满意度还计入其他需求。净收为负时还要看存款和支出。"],
-	"decision":["现在值得扩产吗？", "缺货先找能扩产的行业。有余货就查收支。", "根据供需和职业净收选一条路", "market", "扩产要再付一笔钱。查负担会先看国库与税收，不会自动改税。"],
-	"reinvest":["独立再投资一次", "这一次，你来决定该扩建哪项产业。", "自己找到建造入口，确认一次投资", "build", "比较原料、需求和可用劳力。地块档案左下有建造入口。暂不投资可跳过本节。"],
-	"treasury":["为开拓留出预算", "税收影响族人的余钱，也影响开拓的预算。", "打开国家经济的国库页，查看收支", "treasury", "国库和居民积蓄分开记账。看昨日实收、支出和上次建造花费。"],
-	"tax":["微调全国所得税", "试着把所得税下调一个百分点。", "修改默认所得税，如 10% 改 9%，按回车", "tax", "经济 → 税收，调税范围选全国默认税制，点所得税。改默认税率，职业例外另计。结算后可恢复原值。"],
-	"review":["核对税率与实收", "实际收了多少，还取决于收入和成交。", "比较两次结算，决定是否保留税率", "review", "教学卡记录首次对比，面板显示最近一天。国库余额还包括其他收支。"],
-	"technology":["为守卫研究战团组织", "新家需要守卫，先学会组织战团。", "先研究“思考”，再研究“战团组织”", "technology", "把思考加入研究队列，继续时间。完成后在科技树选择战团组织。研究点按领域分配。"],
-	"dispatch":["选择第二处家园", "比较土地与路程，先派一人，留足母城劳力。", "选家族和目的地，核对后派 1 人", "dispatch", "金圈只标已探索的候选地。先核对人数、路程和预算。改变人数会重新报价。"],
-	"land":["跟随开拓队", "队伍得备齐物资才能出发。", "查看筹备进度，等队伍抵达", "land", "筹备停滞时核对市场库存与预算。队伍返程可以再次派遣。"],
-	"settlement":["找到新的家园", "这里和母城的资源有什么不同？", "点新聚落，查看地理页的资源", "settlement", "两座聚落要一起治理。政务已经开放，接下来核对新地是否属于行政区。"],
-	"politics":["新聚落归谁管？", "未归区的聚落不能新立族。", "政务 → 行政区划，选中新地所在的一行", "politics", "本次教学使用简单难度，全国共享商品市场。普通局按行政区分市场，跨市场供货需要运输。"],
-	"district":["认出母城所在的区", "回到母城所在的区，为它取一个新名字。", "选母城区，点改名并保存", "district", "改名不会改变辖区。独立散地不属于现有行政区，检查治理范围与名额后再决定如何调区。"],
-	"ideology":["为两地选择国策", "先看国策影响谁，再看要付出什么。", "抽取理念，在“选择国策”中确认", "ideology", "核对理念点、阶层支持和生效范围。已持有理念也可装备。暂时无法抽取可跳过。"],
-	"military":["组织守卫", "兵员需要训练，还要为军饷留钱。", "完成战团组织后打开军事 → 军团", "military", "军事锁定时先回科技页完成战团组织。第一步是给新兵建营。"],
-	"lodge":["为新兵建营", "战士营地提供训练名额。", "在母城建造战士营地", "lodge", "核对建材、费用和营地容量。继续时间等待施工。"],
-	"recruit":["组建巡卫军团", "征召兵编制 2 人，和平时常驻 1 人。", "选征召兵，点人数输入 2，再保存", "military", "民兵平时休编。点人数直接输入，按回车确认。集结地选母城或跟随首都。保存后等待训练完成。"],
-	"station":["让巡卫抵达新家", "让这支巡卫前往第二座聚落。", "选择行军目标，再点两次新聚落", "military", "首次点选金圈预览，再点同一格才出发。点错时可在确认前改选。"],
-	"expenses":["守卫花了多少钱？", "驻防还要发军饷，别忘了留出建造的钱。", "对照近 30 日军饷和当前每日支出", "treasury", "军团的近 30 日实发军饷是累计值，国库的每日支出包括其他开销。"],
-	"diplomacy":["认识河谷外的邻国", "先看好感，找出两国间的摩擦。", "查看外交名录和好感构成", "diplomacy", "接壤、民风和近期往来都会影响关系。此时只读名录，无需付款。未发现邻国可派部队探索。"],
-	"peace":["尝试一次和平外交", "先看看对方愿意签约吗，再决定是否送礼。", "核对条件，选择和平协议或送礼", "diplomacy", "先看互不侵犯等条约的条件。送礼会花费国库资金。提议被拒也能从回应中了解原因。"],
-	"fieldwork":["自己查一次供需", "换座聚落查账。别把存下的货当成每天的供给。", "在新聚落查一种物资，比较每天的供需", "fieldwork", "新聚落 → 经济 → 物资。点开一种商品，比较总需求与市场供给。找不到聚落时，可从教学卡直接打开物资页。"],
-	"recap":["河谷交给你了", "扩产前先查市场，再看当地的劳力和原料。", "继续经营我的国家", "home", "教学局全国共享市场。普通局按行政区分市场，跨区要运输。收起后仍可从氏族纪事查阅。"],
+	"founding":["先选一户带领氏族的家族", "不同家族擅长的生计和家风条件不同，先比较一下再决定。", "点击{home}上方家徽，查看三户候选家族", "founding", "先看每张卡的家风与生效条件，再确认立族。"],
+	"home":["先看看{home}的基本情况", "人口和就业决定了起步方向，我们先看看这里有多少族人。", "在地图上点击{home}，打开右侧聚落档案", "home", "点选{home}即可查看人口、资源与家族概况。"],
+	"clock":["先把游戏时间暂停", "为了更好地查账和做决定，我们需要先把游戏时间暂停。", "点击右上角暂停键，或按空格键", "clock", "阅读与查账时可随时暂停，等待结算时再播放。"],
+	"speed":["加快时间，等新建筑开工", "建筑建好后需要等工人到岗、原料到位，才会开始产出。", "点击右上角倍率键，可以加快时间", "speed", "左键加速，右键降速。"],
+	"population":["看看聚落里谁还在找工作", "了解待业人数和岗位缺口，才知道该先扩产还是先补原料。", "在人口页点开一个职业，查看人数和待业", "population", "在{home}的经济 → 人口页查看各职业。"],
+	"resources":["看看本地土地能提供什么", "采集靠野生资源，耕作靠旱地，储量决定了本地产能上限。", "在地理页点开一种资源，查看储量与变化", "resources", "在{home}的地理页查看自然资源。"],
+	"build":["为族人建一座新建筑", "优先选本地有原料、市场有需求的产业，同时留意国库费用。", "在建造清单里点击绿色价格按钮即可动工", "build", "打开建造清单，核对原料、岗位与费用后再建。"],
+	"production":["看看新岗位有没有开工", "建筑落成不等于盈利，缺人或缺料都会让新产业一直空转。", "留在建筑页，等待新产业招人并首次产出", "production", "缺工看人口页，缺料看物资页。"],
+	"harvest":["看看第一笔投资的结果", "商品产出来后，我们得去市场看它卖不卖得动，避免盲目扩建。", "暂停时间，前往物资页核对供需与价格", "production", "接下来对照产出商品的日供给与日需求。"],
+	"market":["看看新产出的商品卖得怎么样", "只看库存容易误判，把日供给、日需求和价格放在一起看更准。", "在物资页点开刚才产出的商品，看日供需", "market", "在{home}的经济 → 物资页查看商品。"],
+	"consumer":["看看族人手里买不买得起", "就算货很充足，族人没钱买也会滞销，先看看大家的人均收支。", "在人口页点开一个职业，查看净收与积蓄", "population", "在人口页查看具体职业的收支与满意度。"],
+	"decision":["现在适合继续扩产吗？", "缺货且有闲人就继续建；如果大家买不起或国库吃紧，先查税负。", "结合下方数据，决定下一步方向", "market", "根据市场供需与居民收支做决定。"],
+	"reinvest":["趁势再投资一座产业", "结合刚才看到的市场缺口、原料和劳力，再选一座合适的建筑。", "在建造清单里点击绿色价格按钮即可扩建", "build", "优先选择本地有原料、市场有需求的建筑。"],
+	"treasury":["为开拓新地留出预算", "国库和居民积蓄分开算，科研、建造和开拓都需要花国库的钱。", "打开经济里的国库页，查看余额与昨日支出", "treasury", "留意科研采购、工程支出与开拓采购等非税开销。"],
+	"tax":["试着微调全国所得税", "降税能让居民多留些钱消费，但短期也会减少国库的现金流。", "在全国默认所得税里下调 1 个百分点", "tax", "在经济 → 税收的全国默认税制下修改并按回车。"],
+	"review":["对比调税前后的实际税收", "实收还受收入和交易规模影响，降税未必会按同样比例少收钱。", "对照下方数据，看看实收与国库的变化", "review", "确认满意后可继续，也可一键恢复原税率。"],
+	"dispatch":["挑选第二处安家的地方", "开拓会花国库物资并抽走人口，记得给{home}留足劳力。", "先点击地图上标出金圈的空白地块", "dispatch", "先点击地图上相邻的空白地块，再点右栏右上角的「开拓」。"],
+	"land":["留意开拓队的进度", "队伍筹备时会采购市场物资，备齐后就会自动出发建立新聚落。", "在「进行中」页面查看筹备与行军进度", "land", "可加快时间等待队伍抵达并自动建城。"],
+	"settlement":["看看新聚落有哪些资源", "新地资源决定了两座聚落的分工，不一定照搬母城的产业。", "点击{new_city}，打开地理页看资源", "settlement", "比较{new_city}与{home}的资源差异，规划互补产业。"],
+	"politics":["看看{new_city}归哪片区管", "未归区的散地不能新立家族，归区决定了市场范围和家族名额。", "在行政区划里选中{new_city}所在行", "politics", "核对{new_city}当前的区划归属与市场范围。"],
+	"ideology":["为两地挑选一项国策", "国策有作用范围和代价，而且每次抽取的理念点费用都会上涨。", "抽取理念后比较候选效果，再确认一项", "ideology", "先看理念点消耗、作用范围与负面代价再确认。"],
+	"technology":["先研究「战团组织」", "这项科技用来解锁营地和军事面板，开拓本身并不依赖它。", "先将「思考」入队，再把「战团组织」入队", "technology", "「思考」是起点前置；「战团组织」完成才开放军事页。"],
+	"knowledge":["建一座科研建筑产出科技值", "思考解锁了科研建筑，建好并有人到岗产出科技值，科研才能继续。", "在{home}的建造清单里切到「知识」建一座", "knowledge", "在建造清单切到「知识」分类，建造一座早期知识机构，等学者到岗即可产出科技值。"],
+	"military":["看看组建守卫需要什么条件", "组建军团会抽走平民劳力，并带来持续的日常军饷开销。", "打开军事里的军团页，查看编制条件", "military", "等待战团组织研究完成后即可开放军事页。"],
+	"lodge":["为新兵建一座战士营地", "有了战士营地才能训练新兵，动工前先看看建材和国库预算。", "在{home}的建造清单里找到战士营地", "lodge", "核对建材与国库费用后确认建造。"],
+	"recruit":["组建一支小型巡卫军团", "征兵会占青壮劳力并每天发军饷，我们先从 2 人小编试起。", "选征召兵，把人数设为 2 后保存", "military", "保存后继续时间等待兵员到岗训练。"],
+	"station":["派巡卫前往{new_city}驻防", "调兵可以保护新聚落，离城驻防期间同样会按日扣除军饷。", "点击选点按钮，再点两次{new_city}", "military", "第一次点击预览路线，再点同一格确认出发。"],
+	"expenses":["核对一下守卫花了多少钱", "把近 30 日军饷和日常收支放在一起看，避免财政悄悄吃紧。", "打开国库页，对比军饷与日常收支", "treasury", "留足后续建造、科研与开拓的周转资金。"],
+	"diplomacy":["认识河谷之外的邻国", "好感和摩擦决定了外交成本，先看清对方态度再决定是否投入。", "打开外交名录，查看对方的好感构成", "diplomacy", "已探索区域保留记录，视野决定能否看见近况。"],
+	"peace":["试着开展一次和平外交", "送礼和条约都需要预算或让步，量力而行换取外部稳定。", "选一项和平协议或送礼，核对后再确认", "diplomacy", "核对费用与好感条件，合理提议也可能被拒。"],
+	"fieldwork":["自己查一次{new_city}的供需", "别把存货当成日供给，用每天的流量来判断是真的缺还是真剩。", "在{new_city}物资页任选一种商品作答", "fieldwork", "自己在新聚落物资页选一种商品判断供需。"],
+	"recap":["河谷就交给你来经营了", "以后做决定前，记得先看供需、劳力和国库，再安排扩张。", "点击下方按钮结束引导，自由经营国家", "home", "引导结束后仍可从角落随时翻看手册。"],
 }
+
+
+const REQUIRED_BUILDINGS := ["early_knowledge_institution", "warrior_lodge"]
+const REQUIRED_TECHNOLOGIES := [
+	"tech.early_knowledge_institution",
+	"tech.military.war_bands",
+]
+const REQUIRED_UNITS := ["conscript"]
+const CHAPTER_SPECS := [
+	{"key": "opening", "warmup_days": 0},
+	{"key": "work", "warmup_days": 0, "founding": true},
+	{"key": "market", "warmup_days": 1, "founding": true, "starter_industry": true},
+	{"key": "budget", "warmup_days": 1, "founding": true, "starter_industry": true},
+	{"key": "frontier", "warmup_days": 1, "founding": true, "starter_industry": true},
+	{"key": "rule", "warmup_days": 1, "founding": true, "starter_industry": true, "colonization": true},
+	{"key": "guard", "warmup_days": 1, "founding": true, "starter_industry": true, "colonization": true, "ideology": true},
+	{"key": "envoy", "warmup_days": 2, "founding": true, "starter_industry": true, "research": true, "colonization": true, "ideology": true, "lodge": true, "garrison": true},
+]
 
 
 static func is_dawn(base: Dictionary) -> bool:
 	return base.get("pkmap_path") == MAP and base.get("dawn_scenario") == 1
 
 
-static func config() -> NewGameConfig:
+static func start_chapter(base: Dictionary) -> int:
+	if not is_dawn(base):
+		return 0
+	return clampi(int(base.get("dawn_chapter", 0)), 0, CHECKPOINTS.size() - 1)
+
+
+static func chapter_spec(chapter: int) -> Dictionary:
+	return CHAPTER_SPECS[clampi(chapter, 0, CHAPTER_SPECS.size() - 1)]
+
+
+static func prior_steps(chapter: int) -> PackedStringArray:
+	var result := PackedStringArray()
+	if chapter <= 0:
+		return result
+	result.append("founding")
+	for idx in range(mini(chapter, STEPS.size())):
+		for step_id in STEPS[idx]:
+			result.append(String(step_id))
+	return result
+
+
+static func config(chapter: int = 0) -> NewGameConfig:
 	var result := NewGameConfig.create_default()
 	result.base.map_source = NewGameConfig.MAP_SOURCE_PKMAP
 	result.base.pkmap_path = MAP
 	result.base.dawn_scenario = 1
+	result.base.dawn_chapter = clampi(chapter, 0, CHECKPOINTS.size() - 1)
 	result.base.initial_seed = 7321
 	result.base.difficulty = 0
 	result.country.name = "河谷氏族"

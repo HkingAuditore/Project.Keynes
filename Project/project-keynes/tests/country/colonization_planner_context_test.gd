@@ -293,7 +293,8 @@ func _run_topbar() -> void:
 		and bar.get_global_rect().end.x <= root.get_visible_rect().size.x
 		and button.size.y >= 44.0)
 	_expect("top bar exposes active preparations and journeys", button.visible
-		and button.text == ("派遣" if bar._compact_dispatch_hud else "派遣 4 队")
+		and button.get_node("%DispatchValue").text == "4"
+		and button.get_node("Row/Icon").texture != null
 		and button.tooltip_text.contains("筹备中 2 队"))
 	button.pressed.emit()
 	_expect("top bar dispatch entry is keyboard accessible and actionable",

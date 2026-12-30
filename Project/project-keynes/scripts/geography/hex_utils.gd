@@ -121,6 +121,13 @@ static func world_to_wrapped_cube(pos: Vector2, size: float, map_width: int, map
 		return Vector3i(2147483647, 0, -2147483647)
 	return offset_to_cube(posmod(off.x, map_width), off.y)
 
+## 仅用于玩家指针。植被、路径和仿真继续使用规则网格。
+static func display_cell_at(map, pos: Vector2, size: float):
+	if map != null and map.has_meta(&"display_border_field"):
+		pos += map.get_meta(&"display_border_field").offset_at(pos)
+	return world_to_wrapped_cell(map, pos, size)
+
+
 ## 直接按世界坐标取圆柱地图 cell。调用方不必重复 cube→offset→posmod 规则。
 static func world_to_wrapped_cell(map, pos: Vector2, size: float):
 	if map == null:

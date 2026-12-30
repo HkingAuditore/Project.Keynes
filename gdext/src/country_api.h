@@ -116,7 +116,8 @@ struct CountryApi {
     // v20: administrative district macro decrees (population guidance + industry sector priority) gated by CAP_DISTRICT_DECREES.
     // v21: validate and migrate conflicting political-law combinations.
     // v22: manual independent-cell releases and processed district-radius baselines.
-    static constexpr int32_t SCHEMA_VERSION = 22;
+    // v23: cumulative goods consumed directly from country treasury.
+    static constexpr int32_t SCHEMA_VERSION = 23;
     static constexpr uint32_t CAP_TREASURY_CONSTRUCTION = 1u << 0u;
     static constexpr uint32_t CAP_DOMESTIC_FREE_MIGRATION = 1u << 1u;
     static constexpr uint32_t CAP_PRIVATE_INVESTMENT = 1u << 2u;

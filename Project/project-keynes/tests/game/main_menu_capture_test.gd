@@ -25,6 +25,11 @@ func _capture() -> void:
 		if OS.has_environment("PK_UI_CAPTURE_PAGE") else "home"
 	if current_scene != null and scene_path == "res://scenes/main_menu.tscn":
 		match page:
+			"new_mode": current_scene.call("_show_new_game_mode")
+			"dawn": current_scene.call("_show_dawn")
+			"dawn_confirm":
+				current_scene.call("_show_dawn")
+				current_scene._dawn_panel.call("_confirm_dawn", "campaign", "", "")
 			"new": current_scene.call("_show_new_game")
 			"load": current_scene.call("_show_load_game")
 			"settings": current_scene.call("_show_settings")

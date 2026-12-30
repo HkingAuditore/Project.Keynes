@@ -65,16 +65,16 @@ func _run() -> void:
 	var hud := HUD.new()
 	hud._top_bar = TopBar.instantiate()
 	root.add_child(hud._top_bar)
-	var button := hud._top_bar.get_node("%UnrestButton") as Button
+	var button := hud._top_bar.get_node_or_null("%UnrestButton")
 	var era := Era.new()
 	era._refresh_player_country_status(hud, null, economy, PLAYER)
 	_expect("slot zero is valid", economy.requested == 0)
-	_expect("risk is counted by city", button.visible and button.text == "离心 2")
-	_expect("alert links to class welfare", hud._alert_strip.items.any(func(item):
-		return item.key == "unrest" and item.label == "离心 2" and item.chapter == "strata"))
+	_expect("top bar omits duplicate unrest button", button == null)
+	_expect("alert links to unrest cell jump", hud._alert_strip.items.any(func(item):
+		return item.key == "unrest" and item.label == "离心 2" and item.route == "unrest_cell"))
 	economy.summary.unrest_cell_count = 0
 	era._refresh_player_country_status(hud, null, economy, PLAYER)
-	_expect("clears after de-escalation", not button.visible and hud._alert_strip.items.is_empty())
+	_expect("clears after de-escalation", hud._alert_strip.items.is_empty())
 	economy.summary = {"ok": true, "country_slot": 2, "unrest_cell_count": 1}
 	_expect("other slots are not shifted", MobilizationCategoryModel.unrest_count(economy, PLAYER | 2) == 1
 		and economy.requested == 2)
@@ -82,6 +82,7 @@ func _run() -> void:
 	economy.requested = -1
 	_expect("absent handle does not query slot zero", MobilizationCategoryModel.unrest_count(economy, 0) == 0
 		and economy.requested == -1)
+	_test_unrest_cell_navigation(era)
 	var capital: Dictionary = MobilizationCategoryModel.by_profession(economy, 0).forager
 	var city: Dictionary = MobilizationCategoryModel.by_profession(economy, 1).forager
 	var names := {3: PackedStringArray(["采猎渔民"])}
@@ -101,3 +102,90 @@ func _run() -> void:
 	hud._alert_strip.free()
 	print("stratum HUD: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+class NavCountryFacade extends RefCounted:
+	var cells := PackedInt32Array([7, 12, 3])
+	func snapshot(_handle: int) -> Dictionary:
+		return {"ok": true, "territory_cells": cells}
+
+
+class NavEconomyFacade extends RefCounted:
+	var summary := {}
+	var by_cell := {}
+	func country_mobilization_summary(_slot: int) -> Dictionary:
+		return summary
+	func cell_mobilization_snapshot(cell: int) -> Dictionary:
+		return by_cell.get(cell, {"ok": true, "rows": []})
+
+
+class NavController extends RefCounted:
+	var country_facade
+	var economy_facade
+	var focused: Array[int] = []
+	var selected: Array[int] = []
+	func get_player_country_handle() -> int:
+		return PLAYER
+	func get_country_facade():
+		return country_facade
+	func get_economy_facade():
+		return economy_facade
+	func focus_cell(cell: int) -> void:
+		focused.append(cell)
+	func select_cell(cell) -> void:
+		selected.append(int(cell.index))
+
+
+class NavMap extends RefCounted:
+	func cell_at(idx: int) -> Dictionary:
+		return {"index": idx}
+
+
+class NavRightPanel extends RefCounted:
+	var visible := true
+	var _cell_index := -1
+	var segments: Array[String] = []
+	func select_economy_segment(seg: String) -> void:
+		segments.append(seg)
+
+
+class NavHost extends RefCounted:
+	var _player_controller
+	var _map := NavMap.new()
+	var _right_panel := NavRightPanel.new()
+	var country_closed := 0
+	var fallback_opened := 0
+	func close_country_panel() -> void:
+		country_closed += 1
+	func open_country_section(_section: String, _chapter: String = "") -> void:
+		fallback_opened += 1
+
+
+func _test_unrest_cell_navigation(era) -> void:
+	var country := NavCountryFacade.new()
+	var economy := NavEconomyFacade.new()
+	# Wrong country publication must be refused even when territory_cells has stage >= 3 rows.
+	economy.summary = {"ok": true, "country_slot": 99, "unrest_cell_count": 2, "top_cells": [{"cell": 12, "stage": 3}]}
+	economy.by_cell = {
+		3: {"ok": true, "rows": [{"profession": 0, "stage": 4}]},
+		7: {"ok": true, "rows": [{"profession": 0, "stage": 1}]},
+		12: {"ok": true, "rows": [{"profession": 0, "stage": 3}]},
+	}
+	_expect("unrest_cells refuses wrong country slot",
+		MobilizationCategoryModel.unrest_cells(country, economy, PLAYER).is_empty())
+	# top_cells truncated by stage 1-2 rows still finds all stage >= 3 owned cells in sorted order.
+	economy.summary = {"ok": true, "country_slot": 0, "unrest_cell_count": 2, "top_cells": [{"cell": 7, "stage": 1}]}
+	var cells := MobilizationCategoryModel.unrest_cells(country, economy, PLAYER)
+	_expect("unrest_cells falls back to territory scan when top_cells is incomplete",
+		cells.size() == 2 and cells[0] == 3 and cells[1] == 12)
+	var controller := NavController.new()
+	controller.country_facade = country
+	controller.economy_facade = economy
+	var host := NavHost.new()
+	host._player_controller = controller
+	era.on_hud_alert_activated(host, "unrest", {"route": "unrest_cell"})
+	era.on_hud_alert_activated(host, "unrest", {"route": "unrest_cell"})
+	era.on_hud_alert_activated(host, "unrest", {"route": "unrest_cell"})
+	_expect("clicking unrest alert closes country panel and cycles unrest cells",
+		host.country_closed == 3 and controller.focused == [3, 12, 3]
+		and controller.selected == [3, 12, 3] and host.fallback_opened == 0)

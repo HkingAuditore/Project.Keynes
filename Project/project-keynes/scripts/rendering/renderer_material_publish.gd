@@ -504,10 +504,10 @@ static func _apply_uniforms(host) -> void:
 	sm.set_shader_parameter("sea_level", host._world.sea_level)
 	# [cell-field 2026-11-18] 扭曲场解码参数（契约 §4.1 / 方案 §3.5）：range 是 C++ 编码
 	# 归一化用的分母（由诊断报告经 WorldData 转交，与 world_ext_bake.cpp 的 PK_WARP_RANGE
-	# 同源）；amp 直接引用生成期常量 MapBaker.WARP_AMP —— 两者都必须与烘焙同源，否则
+	# 同源）；amp 来自本次烘焙的参数快照 —— 两者都必须与烘焙同源，否则
 	# 格界形状会与 CPU 高程 / 海滩坡烘焙错位。未烘焙 warp 层时 shader 侧早退，值不参与计算。
 	sm.set_shader_parameter("terrain_warp_range", host._world.boundary_warp_range)
-	sm.set_shader_parameter("terrain_warp_amp", MapBaker.WARP_AMP)
+	sm.set_shader_parameter("terrain_warp_amp", host._world.border_warp.warp_amp)
 
 	sm.set_shader_parameter("season_phase", host._season_phase)
 	sm.set_shader_parameter("climate_anomaly", host._climate_anomaly)
@@ -559,6 +559,18 @@ static func _apply_uniforms(host) -> void:
 		# [parallax-rain] 俯视雨幕默认参数（可被外部 set_camera_pitch 覆盖）
 		host._weather_layer.set_camera_pitch(host._camera_pitch)
 		host._weather_layer.set_wind(host._wind_dir, host._wind_strength)
+	var field = host._world.border_field
+	# 只在显示层保留拾取引用，不改地图拓扑和仿真归属。
+	host._map.set_meta(&"display_border_field", field)
+	for layer in [host._border_layer, host.cell_highlight]:
+		if layer == null or layer._shader_mat == null:
+			continue
+		var mat: ShaderMaterial = layer._shader_mat
+		if field != null:
+			field.bind(mat)
+		else:
+			mat.set_shader_parameter("border_field", null)
+			mat.set_shader_parameter("warp_scale", 0.0)
 	if host._border_layer != null:
 		host._border_layer.set_hex_size(host.hex_size)
 		host._border_layer.set_horizontal_wrap(host._wrap_period_x())

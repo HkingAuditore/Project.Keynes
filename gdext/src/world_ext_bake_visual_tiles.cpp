@@ -487,6 +487,9 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
         }
     }
     const auto t1 = std::chrono::high_resolution_clock::now();
+    out["border_repaired_texels"] = terr.get("border_repaired_texels", 0);
+    out["border_unresolved_texels"] = terr.get("border_unresolved_texels", 0);
+    out["border_repair_ms"] = terr.get("border_repair_ms", 0.0);
     out["profile"] = prof;
     out["fallback"] = false;
     out["reason"] = String();

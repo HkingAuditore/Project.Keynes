@@ -489,25 +489,58 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
         }
 
         int valid_habitat_cells = 0;
+        bool has_world_floor_candidate = false;
+        int32_t world_floor_cell = -1;
+        double world_floor_score = 0.0;
+        bool has_world_floor_any_candidate = false;
+        int32_t world_floor_any_cell = -1;
+        double world_floor_any_score = 0.0;
         for (int i = 0; i < n; ++i) {
             if (p.habitat_code > 0 && !habitat_available(p.habitat_code, int(habitat[i]))) {
                 values[i] = 0.0f;
                 continue;
             }
-            if (excluded_terrain_row != nullptr && int(terrain[i]) < excluded_terrain_width
-                    && excluded_terrain_row[size_t(terrain[i])]) {
-                values[i] = 0.0f;
-                continue;
-            }
-            if (excluded_veg_row != nullptr && int(veg[i]) < excluded_veg_width
-                    && excluded_veg_row[size_t(veg[i])]) {
-                values[i] = 0.0f;
-                continue;
-            }
-            ++valid_habitat_cells;
+            const bool is_excluded =
+                    (excluded_terrain_row != nullptr && int(terrain[i]) < excluded_terrain_width
+                        && excluded_terrain_row[size_t(terrain[i])])
+                    || (excluded_veg_row != nullptr && int(veg[i]) < excluded_veg_width
+                        && excluded_veg_row[size_t(veg[i])]);
             const double temp_v = double(temp[i]);
             const double moisture = (genesis_col != nullptr && paw != nullptr) ? double(paw[i]) : double(moist[i]);
             const double tn = clampd((temp_v - p.temp_lo) * p.inv_span, 0.0, 1.0);
+            if (genesis_col != nullptr) {
+                double raw_score = double(genesis_col[i]);
+                if (p.climate_fit_multiplicative) {
+                    const double temp_fit = 1.0 - clampd(std::fabs(tn - p.climate_temp_opt)
+                            / std::max(p.climate_temp_tol, 0.0001), 0.0, 1.0);
+                    const double moisture_fit = 1.0 - clampd(std::fabs(moisture - p.climate_moisture_opt)
+                            / std::max(p.climate_moisture_tol, 0.0001), 0.0, 1.0);
+                    raw_score *= temp_fit * moisture_fit;
+                }
+                if (!has_world_floor_any_candidate || raw_score > world_floor_any_score) {
+                    has_world_floor_any_candidate = true;
+                    world_floor_any_cell = int32_t(i);
+                    world_floor_any_score = raw_score;
+                }
+                if (!is_excluded && (!has_world_floor_candidate || raw_score > world_floor_score)) {
+                    has_world_floor_candidate = true;
+                    world_floor_cell = int32_t(i);
+                    world_floor_score = raw_score;
+                }
+            }
+            if (is_excluded) {
+                values[i] = 0.0f;
+                if (genesis_col == nullptr) {
+                    const double excluded_score = -1e18;
+                    if (!has_world_floor_any_candidate || excluded_score > world_floor_any_score) {
+                        has_world_floor_any_candidate = true;
+                        world_floor_any_cell = int32_t(i);
+                        world_floor_any_score = excluded_score;
+                    }
+                }
+                continue;
+            }
+            ++valid_habitat_cells;
 
             double suit = 0.0;
             if (genesis_col != nullptr) {
@@ -582,6 +615,18 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
             values[i] = float(std::max(0.0, suit) * p.reserve_scale);
             if (p.floor_reserve > 0.0) {
                 values[i] = std::max(values[i], float(p.floor_reserve));
+            }
+            if (genesis_col == nullptr) {
+                if (!has_world_floor_any_candidate || suit > world_floor_any_score) {
+                    has_world_floor_any_candidate = true;
+                    world_floor_any_cell = int32_t(i);
+                    world_floor_any_score = suit;
+                }
+                if (!has_world_floor_candidate || suit > world_floor_score) {
+                    has_world_floor_candidate = true;
+                    world_floor_cell = int32_t(i);
+                    world_floor_score = suit;
+                }
             }
             if (collect_ranked) {
                 ranked.push_back(RankedCell{suit, int32_t(i)});
@@ -705,6 +750,27 @@ godot::Dictionary DCWorldExt::run_resource_deposit_pass(const godot::Dictionary 
             }
             // 遍历完 ranked 还没补满 → 必须报出来，不许悄悄降级。
             quota_unmet += total_need;
+        }
+
+        // ── 全图 ≥1 格兜底：对所有存在合规 habitat 格的资源，若最终全图没有任何一格
+        // 达到 min_reserve（或 >0），放宽成因门槛/排除表，按最佳原始得分补 1 格。
+        bool has_world_deposit = false;
+        for (int i = 0; i < n; ++i) {
+            if (floor_v > 0.0f ? (values[i] >= floor_v) : (values[i] > 0.0f)) {
+                has_world_deposit = true;
+                break;
+            }
+        }
+        if (!has_world_deposit) {
+            const int32_t fallback_cell = has_world_floor_candidate
+                    ? world_floor_cell
+                    : (has_world_floor_any_candidate ? world_floor_any_cell : -1);
+            if (fallback_cell >= 0) {
+                const float guarantee_floor = floor_v > 0.0f
+                        ? floor_v
+                        : std::max(float(p.reserve_scale * 0.1), 1.0f);
+                values[fallback_cell] = std::max(values[fallback_cell], guarantee_floor);
+            }
         }
         quota_field_cells[r] = quota_added;
         quota_cells_total += quota_added;

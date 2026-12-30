@@ -90,7 +90,8 @@ static func _apply_cohort_dossier_data(owner: ObjectDetailDialog, row: Dictionar
 		living_strip.set_living_state(
 			int(dossier.get("living_level", -1)),
 			String(dossier.get("wealth_text", "—")),
-			String(row.get("satisfaction", "—"))
+			String(row.get("satisfaction", "—")),
+			String(dossier.get("living_reason", ""))
 		)
 	var radar := owner._cohort_refs.get("radar") as DossierRadarChart
 	if radar != null:

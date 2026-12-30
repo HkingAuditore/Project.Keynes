@@ -89,13 +89,17 @@ static func build_alerts(
 			"chapter": "wars",
 		})
 	if unrest_count > 0:
+		var tip := "%d 处领土出现示威或叛乱\n%s" % [
+			unrest_count,
+			"点击依次定位到对应地块" if unrest_count > 1 else "点击定位到对应地块",
+		]
 		items.append({
 			"key": "unrest",
 			"tone": "risk",
 			"icon": "population.heart",
 			"label": "离心 %d" % unrest_count,
-			"tooltip": "%d 处领土出现示威或叛乱\n点击查看阶层民生" % unrest_count,
-			"route": "economy",
+			"tooltip": tip,
+			"route": "unrest_cell",
 			"chapter": "strata",
 		})
 	var population := int(economy.get("population", 0))

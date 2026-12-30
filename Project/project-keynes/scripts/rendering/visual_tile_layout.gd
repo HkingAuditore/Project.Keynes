@@ -73,6 +73,9 @@ var tile_world_span: Vector2 = Vector2.ZERO
 var tile_world_area: float = 0.0
 var requested_budget_px: int = 0
 var effective_budget_px: int = 0
+# 拾取在 CPU 保留原始 RG8。超限时与地形一起调密度，不单独缩小鼠标查询图。
+var pick_cache_bytes := 0
+var pick_cache_cap := 0
 var estimated_resident_bytes: int = 0
 var estimated_peak_bytes: int = 0
 var generation_id: int = 0
@@ -151,6 +154,7 @@ static func resolve(
 			density *= sqrt(float(cap_px) / float(layout.requested_budget_px))
 			degrade_reasons.append("whole_map_budget_cap")
 
+	layout.pick_cache_cap = pick_budget_bytes(mobile, options)
 	var solved: bool = false
 	for _attempt in range(64):
 		layout._derive_grid_from_density(density, tile_edge)
@@ -215,6 +219,8 @@ func _constraint_failure(max_layers: int, max_texture_size: int,
 		return "array_layer_limit"
 	if layer_size.x > max_texture_size or layer_size.y > max_texture_size:
 		return "texture_size_limit"
+	if pick_cache_bytes > pick_cache_cap:
+		return "pick_cache_limit"
 	if estimated_resident_bytes > resident_cap:
 		return "resident_memory_limit"
 	if estimated_peak_bytes > peak_cap:
@@ -226,7 +232,8 @@ func _estimate_memory() -> void:
 	var physical_px := int(layer_size.x) * int(layer_size.y) * layer_count
 	estimated_resident_bytes = physical_px * (BYTES_PER_PHYSICAL_TEXEL
 		+ RELIEF_BYTES_PER_TEXEL * (relief_scale * relief_scale - 1))
-	estimated_peak_bytes = estimated_resident_bytes + physical_px * COMPUTE_TEMP_BYTES_PER_TEXEL
+	pick_cache_bytes = physical_px * 2
+	estimated_peak_bytes = estimated_resident_bytes + pick_cache_bytes + physical_px * COMPUTE_TEMP_BYTES_PER_TEXEL
 
 
 func world_to_tile_address(world_pos: Vector2) -> Dictionary:
@@ -281,6 +288,8 @@ func diagnostic_report() -> Dictionary:
 		"tile_world_area": tile_world_area,
 		"requested_budget_px": requested_budget_px,
 		"effective_budget_px": effective_budget_px,
+		"pick_cache_bytes": pick_cache_bytes,
+		"pick_cache_cap": pick_cache_cap,
 		"estimated_resident_bytes": estimated_resident_bytes,
 		"estimated_peak_bytes": estimated_peak_bytes,
 		"generation_id": generation_id,
@@ -380,6 +389,12 @@ static func _configured_budget_mp_cap() -> float:
 		if arg.begins_with("--map-tile-budget-mp="):
 			value = float(arg.trim_prefix("--map-tile-budget-mp="))
 	return value
+
+
+static func pick_budget_bytes(mobile: bool, options := {}) -> int:
+	var preset := 2.0 if OS.has_feature("web") else (4.0 if mobile else 24.0)
+	var mb := float(options.get("pick_cache_mb", _configured_cap_mb("pick_cache_mb", preset)))
+	return maxi(1, int(mb * 1048576.0))
 
 
 static func _configured_cap_mb(setting_name: String, fallback: float) -> float:

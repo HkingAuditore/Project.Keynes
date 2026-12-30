@@ -3,7 +3,7 @@ extends Node2D
 
 ## 地图地块与行政区划悬停交互动效层（挂载于 %WorldRoot, top_level=true, z_index=8 < FogOfWarLayer 12）。
 ## 负责三项纯前台视觉反馈（只读已发布快照与迷雾可见性，不写任何模拟状态）：
-## 1. 鼠标滑过或停驻地块：目标六角格精绘双线描边微缩落定动效；
+## 1. 鼠标滑过或停驻地块：沿烘焙格界淡入双线描边；
 ##    格若落在已抬升的行政区内部，只描该格贴着区划外轮廓的边，不描区划内部的共用边；
 ## 2. 所在行政区划联动：整片行政区围绕质心剪纸抬升（向上位移 + 轻微放大 + 底部柔和投影），
 ##    填色与描边都只用外轮廓，同一行政区相邻地块之间不画分界；
@@ -27,7 +27,6 @@ const LIFT_PIXELS := 5.2
 const LIFT_SCALE := 1.028
 const LIFT_MAX_EXPAND_HEX_RATIO := 0.28
 const SHADOW_OFFSET_PX := Vector2(2.2, 6.0)
-const CELL_SETTLE_START := 1.065
 const BANNER_SEAT_CLEARANCE_RATIO := 1.38
 
 var _source_viewport: Viewport = null
@@ -74,13 +73,28 @@ var _pending_seats: Array[Dictionary] = []
 var _ripple_cell: int = -1
 var _ripple_t: float = 0.0
 var _ripple_tween: Tween = null
-var _unit_hex := PackedVector2Array()
+var _hover_outline: CellHighlight
+const Cells = preload("res://scripts/rendering/border_cells.gd")
+const Surface = preload("res://scripts/rendering/district_surface.gd")
+var _shadow_surface : Surface
+var _lift_surface : Surface
+var _planning_surface : Surface
+var _planning_dirty := true
 var _tag_style: StyleBoxTexture
 
 func _ready() -> void:
 	top_level = true
 	z_index = 8
-	_rebuild_unit_hex()
+	_shadow_surface = Surface.new()
+	_lift_surface = Surface.new()
+	_planning_surface = Surface.new()
+	add_child(_shadow_surface)
+	add_child(_lift_surface)
+	add_child(_planning_surface)
+	_hover_outline = CellHighlight.new()
+	_hover_outline.name = "HoverOutline"
+	add_child(_hover_outline)
+
 
 func _tag_stylebox() -> StyleBoxTexture:
 	if _tag_style == null:
@@ -100,13 +114,6 @@ func _tag_stylebox() -> StyleBoxTexture:
 		_tag_style.content_margin_bottom = 2.0
 	return _tag_style
 
-func _rebuild_unit_hex() -> void:
-	_unit_hex.resize(6)
-	for i in range(6):
-		var ang := deg_to_rad(60.0 * float(i) - 30.0)
-		_unit_hex[i] = Vector2(cos(ang), sin(ang))
-
-
 func configure(source_viewport: Viewport, camera: MapCamera, safe_area_cb: Callable = Callable(),
 		overlay_mode_cb: Callable = Callable()) -> void:
 	_source_viewport = source_viewport
@@ -117,6 +124,11 @@ func configure(source_viewport: Viewport, camera: MapCamera, safe_area_cb: Calla
 
 func bind_world(map: MapData, country_facade, world_clock: WorldClock,
 		hex_size: float = 22.0, wrap_period_x: float = 0.0, player_slot: int = -1) -> void:
+	if _map != map and is_node_ready():
+		for surface in [_lift_surface, _shadow_surface, _planning_surface]:
+			surface.mesh = null
+			surface.mat.set_shader_parameter("border_field", null)
+		_hover_outline._shader_mat.set_shader_parameter("border_field", null)
 	_map = map
 	_country_facade = country_facade
 	_world_clock = world_clock
@@ -125,6 +137,7 @@ func bind_world(map: MapData, country_facade, world_clock: WorldClock,
 	_cached_player_slot = player_slot
 	_cached_day = -999
 	_country_name_by_slot.clear()
+	_planning_dirty = true
 	_pending_seats.clear()
 	_planning_preview.clear()
 	_pointer_hover_cell = -1
@@ -162,6 +175,7 @@ func invalidate_cache() -> void:
 				break
 		if not already_center and (eff < 0 or cur_day < eff):
 			kept.append(item)
+	_planning_dirty = true
 	_pending_seats = kept
 	queue_redraw()
 
@@ -175,6 +189,7 @@ func set_panel_focus_district(district_id: int) -> void:
 
 
 func set_planning_mode(active: bool) -> void:
+	_planning_dirty = true
 	_planning_active = active
 	if not active:
 		_planning_preview.clear()
@@ -182,6 +197,7 @@ func set_planning_mode(active: bool) -> void:
 
 
 func set_planning_preview(preview: Dictionary) -> void:
+	_planning_dirty = true
 	_planning_preview = preview.duplicate(false)
 	queue_redraw()
 
@@ -195,6 +211,7 @@ func add_pending_seat(cell_idx: int, effective_day: int, label: String = "待设
 			item["label"] = label
 			queue_redraw()
 			return
+	_planning_dirty = true
 	_pending_seats.append({"cell": cell_idx, "effective_day": effective_day, "label": label})
 	trigger_stamp_ripple(cell_idx)
 	queue_redraw()
@@ -208,6 +225,7 @@ func remove_pending_seat(cell_idx: int) -> void:
 		if int(item.get("cell", -1)) != cell_idx:
 			kept.append(item)
 	if kept.size() != _pending_seats.size():
+		_planning_dirty = true
 		_pending_seats = kept
 		queue_redraw()
 
@@ -284,7 +302,7 @@ func _process(_delta: float) -> void:
 	_last_canvas_xform = xform
 
 	var world_pos := _camera.safe_screen_to_world(mouse_pos)
-	var cell: HexCell = HexUtils.world_to_wrapped_cell(_map, world_pos, _hex_size)
+	var cell: HexCell = HexUtils.display_cell_at(_map, world_pos, _hex_size)
 	var idx := int(cell.index) if cell != null else -1
 	if idx >= 0 and not _is_cell_visible(idx):
 		idx = -1
@@ -508,17 +526,6 @@ func _build_district_geometry(did: int) -> Dictionary:
 	var cell_positions: Dictionary = unwrapped.get("positions", {})
 	var centroid: Vector2 = unwrapped.get("centroid", Vector2.ZERO)
 	var max_radius := float(unwrapped.get("max_radius", 0.0))
-	var hex_centers := PackedVector2Array()
-	hex_centers.resize(member_indices.size())
-	for i in member_indices.size():
-		hex_centers[i] = cell_positions[member_indices[i]]
-
-	# 只收集「一侧在本区可见范围、另一侧不是」的边。两侧都在同一行政区内的共用边不是区划边界。
-	var contour_res := HoverGeometry.collect_boundary_contours(
-		member_indices, members, cell_positions, neighbors, _unit_hex, _hex_size)
-	var contours: Array = contour_res.get("contours", [])
-	var contour_fill := bool(contour_res.get("contour_fill", false))
-
 	var owner_slot := int(_slot_by_did.get(did, 0))
 	var is_foreign := _cached_player_slot >= 0 and owner_slot >= 0 and owner_slot != _cached_player_slot
 	var bucket := int(_bucket_by_did.get(did, Palette.fallback_bucket(did, owner_slot)))
@@ -541,15 +548,22 @@ func _build_district_geometry(did: int) -> Dictionary:
 	if max_radius > 0.001:
 		lift_scale = minf(LIFT_SCALE, 1.0 + (_hex_size * LIFT_MAX_EXPAND_HEX_RATIO) / max_radius)
 
+	var batch := Cells.new()
+	for idx in member_indices:
+		var mask := 0
+		for d in 6:
+			var nb := neighbors[idx * 6 + d]
+			if nb < 0 or nb >= n or members[nb] == 0:
+				mask |= 1 << d
+		batch.add(cell_positions[idx], _hex_size, mask, color)
+
 	return {
 		"did": did,
 		"centroid": centroid,
 		"lift_scale": lift_scale,
-		"hex_centers": hex_centers,
+		"surface": batch.build(),
 		"cell_positions": cell_positions,
 		"members": members,
-		"contours": contours,
-		"contour_fill": contour_fill,
 		"color": color,
 		"is_foreign": is_foreign,
 		"is_capital": is_cap,
@@ -557,43 +571,6 @@ func _build_district_geometry(did: int) -> Dictionary:
 		"seat_pos": seat_pos,
 		"foreign_banner": banner_title,
 	}
-
-
-func _draw_contour_fill(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, lifted: bool, lift_scale: float = LIFT_SCALE) -> void:
-	for chain_v in contours:
-		var chain: Dictionary = chain_v
-		if not bool(chain.get("closed", false)):
-			continue
-		var src: PackedVector2Array = chain.get("pts", PackedVector2Array())
-		if src.size() < 3:
-			continue
-		var pts := PackedVector2Array()
-		pts.resize(src.size())
-		for i in src.size():
-			var p := src[i] + shift
-			if lifted:
-				p = _transform_lifted(p, centroid, lift_t, zc, lift_scale)
-			pts[i] = p
-		draw_colored_polygon(pts, color)
-
-
-func _draw_contour_stroke(contours: Array, shift: Vector2, centroid: Vector2, lift_t: float, zc: float, color: Color, width: float, lifted: bool, lift_scale: float = LIFT_SCALE) -> void:
-	for chain_v in contours:
-		var chain: Dictionary = chain_v
-		var src: PackedVector2Array = chain.get("pts", PackedVector2Array())
-		if src.size() < 2:
-			continue
-		var closed := bool(chain.get("closed", false))
-		var pts := PackedVector2Array()
-		pts.resize(src.size() + (1 if closed else 0))
-		for i in src.size():
-			var p := src[i] + shift
-			if lifted:
-				p = _transform_lifted(p, centroid, lift_t, zc, lift_scale)
-			pts[i] = p
-		if closed:
-			pts[src.size()] = pts[0]
-		draw_polyline(pts, color, width, true)
 
 
 func _resolve_country_name(slot: int, sample_cell: int) -> String:
@@ -628,6 +605,10 @@ func _transform_lifted(pt: Vector2, centroid: Vector2, lift_t: float, zc: float,
 
 
 func _draw() -> void:
+	_hover_outline.visible = false
+	_shadow_surface.visible = false
+	_lift_surface.visible = false
+	_planning_surface.visible = false
 	if _map == null:
 		return
 	var offsets := _tile_offsets()
@@ -636,6 +617,11 @@ func _draw() -> void:
 	if _active_did > 0 and _district_lift_t > 0.005 and not _active_geom.is_empty():
 		_draw_lifted_district(offsets, zc)
 
+	if _planning_dirty:
+		_planning_surface.present(self, PlanningPreviewDraw.build(self,
+			_planning_preview if _planning_active else {}, _pending_seats), offsets)
+		_planning_dirty = false
+	_planning_surface.visible = _planning_surface.mesh != null
 	if _planning_active and not _planning_preview.is_empty():
 		_draw_planning_preview(offsets, zc)
 
@@ -643,7 +629,7 @@ func _draw() -> void:
 		_draw_pending_seats(offsets, zc)
 
 	if _active_cell >= 0 and _cell_anim_t > 0.005:
-		_draw_hovered_cell(offsets, zc)
+		HoverCellDraw.draw(self, zc)
 
 	if _ripple_cell >= 0 and _ripple_t > 0.005:
 		_draw_stamp_ripple(offsets, zc)
@@ -653,54 +639,19 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 	var t := clampf(_district_lift_t, 0.0, 1.2)
 	var alpha_t := clampf(t, 0.0, 1.0)
 	var base_centroid: Vector2 = _active_geom.centroid
-	var hex_centers: PackedVector2Array = _active_geom.hex_centers
-	var contours: Array = _active_geom.get("contours", [])
-	var contour_fill := bool(_active_geom.get("contour_fill", false))
-	var swatch: Color = _active_geom.color
-	var is_foreign: bool = bool(_active_geom.is_foreign)
+	var is_foreign: bool = _active_geom.is_foreign
 	var is_admin_mode := _current_overlay_mode() == OverlayMode.MODE.ADMIN_DISTRICTS
-
-	var shadow_shift := SHADOW_OFFSET_PX * t / zc
-	var shadow_fill := Color(0.07, 0.05, 0.03, 0.22 * alpha_t)
-	var shadow_rim := Color(0.06, 0.04, 0.02, 0.34 * alpha_t)
-
-	var fill_alpha := (0.44 if is_foreign else 0.24) if is_admin_mode else 0.15
-	var bright_swatch := swatch.lerp(Color(0.98, 0.95, 0.88), 0.22)
-	var lifted_fill := Color(bright_swatch.r, bright_swatch.g, bright_swatch.b, fill_alpha * alpha_t)
-	var outer_ink := Color(0.14, 0.09, 0.05, 0.92 * alpha_t)
-	var inner_rim := swatch.lerp(Color(1.0, 0.94, 0.78), 0.55)
-	inner_rim.a = 0.95 * alpha_t
-
-	var outer_w := maxf(1.8, 3.0 / zc)
-	var inner_w := maxf(1.1, 1.7 / zc)
 	var lift_scale := float(_active_geom.get("lift_scale", LIFT_SCALE))
-	var hex_r := _hex_size * lerpf(1.0, lift_scale, t)
-
+	var scale_factor := lerpf(1.0, lift_scale, t)
+	var origin := base_centroid * (1.0 - scale_factor) - Vector2(0, LIFT_PIXELS * t / zc)
+	var xform := Transform2D(0.0, Vector2.ONE * scale_factor, 0.0, origin)
+	var fill_alpha := (0.44 if is_foreign else 0.24) if is_admin_mode else 0.15
+	_shadow_surface.present(self, _active_geom.surface, offsets,
+		Transform2D(0.0, SHADOW_OFFSET_PX * t / zc), alpha_t, 0.22, true)
+	_lift_surface.present(self, _active_geom.surface, offsets, xform, alpha_t, fill_alpha)
 	for ox in offsets:
 		var tile_v := Vector2(float(ox), 0.0)
 		var c_world := base_centroid + tile_v
-
-		# 1. 底部投影。能合成外轮廓时按整片行政区画，避免半透明六角在共用边上叠出内部界线。
-		if contour_fill:
-			_draw_contour_fill(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_fill, false, lift_scale)
-		else:
-			for hc in hex_centers:
-				var sp := hc + tile_v + shadow_shift
-				_draw_hex_poly(sp, _hex_size, shadow_fill)
-		_draw_contour_stroke(contours, tile_v + shadow_shift, c_world, 0.0, zc, shadow_rim, outer_w * 1.35, false, lift_scale)
-
-		# 2. 抬升并轻微放大的剪纸省区牌面（外轮廓一块，不按地块切开）
-		if contour_fill:
-			_draw_contour_fill(contours, tile_v, c_world, t, zc, lifted_fill, true, lift_scale)
-		else:
-			for hc in hex_centers:
-				var lp := _transform_lifted(hc + tile_v, c_world, t, zc, lift_scale)
-				_draw_hex_poly(lp, hex_r, lifted_fill)
-
-		# 3. 抬升外轮廓双线描边（外层深墨卡边 + 内层亮色纸缘高光）
-		_draw_contour_stroke(contours, tile_v, c_world, t, zc, outer_ink, outer_w, true, lift_scale)
-		_draw_contour_stroke(contours, tile_v, c_world, t, zc, inner_rim, inner_w, true, lift_scale)
-
 		# 4. 抬升面上的治所剪纸印章
 		if bool(_active_geom.has_seat):
 			var sp0: Vector2 = _active_geom.seat_pos + tile_v
@@ -719,11 +670,7 @@ func _draw_lifted_district(offsets: PackedFloat32Array, zc: float) -> void:
 					var lsp2 := _transform_lifted(_active_geom.seat_pos + tile_v, c_world, t, zc, lift_scale)
 					if bpos.distance_to(lsp2) < _hex_size * 0.95:
 						bpos = lsp2 + Vector2(0.0, _hex_size * BANNER_SEAT_CLEARANCE_RATIO)
-				_draw_papercut_banner(bpos, f_banner, swatch, alpha_t)
-
-
-func _draw_hovered_cell(offsets: PackedFloat32Array, zc: float) -> void:
-	HoverCellDraw.draw(self, offsets, zc)
+				_draw_papercut_banner(bpos, f_banner, _active_geom.color, alpha_t)
 
 
 func _draw_planning_preview(offsets: PackedFloat32Array, zc: float) -> void:
@@ -731,7 +678,6 @@ func _draw_planning_preview(offsets: PackedFloat32Array, zc: float) -> void:
 
 
 func _draw_pending_seats(offsets: PackedFloat32Array, zc: float) -> void:
-	var lw := maxf(1.3, 2.0 / zc)
 	for item in _pending_seats:
 		var c_idx := int(item.get("cell", -1))
 		var cell := _map.cell_at(c_idx)
@@ -740,7 +686,6 @@ func _draw_pending_seats(offsets: PackedFloat32Array, zc: float) -> void:
 		var base_pos := HexUtils.cube_to_world(cell.q, cell.r, _hex_size)
 		for ox in offsets:
 			var pos := base_pos + Vector2(float(ox), 0.0)
-			_draw_hex_dashed(pos, _hex_size * 0.92, Color(0.82, 0.28, 0.20, 0.88), lw)
 			IconCatalog.draw_icon(self, &"map.admin_district_center",
 				Rect2(pos - Vector2.ONE * _hex_size * 0.55,
 					Vector2.ONE * _hex_size * 1.10), 0.62)
@@ -758,33 +703,6 @@ func _draw_stamp_ripple(offsets: PackedFloat32Array, zc: float) -> void:
 		var pos := base_pos + Vector2(float(ox), 0.0)
 		draw_arc(pos, radius, 0.0, TAU, 36, Color(0.82, 0.26, 0.18, 0.85 * fade), lw, true)
 		draw_arc(pos, radius * 0.72, 0.0, TAU, 32, Color(0.98, 0.84, 0.42, 0.65 * fade), lw * 0.7, true)
-
-
-func _draw_hex_poly(center: Vector2, r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	pts.resize(6)
-	for i in range(6):
-		pts[i] = center + _unit_hex[i] * r
-	draw_colored_polygon(pts, col)
-
-
-func _draw_hex_ring(center: Vector2, r: float, col: Color, width: float) -> void:
-	var pts := PackedVector2Array()
-	pts.resize(7)
-	for i in range(6):
-		pts[i] = center + _unit_hex[i] * r
-	pts[6] = pts[0]
-	draw_polyline(pts, col, width, true)
-
-
-func _draw_hex_dashed(center: Vector2, r: float, col: Color, width: float) -> void:
-	for i in range(6):
-		var a := center + _unit_hex[i] * r
-		var b := center + _unit_hex[(i + 1) % 6] * r
-		var m1 := a.lerp(b, 0.36)
-		var m2 := a.lerp(b, 0.64)
-		draw_line(a, m1, col, width, true)
-		draw_line(m2, b, col, width, true)
 
 
 func _draw_papercut_banner(pos: Vector2, text: String, swatch: Color, alpha: float) -> void:

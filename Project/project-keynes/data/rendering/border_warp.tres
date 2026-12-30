@@ -1,0 +1,8 @@
+[gd_resource type="Resource" format=3 uid="uid://qx1sbc28m2l4"]
+
+[ext_resource type="Script" uid="uid://b7t0bm44ymq3q" path="res://scripts/rendering/border_warp_settings.gd" id="1_warp"]
+
+[resource]
+script = ExtResource("1_warp")
+warp_amp = 0.25
+warp_high_amp_ratio = 0.35

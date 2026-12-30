@@ -62,6 +62,9 @@ func _init() -> void:
 		push_error("visual_tile_native_bake_test: high-resolution CSR was emitted")
 		quit(1)
 		return
+	if not _test_border_gutters(ext):
+		quit(1)
+		return
 	if not _test_surface_horizon(ext):
 		quit(1)
 		return
@@ -666,4 +669,41 @@ func _test_surface_horizon(ext: DCWorldExt) -> bool:
 		if ext.run_bake_visual_tile_layer_pass(knobs).has("surface_gi_sky"):
 			push_error("Invalid packed horizon size accepted")
 			return false
+	return true
+
+
+func _test_border_gutters(ext: DCWorldExt) -> bool:
+	var knobs := _make_knobs(8, 6)
+	var period := 8.0 * sqrt(3.0) * 22.0
+	var step := period/320.0
+	knobs.merge({"width":168, "height":180, "origin_y":-8.0, "size_y":180.0*step,
+		"hex_size":22.0, "size_x":step*168.0, "wrap_period_x":period}, true)
+	for seed_value in [20260727, 90421, 1937]:
+		knobs.seed = seed_value
+		knobs.origin_y = -8.0
+		knobs.origin_x = -4.0*step
+		var a: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+		knobs.origin_x = 156.0*step
+		var b: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+		knobs.origin_y += 172.0 * step
+		var below: Dictionary = ext.run_bake_visual_tile_layer_pass(knobs)
+		for tile in [a, b, below]:
+			if tile.get("border_unresolved_texels", -1) != 0 or tile.get("border_repaired_texels", 0) <= 0:
+				push_error("missing or incomplete border correction")
+				return false
+		for field in ["boundary_warp","map_index"]:
+			var stride := 2 if field == "boundary_warp" else 4
+			var left: PackedByteArray = a[field]
+			var right: PackedByteArray = b[field]
+			var lower: PackedByteArray = below[field]
+			var row_bytes := 168 * stride
+			if right.slice(172 * row_bytes) != lower.slice(0, 8 * row_bytes):
+				push_error("vertical border gutter mismatch %s seed=%d" % [field, seed_value])
+				return false
+			for y in 180:
+				var i := y*168*stride
+				var j := i+160*stride
+				if left.slice(i,i+8*stride) != right.slice(j,j+8*stride) or left.slice(j,j+8*stride) != right.slice(i,i+8*stride):
+					push_error("border gutter mismatch %s seed=%d row=%d" % [field,seed_value,y])
+					return false
 	return true

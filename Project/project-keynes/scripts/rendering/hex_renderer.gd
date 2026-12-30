@@ -133,6 +133,7 @@ const PK_WEB_DEFER_VEG_LAYERS := RendererWebPolicy.PK_WEB_DEFER_VEG_LAYERS
 var _weather_layer: Node2D = null  # v9.split：天气独立层；运行时脚本动态加载
 var _cloud_shadow_field: Variant = null
 var _world_lighting_field: Variant = null
+var cell_highlight: CellHighlight
 var _border_layer: CountryBorderLayer = null  # 国界线（几何 ribbon，z=6）
 var _fog_layer: FogOfWarLayer = null  # 视野迷雾（全图 quad，z=12，盖住天气与国界）
 var _fog_enabled: bool = false

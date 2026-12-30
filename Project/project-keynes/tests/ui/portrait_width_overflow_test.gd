@@ -447,7 +447,6 @@ func _test_player_top_bar_portrait() -> void:
 	host.add_child(bar)
 	bar.set_country_status(1234000.0, true, 856000, true)
 	bar.set_country_status_direction(12000.0, true, 0.72)
-	bar.set_unrest_status(3)
 	bar.set_dispatch_status(1, 2, 0)
 	await _settle(4)
 	_expect("PlayerTopBar(540x960) all Row 2 widgets stay inside 540px",

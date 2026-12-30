@@ -75,14 +75,26 @@ func refresh(owner, announce := true) -> void:
 
 
 func capture() -> Dictionary:
-	return {"version": 1, "opened": _opened.duplicate(), "council_seen": council.seen}
+	return {
+		"version": 1,
+		"opened": _opened.duplicate(),
+		"advisor_muted": council.muted,
+		"advisor_dismissed": council.dismissed.keys(),
+	}
 
 
 func restore(owner, view: Dictionary) -> void:
 	var saved = view.get("country_panel_access")
 	var restored := {}
+	council.muted = false
+	council.dismissed.clear()
 	if saved is Dictionary and saved.get("version") == 1 and saved.get("opened") is Dictionary:
-		council.seen = maxi(0, int(saved.get("council_seen", 0)))
+		council.muted = bool(saved.get("advisor_muted", false))
+		var dismissed = saved.get("advisor_dismissed", [])
+		if dismissed is Array:
+			for id in dismissed:
+				if id is String and not id.is_empty():
+					council.dismissed[id] = true
 		if council.frame.is_empty():
 			for key in REQUIREMENTS:
 				if is_same(saved.opened.get(key), true):
@@ -95,5 +107,4 @@ func restore(owner, view: Dictionary) -> void:
 			restored.politics = true
 	_opened = restored
 	refresh(owner, false)
-	# The published council can bind one frame before the player's read position.
 	council.published.emit(council.frame)

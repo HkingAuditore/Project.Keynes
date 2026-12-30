@@ -105,23 +105,42 @@ func _check_duration(metric: int, era: int, threshold: int, days: int, measured:
 
 # Missing trade evidence must never be substituted for a hard technology prerequisite.
 func _check_catalog() -> void:
+	const ROUTE_ALTERNATIVES := {
+		"tech.oasis_craft_guilds": "development.national_output.100_180d",
+		"tech.caravan_water_rights": "development.national_output.100_180d",
+		"tech.steppe_caravan_corridor": "development.national_output.100_180d",
+		"tech.steppe_soil_lease": "development.national_output.100_180d",
+		"tech.oasis_caravan_junction": "development.national_output.100_180d",
+		"tech.entrepot_port": "development.national_output.100_180d",
+		"tech.export_led_industry": "development.national_output.1000_360d",
+		"tech.port_hinterland_grid": "development.national_output.1000_360d",
+	}
 	var compiled := TechnologyCatalog.compile_native_catalog()
 	var ok := bool(compiled.get("ok", false))
 	var affected := 0
+	var routes_checked := 0
 	for row in TechnologyCatalog.public_definitions(compiled):
 		var condition: Dictionary = row.get("reveal_condition", {})
-		if not str(condition).contains("development.national_output."):
-			continue
-		affected += 1
-		var trade: Dictionary = condition
-		if int(condition.get("operator", 0)) == 1:
-			ok = ok and condition.children.size() == 2 and int(condition.children[0].kind) == 0
-			trade = condition.children[1]
-		ok = ok and int(trade.get("operator", 0)) == 2 and str(trade).contains("development.trade.")
-		ok = ok and str(trade.get("children", [])).contains("development.national_output.")
-	ok = ok and affected == 16
-	print("national market technology: %d reveal alternatives, valid=%s" % [affected, ok])
-	_expect("all sixteen reveal conditions keep their original path", ok)
+		if str(condition).contains("development.national_output."):
+			affected += 1
+			var trade: Dictionary = condition
+			if int(condition.get("operator", 0)) == 1:
+				ok = ok and condition.children.size() == 2 and int(condition.children[0].kind) == 0
+				trade = condition.children[1]
+			ok = ok and int(trade.get("operator", 0)) == 2 and str(trade).contains("development.trade.")
+			ok = ok and str(trade.get("children", [])).contains("development.national_output.")
+		if ROUTE_ALTERNATIVES.has(row.id):
+			var routes: Array = row.get("research_routes", [])
+			var route_text := str(routes)
+			var expected_alt := String(ROUTE_ALTERNATIVES[row.id])
+			var has_trade := route_text.contains("development.trade.") or route_text.contains("maritime_trade_share")
+			var has_alt := route_text.contains(expected_alt)
+			ok = ok and routes.size() == 1 and has_trade and has_alt
+			routes_checked += 1
+	ok = ok and affected == 21 and routes_checked == ROUTE_ALTERNATIVES.size()
+	print("national market technology: %d reveal alternatives, %d route alternatives, valid=%s" % [
+		affected, routes_checked, ok])
+	_expect("all reveal and route alternatives keep their original trade path", ok)
 
 
 # A large market consumes the prepared food. Forward the actual production
@@ -141,7 +160,7 @@ func _sustain_output(compiled: Dictionary, catalog: Dictionary, metrics: Diction
 			if condition.contains(ids[metric]):
 				locked.append(row.id)
 				reveal_days[row.id] = deadlines[metric]
-	_expect("each affected node has a production threshold", reveal_days.size() == 16)
+	_expect("each affected node has a production threshold", reveal_days.size() == 21)
 	var ext := _new_ext(compiled, 2)
 	var profile := _economy_profile(false)
 	profile.market_scope = WorldDifficulty.MarketScope.NATIONAL

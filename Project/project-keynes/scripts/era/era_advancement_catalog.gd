@@ -43,18 +43,19 @@ const CONDITION_LABELS := {
 }
 
 ## Index = target era (0 unused). Population / built units / trade orders.
-## v9：人口与建筑的基数、每格要求均下调约 25%，逐项取整。
-const POPULATION_THRESHOLDS := [0, 62, 188, 500, 1250, 3125, 7500, 18750, 46875,
-	112500, 250000]
-const BUILDING_THRESHOLDS := [0, 250, 500, 1000, 1750, 3000, 5000, 8000, 12500, 18750,
-	27500]
+## v11（2026-12-30）：在 v9 基础上，人口基数与每格要求上调至 2×，
+## 建筑基数与每格要求下调至约 1/4（四舍五入取整，1格农耕 150 人 / 75 座）。
+const POPULATION_THRESHOLDS := [0, 124, 376, 1000, 2500, 6250, 15000, 37500, 93750,
+	225000, 500000]
+const BUILDING_THRESHOLDS := [0, 63, 125, 250, 438, 750, 1250, 2000, 3125, 4688,
+	6875]
 ## v10（2026-12-29）：本时代贸易次数改为前低后高的递增曲线（相对旧值约 4×→50×），
 ## 7 格王国→帝国 3400→51000，贴近实际存档中人口/科技进度节奏。
 const TRADE_ORDER_THRESHOLDS := [0, 1000, 7500, 30000, 100000, 275000, 675000,
 	1600000, 3600000, 8000000, 17500000]
 ## Total gate = national base above + per-cell requirement × currently owned cells.
-const POPULATION_PER_CELL := [0, 13, 25, 50, 94, 156, 250, 375, 563, 750, 1125]
-const BUILDINGS_PER_CELL := [0, 50, 75, 100, 125, 150, 175, 200, 225, 250, 300]
+const POPULATION_PER_CELL := [0, 26, 50, 100, 188, 312, 500, 750, 1126, 1500, 2250]
+const BUILDINGS_PER_CELL := [0, 12, 19, 25, 31, 38, 44, 50, 56, 63, 75]
 const TRADE_ORDERS_PER_CELL := [0, 200, 1000, 3000, 8000, 20000, 45000, 100000, 240000,
 	540000, 1200000]
 ## Scale the authored goods basket by 50× in the first transition up to 265× in the last.

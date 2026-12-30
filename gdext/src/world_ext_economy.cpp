@@ -2,6 +2,7 @@
 #include "world_ext.h"
 
 #include "economy_runtime.h"
+#include "economy_runtime_test_access.h"
 #include "economy_csv_recorder.h"
 #include "country_runtime.h"
 #include "modifier_runtime.h"
@@ -774,5 +775,12 @@ Dictionary DCWorldExt::reset_economy(const String &reason) {
 #include "world_ext_economy_section_checkpoint.inc"
 
 #include "world_ext_economy_section_events.inc"
+
+bool run_economy_prune_zero_group_with_modifier(std::string &error) {
+    auto rt = std::make_unique<NativeEconomyRuntime>();
+    ModifierRuntime modifier_rt;
+    rt->attach_modifier_runtime(&modifier_rt);
+    return EconomyTargetSelectorTests::run_prune_zero_group(*rt, error);
+}
 
 } // namespace pk

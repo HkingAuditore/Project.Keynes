@@ -52,6 +52,7 @@ const STATUS_DELTA_FONT_SIZE := 15
 const STATUS_TEXT_SLACK := 5.0
 const TREASURY_PLATE_MIN_WIDTH := 108.0
 const POPULATION_PLATE_MIN_WIDTH := 94.0
+const DISPATCH_PLATE_MIN_WIDTH := 78.0
 
 # ── 日历纸页内国名水印 ───────────────────────────────────────────────
 # 国名以淡赭手写体压在日历纸片底层、由纸边自然裁切，不改变日历宽度与顶栏布局。
@@ -69,7 +70,6 @@ var _treasury_delta: Label
 var _population_button: Button
 var _population_icon: TextureRect
 var _population_value: Label
-var _unrest_button: Button
 var _last_net_sign := 0
 var _pause_button: Button
 var _speed_button: Button
@@ -77,6 +77,8 @@ var _day_night_button: Button
 var _gm_button: Button
 var _setup_button: Button
 var _dispatch_button: Button
+var _dispatch_icon: TextureRect
+var _dispatch_value: Label
 var _current_speed := 1.0
 var _is_paused := false
 var _gm_available := false
@@ -145,7 +147,10 @@ func _ready() -> void:
 	_gm_button = %GMButton
 	_setup_button = %SetupButton
 	_dispatch_button = %DispatchButton
-	IconButton.apply_with_text(_dispatch_button, &"map.expedition", "派遣", 24)
+	_dispatch_icon = _dispatch_button.get_node("Row/Icon")
+	_dispatch_value = %DispatchValue
+	_dispatch_icon.texture = IconCatalog.texture_for_key(&"map.expedition")
+	preload("res://scripts/ui/ui_audio_feedback.gd").tag_icon(_dispatch_button, &"map.expedition")
 	_dispatch_button.focus_mode = Control.FOCUS_ALL
 	_dispatch_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_dispatch_button.pressed.connect(func() -> void: dispatch_requested.emit())
@@ -159,7 +164,7 @@ func _ready() -> void:
 	_date_label.add_theme_color_override("font_color", UITokens.HUD_INK)
 	_treasury_icon.texture = TREASURY_ICON
 	_population_icon.texture = POPULATION_ICON
-	for status_value in [_treasury_value, _population_value]:
+	for status_value in [_treasury_value, _population_value, _dispatch_value]:
 		status_value.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
 		status_value.add_theme_font_size_override("font_size", STATUS_FONT_SIZE)
 		status_value.add_theme_color_override("font_color", UITokens.HUD_INK)
@@ -181,16 +186,6 @@ func _ready() -> void:
 	_population_button.mouse_exited.connect(
 		func() -> void: status_hovered.emit("population", false))
 	_population_button.pressed.connect(func() -> void: status_pressed.emit("population"))
-	# The third plate is scene-owned and only appears when an owned cell is
-	# in 示威/叛乱, so the top bar stays quiet.
-	_unrest_button = %UnrestButton
-	_unrest_button.add_theme_font_override("font", UITokens.dossier_font("sans_strong"))
-	_unrest_button.add_theme_color_override("font_color", UITokens.HUD_INK)
-	_unrest_button.pressed.connect(func() -> void: status_pressed.emit("unrest"))
-	_unrest_button.mouse_entered.connect(
-		func() -> void: status_hovered.emit("unrest", true))
-	_unrest_button.mouse_exited.connect(
-		func() -> void: status_hovered.emit("unrest", false))
 	_update_status_plates()
 	_update_date_block_width()
 
@@ -238,7 +233,6 @@ func set_dispatch_status(preparing: int, travelling: int, returning: int) -> voi
 	var total := preparing + travelling + returning
 	_dispatch_count = total
 	_dispatch_button.visible = total > 0
-	_dispatch_button.text = "派遣 %s 队" % UITokens.format_compact_number_cn(float(total), 0)
 	_fit_dispatch_button()
 	var parts := PackedStringArray()
 	for status in [["筹备中", preparing], ["前往中", travelling], ["返程中", returning]]:
@@ -249,13 +243,11 @@ func set_dispatch_status(preparing: int, travelling: int, returning: int) -> voi
 
 
 func _fit_dispatch_button() -> void:
-	_dispatch_button.text = "派遣" if _compact_dispatch_hud else (
-		"派遣 %s 队" % UITokens.format_compact_number_cn(float(_dispatch_count), 0))
-	var font := _dispatch_button.get_theme_font("font")
-	var font_size := _dispatch_button.get_theme_font_size("font_size")
-	var chrome := _dispatch_button.get_theme_stylebox("normal").get_minimum_size().x
-	_dispatch_button.custom_minimum_size.x = maxf(80.0 if _compact_dispatch_hud else 104.0,
-		ceilf(font.get_string_size(_dispatch_button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x) + chrome + 44.0)
+	if _dispatch_button == null or _dispatch_value == null:
+		return
+	_dispatch_value.text = UITokens.format_compact_number_cn(float(_dispatch_count), 0)
+	_fit_status_plate(_dispatch_button, _dispatch_value, _dispatch_icon,
+		DISPATCH_PLATE_MIN_WIDTH)
 
 
 func set_world_summary(_width: int, _height: int, _cells: int, _seed: int) -> void:
@@ -399,23 +391,10 @@ func era_name_target() -> Control:
 
 ## 悬浮卡贴在对应纸签下方，所以要把纸签的真实矩形交给卡片。
 func status_anchor(kind: String) -> Rect2:
-	if kind == "unrest":
-		return _unrest_button.get_global_rect() if _unrest_button != null else Rect2()
 	var button := _population_button if kind == "population" else _treasury_button
 	if button == null:
 		return Rect2()
 	return button.get_global_rect()
-
-
-## Count of owned cells at stage >= 3 (示威/叛乱). 0 hides the plate.
-func set_unrest_status(count: int) -> void:
-	if _unrest_button == null:
-		return
-	var value := maxi(0, count)
-	_unrest_button.visible = value > 0
-	_unrest_button.text = "离心 %d" % value
-	_unrest_button.add_theme_color_override("font_color",
-		UITokens.RISK if value > 0 else UITokens.HUD_INK)
 
 
 func set_era_name(era_name: String, celebrate: bool = false) -> void:
@@ -484,15 +463,11 @@ func _update_date_block_width() -> void:
 		margin.add_theme_constant_override("margin_left", 8 if tight else 16)
 		margin.add_theme_constant_override("margin_right", 8 if tight else 16)
 		(%Row as HBoxContainer).add_theme_constant_override("separation", 4 if tight else 8)
-		for value in [_treasury_value, _population_value]:
+		for value in [_treasury_value, _population_value, _dispatch_value]:
 			if value != null:
 				value.add_theme_font_size_override("font_size", 18 if tight else STATUS_FONT_SIZE)
 		if _treasury_delta != null and tight:
 			_treasury_delta.visible = false
-		if compact_dispatch:
-			_dispatch_button.add_theme_font_size_override("font_size", 18)
-		else:
-			_dispatch_button.remove_theme_font_size_override("font_size")
 		_fit_dispatch_button()
 		_update_status_plates()
 	var chrome := _calendar_chrome_width()

@@ -130,16 +130,6 @@ horizontal_alignment = 1
 vertical_alignment = 1
 theme_type_variation = &"PKHUDLabel"
 
-[node name="UnrestButton" type="Button" parent="Margin/Row/CountryStatus"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-focus_mode = 0
-mouse_default_cursor_shape = 2
-tooltip_text = "离心：本地组织度已进入示威或叛乱的地块数"
-theme_override_font_sizes/font_size = 16
-flat = true
-
 [node name="CountryWatermarkClip" type="Control" parent="Margin/Row/DateBlock"]
 unique_name_in_owner = true
 visible = false
@@ -216,11 +206,42 @@ text_overrun_behavior = 3
 [node name="DispatchButton" type="Button" parent="Margin/Row"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(104, 48)
+custom_minimum_size = Vector2(78, 50)
 layout_mode = 2
+size_flags_vertical = 4
 theme_type_variation = &"PKHUDButton"
-text = "派遣"
-theme_override_constants/icon_max_width = 24
+
+[node name="Row" type="HBoxContainer" parent="Margin/Row/DispatchButton"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 4.0
+offset_right = -12.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Icon" type="TextureRect" parent="Margin/Row/DispatchButton/Row"]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DispatchValue" type="Label" parent="Margin/Row/DispatchButton/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(20, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_type_variation = &"PKHUDLabel"
 
 [node name="Spacer" type="Control" parent="Margin/Row"]
 layout_mode = 2

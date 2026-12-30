@@ -576,6 +576,9 @@ void NativeEconomyRuntime::configure_satisfaction_profile(const Dictionary &prof
     read_weights("satisfaction_era_desire_q16",
                  _satisfaction_era_desire_q16.data(),
                  _satisfaction_era_desire_q16.size());
+    _living_standard_desire_floor_q16 = std::clamp(
+        dict_num<int32_t>(profile, "living_standard_desire_floor_q16", 16384),
+        0, static_cast<int32_t>(Q16_ONE));
     read_weights("satisfaction_development_weights_q16",
                  _satisfaction_development_weights_q16.data(),
                  _satisfaction_development_weights_q16.size());

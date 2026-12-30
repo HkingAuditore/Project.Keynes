@@ -410,7 +410,7 @@ const RUNTIME_ONLY_BY_MATERIAL: Dictionary = {
 	&"world_sky": [&"day_weight"],
 	&"country_border": [
 		&"frontier_pulse_center", &"frontier_pulse_age", &"frontier_pulse_radius",
-		&"border_world_width",
+		&"thematic_overlay", &"border_world_width", &"cell_mesh", &"border_field", &"warp_scale", &"warp_tiled", &"frontier_wrap_period",
 	],
 	&"building_compound": [&"cell_count", &"geometry_alpha", &"lod_fraction", &"terrain_normal_influence"],
 	&"building_ground_decal": [&"cell_count", &"terrain_normal_influence"],

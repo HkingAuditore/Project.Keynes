@@ -1,6 +1,6 @@
 {
   "class": "DCWorldExt",
-  "count": 709,
+  "count": 706,
   "methods": [
     "_debug_poke_f32",
     "_debug_poke_f32_with_flush",
@@ -84,7 +84,6 @@
     "capture_annual_report_state",
     "capture_class_metric_source_for_test",
     "capture_climate_modes_state",
-    "capture_council_state",
     "capture_country_district_topology",
     "capture_country_pod_catalog",
     "capture_country_reference_checkpoint",
@@ -377,7 +376,6 @@
     "invalidate_atlas_csr_cache",
     "is_bound",
     "is_native_daily_visual_commit_pending",
-    "keep_council_record",
     "list_modifiers",
     "mark_annual_report_presented",
     "migrate_eco_persistent_from_gd",
@@ -483,7 +481,6 @@
     "resolve_player_mobilization",
     "restore_annual_report_state",
     "restore_climate_modes_state",
-    "restore_council_state",
     "restore_country_ai_state",
     "restore_country_runtime_checkpoint",
     "restore_economy_ecp2",

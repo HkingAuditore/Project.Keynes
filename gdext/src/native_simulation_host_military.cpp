@@ -1,7 +1,6 @@
 #include "runtime_checkpoint_wire.h"
 #include "native_simulation_day_context.h"
 #include "native_simulation_host_military.h"
-#include "world_ext_military_council.h"
 #include "runtime_narrative.h"
 #include "pk_log.h"
 #include "economy_api.h"
@@ -127,32 +126,8 @@ bool NativeSimulationHost::service_military_commands() {
     auto &military = *_executor_military;
     military.country_state = _country_pod_authority.borrow_state();
     for (const auto &batch : pending) {
-        // submit() consumes variable-length payloads. Preserve only the player's
-        // targets before admission, including every member of an atomic batch.
-        std::vector<godot::Dictionary> targets;
-        for (const auto &row : batch->rows) {
-            if (row.caller_sequence > 0 && row.command.country == confirmation_country() && row.error.empty() &&
-                    row.command_name != "military.state.build" && row.command_name != "military.state.demolish")
-                targets.push_back(council_military_order(military, row.command));
-            else targets.emplace_back();
-        }
         military.admit(*batch);
-        size_t index = 0;
         for (const auto &row : batch->rows) {
-            auto &order = targets[index++];
-            if (!order.is_empty() && row.effective_day >= 0) {
-                order["command"] = godot::String::utf8(row.command_name.c_str());
-                order["sequence"] = row.caller_sequence;
-                order["due"] = row.effective_day;
-                order["admission"] = true;
-                order["ok"] = true;
-                const godot::Array subjects = order["subjects"];
-                order.erase("subjects");
-                for (int i = 0; i < subjects.size(); ++i) {
-                    order["subject"] = subjects[i];
-                    observe_council_result(order);
-                }
-            }
             if (row.effective_day < 0 || row.error.empty()) continue;
             godot::Dictionary result;
             result["ok"] = false;

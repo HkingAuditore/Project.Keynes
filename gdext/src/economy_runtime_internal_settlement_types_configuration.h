@@ -115,6 +115,8 @@
     // profile that does not author the row keeps the historical weights.
     std::array<int32_t, 11> _satisfaction_era_desire_q16 = {
         65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536, 65536};
+    // Minimum era desire before comfort/luxury become hard living-standard gates.
+    int32_t _living_standard_desire_floor_q16 = 16384;
     int32_t _satisfaction_subsistence_gate_slack_q16 = 6554;
     int32_t _satisfaction_basic_gate_slack_q16 = 13107;
     int32_t _satisfaction_income_growth_floor_q16 = 58982;

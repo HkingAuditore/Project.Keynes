@@ -140,6 +140,11 @@ extends Resource
 @export var satisfaction_era_desire_q16: PackedInt32Array = PackedInt32Array([
 	0, 6553, 13107, 19660, 26214, 32768, 39321, 45875, 52428, 58982, 65536,
 ])
+## Minimum era desire required before comfort and luxury act as hard living-
+## standard tier gates. Below this floor, those dimensions stay exempt inside
+## the existing tier caps (温饱 without comfort, 小康 without luxury) so advancing
+## from Stone Age (0.0) to Agrarian Age (0.10) does not cause a cliff drop.
+@export_range(0, 65536, 1) var living_standard_desire_floor_q16: int = 16384
 ## Subsistence gate slack. The composite may never exceed
 ## `subsistence + (1 - subsistence) * slack`, so a starving cohort cannot be
 ## rated satisfied because of its savings. 0 pins the composite to subsistence,
@@ -477,6 +482,7 @@ func to_native_profile() -> Dictionary:
 		"satisfaction_default_dimension_weights_q16":
 			satisfaction_default_dimension_weights_q16,
 		"satisfaction_era_desire_q16": satisfaction_era_desire_q16,
+		"living_standard_desire_floor_q16": living_standard_desire_floor_q16,
 		"satisfaction_subsistence_gate_slack_q16":
 			satisfaction_subsistence_gate_slack_q16,
 		"satisfaction_basic_gate_slack_q16": satisfaction_basic_gate_slack_q16,

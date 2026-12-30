@@ -274,7 +274,7 @@ bool NativeCountryRuntime::decode_save_in_place(
     int32_t tech_count = 0, tech_words = 0, signal_count = 0, signal_words = 0;
     if (!read_le(bytes, cursor, magic) || !read_le(bytes, cursor, version)) { error = "country_save_truncated"; return false; }
     if (magic != SAVE_MAGIC) { error = "country_save_magic_invalid"; return false; }
-    if (version != SCHEMA_VERSION && version != 21 && version != 20 && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
+    if (version != SCHEMA_VERSION && version != 22 && version != 21 && version != 20 && version != 19 && version != 18 && version != 17 && version != 16 && version != 15 &&
         version != 14 && version != 13 && version != 12 && version != 11) {
         error = "catalog_hash_mismatch";
         return false;
@@ -557,6 +557,10 @@ bool NativeCountryRuntime::decode_save_in_place(
     _country_research_deferred_points = std::move(deferred_points);
     _country_research_purchased_total = std::move(purchased_total);
     _country_research_consumed_total = std::move(consumed_total);
+    _country_treasury_goods_consumed_total =
+        std::move(saved_treasury_goods_consumed_total);
+    _country_treasury_goods_consumed_total.resize(
+        _countries.active.size(), 0);
     _country_research_progress_total = std::move(progress_total);
     _country_research_completed_total = std::move(completed_total);
     _country_tax_defaults = std::move(tax_defaults);

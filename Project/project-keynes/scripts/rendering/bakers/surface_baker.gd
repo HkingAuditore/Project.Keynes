@@ -1,5 +1,7 @@
 extends RefCounted
 class_name DCSurfaceBaker
+
+const BorderField = preload("res://scripts/rendering/border_field.gd")
 const SurfaceTileInputs = preload("res://scripts/rendering/bakers/surface_tile_inputs.gd")
 const SurfaceHorizonLayers = preload("res://scripts/rendering/bakers/surface_horizon_layers.gd")
 
@@ -84,6 +86,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 	var texel_world: Vector2 = layout.visual_domain.size / Vector2(layout.logical_size)
 	var layer_reports: Array[Dictionary] = []
 	var bake_t0 := Time.get_ticks_usec()
+	var borders := BorderField.new(layout.visual_domain, hex_size, layout.wrap_period_x, layout, world.boundary_warp_range, world.border_warp.warp_amp)
 	var last_upload_frame := -1
 	for layer_id in range(layout.layer_count):
 		if generation_id != baker._visual_tile_generation_id:
@@ -136,6 +139,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 			world.visual_tiles = tiles
 			push_warning("[visual-tiles] layer upload failed: %s" % tiles.fallback_reason)
 			return false
+		borders.add_tile(bundle.get("boundary_warp", PackedByteArray()), layout.layer_size, layer_id)
 		last_upload_frame = Engine.get_process_frames()
 		layer_reports.append({
 			"layer": layer_id,
@@ -160,6 +164,8 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 		# 及时释放本层像素 PackedByteArray，避免跨 await 帧累积驻留 CPU 堆。
 		bundle.clear()
 
+	borders.texture = tiles.boundary_warp
+	world.border_field = borders if borders.valid and borders.texture != null else null
 	tiles.static_ready = true
 	# Horizon starts neutral. The renderer's asynchronous tiled horizon module replaces
 	# all layers atomically; until then no partially baked shadow field is exposed.
@@ -214,12 +220,16 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 	# 每一条 early-return（native pass 缺失 / 尺寸非法 / bundle fallback / 载荷尺寸不符）
 	# 都自动保持 false —— 包括调用方紧接着走的最后兜底 `_upload_legacy_surface_fallback`
 	# （那条路径没有 world 参数，所以标志由这里负责清干净）。
+	world.border_field = null
 	world.terrain_warp_layer_bound = false
 	if baker._world_ext == null or not baker._world_ext.has_method("run_bake_visual_tile_layer_pass"):
 		push_warning("[terrain-baked-surface] native visual tile pass unavailable; using RG8 normal fallback")
 		return false
 	var cap := baker.LEGACY_STATIC_SURFACE_MAX_DIM_WEB if OS.has_feature("web") \
 		else baker.LEGACY_STATIC_SURFACE_MAX_DIM
+	# 整图回退也要满足同一拾取预算，RG8 每纹素 2 字节。
+	var pick_bytes := VisualTileLayoutScript.pick_budget_bytes(OS.has_feature("mobile"))
+	cap = mini(cap, floori(sqrt(float(pick_bytes) * 0.5)))
 	var size := baker.resolve_legacy_static_surface_size(
 		world.world_bounds.size, world.hm_size, cap)
 	if size.x < 2 or size.y < 2:
@@ -335,6 +345,11 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 	# array 没建起来时 layer6 也不存在（terrain_surface_tex == null，pusher 不会绑），
 	# 所以只有"真实载荷 + array 成功"两个条件同时成立才置 true。
 	world.terrain_warp_layer_bound = warp_is_real and world.terrain_surface_tex != null
+	if world.terrain_warp_layer_bound:
+		var borders := BorderField.new(world.world_bounds, hex_size, world.wrap_period_x, null, world.boundary_warp_range, world.border_warp.warp_amp)
+		borders.add_tile(warp_data, size, 0)
+		borders.texture = world.terrain_surface_tex
+		world.border_field = borders if borders.valid else null
 	world.terrain_gi_sky_layer_bound = horizon_layers_real and world.terrain_surface_tex != null
 	world.terrain_horizon_dir_layers_bound = horizon_layers_real and world.terrain_surface_tex != null
 	var layers_ms := Time.get_ticks_msec() - layers_t0

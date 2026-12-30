@@ -137,12 +137,13 @@ static func _rebake_single_axis(baker: MapBaker, map: MapData, world: WorldData,
 
 	# Slow fallback：完整重跑 warp + cube_round（保留兼容性，正常不会走到）
 	if baker._warp_noise_lo == null:
-		baker._init_noise(world.bake_seed)
+		baker._init_noise(world.bake_seed, world.border_warp)
 	var origin := world.world_bounds.position
 	var size := world.world_bounds.size
 	var step_x := size.x / float(W)
 	var step_y := size.y / float(H)
-	var warp_scale := hex_size * baker.WARP_AMP
+	var warp_scale := hex_size * float(world.border_warp.warp_amp)
+	var high_amp := float(world.border_warp.warp_high_amp_ratio)
 	var wrap_period_x := HexUtils.wrap_period_x(map.width, hex_size)
 
 	var patch_t0_us: int = Time.get_ticks_usec()
@@ -153,8 +154,8 @@ static func _rebake_single_axis(baker: MapBaker, map: MapData, world: WorldData,
 			var wx_base := origin.x + (float(x) + 0.5) * step_x
 			var warp_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_lo, wx_base, wy_base, wrap_period_x, hex_size)
 			var warp_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_lo, wx_base + 31.7, wy_base - 17.3, wrap_period_x, hex_size, 1.0, 31.7)
-			var hi_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base + 91.1, wy_base + 53.7, wrap_period_x, hex_size, 1.0, 91.1) * baker.WARP_HIGH_AMP_RATIO
-			var hi_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base - 41.5, wy_base + 23.9, wrap_period_x, hex_size, 1.0, -41.5) * baker.WARP_HIGH_AMP_RATIO
+			var hi_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base + 91.1, wy_base + 53.7, wrap_period_x, hex_size, 1.0, 91.1) * high_amp
+			var hi_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base - 41.5, wy_base + 23.9, wrap_period_x, hex_size, 1.0, -41.5) * high_amp
 			var wx := wx_base + (warp_x + hi_x) * warp_scale
 			var wy := wy_base + (warp_y + hi_y) * warp_scale
 			var cube_f := TerrainGeometryScript.world_to_cube_f(Vector2(wx, wy), hex_size)
@@ -192,9 +193,9 @@ static func rebake_biome_axes_only(baker: MapBaker, map: MapData, world: WorldDa
 	if world == null or world.biome_buffer.is_empty():
 		return
 	if baker._warp_noise_lo == null:
-		baker._init_noise(world.bake_seed)
+		baker._init_noise(world.bake_seed, world.border_warp)
 	elif baker._detail_noise == null or baker._ridge_noise == null:
-		baker._init_noise(world.bake_seed)
+		baker._init_noise(world.bake_seed, world.border_warp)
 	var W := world.derived_size.x
 	var H := world.derived_size.y
 	var pix_count := W * H
@@ -364,7 +365,8 @@ static func _rewrite_axis_buffers(baker: MapBaker, map: MapData, hex_size: float
 	var size := world.world_bounds.size
 	var step_x := size.x / float(W)
 	var step_y := size.y / float(H)
-	var warp_scale := hex_size * baker.WARP_AMP
+	var warp_scale := hex_size * float(world.border_warp.warp_amp)
+	var high_amp := float(world.border_warp.warp_high_amp_ratio)
 	var wrap_period_x := HexUtils.wrap_period_x(map.width, hex_size)
 
 	for y in range(H):
@@ -374,8 +376,8 @@ static func _rewrite_axis_buffers(baker: MapBaker, map: MapData, hex_size: float
 			var wx_base := origin.x + (float(x) + 0.5) * step_x
 			var warp_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_lo, wx_base, wy_base, wrap_period_x, hex_size)
 			var warp_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_lo, wx_base + 31.7, wy_base - 17.3, wrap_period_x, hex_size, 1.0, 31.7)
-			var hi_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base + 91.1, wy_base + 53.7, wrap_period_x, hex_size, 1.0, 91.1) * baker.WARP_HIGH_AMP_RATIO
-			var hi_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base - 41.5, wy_base + 23.9, wrap_period_x, hex_size, 1.0, -41.5) * baker.WARP_HIGH_AMP_RATIO
+			var hi_x := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base + 91.1, wy_base + 53.7, wrap_period_x, hex_size, 1.0, 91.1) * high_amp
+			var hi_y := TerrainGeometryScript.cyl_noise(baker._warp_noise_hi, wx_base - 41.5, wy_base + 23.9, wrap_period_x, hex_size, 1.0, -41.5) * high_amp
 			var wx := wx_base + (warp_x + hi_x) * warp_scale
 			var wy := wy_base + (warp_y + hi_y) * warp_scale
 			var cube_f := TerrainGeometryScript.world_to_cube_f(Vector2(wx, wy), hex_size)

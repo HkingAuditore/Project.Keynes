@@ -557,8 +557,7 @@ func _sync_cell_field_uniforms(force: bool = false) -> void:
 			_shader_mat.set_shader_parameter("terrain_surface_tex", bindings["surface"])
 	_shader_mat.set_shader_parameter("terrain_warp_layer_bound", bindings["warp_bound"])
 	_shader_mat.set_shader_parameter("terrain_warp_range", bindings["warp_range"])
-	# amp 与地形同源（MapBaker.WARP_AMP = 生成期 C++ 烘焙用的同一个常量）。
-	_shader_mat.set_shader_parameter("terrain_warp_amp", MapBaker.WARP_AMP)
+	_shader_mat.set_shader_parameter("terrain_warp_amp", bindings["warp_amp"])
 	_shader_mat.set_shader_parameter("fog_field_band", FOG_FIELD_BAND)
 	_shader_mat.set_shader_parameter("fog_warp_freq", FOG_WARP_FREQ)
 	_shader_mat.set_shader_parameter("fog_warp_amp", FOG_WARP_AMP)

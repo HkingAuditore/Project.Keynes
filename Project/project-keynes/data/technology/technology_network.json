@@ -27270,14 +27270,24 @@
                 "value": 1.0
               },
               {
-                "id": "development.trade.goods_2",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.goods_2",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.national_output.100_180d",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 2.0
               }
             ],
             "operator": 1.0
           },
-          "description": "在持续的制造业就业与多类商品贸易中形成绿洲作坊行会。",
+          "description": "在持续的制造业就业与多类商品贸易（或全国市场产出规模）中形成绿洲作坊行会。",
           "display_name": "作坊与贸易实践",
           "id": "research_route.oasis_craft_guilds.craft_trade_practice",
           "route_type": "industrial_practice"
@@ -35913,9 +35923,19 @@
           "condition": {
             "children": [
               {
-                "id": "development.trade.goods_2",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.goods_2",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.national_output.100_180d",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 2.0
               },
               {
                 "id": "development.livestock_practice_812_180d",
@@ -35925,7 +35945,7 @@
             ],
             "operator": 1.0
           },
-          "description": "实际商贸流转与畜牧驼队实践催生沿线水源使用约定。",
+          "description": "实际商贸流转（或全国市场产出规模）与畜牧驼队实践催生沿线水源使用约定。",
           "display_name": "商道贸易实践",
           "id": "research_route.caravan_water_rights.caravan_trade_practice",
           "route_type": "industrial_practice"
@@ -36660,14 +36680,24 @@
                 "value": 1.0
               },
               {
-                "id": "development.trade.goods_2",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.goods_2",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.national_output.100_180d",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 2.0
               }
             ],
             "operator": 1.0
           },
-          "description": "稳定的畜牧实践与跨国贸易往来贯通草原长途商道。",
+          "description": "稳定的畜牧实践与跨国贸易往来（或全国市场产出规模）贯通草原长途商道。",
           "display_name": "牧业商贸实践",
           "id": "research_route.steppe_caravan_corridor.pastoral_trade_practice",
           "route_type": "industrial_practice"
@@ -36792,14 +36822,24 @@
                 "value": 1.0
               },
               {
-                "id": "development.trade.goods_2",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.goods_2",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.national_output.100_180d",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 2.0
               }
             ],
             "operator": 1.0
           },
-          "description": "持续的畜牧实践与贸易往来催生草场租用与放牧权契约。",
+          "description": "持续的畜牧实践与贸易往来（或全国市场产出规模）催生草场租用与放牧权契约。",
           "display_name": "牧业经营实践",
           "id": "research_route.steppe_soil_lease.livestock_practice",
           "route_type": "industrial_practice"
@@ -39093,6 +39133,11 @@
           },
           {
             "id": "development.trade.quantity_10000",
+            "kind": 1.0,
+            "value": 1.0
+          },
+          {
+            "id": "development.national_output.100_180d",
             "kind": 1.0,
             "value": 1.0
           }
@@ -49215,11 +49260,16 @@
                   }
                 ],
                 "operator": 1.0
+              },
+              {
+                "id": "development.national_output.100_180d",
+                "kind": 1.0,
+                "value": 1.0
               }
             ],
             "operator": 2.0
           },
-          "description": "跨国贸易伙伴与商品流转规模形成转口枢纽的真实需求。",
+          "description": "跨国贸易伙伴与商品流转规模（或全国市场产出规模）形成转口枢纽的真实需求。",
           "display_name": "跨国贸易实践",
           "id": "research_route.entrepot_port.maritime_trade_practice",
           "route_type": "industrial_practice"
@@ -49546,19 +49596,29 @@
           "condition": {
             "children": [
               {
-                "id": "development.trade.partners_1",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.partners_1",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.trade.quantity_100",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 1.0
               },
               {
-                "id": "development.trade.quantity_100",
+                "id": "development.national_output.100_180d",
                 "kind": 1.0,
                 "value": 1.0
               }
             ],
-            "operator": 1.0
+            "operator": 2.0
           },
-          "description": "跨国贸易伙伴与高额贸易流转推动绿洲节点升级为常设驿站。",
+          "description": "跨国贸易伙伴与高额贸易流转（或全国市场产出规模）推动绿洲节点升级为常设驿站。",
           "display_name": "绿洲转运实践",
           "id": "research_route.oasis_caravan_junction.caravan_trade_practice",
           "route_type": "industrial_practice"
@@ -57279,9 +57339,19 @@
           "condition": {
             "children": [
               {
-                "id": "development.trade.quantity_1000",
-                "kind": 1.0,
-                "value": 1.0
+                "children": [
+                  {
+                    "id": "development.trade.quantity_1000",
+                    "kind": 1.0,
+                    "value": 1.0
+                  },
+                  {
+                    "id": "development.national_output.1000_360d",
+                    "kind": 1.0,
+                    "value": 1.0
+                  }
+                ],
+                "operator": 2.0
               },
               {
                 "id": "development.output.manufacturing.10000_720d",
@@ -57291,7 +57361,7 @@
             ],
             "operator": 1.0
           },
-          "description": "大宗跨国贸易与制造产出共同驱动出口导向工业体系。",
+          "description": "大宗跨国贸易（或全国市场产出规模）与制造产出共同驱动出口导向工业体系。",
           "display_name": "外向型贸易实践",
           "id": "research_route.export_led_industry.export_trade_practice",
           "route_type": "industrial_practice"
@@ -57805,11 +57875,16 @@
                   }
                 ],
                 "operator": 1.0
+              },
+              {
+                "id": "development.national_output.1000_360d",
+                "kind": 1.0,
+                "value": 1.0
               }
             ],
             "operator": 2.0
           },
-          "description": "稳定的大宗贸易量与多伙伴贸易网络推动港口与腹地联动。",
+          "description": "稳定的大宗贸易量与多伙伴贸易网络（或全国市场产出规模）推动港口与腹地联动。",
           "display_name": "港腹贸易规模",
           "id": "research_route.port_hinterland_grid.trade_network_practice",
           "route_type": "industrial_practice"

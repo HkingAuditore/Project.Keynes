@@ -3,9 +3,13 @@
 本文记录完整科技树的当前权威边界、数据契约、日结算顺序与存档版本。实现不包含独立
 `TechnologyRuntime`。
 
-## 全国市场下的揭示路径（2026-12-17）
+## 全国市场下的揭示与研究路线路径（2026-12-17，2026-12-30 补充）
 
-对 16 个仅靠实际贸易信号揭示的节点，在贸易条件子树加入全国市场产出选项。科技完成、时代及研究路线条件原样保留。定义仍由 technology_network.json 编译。DevelopmentAchievementCatalog 的 NATIONAL_OUTPUT（19）使用 ANY 主体，按国家累加实际建筑产出除以生产周期，Trigger 按连续达标日数产生永久证据。行政区市场不积累此指标。探索、启蒙采用 100 单位持续 180 日，电气、原子采用 1,000 单位持续 360 日，信息、智能采用 10,000 单位持续 720 日。阈值复用产业产出量级，尚待平衡验证。
+2026-12-17 对 16 个仅靠实际贸易信号揭示的节点，在贸易条件子树加入全国市场产出选项（此后另补 4 个节点：`tech.waxed_packaging`、`tech.corrugated_packaging`、`tech.hazardous_tanker_logistics`、`tech.intermodal_containerization`）。2026-12-30 补充 `tech.maritime_dunnage` 揭示条件（`development.national_output.100_180d`，累计 21 个揭示节点，一并解除其对 `tech.corrugated_packaging` 与 `tech.intermodal_containerization` 的级联锁定），并为全部 8 个唯一 `research_routes` 仅依赖外贸/海运指标的节点补齐全国市场产出替代项（保留原有非贸易工业条件与原贸易分支）：
+- `100_180d`：`tech.oasis_craft_guilds`、`tech.caravan_water_rights`、`tech.steppe_caravan_corridor`、`tech.steppe_soil_lease`、`tech.oasis_caravan_junction`、`tech.entrepot_port`；
+- `1000_360d`：`tech.export_led_industry`、`tech.port_hinterland_grid`。
+
+科技完成、时代及原有贸易分支原样保留，定义仍由 `technology_network.json` 编译；`ADMIN_DISTRICT` 行政区市场不积累 `NATIONAL_OUTPUT（19）`，在 `foreign_count == 0` 下依赖 `TRADE_LINE_FOREIGN` 的节点仍维持原门槛。DevelopmentAchievementCatalog 的 NATIONAL_OUTPUT（19）使用 ANY 主体，按国家累加实际建筑产出除以生产周期，Trigger 按连续达标日数产生永久证据。探索、启蒙采用 100 单位持续 180 日，电气、原子采用 1,000 单位持续 360 日，信息、智能采用 10,000 单位持续 720 日。阈值复用产业产出量级，尚待平衡验证。
 
 ## 多路线替代前置、贸易接触信号、思考启动项与科技/建筑数值重标定（2026-12-06）
 

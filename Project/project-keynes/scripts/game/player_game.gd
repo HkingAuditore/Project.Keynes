@@ -6,6 +6,8 @@ const MAIN_MENU_SCENE_PATH := "res://scenes/main_menu.tscn"
 const WebAutotestScript = preload("res://scripts/game/web_autotest.gd")
 const GraphicsQualitySettings = preload("res://scripts/game/graphics_quality_settings.gd")
 const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+const DawnChaptersScript = preload("res://scripts/game/dawn_chapters.gd")
+const DawnChapterBootstrapScript = preload("res://scripts/game/dawn_chapter_bootstrap.gd")
 const DEFAULT_DAY_NIGHT_ENABLED := true
 
 # 桌面玩家场景默认高画质；mobile/web 由 GameSettings.render_quality 驱动
@@ -148,6 +150,7 @@ func _attach_web_autotest() -> void:
 
 func _configure_runtime() -> void:
 	_map_overlay.set_alpha(0.58)
+	_renderer.cell_highlight = _highlight
 	_runtime_host.configure(_renderer, _camera, _world_clock, _map_overlay)
 	_ui_manager.publication_views = _runtime_host._presentation
 	_ui_manager.set_diagnostics_source(_runtime_host)
@@ -291,6 +294,13 @@ func _on_world_ready(
 	if guide_home >= 0 and guide_home < map.cell_count():
 		var book = preload("res://scenes/ui/clan_guide_book.tscn").instantiate()
 		book.attach(_ui_manager, _player_controller, guide_home)
+		var session_base: Dictionary = _runtime_host.session_config().get("base", {})
+		var dawn_start_chapter := DawnChaptersScript.start_chapter(session_base)
+		if not _runtime_host.is_loading_session() and DawnChaptersScript.is_dawn(session_base) and dawn_start_chapter > 0:
+			await DawnChapterBootstrapScript.prepare(
+				self, _runtime_host, _player_controller, _world_clock, _ui_manager, dawn_start_chapter)
+			if frames.canceled:
+				return
 
 	_ui_manager.hide_loading()
 	SessionDiagnosticsScript.record_breadcrumb("world_ready", {

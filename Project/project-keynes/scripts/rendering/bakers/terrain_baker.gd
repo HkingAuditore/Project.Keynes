@@ -476,8 +476,8 @@ static func _resolve_hm_size(baker: MapBaker, bounds: Rect2) -> Vector2i:
 	return Vector2i(maxi(w, 256), maxi(h, 256))
 
 
-static func _init_noise(baker: MapBaker, seed_val: int) -> void:
-	NativeGeometry._init_noise(baker, seed_val)
+static func _init_noise(baker: MapBaker, seed_val: int, warp: Dictionary) -> void:
+	NativeGeometry._init_noise(baker, seed_val, warp)
 
 
 static func _bake_geometry_fields_native(baker: MapBaker, map: MapData, hex_size: float, world: WorldData, seed_val: int) -> bool:

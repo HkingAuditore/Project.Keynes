@@ -1117,8 +1117,8 @@ class GuardsTest(unittest.TestCase):
             for field, value, message in (("domain", "undeclared", "unique domains"),
                                           ("source", "missing.cpp", "missing save owner source")):
                 invalid = json.loads(json.dumps(registry))
-                council = next(row for row in invalid["sections"] if row["domain"] == "council")
-                council[field] = value
+                annual = next(row for row in invalid["sections"] if row["domain"] == "annual")
+                annual[field] = value
                 (root / "tools/ci/cpp_save_section_contracts.json").write_text(json.dumps(invalid))
                 self.assertTrue(any(message in e for e in saves.cpp_section_violations(root)))
             broken = json.loads(json.dumps(registry))

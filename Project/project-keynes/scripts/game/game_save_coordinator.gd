@@ -44,6 +44,7 @@ var _providers: Array = []
 var _provider_entries: Array = []
 var _provider_registration_error: Dictionary = {}
 var _economy_format: Dictionary = {}
+var _cached_economy_catalog_hash: int = 0
 var _next_runtime_save_request_id: int = 1
 
 
@@ -67,16 +68,15 @@ func dawn_repository(profile: String):
 
 
 func dawn_slots(profile: String) -> Array:
-	return _filter_compatible_slots(dawn_repository(profile).list_slots())
+	return _filter_compatible_slots(dawn_repository(profile).list_slots(), true)
 
 
 func use_dawn_profile(profile: String, source := "") -> bool:
 	if _busy or profile not in ["", "campaign", "practice"]:
 		return false
 	if not source.is_empty():
-		if profile.is_empty() or source.trim_prefix("checkpoint/") not in DawnChapters.CHECKPOINTS:
-			return false
-		if profile == "campaign" and not source.begins_with("checkpoint/"):
+		if profile.is_empty() or not source.begins_with("checkpoint/") \
+				or source.trim_prefix("checkpoint/") not in DawnChapters.CHECKPOINTS:
 			return false
 	_repository = dawn_repository(profile)
 	dawn_profile = profile
@@ -122,22 +122,39 @@ func list_slots_verified() -> Array:
 	return _filter_compatible_slots(slots)
 
 
-func _filter_compatible_slots(slots: Array) -> Array:
+func _filter_compatible_slots(slots: Array, require_economy_catalog_stamp: bool = false) -> Array:
 	var running_contract := _running_execution_contract()
+	var has_loadable := false
+	for slot in slots:
+		if bool(slot.get("loadable", false)):
+			has_loadable = true
+			break
+	var running_economy_hash := _running_economy_catalog_hash() if has_loadable else 0
 	for slot in slots:
 		if not bool(slot.get("loadable", false)):
 			continue
 		var manifest = slot.get("provider_manifest", [])
 		if _manifest_industry_revision(manifest) != TECHNOLOGY_INDUSTRY_REVISION:
 			slot.loadable = false
+			slot.incompatible = bool(slot.get("exists", false))
 			slot.reason = SaveRepositoryScript.LEGACY_INDUSTRY_REASON
 		elif _legacy_military_manifest(manifest):
 			slot.loadable = false
+			slot.incompatible = bool(slot.get("exists", false))
 			slot.reason = ArchiveContract.LEGACY_MILITARY_REASON
 		elif not _manifest_compatible(manifest):
 			slot.loadable = false
+			slot.incompatible = bool(slot.get("exists", false))
 			slot.reason = "存档需要的游戏系统或数据版本与当前游戏不兼容。"
 		else:
+			var econ := _economy_catalog_verdict(manifest, running_economy_hash,
+				require_economy_catalog_stamp)
+			if not bool(econ.get("ok", false)):
+				slot.loadable = false
+				slot.incompatible = bool(slot.get("exists", false))
+				slot.reason = "%s: %s" % [String(econ.get("code", "")),
+					String(econ.get("message", ""))]
+				continue
 			# Plan 11.5. The slot list reads the HEADER only, so `state_present`
 			# is unknowable here; it never decides the flag (an unstamped entry is
 			# deferred, not refused), only how the deferral is worded. A stamped
@@ -146,6 +163,7 @@ func _filter_compatible_slots(slots: Array) -> Array:
 			var contract := _execution_contract_verdict(manifest, running_contract, true)
 			if not bool(contract.get("ok", false)):
 				slot.loadable = false
+				slot.incompatible = bool(slot.get("exists", false))
 				# The tooltip carries the CODE as well as the sentence, so a
 				# refusal is greppable from a screenshot of the pause menu.
 				slot.reason = "%s: %s" % [String(contract.get("code", "")),
@@ -294,12 +312,10 @@ func prepare_load(slot_id: String) -> Dictionary:
 		return _provider_registration_error
 	if _busy:
 		return _result(false, "save_busy", "已有存档请求正在处理。")
-	# 章首快照只作为载入来源，后续写入归当前战役。
+	# 个人章首检查点只作为载入来源，后续写入归当前战役或练习目录。
 	var source = _repository
 	if dawn_source.begins_with("checkpoint/"):
 		source = dawn_repository(dawn_source.trim_prefix("checkpoint/"))
-	elif dawn_source in DawnChapters.CHECKPOINTS:
-		source = SaveRepositoryScript.new("res://data/world/dawn/" + dawn_source)
 	dawn_source = ""
 	var container: Dictionary = source.load_slot(slot_id)
 	if not bool(container.get("ok", false)):
@@ -318,6 +334,11 @@ func prepare_load(slot_id: String) -> Dictionary:
 	if not _manifest_compatible(manifest):
 		return _result(false, "save_provider_incompatible",
 			"存档版本与当前游戏不兼容，无法读取。")
+	var econ := _economy_catalog_verdict(manifest, _running_economy_catalog_hash(),
+		not dawn_profile.is_empty())
+	if not bool(econ.get("ok", false)):
+		return _result(false, String(econ.get("code", ArchiveContract.ECONOMY_CATALOG_MANIFEST_CODE)),
+			String(econ.get("message", "")))
 	# Plan 11.5. This runs in the session request, before a world exists, so the
 	# running contract usually reads 0 here and the verdict defers; the refusal
 	# for a certified mismatch is `restore_prepared_game`, which re-decides with
@@ -584,6 +605,15 @@ func _contract_verdict(ok: bool, detail: String, running: int, saved: int,
 
 func _contract_verdict_message(detail: String, running: int, saved: int) -> String:
 	return ExecutionContract._contract_verdict_message(detail, running, saved)
+
+
+func _running_economy_catalog_hash(host = null) -> int:
+	return ExecutionContract._running_economy_catalog_hash(self, host)
+
+
+func _economy_catalog_verdict(raw_manifest, running: int,
+		require_stamped: bool = false) -> Dictionary:
+	return ExecutionContract._economy_catalog_verdict(self, raw_manifest, running, require_stamped)
 
 
 func _capture_native_runtime_bundle(generation: int = -1) -> Dictionary:

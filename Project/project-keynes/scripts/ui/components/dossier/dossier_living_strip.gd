@@ -10,6 +10,7 @@ const HEIGHT := 52.0
 var _level := -1
 var _wealth_text := "—"
 var _sat_text := "—"
+var _reason_text := ""
 
 
 func _init() -> void:
@@ -18,14 +19,20 @@ func _init() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
-func set_living_state(level: int, wealth_text: String, sat_text: String = "") -> void:
+func set_living_state(level: int, wealth_text: String, sat_text: String = "",
+		reason_text: String = "") -> void:
 	_level = clampi(level, -1, 6)
 	_wealth_text = wealth_text
 	_sat_text = sat_text
+	_reason_text = reason_text
 	var tier_label := TIER_NAMES[_level] if _level >= 0 and _level < TIER_NAMES.size() else "待评估"
-	tooltip_text = "%s（第 %d / 7 档）\n人均存款 %s" % [
-		tier_label, maxi(0, _level + 1), _wealth_text
-	]
+	var tip_lines := PackedStringArray([
+		"%s（第 %d / 7 档）" % [tier_label, maxi(0, _level + 1)],
+	])
+	if not _reason_text.is_empty():
+		tip_lines.append(_reason_text)
+	tip_lines.append("人均存款 %s（仅计入储蓄，不直接提升生活水平档位）" % _wealth_text)
+	tooltip_text = "\n".join(tip_lines)
 	_start_animation()
 
 

@@ -294,6 +294,9 @@ func _check_layer_binding() -> void:
 		RendererShaderWaterScript.CELL_FIELD_VERDICT_PASS)
 
 	var world := _build_world_stripes()
+	var profile = WorldData.BORDER_WARP_SETTINGS.duplicate()
+	profile.warp_amp = 0.25
+	world.border_warp = profile.snapshot()
 	var host := _FakeFogHost.new()
 	host.name = "FakeFogHost"
 	host.terrain_cell_field_enabled = true
@@ -338,8 +341,8 @@ func _check_layer_binding() -> void:
 			world.boundary_warp_range),
 		"layer pushes terrain_warp_range = WorldData.boundary_warp_range")
 	_expect(is_equal_approx(float(mat.get_shader_parameter("terrain_warp_amp")),
-			MapBaker.WARP_AMP),
-		"layer pushes terrain_warp_amp = MapBaker.WARP_AMP (generation-time constant)")
+			world.border_warp.warp_amp),
+		"fog uses the baked world amplitude")
 	_expect(bool(mat.get_shader_parameter("fog_early_out_enabled")),
 		"layer mirrors the terrain material's fog_early_out_enabled (same source)")
 	_expect(is_equal_approx(float(mat.get_shader_parameter("fog_early_out_k")), 0.02),

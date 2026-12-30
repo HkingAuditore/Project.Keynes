@@ -4,9 +4,8 @@ extends RefCounted
 const Registry = preload("res://scripts/game/runtime_module_registry.gd")
 const Bindings = preload("res://scripts/game/world_state_bindings.gd")
 const RuntimeStateProviderScript = preload("res://scripts/game/runtime_state_provider.gd")
-const OPTIONAL_ARCHIVES := ["pkcm", "pkgp", "pktr", "pkef", "pkid", "pkai", "pkar", "pknr", "pkad"]
+const OPTIONAL_ARCHIVES := ["pkcm", "pkgp", "pktr", "pkef", "pkid", "pkai", "pkar", "pknr"]
 const READABLE_SCHEMAS := {
-	"pkad": preload("res://scripts/game/save_archive_contract.gd").COUNCIL_SCHEMAS,
 	"environment": [3], "pkfg": [1, 2, 3, 4],
 	"journal": [1, 2, 3, 4], "pkid": [1, 2],
 }
@@ -26,8 +25,7 @@ const RESTORE_AFTER := {
     "pkid": ["pktr", "pkef", "ecp2", "pkgp"],
     "pkar": ["pkid"],
     "pknr": ["pkar"],
-    "pkad": ["pkar", "pknr", "pkfg", "pkcn", "ecp2"],
-    "player_session": ["dynamic_world", "environment", "world_clock", "simulation_runtime", "pkcm", "pkcn", "pkmi", "pkef", "ecp2", "pkgp", "pkfg", "pkai", "journal", "pktr", "pkid", "pkar", "pknr", "pkad"],
+    "player_session": ["dynamic_world", "environment", "world_clock", "simulation_runtime", "pkcm", "pkcn", "pkmi", "pkef", "ecp2", "pkgp", "pkfg", "pkai", "journal", "pktr", "pkid", "pkar", "pknr"],
 }
 
 
@@ -128,8 +126,6 @@ static func builtins(economy_schema: int, military_schema: int) -> Array:
 			"_can_annual_provider", "_write_annual_provider", "_restore_annual_provider"),
 		_make_provider(adapters["history"], &"pknr", 1, PackedStringArray(["pknr"]),
 			"_can_narrative_provider", "_write_narrative_provider", "_restore_narrative_provider"),
-		_make_provider(adapters["history"], &"pkad", 4, PackedStringArray(["pkad"]),
-			"_can_council_provider", "_write_council_provider", "_restore_council_provider"),
 		_make_provider(adapters["player"], &"player_session", 1,
 			PackedStringArray(["player_context", "player_view", "preview"]),
 			"_can_player_provider", "_write_player_provider", "_restore_player_provider"),
@@ -149,8 +145,6 @@ static func builtins(economy_schema: int, military_schema: int) -> Array:
 			provider.configure_restore_reads(PackedStringArray(["ecp2"]))
 		elif id in ["pkmi", "pkai"]:
 			provider.configure_restore_reads(PackedStringArray(["player_context"]))
-		elif id == "pkad":
-			provider.configure_restore_reads(PackedStringArray(["player_context", "player_view"]))
 		var dependencies: PackedStringArray
 		if id == "pkcn": dependencies = CountryState.archive_contract().restore_after
 		elif id == "ecp2": dependencies = EconomyState.archive_contract(economy_schema).restore_after
@@ -174,5 +168,5 @@ static func _make_provider(owner: Object, provider_id: StringName, schema: int, 
 
 static func _owned_provider(owner: Object, contract: Dictionary):
 	var provider = _make_provider(owner, contract.id, contract.version, contract.sections,
-		contract.can, contract.write, contract.restore)
+		contract.can, contract.write, contract.restore, contract.get("identity", &""))
 	return provider

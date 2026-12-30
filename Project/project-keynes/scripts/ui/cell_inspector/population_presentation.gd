@@ -70,12 +70,26 @@ static func _group_demand_rows_by_usage(host, rows: Array) -> Array:
 		var bonus_max = 0
 		var group_cost_raw = 0
 		var group_qty_raw = 0
+		var need_totals := {}
+		var need_counts := {}
+		var need_labels := {}
 		for group_row in group_rows:
 			var rdict = group_row as Dictionary
 			var value = int(rdict.get("need_satisfaction_q16", -1))
 			if value >= 0:
 				satisfaction_total += value
 				satisfaction_count += 1
+			for raw_item in rdict.get("need_breakdown", []):
+				if not (raw_item is Dictionary):
+					continue
+				var item: Dictionary = raw_item
+				var nid := String(item.get("id", ""))
+				var nsat := int(item.get("satisfaction_q16", -1))
+				if nid.is_empty() or nsat < 0:
+					continue
+				need_totals[nid] = int(need_totals.get(nid, 0)) + nsat
+				need_counts[nid] = int(need_counts.get(nid, 0)) + 1
+				need_labels[nid] = String(item.get("name", nid))
 			var cov = int(rdict.get("need_coverage_q16", -1))
 			if cov >= 0:
 				coverage_total += cov
@@ -114,12 +128,81 @@ static func _group_demand_rows_by_usage(host, rows: Array) -> Array:
 			if bonus_ratio > 0.005:
 				group["quality_tooltip"] = "%s · 含跨需求加成 +%.0f%%" % [
 					String(group["quality_tooltip"]), bonus_ratio * 100.0]
+			if need_counts.size() > 1:
+				var breakdown_parts := PackedStringArray()
+				for nid in need_counts.keys():
+					var avg_pct := float(need_totals[nid]) * 100.0 / 65536.0 / float(need_counts[nid])
+					breakdown_parts.append("%s %.0f%%" % [String(need_labels[nid]), avg_pct])
+				group["quality_tooltip"] = "%s\n多用途均值：%s" % [
+					String(group["quality_tooltip"]), " · ".join(breakdown_parts)]
 			group["satisfaction"] = sat_text
 		else:
 			group["satisfaction"] = ""
 			group["quality_tooltip"] = ""
 		groups[group_idx] = group
 	return groups
+
+
+static func _living_standard_reason_text(host, living_level: int, blocker_dim: int,
+		blocker_value_q16: int, blocker_required_q16: int,
+		capped_by_inapplicable: bool) -> String:
+	if living_level < 0:
+		return ""
+	if living_level >= 6:
+		return "已达最高生活水平档位"
+	if blocker_dim < 0:
+		return ""
+	var dim_name: String = host._PopulationMarket_delegate._satisfaction_dimension_name(host, blocker_dim)
+	var next_name: String = host._living_standard_name(living_level + 1)
+	if capped_by_inapplicable or blocker_value_q16 < 0:
+		return "当前受限于%s未纳入本档要求（封顶%s）" % [dim_name, host._living_standard_name(living_level)]
+	var cur_pct := float(blocker_value_q16) * 100.0 / 65536.0
+	var req_pct := float(blocker_required_q16) * 100.0 / 65536.0
+	return "卡在%s %.1f%%（升%s需 ≥%.0f%%）" % [dim_name, cur_pct, next_name, req_pct]
+
+
+static func _satisfaction_dimension_rows(host, dims: PackedInt32Array, dimension_count: int,
+		cohort_idx: int, worst_dimension: int,
+		dim_weights: PackedInt32Array = PackedInt32Array()) -> Array:
+	var h = host
+	var rows = []
+	if dimension_count <= 0:
+		return rows
+	var begin: int = cohort_idx * dimension_count
+	if begin < 0 or begin + dimension_count > dims.size():
+		return rows
+	var has_weights: bool = begin + dimension_count <= dim_weights.size()
+	for dimension in range(dimension_count):
+		var applicable = dims[begin + dimension] >= 0
+		var weight_q16 = int(dim_weights[begin + dimension]) if has_weights else -1
+		var counted = not has_weights or weight_q16 > 0
+		var value = float(dims[begin + dimension]) / 65536.0
+		var is_worst = applicable and counted and dimension == worst_dimension
+		var value_text := "%.1f%%" % (value * 100.0) if applicable else "不适用"
+		var tooltip_text := String(h.SATISFACTION_DIMENSION_EXPLANATIONS[dimension]) if applicable else "当前阶层尚无此档已解锁的生活需求；不参与综合满意度。"
+		var accent := UITokens.DOSSIER_INK_MUTED
+		if applicable and not counted:
+			value_text = "不计入"
+			tooltip_text = "%s\n当前满足 %.1f%%；本时代或当前职业权重为 0，不计入综合满意度。" % [
+				String(h.SATISFACTION_DIMENSION_EXPLANATIONS[dimension]),
+				value * 100.0,
+			]
+		elif applicable:
+			accent = UITokens.RISK if is_worst else h._satisfaction_accent(value)
+		rows.append({
+			"id": "satisfaction_dim_%d" % dimension,
+			"name": h._PopulationMarket_delegate._satisfaction_dimension_name(h, dimension),
+			"value": value_text,
+			"value_float": value if applicable else -1.0,
+			"applicable": applicable,
+			"counted": counted,
+			"weight_q16": weight_q16,
+			"tooltip": tooltip_text,
+			"accent": accent,
+			"worst": is_worst,
+			"visible": true,
+		})
+	return rows
 
 
 static func _local_gdp(_gdp_ledger, cell_idx: int) -> Dictionary:

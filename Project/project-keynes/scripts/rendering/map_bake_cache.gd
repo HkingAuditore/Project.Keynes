@@ -416,10 +416,8 @@ static func _noise_raw_at(raw: PackedByteArray, size: int, x: int, y: int) -> fl
 	return MapMaterialAssets._noise_raw_at(raw, size, x, y)
 
 # ─── Warp 参数 ────────────────────────────────────────────────────────────
-const WARP_AMP := 0.4           # 相对 hex_size，决定 hex 边界扭曲幅度
-const WARP_FREQ := 0.024
-const WARP_HIGH_FREQ_MUL := 3.4  # 高频 warp 给 sub-hex 犬牙交错细节
-const WARP_HIGH_AMP_RATIO := 0.55
+# 无地图上下文时的兼容默认值。地图参数在 data/rendering/border_warp.tres 调整。
+const WARP_AMP := 0.4
 
 # ─── per-biome 详节 noise 强度 ────────────────────────────────────────────
 const DETAIL_FREQ_BASE := 0.8

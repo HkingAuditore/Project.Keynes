@@ -333,10 +333,25 @@ int64_t NativeEconomyRuntime::satisfaction_ceiling(
     return ceiling;
 }
 
-int32_t NativeEconomyRuntime::consumption_living_standard_level(int32_t slot) const {
+NativeEconomyRuntime::LivingStandardEvaluation
+NativeEconomyRuntime::evaluate_consumption_living_standard(int32_t slot) const {
     const size_t base = static_cast<size_t>(slot) * SAT_DIM_COUNT;
-    const auto dim = [&](int32_t d) { return population_store().satisfaction_dims[base + d]; };
+    const auto dim = [&](int32_t d) -> int32_t {
+        return population_store().satisfaction_dims[base + d];
+    };
+    const int32_t cell = population_store().page_cell[slot / COHORT_PAGE_SIZE];
+    const Signature &signature = _signatures[population_store().signature_id[slot]];
     const uint8_t mask = satisfaction_applicable_mask(slot);
+    const int64_t era_desire_q16 = satisfaction_era_desire_q16(cell);
+    const bool desire_floor_met = era_desire_q16 >= _living_standard_desire_floor_q16;
+    const auto tier_active = [&](int32_t d) -> bool {
+        if ((mask & (1U << d)) == 0) return false;
+        if (d == SAT_DIM_COMFORT || d == SAT_DIM_LUXURY) {
+            return desire_floor_met &&
+                satisfaction_desire_weight_q16(signature, d, era_desire_q16) > 0;
+        }
+        return true;
+    };
     constexpr auto percent = [](int value) { return (value * Q16_ONE + 50) / 100; };
     struct Minimum {
         int32_t survival, basic, comfort, luxury;
@@ -349,21 +364,68 @@ int32_t NativeEconomyRuntime::consumption_living_standard_level(int32_t slot) co
         {percent(99), percent(90), percent(75), percent(40)}, // 富裕
         {percent(99), percent(95), percent(90), percent(80)}, // 奢华
     };
-    // 不适用的维度在上限内豁免，适用但零满足的维度仍按实际值检查。
-    const bool basic = mask & (1U << SAT_DIM_BASIC);
-    const bool comfort = mask & (1U << SAT_DIM_COMFORT);
-    const bool luxury = mask & (1U << SAT_DIM_LUXURY);
-    int32_t level = 0;
+    // 不适用、有效欲望权重为 0，或时代欲望尚未达到硬门槛的舒适/奢侈维度在上限内豁免；
+    // 已经纳入门槛但零满足的维度仍按实际值检查。
+    const bool basic = tier_active(SAT_DIM_BASIC);
+    const bool comfort = tier_active(SAT_DIM_COMFORT);
+    const bool luxury = tier_active(SAT_DIM_LUXURY);
+    LivingStandardEvaluation result{};
     for (const Minimum &minimum : thresholds) {
-        if (dim(SAT_DIM_SUBSISTENCE) < minimum.survival ||
-            (basic ? dim(SAT_DIM_BASIC) < minimum.basic : level >= 2) ||
-            (comfort ? dim(SAT_DIM_COMFORT) < minimum.comfort : level >= 3) ||
-            (luxury ? dim(SAT_DIM_LUXURY) < minimum.luxury : level >= 4)) {
+        if (dim(SAT_DIM_SUBSISTENCE) < minimum.survival) {
+            result.blocker_dim = SAT_DIM_SUBSISTENCE;
+            result.blocker_value_q16 = dim(SAT_DIM_SUBSISTENCE);
+            result.blocker_required_q16 = minimum.survival;
             break;
         }
-        ++level;
+        if (basic) {
+            if (dim(SAT_DIM_BASIC) < minimum.basic) {
+                result.blocker_dim = SAT_DIM_BASIC;
+                result.blocker_value_q16 = dim(SAT_DIM_BASIC);
+                result.blocker_required_q16 = minimum.basic;
+                break;
+            }
+        } else if (result.level >= 2) {
+            result.blocker_dim = SAT_DIM_BASIC;
+            result.blocker_value_q16 = -1;
+            result.blocker_required_q16 = 0;
+            result.capped_by_inapplicable_dim = true;
+            break;
+        }
+        if (comfort) {
+            if (dim(SAT_DIM_COMFORT) < minimum.comfort) {
+                result.blocker_dim = SAT_DIM_COMFORT;
+                result.blocker_value_q16 = dim(SAT_DIM_COMFORT);
+                result.blocker_required_q16 = minimum.comfort;
+                break;
+            }
+        } else if (result.level >= 3) {
+            result.blocker_dim = SAT_DIM_COMFORT;
+            result.blocker_value_q16 = -1;
+            result.blocker_required_q16 = 0;
+            result.capped_by_inapplicable_dim = true;
+            break;
+        }
+        if (luxury) {
+            if (dim(SAT_DIM_LUXURY) < minimum.luxury) {
+                result.blocker_dim = SAT_DIM_LUXURY;
+                result.blocker_value_q16 = dim(SAT_DIM_LUXURY);
+                result.blocker_required_q16 = minimum.luxury;
+                break;
+            }
+        } else if (result.level >= 4) {
+            result.blocker_dim = SAT_DIM_LUXURY;
+            result.blocker_value_q16 = -1;
+            result.blocker_required_q16 = 0;
+            result.capped_by_inapplicable_dim = true;
+            break;
+        }
+        ++result.level;
     }
-    return level;
+    return result;
+}
+
+int32_t NativeEconomyRuntime::consumption_living_standard_level(int32_t slot) const {
+    return evaluate_consumption_living_standard(slot).level;
 }
 
 int64_t NativeEconomyRuntime::update_cohort_satisfaction(
@@ -744,7 +806,13 @@ Dictionary NativeEconomyRuntime::explain_cohort_satisfaction(
     out["worst_need_id"] = population_store().worst_need_id[slot] ==
             std::numeric_limits<uint16_t>::max()
         ? -1 : static_cast<int32_t>(population_store().worst_need_id[slot]);
-    out["living_standard_level"] = consumption_living_standard_level(slot);
+    const LivingStandardEvaluation living_eval = evaluate_consumption_living_standard(slot);
+    out["living_standard_level"] = living_eval.level;
+    out["living_standard_blocker_dim"] = living_eval.blocker_dim;
+    out["living_standard_blocker_value_q16"] = living_eval.blocker_value_q16;
+    out["living_standard_blocker_required_q16"] = living_eval.blocker_required_q16;
+    out["living_standard_capped_by_inapplicable_dim"] = living_eval.capped_by_inapplicable_dim;
+    out["living_standard_desire_floor_q16"] = _living_standard_desire_floor_q16;
     out["social_pressure_level"] = social_pressure_level_for(
         population_store().composite_satisfaction[slot]);
     // Raw dimension inputs, so a designer can see why a dimension scored badly

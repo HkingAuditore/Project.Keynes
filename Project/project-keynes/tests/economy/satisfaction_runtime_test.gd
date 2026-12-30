@@ -38,6 +38,7 @@ func _run() -> void:
 	_test_dimensions_and_gate(compiled)
 	_test_class_weight_differentiation(compiled)
 	_test_stone_era_desire(compiled)
+	_test_living_standard_era_desire_gates(compiled)
 	_test_realized_consumption(compiled)
 	_test_affluent_and_luxury_living_standards(compiled)
 	_test_explain_and_attractiveness(compiled)
@@ -225,6 +226,89 @@ func _test_stone_era_desire(compiled: Dictionary) -> void:
 		int(weights[SAT_DIM_COMFORT]) == 0 and
 		int(weights[SAT_DIM_LUXURY]) == 0 and
 		int(weights[SAT_DIM_SUBSISTENCE]) > 0)
+	_expect("stone-age living standard exempts zero-desire comfort and caps at 温饱",
+		int(explained.get("living_standard_level", -1)) <= 3 and
+		(int(explained.get("living_standard_blocker_dim", -1)) != SAT_DIM_COMFORT or
+			bool(explained.get("living_standard_capped_by_inapplicable_dim", false))))
+	var snap_weights: PackedInt32Array = snapshot.get(
+		"satisfaction_dim_weights_by_cohort_q16", PackedInt32Array())
+	var blocker_dims: PackedInt32Array = snapshot.get(
+		"living_standard_blocker_dim_by_cohort", PackedInt32Array())
+	_expect("snapshot publishes living-standard blockers and effective weights",
+		blocker_dims.size() == handles.size() and
+		int(blocker_dims[merchant_row]) == int(explained.get("living_standard_blocker_dim", -9)) and
+		snap_weights.size() == handles.size() * SAT_DIM_COUNT and
+		int(snap_weights[merchant_row * SAT_DIM_COUNT + SAT_DIM_COMFORT]) == 0)
+
+
+func _test_living_standard_era_desire_gates(compiled: Dictionary) -> void:
+	var technology_ids: PackedStringArray = compiled.get("technology_ids", PackedStringArray())
+	var milestones: PackedInt32Array = compiled.get(
+		"technology_era_milestone_indices", PackedInt32Array())
+	if milestones.size() != 11:
+		_expect("era milestones exist for living-standard gate tests", false)
+		return
+	var exclude_after_era1 := PackedStringArray()
+	for i in range(2, milestones.size()):
+		var milestone := int(milestones[i])
+		if milestone >= 0 and milestone < technology_ids.size():
+			exclude_after_era1.append(String(technology_ids[milestone]))
+	# 1. Early era (era_index == 1, era_desire == 6553 < floor 16384): comfort == 0
+	# must NOT cliff-drop a stocked household back to 挣扎.
+	var early := _configured_world(compiled, 4012, true, false, {
+		"excluded_technology_ids": exclude_after_era1,
+		"fixed_demand": true, "full_grade": true, "funds": 20000000000,
+		"block_comfort": true, "signature": "merchant|default",
+	})
+	# 2. Late era (era_index == 10, era_desire == 1.0): comfort == 0 MUST stay at 挣扎.
+	var late := _configured_world(compiled, 4012, true, false, {
+		"fixed_demand": true, "full_grade": true, "funds": 20000000000,
+		"block_comfort": true, "signature": "merchant|default",
+	})
+	# 3. Profession explicit zero comfort weight in late era: comfort is exempt up to 温饱.
+	var zero_weight_catalog: Dictionary = compiled.duplicate(true)
+	var keys: PackedStringArray = zero_weight_catalog.get("signature_keys", PackedStringArray())
+	var merchant_sig := keys.find("merchant|default")
+	var sig_weights: PackedInt32Array = zero_weight_catalog.get(
+		"signature_satisfaction_dimension_weights_q16", PackedInt32Array()).duplicate()
+	if merchant_sig >= 0 and sig_weights.size() >= (merchant_sig + 1) * SAT_DIM_COUNT:
+		sig_weights[merchant_sig * SAT_DIM_COUNT + SAT_DIM_COMFORT] = 0
+		zero_weight_catalog["signature_satisfaction_dimension_weights_q16"] = sig_weights
+	var zero_weight := _configured_world(zero_weight_catalog, 4012, true, false, {
+		"fixed_demand": true, "full_grade": true, "funds": 20000000000,
+		"block_comfort": true, "signature": "merchant|default",
+	})
+	if early == null or late == null or zero_weight == null:
+		return
+	for ext in [early, late, zero_weight]:
+		_run_cycle(ext, 0)
+	var early_snap: Dictionary = early.get_population_cell_snapshot(0)
+	var late_snap: Dictionary = late.get_population_cell_snapshot(0)
+	var zero_snap: Dictionary = zero_weight.get_population_cell_snapshot(0)
+	var early_ex: Dictionary = early.explain_cohort_satisfaction(early_snap.handles[0])
+	var late_ex: Dictionary = late.explain_cohort_satisfaction(late_snap.handles[0])
+	var zero_ex: Dictionary = zero_weight.explain_cohort_satisfaction(zero_snap.handles[0])
+	_expect("era 1 below desire floor avoids comfort cliff drop from 温饱 to 挣扎",
+		int(early_ex.get("era_index", -1)) == 1 and
+		int(early_ex.get("era_desire_q16", 0)) > 0 and
+		int(early_ex.get("era_desire_q16", 0)) < int(early_ex.get("living_standard_desire_floor_q16", 0)) and
+		int(early_ex.dim_values_q16[SAT_DIM_COMFORT]) == 0 and
+		int(early_ex.get("living_standard_level", -1)) == 3 and
+		bool(early_ex.get("living_standard_capped_by_inapplicable_dim", false)) and
+		int(early_ex.get("living_standard_blocker_dim", -1)) == SAT_DIM_COMFORT)
+	_expect("late era refuses promotion when applicable desired comfort is zero",
+		int(late_ex.get("era_desire_q16", 0)) == Q16_ONE and
+		int(late_ex.dim_values_q16[SAT_DIM_COMFORT]) == 0 and
+		int(late_ex.get("living_standard_level", -1)) == 1 and
+		not bool(late_ex.get("living_standard_capped_by_inapplicable_dim", true)) and
+		int(late_ex.get("living_standard_blocker_dim", -1)) == SAT_DIM_COMFORT and
+		int(late_ex.get("living_standard_blocker_value_q16", -1)) == 0 and
+		int(late_ex.get("living_standard_blocker_required_q16", 0)) == 6554)
+	_expect("profession zero comfort weight exempts comfort up to 温饱",
+		int(zero_ex.get("dim_weights_q16", PackedInt32Array())[SAT_DIM_COMFORT]) == 0 and
+		int(zero_ex.get("living_standard_level", -1)) == 3 and
+		bool(zero_ex.get("living_standard_capped_by_inapplicable_dim", false)) and
+		int(zero_ex.get("living_standard_blocker_dim", -1)) == SAT_DIM_COMFORT)
 
 
 func _test_realized_consumption(compiled: Dictionary) -> void:

@@ -485,8 +485,10 @@ func _living_standard_accent(level: int) -> Color:
 	return _PopulationMarket_delegate._living_standard_accent(self, level)
 
 func _satisfaction_dimension_rows(dims: PackedInt32Array, dimension_count: int,
-		cohort_idx: int, worst_dimension: int) -> Array:
-	return _PopulationMarket_delegate._satisfaction_dimension_rows(self, dims, dimension_count, cohort_idx, worst_dimension)
+		cohort_idx: int, worst_dimension: int,
+		dim_weights: PackedInt32Array = PackedInt32Array()) -> Array:
+	return _PopulationMarket_delegate._satisfaction_dimension_rows(
+		self, dims, dimension_count, cohort_idx, worst_dimension, dim_weights)
 
 func _satisfaction_accent(value: float) -> Color:
 	return _PopulationMarket_delegate._satisfaction_accent(self, value)

@@ -152,9 +152,19 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		"overall_satisfaction_by_cohort_q16", satisfaction)
 	var living_levels: PackedInt32Array = snapshot.get(
 		"living_standard_level_by_cohort", PackedInt32Array())
+	var living_blocker_dims: PackedInt32Array = snapshot.get(
+		"living_standard_blocker_dim_by_cohort", PackedInt32Array())
+	var living_blocker_values: PackedInt32Array = snapshot.get(
+		"living_standard_blocker_value_q16_by_cohort", PackedInt32Array())
+	var living_blocker_required: PackedInt32Array = snapshot.get(
+		"living_standard_blocker_required_q16_by_cohort", PackedInt32Array())
+	var living_capped_flags: PackedByteArray = snapshot.get(
+		"living_standard_capped_by_inapplicable_by_cohort", PackedByteArray())
 	var dimension_count = int(snapshot.get("satisfaction_dimension_count", 0))
 	var satisfaction_dims: PackedInt32Array = snapshot.get(
 		"satisfaction_dims_by_cohort_q16", PackedInt32Array())
+	var satisfaction_dim_weights: PackedInt32Array = snapshot.get(
+		"satisfaction_dim_weights_by_cohort_q16", PackedInt32Array())
 	var worst_dimensions: PackedInt32Array = snapshot.get(
 		"worst_satisfaction_dimension_by_cohort", PackedInt32Array())
 	var welfare_available = bool(snapshot.get("welfare_detail_available", false))
@@ -222,10 +232,17 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 		var sat = float(overall_satisfaction[i]) / 65536.0 if i < overall_satisfaction.size() else 0.0
 		var living_level = int(living_levels[i]) if i < living_levels.size() else -1
 		var living_name = host._living_standard_name(living_level)
+		var living_blocker_dim = int(living_blocker_dims[i]) if i < living_blocker_dims.size() else -1
+		var living_blocker_value_q16 = int(living_blocker_values[i]) if i < living_blocker_values.size() else -1
+		var living_blocker_required_q16 = int(living_blocker_required[i]) if i < living_blocker_required.size() else 0
+		var living_capped = i < living_capped_flags.size() and living_capped_flags[i] != 0
+		var living_reason = host._PopulationMarket_delegate._living_standard_reason_text(
+			host, living_level, living_blocker_dim, living_blocker_value_q16,
+			living_blocker_required_q16, living_capped)
 		var worst_dimension = int(worst_dimensions[i]) \
 			if i < worst_dimensions.size() else -1
 		var dimension_rows = [] if list_only else host._satisfaction_dimension_rows(
-			satisfaction_dims, dimension_count, i, worst_dimension)
+			satisfaction_dims, dimension_count, i, worst_dimension, satisfaction_dim_weights)
 		var cohort_dims_float = PackedFloat32Array() if list_only \
 			else host._cohort_satisfaction_dims_float(satisfaction_dims, dimension_count, i)
 		var need_satisfaction_by_id = {}
@@ -300,6 +317,8 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 					if demand_names.size() < 3:
 						demand_names.append(display_name)
 				var need_names: Array = metadata.get("need_names", [])
+				var need_ids_raw: Array = metadata.get("need_ids", [])
+				var need_breakdown: Array = []
 				var need_satisfaction_total = 0
 				var need_satisfaction_count = 0
 				var need_coverage_total = 0
@@ -307,11 +326,18 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 				var need_quality_total = 0
 				var need_quality_count = 0
 				var need_bonus_max = 0
-				for raw_need_id in metadata.get("need_ids", []):
-					var need_id = String(raw_need_id)
-					if need_satisfaction_by_id.has(need_id):
-						need_satisfaction_total += int(need_satisfaction_by_id[need_id])
+				for need_idx in range(need_ids_raw.size()):
+					var need_id = String(need_ids_raw[need_idx])
+					var need_label = String(need_names[need_idx]) if need_idx < need_names.size() else need_id
+					var sat_q16 = int(need_satisfaction_by_id[need_id]) if need_satisfaction_by_id.has(need_id) else -1
+					if sat_q16 >= 0:
+						need_satisfaction_total += sat_q16
 						need_satisfaction_count += 1
+						need_breakdown.append({
+							"id": need_id,
+							"name": need_label,
+							"satisfaction_q16": sat_q16,
+						})
 					if need_coverage_by_id.has(need_id):
 						need_coverage_total += int(need_coverage_by_id[need_id])
 						need_coverage_count += 1
@@ -338,6 +364,7 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 					"daily_cost_raw": daily_cost if has_price else -1,
 					"need_ids": metadata.get("need_ids", []),
 					"need_names": need_names,
+					"need_breakdown": need_breakdown,
 					"need_satisfaction_q16": need_satisfaction_total / need_satisfaction_count \
 						if need_satisfaction_count > 0 else -1,
 					"need_coverage_q16": need_coverage_total / need_coverage_count \
@@ -438,6 +465,11 @@ func _population_category(host, snapshot: Dictionary, market_snapshot: Dictionar
 			"living_icon": h._living_standard_icon(living_level),
 			"living_accent": h._living_standard_accent(living_level),
 			"living_standard": living_name,
+			"living_reason": living_reason,
+			"living_blocker_dim": living_blocker_dim,
+			"living_blocker_value_q16": living_blocker_value_q16,
+			"living_blocker_required_q16": living_blocker_required_q16,
+			"living_capped": living_capped,
 			"satisfaction": "%.1f%%" % (sat * 100.0),
 			"satisfaction_float": sat,
 			"satisfaction_rows": dimension_rows,
@@ -728,30 +760,19 @@ func _satisfaction_dimension_name(host, dimension: int) -> String:
 
 
 
+func _living_standard_reason_text(host, living_level: int, blocker_dim: int,
+		blocker_value_q16: int, blocker_required_q16: int,
+		capped_by_inapplicable: bool) -> String:
+	return PopulationPresentation._living_standard_reason_text(
+		host, living_level, blocker_dim, blocker_value_q16,
+		blocker_required_q16, capped_by_inapplicable)
+
+
 func _satisfaction_dimension_rows(host, dims: PackedInt32Array, dimension_count: int,
-		cohort_idx: int, worst_dimension: int) -> Array:
-	var h = host
-	var rows = []
-	if dimension_count <= 0:
-		return rows
-	var begin = cohort_idx * dimension_count
-	if begin < 0 or begin + dimension_count > dims.size():
-		return rows
-	for dimension in range(dimension_count):
-		var applicable = dims[begin + dimension] >= 0
-		var value = float(dims[begin + dimension]) / 65536.0
-		var is_worst = applicable and dimension == worst_dimension
-		rows.append({
-			"id": "satisfaction_dim_%d" % dimension,
-			"name": h._PopulationMarket_delegate._satisfaction_dimension_name(h, dimension),
-			"value": "%.1f%%" % (value * 100.0) if applicable else "不适用",
-			"applicable": applicable,
-			"tooltip": String(h.SATISFACTION_DIMENSION_EXPLANATIONS[dimension]) if applicable else "当前阶层尚无此档已解锁的生活需求；不参与综合满意度。",
-			"accent": UITokens.DOSSIER_INK_MUTED if not applicable else (UITokens.RISK if is_worst else h._satisfaction_accent(value)),
-			"worst": is_worst,
-			"visible": true,
-		})
-	return rows
+		cohort_idx: int, worst_dimension: int,
+		dim_weights: PackedInt32Array = PackedInt32Array()) -> Array:
+	return PopulationPresentation._satisfaction_dimension_rows(
+		host, dims, dimension_count, cohort_idx, worst_dimension, dim_weights)
 
 
 

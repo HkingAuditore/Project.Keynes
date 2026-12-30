@@ -329,8 +329,6 @@ void NativeSimulationHost::publish_country_command_terminals(
             if (it != settled->transferred.end()) receipt.transferred = it->second;
         }
         if (reason != nullptr) receipt.reason = reason;
-        if (command.producer_id != COUNTRY_AI_PRODUCER_ID && command.target_handle == confirmation_country())
-            observe_council_order(command, code == CountryCommandReceiptCode::COMMITTED, reason);
         _country_command_states[receipt.request_id] = receipt;
         if (receipt.producer_id != COUNTRY_AI_PRODUCER_ID)
             _country_command_publications.push_back(receipt.request_id);
