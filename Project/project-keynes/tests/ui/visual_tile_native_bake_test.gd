@@ -677,7 +677,8 @@ func _test_border_gutters(ext: DCWorldExt) -> bool:
 	var period := 8.0 * sqrt(3.0) * 22.0
 	var step := period/320.0
 	knobs.merge({"width":168, "height":180, "origin_y":-8.0, "size_y":180.0*step,
-		"hex_size":22.0, "size_x":step*168.0, "wrap_period_x":period}, true)
+		"hex_size":22.0, "size_x":step*168.0, "wrap_period_x":period,
+		"border_warp_amp":0.4, "border_warp_high_amp_ratio":0.55}, true)
 	for seed_value in [20260727, 90421, 1937]:
 		knobs.seed = seed_value
 		knobs.origin_y = -8.0
@@ -691,8 +692,8 @@ func _test_border_gutters(ext: DCWorldExt) -> bool:
 			if tile.get("border_unresolved_texels", -1) != 0 or tile.get("border_repaired_texels", 0) <= 0:
 				push_error("missing or incomplete border correction")
 				return false
-		for field in ["boundary_warp","map_index"]:
-			var stride := 2 if field == "boundary_warp" else 4
+		for field in ["boundary_warp", "border_warp", "map_index"]:
+			var stride := 2 if field != "map_index" else 4
 			var left: PackedByteArray = a[field]
 			var right: PackedByteArray = b[field]
 			var lower: PackedByteArray = below[field]

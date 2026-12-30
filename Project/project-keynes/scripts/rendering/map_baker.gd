@@ -58,7 +58,7 @@ func bake_world(map: MapData, cfg: MapConfig, hex_size: float, seed_val: int) ->
 	_rng = RandomNumberGenerator.new()
 	_rng.seed = seed_val
 	var world := WorldData.new()
-	_init_noise(seed_val, world.border_warp)
+	_init_noise(seed_val)
 
 	MapBakeCacheReset.reset_for_bake(self)
 	_ocean_pixel_to_cell_idx = PackedInt32Array()
@@ -494,8 +494,8 @@ func _rewrite_axis_buffers(map: MapData, hex_size: float, world: WorldData) -> v
 	return OceanCurrentBakerScript._rewrite_axis_buffers(self, map, hex_size, world)
 func _resolve_hm_size(bounds: Rect2) -> Vector2i:
 	return TerrainBakerScript._resolve_hm_size(self, bounds)
-func _init_noise(seed_val: int, warp: Dictionary = WorldData.BORDER_WARP_SETTINGS.snapshot()) -> void:
-	return TerrainBakerScript._init_noise(self, seed_val, warp)
+func _init_noise(seed_val: int) -> void:
+	return TerrainBakerScript._init_noise(self, seed_val)
 func _bake_geometry_fields_native(map: MapData, hex_size: float, world: WorldData, seed_val: int) -> bool:
 	return await TerrainBakerScript._bake_geometry_fields_native(self, map, hex_size, world, seed_val)
 func _bake_terrain_index_native(map: MapData, hex_size: float, world: WorldData) -> bool:

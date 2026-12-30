@@ -139,7 +139,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 			world.visual_tiles = tiles
 			push_warning("[visual-tiles] layer upload failed: %s" % tiles.fallback_reason)
 			return false
-		borders.add_tile(bundle.get("boundary_warp", PackedByteArray()), layout.layer_size, layer_id)
+		borders.add_tile(bundle.get("border_warp", PackedByteArray()), layout.layer_size, layer_id)
 		last_upload_frame = Engine.get_process_frames()
 		layer_reports.append({
 			"layer": layer_id,
@@ -164,7 +164,7 @@ static func _bake_visual_tiles(baker: MapBaker, map: MapData, world: WorldData, 
 		# 及时释放本层像素 PackedByteArray，避免跨 await 帧累积驻留 CPU 堆。
 		bundle.clear()
 
-	borders.texture = tiles.boundary_warp
+	borders.build_texture()
 	world.border_field = borders if borders.valid and borders.texture != null else null
 	tiles.static_ready = true
 	# Horizon starts neutral. The renderer's asynchronous tiled horizon module replaces
@@ -345,11 +345,14 @@ static func _bake_legacy_static_surface(baker: MapBaker, map: MapData, world: Wo
 	# array 没建起来时 layer6 也不存在（terrain_surface_tex == null，pusher 不会绑），
 	# 所以只有"真实载荷 + array 成功"两个条件同时成立才置 true。
 	world.terrain_warp_layer_bound = warp_is_real and world.terrain_surface_tex != null
-	if world.terrain_warp_layer_bound:
+	var border_warp_data: PackedByteArray = bundle.get("border_warp", PackedByteArray())
+	if border_warp_data.size() == size.x * size.y * 2:
 		var borders := BorderField.new(world.world_bounds, hex_size, world.wrap_period_x, null, world.boundary_warp_range, world.border_warp.warp_amp)
-		borders.add_tile(warp_data, size, 0)
-		borders.texture = world.terrain_surface_tex
-		world.border_field = borders if borders.valid else null
+		borders.add_tile(border_warp_data, size, 0)
+		borders.build_texture()
+		world.border_field = borders if borders.valid and borders.texture != null else null
+	else:
+		world.border_field = null
 	world.terrain_gi_sky_layer_bound = horizon_layers_real and world.terrain_surface_tex != null
 	world.terrain_horizon_dir_layers_bound = horizon_layers_real and world.terrain_surface_tex != null
 	var layers_ms := Time.get_ticks_msec() - layers_t0

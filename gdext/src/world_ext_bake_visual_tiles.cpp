@@ -199,6 +199,7 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
     PackedByteArray edge_distance_work = terr.get("edge_distance_buffer", PackedByteArray());
     // [cell-field warp 2026-11-18] 边界扭曲场 RG8，与 edge_* 同一 halo 工作栅格、逐 texel 2 字节。
     PackedByteArray boundary_warp_work = terr.get("boundary_warp_buffer", PackedByteArray());
+    PackedByteArray border_warp_work = terr.get("border_warp_buffer", PackedByteArray());
     if (procedural_height.size() != WN || biome_work.size() != WN ||
             p2c_work.size() != WN || edge_work.size() != WN * 2 ||
             edge_distance_work.size() != WN) {
@@ -208,6 +209,8 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
     // 不让一个附加输出把整张 tile 打成 fallback。
     const uint8_t * const BW_W = (boundary_warp_work.size() == WN * 2)
             ? boundary_warp_work.ptr() : nullptr;
+    const uint8_t * const BORDER_W = (border_warp_work.size() == WN * 2)
+            ? border_warp_work.ptr() : nullptr;
 
     auto wrap_world_x = [&](double x) -> double {
         if (wrap_period_x <= 0.0001) return x;
@@ -464,6 +467,7 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
             hashes["edge_neighbor"] = hash_bytes(edge_data);
             hashes["edge_distance"] = hash_bytes(edge_distance_data);
             if (BW_W != nullptr) hashes["boundary_warp"] = hash_bytes(boundary_warp_data);
+            if (BORDER_W != nullptr) hashes["border_warp"] = hash_bytes(border_warp_data);
         }
         mark("hash");
     }
@@ -532,6 +536,7 @@ godot::Dictionary DCWorldExt::run_bake_visual_tile_layer_pass(godot::Dictionary 
         // [cell-field warp 2026-11-18] tiled warp field：每 tile RG8（N*2），GDScript 侧
         //   VisualTileSet.FIELD_FORMATS 需登记 boundary_warp: FORMAT_RG8 才会上传成 tex 层。
         if (BW_W != nullptr) out["boundary_warp"] = boundary_warp_data;
+        if (BORDER_W != nullptr) out["border_warp"] = border_warp_data;
     }
     out["hashes"] = hashes;
     out["relief_supersample"] = RS;

@@ -167,7 +167,9 @@ if platform == "android":
     # 静态链 libc++ 让这些符号在库内解析（已验证 undefined libc++ 符号 = 0）。
     # --exclude-libs,ALL 防止把静态 libc++ 的符号导出到动态符号表，避免和引擎那份
     # libc++_shared.so 互相插桩。
-    env.Append(LINKFLAGS=["-static-libstdc++", "-Wl,--exclude-libs,ALL"])
+    # --no-undefined 强制在链接期拦截任何未解析的强符号（如 libgodot-cpp 未链入或
+    # ABI 不匹配），避免静默产出坏 .so 进 APK、直到真机运行才报找不到 DCWorldExt。
+    env.Append(LINKFLAGS=["-static-libstdc++", "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined"])
 
 if platform == "web":
     # The web link exceeds the Windows command-line limit.

@@ -207,6 +207,10 @@
                     BWD[di * 2] = BW_W[si * 2];
                     BWD[di * 2 + 1] = BW_W[si * 2 + 1];
                 }
+                if (BORDER_W != nullptr) {
+                    BRD[di * 2] = BORDER_W[si * 2];
+                    BRD[di * 2 + 1] = BORDER_W[si * 2 + 1];
+                }
                 EDD[di * 4] = EDW[si];
                 EDD[di * 4 + 1] = uint8_t(std::lround(pk_relief::clampf(crease, 0.0f, 1.0f) * 255.0f));
                 EDD[di * 4 + 2] = uint8_t(std::lround(float(n_water) * (255.0f / 8.0f)));

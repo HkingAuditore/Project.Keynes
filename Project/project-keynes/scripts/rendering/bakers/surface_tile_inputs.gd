@@ -85,5 +85,5 @@ static func _visual_tile_base_knobs(baker: MapBaker, map: MapData, world: WorldD
 		"normal_height_scale_hex": baker.TERRAIN_NORMAL_HEIGHT_SCALE_HEX,
 	}
 	base_knobs.merge(TerrainIndexBakerScript.dem_landform_knobs())
-	base_knobs.merge(world.border_warp)
+	base_knobs.merge(preload("res://scripts/rendering/border_warp_settings.gd").to_native_knobs(world.border_warp))
 	return base_knobs

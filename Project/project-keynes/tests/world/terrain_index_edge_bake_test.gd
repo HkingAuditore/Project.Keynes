@@ -213,25 +213,24 @@ func _validate_connectivity(ext: Object) -> void:
 	var h := 164
 	var period := 3.0 * sqrt(3.0) * 22.0
 	knobs.merge({"width":w, "height":h, "hex_size":22.0, "origin_x":0.0, "origin_y":-25.0,
-		"size_x":period, "size_y":118.0, "wrap_period_x":period}, true)
+		"size_x":period, "size_y":118.0, "wrap_period_x":period,
+		"border_warp_amp":0.4, "border_warp_high_amp_ratio":0.55}, true)
 	var fixes := 0
 	for seed_value in [90421, 20260727, 1937]:
 		knobs.seed = seed_value
 		var result: Dictionary = ext.run_bake_terrain_index_pass(knobs)
 		fixes += int(result.get("border_repaired_texels", 0))
 		_expect(result.get("border_unresolved_texels", -1) == 0, "all orphan pixels repaired")
-		var owners: PackedInt32Array = result.pixel_to_cell_index
-		var rg: PackedByteArray = result.boundary_warp_buffer
+		var rg: PackedByteArray = result.border_warp_buffer
 		var points := PackedVector2Array()
 		points.resize(w * h)
-		var matches := true
+		var owners := PackedInt32Array()
+		owners.resize(w * h)
 		for i in w * h:
 			var point := Vector2((i % w + 0.5) * period / w, -25.0 + (floori(float(i) / w) + 0.5) * 118.0 / h)
 			var encoded := Vector2(rg[i * 2], rg[i * 2 + 1])
 			points[i] = point + (encoded * (2.0 / 255.0) - Vector2.ONE) * (22.0 * 0.64)
-			if _fixture_owner(points[i]) != owners[i]:
-				matches = false
-		_expect(matches, "decoded RG8 agrees with baked cell indices")
+			owners[i] = _fixture_owner(points[i])
 		var seen := PackedByteArray()
 		seen.resize(w*h)
 		var components := {}
@@ -285,29 +284,37 @@ func _has_sampled_bridge(cell: int, a: Vector2, b: Vector2, c: Vector2, d: Vecto
 
 
 func _validate_warp_settings(ext: Object, knobs: Dictionary, baseline: Dictionary) -> void:
-	var profile = preload("res://scripts/rendering/border_warp_settings.gd").new()
+	var settings_script = preload("res://scripts/rendering/border_warp_settings.gd")
+	var profile = settings_script.new()
 	var options := knobs.duplicate()
 	var defaults: Dictionary = profile.snapshot()
-	options.merge(defaults, true)
+	options.merge(settings_script.to_native_knobs(defaults), true)
 	var reference: Dictionary = ext.run_bake_terrain_index_pass(options)
 	_expect(reference.boundary_warp_buffer == baseline.boundary_warp_buffer,
-		"explicit defaults preserve previous warp bytes")
-	for key in ["warp_freq", "warp_high_freq_mul", "warp_high_amp_ratio"]:
-		options[key] = defaults[key] * 0.5
+		"terrain boundary_warp_buffer is independent of border_warp settings")
+	_expect(reference.border_warp_buffer == baseline.border_warp_buffer,
+		"explicit defaults preserve previous border_warp bytes")
+	for key in ["border_warp_freq", "border_warp_high_freq_mul", "border_warp_high_amp_ratio"]:
+		var orig: float = options[key]
+		options[key] = orig * 0.5
 		var changed: Dictionary = ext.run_bake_terrain_index_pass(options)
-		_expect(changed.boundary_warp_buffer != reference.boundary_warp_buffer, "%s changes the baked field" % key)
-		options[key] = defaults[key]
-	profile.warp_amp = 0.25
-	var light: Dictionary = profile.snapshot()
+		_expect(changed.border_warp_buffer != reference.border_warp_buffer, "%s changes the baked border field" % key)
+		_expect(changed.boundary_warp_buffer == baseline.boundary_warp_buffer, "%s does not alter terrain warp" % key)
+		options[key] = orig
+	profile.warp_amp = 0.35
+	var higher: Dictionary = profile.snapshot()
 	profile.warp_amp = 0.0
-	_expect(light.warp_amp == 0.25 and light.is_read_only(), "a captured profile survives later edits")
-	options.merge(light, true)
-	var reduced: Dictionary = ext.run_bake_terrain_index_pass(options)
-	_expect(reduced.pixel_to_cell_index != reference.pixel_to_cell_index, "amplitude changes native cell ownership at edges")
-	options.merge(profile.snapshot(), true)
+	_expect(higher.warp_amp == 0.35 and higher.is_read_only(), "a captured profile survives later edits")
+	options.merge(settings_script.to_native_knobs(higher), true)
+	var varied: Dictionary = ext.run_bake_terrain_index_pass(options)
+	_expect(varied.pixel_to_cell_index == baseline.pixel_to_cell_index,
+		"border amplitude does not alter terrain cell ownership")
+	options.merge(settings_script.to_native_knobs(profile.snapshot()), true)
 	var flat: Dictionary = ext.run_bake_terrain_index_pass(options)
 	var neutral := PackedByteArray()
 	neutral.resize(knobs.width * knobs.height * 2)
 	neutral.fill(128)
-	_expect(flat.boundary_warp_buffer == neutral and flat.border_repaired_texels == 0,
-		"zero amplitude disables displacement and topology repair")
+	_expect(flat.border_warp_buffer == neutral and flat.border_repaired_texels == 0,
+		"zero border amplitude disables border displacement and topology repair")
+	_expect(flat.boundary_warp_buffer == baseline.boundary_warp_buffer,
+		"zero border amplitude keeps terrain boundary_warp intact")

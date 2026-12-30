@@ -341,8 +341,8 @@ func _check_layer_binding() -> void:
 			world.boundary_warp_range),
 		"layer pushes terrain_warp_range = WorldData.boundary_warp_range")
 	_expect(is_equal_approx(float(mat.get_shader_parameter("terrain_warp_amp")),
-			world.border_warp.warp_amp),
-		"fog uses the baked world amplitude")
+			MapBaker.WARP_AMP),
+		"fog stays coupled to terrain MapBaker.WARP_AMP (decoupled from border_warp)")
 	_expect(bool(mat.get_shader_parameter("fog_early_out_enabled")),
 		"layer mirrors the terrain material's fog_early_out_enabled (same source)")
 	_expect(is_equal_approx(float(mat.get_shader_parameter("fog_early_out_k")), 0.02),

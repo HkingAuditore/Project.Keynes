@@ -504,10 +504,10 @@ static func _apply_uniforms(host) -> void:
 	sm.set_shader_parameter("sea_level", host._world.sea_level)
 	# [cell-field 2026-11-18] 扭曲场解码参数（契约 §4.1 / 方案 §3.5）：range 是 C++ 编码
 	# 归一化用的分母（由诊断报告经 WorldData 转交，与 world_ext_bake.cpp 的 PK_WARP_RANGE
-	# 同源）；amp 来自本次烘焙的参数快照 —— 两者都必须与烘焙同源，否则
-	# 格界形状会与 CPU 高程 / 海滩坡烘焙错位。未烘焙 warp 层时 shader 侧早退，值不参与计算。
+	# 同源）；amp 直接引用生成期固定常量 MapBaker.WARP_AMP —— 与疆界 border_warp 解耦，
+	# 确保地形格界与 CPU 高程 / 海滩坡烘焙逐点同源。未烘焙 warp 层时 shader 侧早退。
 	sm.set_shader_parameter("terrain_warp_range", host._world.boundary_warp_range)
-	sm.set_shader_parameter("terrain_warp_amp", host._world.border_warp.warp_amp)
+	sm.set_shader_parameter("terrain_warp_amp", MapBaker.WARP_AMP)
 
 	sm.set_shader_parameter("season_phase", host._season_phase)
 	sm.set_shader_parameter("climate_anomaly", host._climate_anomaly)

@@ -75,16 +75,20 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     const uint8_t * const __restrict CV = cov_in.ptr();
     const int32_t * const __restrict O2I = o2i_in.ptr();
 
-    // ── 与 map_baker.gd 常量逐一对齐 ──
-    // 与 border_warp.tres 的滑杆范围一致。0.42 × 1.6 的偏移仍在边界网格预留范围内。
+    // ── 地形视觉扭曲：与 map_baker.gd / hex_cell_field.gd 固定常量逐一对齐，独立于疆界配置 ──
+    constexpr double WARP_AMP = 0.4;
+    constexpr double WARP_FREQ = 0.024;
+    constexpr double WARP_HIGH_FREQ_MUL = 3.4;
+    constexpr double WARP_HIGH_AMP_RATIO = 0.55;
+    // ── 疆界/行政区/指针扭曲：由 border_warp.tres 独立控制，不影响地形 ──
     auto warp_parameter = [&](const char *name, double fallback, double lo, double hi) {
         const double value = double(knobs.get(name, fallback));
         return std::isfinite(value) ? std::clamp(value, lo, hi) : fallback;
     };
-    const double WARP_AMP = warp_parameter("warp_amp", 0.4, 0.0, 0.42);
-    const double WARP_FREQ = warp_parameter("warp_freq", 0.024, 0.001, 0.1);
-    const double WARP_HIGH_FREQ_MUL = warp_parameter("warp_high_freq_mul", 3.4, 1.0, 8.0);
-    const double WARP_HIGH_AMP_RATIO = warp_parameter("warp_high_amp_ratio", 0.55, 0.0, 0.6);
+    const double BORDER_WARP_AMP = warp_parameter("border_warp_amp", 0.25, 0.0, 0.42);
+    const double BORDER_WARP_FREQ = warp_parameter("border_warp_freq", 0.024, 0.001, 0.1);
+    const double BORDER_WARP_HIGH_FREQ_MUL = warp_parameter("border_warp_high_freq_mul", 3.4, 1.0, 8.0);
+    const double BORDER_WARP_HIGH_AMP_RATIO = warp_parameter("border_warp_high_amp_ratio", 0.35, 0.0, 0.6);
     // [cell-field warp 2026-11-18] 边界扭曲场编码的归一化分母（契约 §2）。每个分量
     //   |warp| ≤ 1，hi 再乘 WARP_HIGH_AMP_RATIO ⇒ 理论上界 1.6，正常应零 clamp。
     //   与 GDScript DCHexCellField.WARP_RANGE、shader terrain_warp_range 同源。
@@ -215,8 +219,10 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     PackedInt32Array p2c;           p2c.resize(n_pix);
     PackedByteArray edge_secondary_buf; edge_secondary_buf.resize(n_pix * 2);
     PackedByteArray edge_distance_buf;  edge_distance_buf.resize(n_pix);
-    // [cell-field warp 2026-11-18] 边界扭曲场 RG8（契约 §2）：逐像素 2 字节，R=x / G=y。
+    // [cell-field warp 2026-11-18] 地形边界扭曲场 RG8（契约 §2）：逐像素 2 字节，R=x / G=y。
     PackedByteArray boundary_warp_buf;  boundary_warp_buf.resize(n_pix * 2);
+    // 独立疆界/行政区/指针扭曲场 RG8：与地形扭曲解耦，单独执行拓扑连通性修复。
+    PackedByteArray border_warp_buf;    border_warp_buf.resize(n_pix * 2);
     float * const __restrict HBUF = height_buf.ptrw();
     uint8_t * const __restrict BBUF = biome_buf.ptrw();
     float * const __restrict MBUF = moist_buf.ptrw();
@@ -226,6 +232,7 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     uint8_t * const __restrict ESEC = edge_secondary_buf.ptrw();
     uint8_t * const __restrict EDIST = edge_distance_buf.ptrw();
     uint8_t * const __restrict BWARP = boundary_warp_buf.ptrw();
+    uint8_t * const __restrict BORDER_WARP = border_warp_buf.ptrw();
 
     // CSR 计数（by cell.index）
     PackedInt32Array first_px;  first_px.resize(n_cells);
@@ -360,21 +367,75 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     if (dem_ridge_octaves > 0 && wrap_period_x > 0.0001) {
         (void)NRG->get_noise_3d(0.0f, 0.0f, 0.0f);
     }
-    if (WARP_AMP > 0.0) {
-        pk::parallel_for_bake_rows("pk_bake_boundary_warp", H, bake_row_tasks(H), 8, warp_rows);
-    } else {
-        std::fill_n(BWARP, n_pix * 2, uint8_t(128));
-    }
-    const auto repair_start = std::chrono::steady_clock::now();
+    pk::parallel_for_bake_rows("pk_bake_boundary_warp", H, bake_row_tasks(H), 8, warp_rows);
+
     const bool full_wrap = wrap_period_x > 0.0001 &&
             std::abs(size_x-wrap_period_x) < step_x*0.001;
-    const border_bake::Grid grid{W,H,full_wrap ? map_w : 0,origin_x,origin_y,
+    const border_bake::Grid terrain_grid{W,H,full_wrap ? map_w : 0,origin_x,origin_y,
             step_x,step_y,hex_size,warp_scale*PK_WARP_RANGE};
+
+    // 独立烘焙疆界/交互扭曲场，并对其做拓扑连通性修复（不改动地形 BWARP）。
+    const auto repair_start = std::chrono::steady_clock::now();
     border_bake::Result repaired;
-    if (WARP_AMP > 0.0) {
+    if (BORDER_WARP_AMP > 0.0) {
+        const bool same_noise =
+                std::abs(BORDER_WARP_FREQ - WARP_FREQ) < 1e-9 &&
+                std::abs(BORDER_WARP_HIGH_FREQ_MUL - WARP_HIGH_FREQ_MUL) < 1e-9 &&
+                std::abs(BORDER_WARP_HIGH_AMP_RATIO - WARP_HIGH_AMP_RATIO) < 1e-9;
+        if (same_noise) {
+            std::memcpy(BORDER_WARP, BWARP, size_t(n_pix) * 2);
+        } else {
+            Ref<FastNoiseLite> border_lo; border_lo.instantiate();
+            border_lo->set_noise_type(FastNoiseLite::TYPE_SIMPLEX_SMOOTH);
+            border_lo->set_seed(seed + 71);
+            border_lo->set_frequency(BORDER_WARP_FREQ);
+            border_lo->set_fractal_type(FastNoiseLite::FRACTAL_FBM);
+            border_lo->set_fractal_octaves(3);
+
+            Ref<FastNoiseLite> border_hi; border_hi.instantiate();
+            border_hi->set_noise_type(FastNoiseLite::TYPE_SIMPLEX);
+            border_hi->set_seed(seed + 233);
+            border_hi->set_frequency(BORDER_WARP_FREQ * BORDER_WARP_HIGH_FREQ_MUL);
+            border_hi->set_fractal_type(FastNoiseLite::FRACTAL_FBM);
+            border_hi->set_fractal_octaves(3);
+
+            FastNoiseLite *BNW_LO = border_lo.ptr();
+            FastNoiseLite *BNW_HI = border_hi.ptr();
+            auto border_warp_rows = [&](int y_begin, int y_end) {
+                for (int y = y_begin; y < y_end; ++y) {
+                    const double wy_base = origin_y + (double(y) + 0.5) * step_y;
+                    using WarpRow = pk::WarpNoiseRow<FastNoiseLite>;
+                    const WarpRow low_x(BNW_LO, wy_base, 0.0, wrap_period_x, hex_size);
+                    const WarpRow low_y(BNW_LO, wy_base - 17.3, 31.7, wrap_period_x, hex_size);
+                    const WarpRow high_x(BNW_HI, wy_base + 53.7, 91.1, wrap_period_x, hex_size);
+                    const WarpRow high_y(BNW_HI, wy_base + 23.9, -41.5, wrap_period_x, hex_size);
+                    const int row = y * W;
+                    for (int x = 0; x < W; ++x) {
+                        const double wx_base = origin_x + (double(x) + 0.5) * step_x;
+                        const double total_x = low_x.sample(wx_base)
+                                + high_x.sample(wx_base) * BORDER_WARP_HIGH_AMP_RATIO;
+                        const double total_y = low_y.sample(wx_base)
+                                + high_y.sample(wx_base) * BORDER_WARP_HIGH_AMP_RATIO;
+                        const double vx = std::clamp(total_x / PK_WARP_RANGE, -1.0, 1.0);
+                        const double vy = std::clamp(total_y / PK_WARP_RANGE, -1.0, 1.0);
+                        const int idx = row + x;
+                        BORDER_WARP[idx * 2] = uint8_t(std::round((vx * 0.5 + 0.5) * 255.0));
+                        BORDER_WARP[idx * 2 + 1] = uint8_t(std::round((vy * 0.5 + 0.5) * 255.0));
+                    }
+                }
+            };
+            pk::parallel_for_bake_rows("pk_bake_border_warp", H, bake_row_tasks(H), 8, border_warp_rows);
+        }
+        const double border_warp_scale = hex_size * BORDER_WARP_AMP;
+        const border_bake::Grid border_grid{W,H,full_wrap ? map_w : 0,origin_x,origin_y,
+                step_x,step_y,hex_size,border_warp_scale*PK_WARP_RANGE};
+        std::vector<int32_t> border_p2c(size_t(n_pix), -1);
+        int32_t * const BP2C = border_p2c.data();
         pk::parallel_for_bake_rows("pk_bake_boundary_runs", H, bake_row_tasks(H), 8,
-                [&](int begin, int end) { border_bake::scan_rows(grid, BWARP, P2C, begin, end); });
-        repaired = border_bake::repair_runs(grid, BWARP, P2C);
+                [&](int begin, int end) { border_bake::scan_rows(border_grid, BORDER_WARP, BP2C, begin, end); });
+        repaired = border_bake::repair_runs(border_grid, BORDER_WARP, BP2C);
+    } else {
+        std::fill_n(BORDER_WARP, n_pix * 2, uint8_t(128));
     }
     out["border_repaired_texels"] = repaired.repaired;
     out["border_unresolved_texels"] = repaired.remaining;
@@ -387,8 +448,8 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
             const int row = y * W;
             for (int x = 0; x < W; ++x) {
                 const double wx_base = origin_x + (double(x) + 0.5) * step_x;
-                const double wx = wx_base + grid.decode(BWARP[2*(row+x)]);
-                const double wy = wy_base + grid.decode(BWARP[2*(row+x)+1]);
+                const double wx = wx_base + terrain_grid.decode(BWARP[2*(row+x)]);
+                const double wy = wy_base + terrain_grid.decode(BWARP[2*(row+x)+1]);
                 const auto cube = border_bake::cube_at(wx,wy,hex_size);
                 const int cq = cube.q, cr = cube.r;
                 const int self_idx = cell_at_cube(cq, cr);
@@ -629,8 +690,9 @@ godot::Dictionary DCWorldExt::run_bake_terrain_index_pass(godot::Dictionary knob
     out["edge_distance_buffer"] = edge_distance_buf;
     out["edge_distance_units"] = String("normalized_hex_center_gap");
     out["edge_distance_saturate_hex"] = VISUAL_EDGE_DISTANCE_SATURATE_HEX;
-    // [cell-field warp 2026-11-18] 边界扭曲场（契约 §2）：RG8 payload + 解码分母 + clamp 诊断。
+    // [cell-field warp 2026-11-18] 地形边界扭曲场（契约 §2）：RG8 payload + 解码分母 + clamp 诊断。
     out["boundary_warp_buffer"] = boundary_warp_buf;
+    out["border_warp_buffer"] = border_warp_buf;
     out["boundary_warp_range"] = PK_WARP_RANGE;
     out["boundary_warp_clamped"] = boundary_warp_clamped;
     out["cell_first_px"] = first_px;

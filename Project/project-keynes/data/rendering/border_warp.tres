@@ -4,5 +4,7 @@
 
 [resource]
 script = ExtResource("1_warp")
-warp_amp = 0.25
-warp_high_amp_ratio = 0.35
+warp_amp = 0.03
+warp_freq = 0.073
+warp_high_freq_mul = 6.9
+warp_high_amp_ratio = 0.45

@@ -184,6 +184,7 @@
     PackedByteArray edge_distance_data; edge_distance_data.resize(N * 4);
     // [cell-field warp 2026-11-18] 边界扭曲场 RG8：静态几何场，逐 texel 2 字节（与 edge_neighbor 同宽）。
     PackedByteArray boundary_warp_data; boundary_warp_data.resize(N * 2);
+    PackedByteArray border_warp_data; border_warp_data.resize(N * 2);
     uint8_t * const HD = legacy_surface_only ? nullptr : height_data.ptrw();
     uint8_t * const ND = normal_data.ptrw();
     uint8_t * const RD = relief_data.ptrw();
@@ -193,6 +194,7 @@
     uint8_t * const ED = edge_data.ptrw();
     uint8_t * const EDD = edge_distance_data.ptrw();
     uint8_t * const BWD = boundary_warp_data.ptrw();
+    uint8_t * const BRD = border_warp_data.ptrw();
     const int32_t * const P2C = p2c_work.ptr();
     const uint8_t * const EW = edge_work.ptr();
     const uint8_t * const EDW = edge_distance_work.ptr();

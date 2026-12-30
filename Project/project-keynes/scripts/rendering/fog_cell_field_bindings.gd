@@ -78,7 +78,7 @@ static func prepare(layer, force: bool) -> bool:
 		"warp_tiles": warp_tiles,
 		"warp_bound": warp_bound,
 		"warp_range": warp_range,
-		"warp_amp": world.border_warp.warp_amp if world != null else MapBaker.WARP_AMP,
+		"warp_amp": MapBaker.WARP_AMP,
 		"hex": layer._hex_size,
 		"early": early_on,
 		"early_k": early_k,

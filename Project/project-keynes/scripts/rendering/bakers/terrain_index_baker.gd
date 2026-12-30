@@ -183,7 +183,6 @@ static func build_knobs(map: MapData, world: WorldData, hex_size: float,
 		"offset_to_index": inputs["offset_to_index"],
 	}
 	knobs.merge(dem_landform_knobs())
-	knobs.merge(world.border_warp)
 	return {"knobs": knobs, "inputs": inputs}
 
 
@@ -248,7 +247,7 @@ static func _upload_edge_textures(world: WorldData, world_ext: Object,
 ## 编码成 W*H*2 的 RG8 一起返回（R=x、G=y）。这里只做**尺寸校验 + 暂存**，不解码、不上传：
 ##   - 非 tiled：surface_baker 把它塞进 `terrain_surface_tex` 的 layer6（RGBA8 的 RG 通道）；
 ##   - tiled：visual tile bundle 自带逐 tile 的 `boundary_warp`（同一个 buffer 直搬），不走这里。
-## shader 解码要的两个常量——`range`（本函数记录）与 `world.border_warp.warp_amp`——由渲染器在绑定时
+## shader 解码要的两个常量——`range`（本函数记录）与 `MapBaker.WARP_AMP`——由渲染器在绑定时
 ## 从 WorldData 读出来推 `terrain_warp_range` / `terrain_warp_amp`，**不在 shader 里硬编码**。
 ## 旧 DLL / 融合 pass 未转发（无这三个键）⇒ 保持空/默认值，shader 的 `terrain_warp_layer_bound`
 ## 为 false，格界退化成直边六边形（仍与 CPU cube_round 逐点一致），不崩、不报错。

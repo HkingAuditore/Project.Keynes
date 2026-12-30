@@ -1,6 +1,7 @@
 extends RefCounted
 
-# GPU 复用地形数组。CPU 保留同一批 RG8 字节供指针查询，不在输入事件中回读 GPU。
+# 独立的疆界/行政区/指针 RG8 扭曲场（与地形地表 boundary_warp 解耦）。
+# GPU 上传为独立 Texture2DArray，CPU 保留同一批字节供指针查询，不在输入事件中回读 GPU。
 var layers: Array[PackedByteArray] = []
 var texture: Texture2DArray
 var domain: Rect2
@@ -26,6 +27,30 @@ func add_tile(data: PackedByteArray, size: Vector2i, index: int) -> void:
 		return
 	dims = size
 	layers[index] = data
+
+
+func build_texture() -> Texture2DArray:
+	if not valid or dims.x <= 0 or dims.y <= 0 or layers.is_empty():
+		valid = false
+		texture = null
+		return null
+	var expected := dims.x * dims.y * 2
+	var images: Array[Image] = []
+	images.resize(layers.size())
+	for i in range(layers.size()):
+		var raw: PackedByteArray = layers[i]
+		if raw.size() != expected:
+			valid = false
+			texture = null
+			return null
+		images[i] = Image.create_from_data(dims.x, dims.y, false, Image.FORMAT_RG8, raw)
+	var arr := Texture2DArray.new()
+	if arr.create_from_images(images) != OK:
+		valid = false
+		texture = null
+		return null
+	texture = arr
+	return texture
 
 
 func bind(mat: ShaderMaterial) -> void:

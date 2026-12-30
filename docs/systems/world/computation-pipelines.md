@@ -26,11 +26,11 @@ PKAUTH v3 的标定水系模式先识别海洋连通区，将隔离的底图水�
 
 ## 地块描边与指针拾取
 
-在 Godot 检查器中打开 res://data/rendering/border_warp.tres，可调整地块边界的整体幅度、基础频率、细节频率倍数和细节幅度比。保存后重新启动游戏并生成地图生效。WorldData.border_warp 在创建时保存本次烘焙的只读参数，整图和分块共享这份快照。地形、水面、迷雾、疆界及拾取用同一幅度解码。幅度为零时跳过位移噪声和连通性修复。
+地形地表/水面/迷雾的边界扭曲场 `boundary_warp` 保持固定常量（`WARP_AMP = 0.4`、`WARP_HIGH_AMP_RATIO = 0.55`），与疆界/交互解耦。在 Godot 检查器中打开 `res://data/rendering/border_warp.tres`，可独立调整疆界、行政区、选中框与鼠标拾取的整体幅度、基础频率、细节频率倍数和细节幅度比；保存后重新启动游戏并生成地图生效。`WorldData.border_warp` 在创建时保存本次烘焙的只读参数，整图和分块共享这份快照；幅度为零时跳过疆界位移噪声和连通性修复，但地形 `boundary_warp` 保持不变。
 
-地形索引 pass 先把双频位移量化为 RG8，再以纹素中心的轴坐标为准，并行扫描每行的连续区段，按行序用并查集合并相邻区段（`gdext/src/bake_border_connectivity.h`）。当两个地块在四个角上交错时，用双线性插值的鞍点判断哪条对角线实际相连，保留细颈。同格保留最大分量，孤立纹素沿四邻逐层接回相邻主体，写回前校验量化后的实际归属。整圈栅格首尾相连，分块在含 halo 的工作区上按展开坐标处理，碰到工作区外沿的分量可能在区外相连，保守保留。修复以地块为单位，不合并不同地块，也不读取国家或行政区。随后才从同一位移生成主格、边缘距离、地形和 CSR。扫描将每个区段的结束位置暂存在主格缓冲，临时记录在本次 pass 内释放。修复耗时包含并行扫描、合并和回写。诊断字段 `border_repaired_texels`、`border_unresolved_texels`、`border_repair_ms` 统计整个工作区（含 halo），不同块的数字不能直接作为去重后的地图面积。回归见 `terrain_index_edge_bake_test.gd` 和 `visual_tile_native_bake_test.gd`。
+地形索引 pass 分别烘焙地形 `boundary_warp_buffer`（固定参数）与疆界 `border_warp_buffer`（由 `border_warp_*` knobs 控制），仅对 `border_warp_buffer` 执行拓扑连通性修复：先将双频位移量化为 RG8，再以纹素中心的轴坐标为准，并行扫描每行的连续区段，按行序用并查集合并相邻区段（`gdext/src/bake_border_connectivity.h`）。当两个地块在四个角上交错时，用双线性插值的鞍点判断哪条对角线实际相连，保留细颈。同格保留最大分量，孤立纹素沿四邻逐层接回相邻主体，写回前校验量化后的实际归属。整圈栅格首尾相连，分块在含 halo 的工作区上按展开坐标处理，碰到工作区外沿的分量可能在区外相连，保守保留。修复以地块为单位，不合并不同地块，也不读取国家或行政区。诊断字段 `border_repaired_texels`、`border_unresolved_texels`、`border_repair_ms` 统计整个工作区（含 halo），不同块的数字不能直接作为去重后的地图面积。回归见 `terrain_index_edge_bake_test.gd` 和 `visual_tile_native_bake_test.gd`。
 
-国界、选中和悬停共用地形烘焙的原分辨率 `boundary_warp`。分块读取含 gutter 的 RG8 层，整图读取地表数组第 6 层。地表上传时，`border_field.gd` 保留各层原始字节，每个物理纹素占 2 字节。鼠标事件按同一纹素中心和双线性权重采样，不回读 GPU。`HexUtils.display_cell_at` 将偏移加到世界坐标后再折回圆柱网格。缺少有效烘焙场时，拾取和描边一起退回规则网格。该映射只用于显示与玩家指针，模拟邻接、领土归属和存档不变。跨缝与凹角测试见 `tests/country/country_border_mesh_test.gd`。
+国界、选中和悬停共用独立的原分辨率 `border_warp`（由 `border_field.gd` 上传为独立 RG8 `Texture2DArray`：分块按地形 tile 布局寻址，整图取第 0 层）。地表上传时，`border_field.gd` 同步保留各层原始字节，每个物理纹素占 2 字节（GPU 显存与 CPU 拾取缓存各 2 字节）。鼠标事件按同一纹素中心和双线性权重采样，不回读 GPU。`HexUtils.display_cell_at` 将偏移加到世界坐标后再折回圆柱网格。缺少有效烘焙场时，拾取和描边一起退回规则网格。该映射只用于显示与玩家指针，模拟邻接、领土归属和存档不变。跨缝与凹角测试见 `tests/country/country_border_mesh_test.gd`。
 
 国界将 offset 坐标划成 12×12 格的块。地图、拓扑、玩家颜色和烘焙场不变时，先比较已发布的归属数组，只有易主格及六邻格所在块需要重建。三个圆柱副本共用各块网格。烘焙模式下每个有主格提交一个四边形，两组六位掩码分别指示有效边和与他国共享的边。零掩码腹地只绘制随缩放渐隐的国色。边缘复用中心位移和周围四个采样近似局部距离，不维护全图距离纹理。每国从腹地格最多的块中选取靠近腹地中心的实格落字，视觉刷新时通过已发布的视野与国家摘要过滤国名。专题图显示时隐藏国名和填色。行政区常驻省界、悬停抬升与规划预览使用同一掩码和采样规则，抬升动画仅改变绘制变换。
 

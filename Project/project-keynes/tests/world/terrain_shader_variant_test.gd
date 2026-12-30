@@ -1236,18 +1236,18 @@ func _init() -> void:
 			"world frame push reads live data (no literal): %s" % String(frame_push))
 	# warp 解码的两个 uniform 必须来自它们各自的权威源，不能在 GDScript 侧写死：
 	#   terrain_warp_range ← WorldData.boundary_warp_range（C++ PK_WARP_RANGE 的报告值）
-	#   terrain_warp_amp   ← WorldData.border_warp.warp_amp（烘焙快照）
+	#   terrain_warp_amp   ← MapBaker.WARP_AMP（地形固定扭曲常量，与疆界 border_warp 解耦）
 	var warp_range_push_main := \
 		"set_shader_parameter(\"terrain_warp_range\", host._world.boundary_warp_range)"
 	var warp_range_push_bind := \
 		"set_shader_parameter(\"terrain_warp_range\", _world.boundary_warp_range)"
-	var warp_amp_push := "set_shader_parameter(\"terrain_warp_amp\", %s_world.border_warp.warp_amp)"
+	var warp_amp_push := "set_shader_parameter(\"terrain_warp_amp\", MapBaker.WARP_AMP)"
 	_expect(publish_source.contains("sm." + warp_range_push_main)
-		and publish_source.contains("sm." + warp_amp_push % "host."),
+		and publish_source.contains("sm." + warp_amp_push),
 		"world_map warp decode uniforms come from WorldData.boundary_warp_range"
-			+ " + WorldData.border_warp.warp_amp (never a literal)")
+			+ " + MapBaker.WARP_AMP (never a literal)")
 	_expect(lighting_source.contains("sm." + warp_range_push_bind)
-		and lighting_source.contains("sm." + warp_amp_push % ""),
+		and lighting_source.contains("sm." + warp_amp_push),
 		"the water/horizon binding path pushes the same two warp uniforms from the same"
 			+ " sources (land and water cannot disagree)")
 	# 场函数侧的解码式必须乘这两个 uniform —— 写成 `* 1.6 * 0.4` 会让「改 C++ 不改

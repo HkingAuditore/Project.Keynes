@@ -1,4 +1,4 @@
-// 直接采样地形的原始 RG8 边界场。整图取 surface 第 6 层，分块复用地形寻址。
+// 直接采样独立的疆界 RG8 位移场（与地形 boundary_warp 解耦）。整图取第 0 层，分块复用地形寻址。
 uniform vec2 world_origin = vec2(0.0);
 uniform vec2 world_size = vec2(1.0);
 uniform float wrap_period_x = 0.0;
@@ -15,7 +15,7 @@ vec2 border_warp(vec2 wp) {
 		return vec2(0.0);
 	}
 	vec2 uv = (wp - world_origin) / world_size;
-	vec3 addr = warp_tiled ? visual_tile_address(uv) : vec3(visual_static_wrap_uv(uv), 6.0);
+	vec3 addr = warp_tiled ? visual_tile_address(uv) : vec3(visual_static_wrap_uv(uv), 0.0);
 	return (texture(border_field, addr).rg * 2.0 - 1.0) * warp_scale;
 }
 

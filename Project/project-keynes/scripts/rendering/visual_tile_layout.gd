@@ -230,7 +230,8 @@ func _constraint_failure(max_layers: int, max_texture_size: int,
 
 func _estimate_memory() -> void:
 	var physical_px := int(layer_size.x) * int(layer_size.y) * layer_count
-	estimated_resident_bytes = physical_px * (BYTES_PER_PHYSICAL_TEXEL
+	# +2 bytes/texel for independent RG8 border_field Texture2DArray (decoupled from terrain boundary_warp).
+	estimated_resident_bytes = physical_px * (BYTES_PER_PHYSICAL_TEXEL + 2
 		+ RELIEF_BYTES_PER_TEXEL * (relief_scale * relief_scale - 1))
 	pick_cache_bytes = physical_px * 2
 	estimated_peak_bytes = estimated_resident_bytes + pick_cache_bytes + physical_px * COMPUTE_TEMP_BYTES_PER_TEXEL
