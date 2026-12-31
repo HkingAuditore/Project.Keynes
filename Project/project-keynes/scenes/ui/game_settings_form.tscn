@@ -113,6 +113,20 @@ clip_text = true
 text_overrun_behavior = 3
 fit_to_longest_item = false
 
+[node name="PortraitPanelDefaultLabel" type="Label" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"PKDossierBody"
+text = "窗口默认大小"
+
+[node name="PortraitPanelDefault" type="OptionButton" parent="DisplayCard/DisplayCol/DisplayGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+fit_to_longest_item = false
+
 [node name="GraphicsQualityOptions" parent="DisplayCard/DisplayCol" instance=ExtResource("2_graphics")]
 unique_name_in_owner = true
 layout_mode = 2

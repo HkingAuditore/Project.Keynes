@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS := {
 	"ui_layout_scale": 100,
 	"screen_orientation": "auto",
 	"ui_shell_preference": "auto",
+	"portrait_panel_default": "split",
 	"reduce_motion": false,
 	"master_volume": 0.8,
 	"music_volume": 1.0,
@@ -46,6 +47,7 @@ var _signals_bound := false
 @onready var _screen_orientation_label: Label = %ScreenOrientationLabel
 @onready var _screen_orientation: OptionButton = %ScreenOrientation
 @onready var _ui_shell: OptionButton = %UIShell
+@onready var _portrait_panel_default: OptionButton = %PortraitPanelDefault
 @onready var _graphics = %GraphicsQualityOptions
 @onready var _vsync: CheckBox = %Vsync
 @onready var _reduce_motion: CheckBox = %ReduceMotion
@@ -135,6 +137,11 @@ func configure(current: Dictionary, touch_profile: bool, initial_event_mask: int
 			["自动（小屏分级）", "分级目录", "桌面分栏"],
 			["auto", "hierarchical", "split"],
 			String(merged.get("ui_shell_preference", "auto")))
+	if _portrait_panel_default != null:
+		_configure_option(_portrait_panel_default,
+			["国家全屏·地块半屏", "默认全屏", "默认半屏"],
+			["split", "full", "half"],
+			String(merged.get("portrait_panel_default", "split")))
 	var vsync_enabled := bool(merged.get("vsync", true))
 	if _vsync != null:
 		_vsync.button_pressed = vsync_enabled
@@ -198,6 +205,8 @@ func build_payload() -> Dictionary:
 			payload["screen_orientation"] = String(_screen_orientation.get_selected_metadata())
 	if _ui_shell != null and _ui_shell.selected >= 0:
 		payload["ui_shell_preference"] = String(_ui_shell.get_selected_metadata())
+	if _portrait_panel_default != null and _portrait_panel_default.selected >= 0:
+		payload["portrait_panel_default"] = String(_portrait_panel_default.get_selected_metadata())
 	if _volume != null:
 		payload["master_volume"] = _volume.value
 	if _music_volume != null:

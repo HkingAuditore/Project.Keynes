@@ -38,6 +38,8 @@ const DEFAULTS := {
 	"ui_shell_preference": "auto",
 	## 移动端屏幕方向：auto（跟随系统自动横竖屏切换）/ landscape（锁定横屏）/ portrait（锁定竖屏）。
 	"screen_orientation": "auto",
+	## 竖屏抽屉窗口默认大小：split（国家面板全屏·地块半屏，默认）/ full（全部默认全屏）/ half（全部默认半屏）。
+	"portrait_panel_default": "split",
 	"reduce_motion": false,
 	"master_volume": 0.8,
 	"music_volume": 1.0,
@@ -304,6 +306,8 @@ func _validate() -> void:
 		_settings.ui_shell_preference = "auto"
 	_settings.screen_orientation = normalize_screen_orientation(
 		_settings.get("screen_orientation", "auto"))
+	_settings.portrait_panel_default = normalize_portrait_panel_default(
+		_settings.get("portrait_panel_default", "split"))
 	_settings.master_volume = clampf(float(_settings.master_volume), 0.0, 1.0)
 	_settings.music_volume = clampf(float(_settings.music_volume), 0.0, 1.0)
 	_settings.sfx_volume = clampf(float(_settings.sfx_volume), 0.0, 1.0)
@@ -354,6 +358,23 @@ static func normalize_screen_orientation(raw) -> String:
 	if normalized in ["auto", "landscape", "portrait"]:
 		return normalized
 	return "auto"
+
+
+static func normalize_portrait_panel_default(raw) -> String:
+	if not (raw is String or raw is StringName):
+		return "split"
+	var normalized := String(raw).strip_edges().to_lower()
+	if normalized in ["split", "full", "half"]:
+		return normalized
+	return "split"
+
+
+static func country_panel_default_expanded(pref = null) -> bool:
+	return normalize_portrait_panel_default(pref) != "half"
+
+
+static func inspector_panel_default_detent(pref = null) -> StringName:
+	return &"full" if normalize_portrait_panel_default(pref) == "full" else &"half"
 
 
 static func display_orientation_for(pref: String) -> DisplayServer.ScreenOrientation:

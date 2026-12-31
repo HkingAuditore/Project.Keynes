@@ -5,6 +5,7 @@ extends RefCounted
 ## layouts stay bit-for-bit identical.
 
 const ViewportProfileScript = preload("res://scripts/ui/viewport_profile.gd")
+const GameSettingsServiceScript = preload("res://scripts/game/game_settings_service.gd")
 const PortraitBottomSheet = preload("res://scripts/ui/components/mobile/portrait_bottom_sheet.gd")
 const HudAlertStripScript = preload("res://scripts/ui/components/hud_alert_strip.gd")
 
@@ -19,6 +20,24 @@ static func is_portrait_host(host_size: Vector2) -> bool:
 
 func sheet() -> PortraitBottomSheet:
 	return _sheet
+
+
+static func _default_detent(layout = null) -> StringName:
+	var pref = null
+	if layout != null and layout._settings != null and layout._settings.has_method("values"):
+		pref = (layout._settings.call("values") as Dictionary).get("portrait_panel_default", "split")
+	return GameSettingsServiceScript.inspector_panel_default_detent(pref)
+
+
+func reset_sheet(layout) -> void:
+	var target := _default_detent(layout)
+	_sheet.set_detent(target)
+	_was_detail_open = false
+	_detent_before_detail = target
+	if layout != null and layout._right_panel != null \
+			and layout._right_panel.has_method("sync_portrait_sheet_handle"):
+		layout._right_panel.call("sync_portrait_sheet_handle",
+			is_portrait_host(layout._host_size()), _sheet.detent())
 
 
 func top_bar_height(layout) -> float:

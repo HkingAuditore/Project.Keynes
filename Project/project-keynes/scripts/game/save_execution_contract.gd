@@ -209,9 +209,11 @@ static func _contract_verdict_message(detail: String, running: int, saved: int) 
 
 
 ## Current runtime economy catalog hash, or 0 if unavailable.
-## Uses the live economy facade when a world is active; otherwise compiles and
-## caches the default authored catalog once so main-menu slot lists can reject
-## catalog-incompatible saves before entering loading.
+## Uses the live economy facade when a world is active; otherwise, in export
+## builds (or when LoadingCatalogCache is already prepared), reads the same
+## prebaked economy snapshot that gameplay will load, so cold-start main-menu
+## checks never diverge from in-game saves. Falls back to compiling the default
+## authored catalog when no valid prebaked snapshot is used.
 static func _running_economy_catalog_hash(owner, host = null) -> int:
 	var target = host if host != null else owner._runtime_host
 	if target != null and target.has_method("generator"):
@@ -227,6 +229,10 @@ static func _running_economy_catalog_hash(owner, host = null) -> int:
 					return live_hash
 	if int(owner._cached_economy_catalog_hash) != 0:
 		return int(owner._cached_economy_catalog_hash)
+	var prebaked_hash := _prebaked_economy_catalog_hash(owner, not OS.has_feature("editor"))
+	if prebaked_hash != 0:
+		owner._cached_economy_catalog_hash = prebaked_hash
+		return prebaked_hash
 	var catalog_script = load("res://scripts/economy/economy_catalog.gd")
 	if catalog_script == null or not catalog_script.has_method("compile_native_catalog"):
 		return 0
@@ -235,6 +241,39 @@ static func _running_economy_catalog_hash(owner, host = null) -> int:
 	if computed != 0:
 		owner._cached_economy_catalog_hash = computed
 	return computed
+
+
+## Reads the economy catalog_hash from LoadingCatalogCache when prepared, or
+## directly from the prebaked snapshot files when `allow_disk_load` is true
+## (used by export builds, where LoadingCatalogCache.prepare() trusts those
+## same files without source fingerprinting). Returns 0 on any missing or
+## incompatible snapshot.
+static func _prebaked_economy_catalog_hash(owner, allow_disk_load: bool,
+		directory: String = LoadingCatalogCache.DIRECTORY) -> int:
+	var cached := LoadingCatalogCache.economy_catalog()
+	if bool(cached.get("ok", false)):
+		var cached_hash: int = owner._contract_value(cached.get("catalog_hash", 0))
+		if cached_hash != 0:
+			return cached_hash
+	if not allow_disk_load:
+		return 0
+	var economy_path := directory.path_join("economy.res")
+	var technology_path := directory.path_join("technology.res")
+	if not ResourceLoader.exists(economy_path) or not ResourceLoader.exists(technology_path):
+		return 0
+	var economy_res := ResourceLoader.load(economy_path)
+	var technology_res := ResourceLoader.load(technology_path)
+	if economy_res == null or technology_res == null:
+		return 0
+	var economy_cols = economy_res.get("columns")
+	var technology_cols = technology_res.get("columns")
+	if not economy_cols is Dictionary or not technology_cols is Dictionary:
+		return 0
+	if not bool(economy_cols.get("ok", false)):
+		return 0
+	if not LoadingCatalogCache._compatible_reductions(economy_cols, technology_cols):
+		return 0
+	return owner._contract_value(economy_cols.get("catalog_hash", 0))
 
 
 ## Whole-package economy catalog hash verdict.

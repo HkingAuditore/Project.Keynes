@@ -6,13 +6,9 @@ rem Project.Keynes - one-shot Web export
 rem
 rem   1. Rebuild the dots_ext wasm32 side module from the current C++ source.
 rem
-rem      threads= must match the Web preset's variant/thread_support, otherwise
-rem      the pthread ABI differs and the side module fails to load. The preset
-rem      ships variant/thread_support=true, so this script builds threads=yes by
-rem      default: the native runtime drives its daily simulation from a
-rem      std::thread worker, and without pthreads that worker never runs, which
-rem      freezes the browser at "进入世界" 98%. Set PK_WEB_THREADS=no to build the
-rem      nothreads variant anyway (menu/world-gen only, then it hangs).
+rem      Build both ABIs. Export the common PCK once, then pair the inline
+rem      extension with the matching official threadless dlink template.
+rem      PK_WEB_DUAL=0 selects the original threaded-only deployment.
 rem
 rem      disable_exceptions=no is required: godot-cpp forces -fno-exceptions by
 rem      default, but the native runtime uses C++ exceptions for economy
@@ -107,16 +103,19 @@ if /i "%MODE%"=="skip-native-debug" (
 set "JOBS=16"
 if defined PK_WEB_JOBS set "JOBS=%PK_WEB_JOBS%"
 
-rem Must match the Web export preset's variant/thread_support. The native daily
-rem simulation host runs on a std::thread worker, so threads=no produces a
-rem module that freezes the page when a world finishes generating.
 set "THREADS=yes"
-if defined PK_WEB_THREADS set "THREADS=%PK_WEB_THREADS%"
+if not defined PK_WEB_DUAL set "PK_WEB_DUAL=1"
+if defined PK_WEB_THREADS if /i not "%PK_WEB_THREADS%"=="yes" (
+    echo === ERROR: the Web preset must stay threaded. Use the default dual build and ?runtime=compat. ===
+    exit /b 1
+)
+if not "%PK_WEB_DUAL%"=="1" if not "%PK_WEB_DUAL%"=="0" exit /b 1
 
 set "WASM_SIMD=yes"
 if defined PK_WEB_WASM_SIMD set "WASM_SIMD=%PK_WEB_WASM_SIMD%"
 
 set "WEB_ROOT=%ROOT%WebBuild"
+if "%PK_WEB_STAGING%"=="1" set "WEB_ROOT=%ROOT%WebBuildDual"
 set "LOG_DIR=%ROOT%tmp"
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
 
@@ -519,11 +518,22 @@ exit /b 0
 
 rem ---------------------------------------------------------------------------
 :build_native
+set "THREADS=yes"
+call :build_web_abi %1
+if errorlevel 1 exit /b 1
+if "%PK_WEB_DUAL%"=="0" exit /b 0
+set "THREADS=no"
+call :build_web_abi %1
+if errorlevel 1 exit /b 1
+set "THREADS=yes"
+exit /b 0
+
+:build_web_abi
 echo [native] scons platform=web target=%1 threads=%THREADS% wasm_simd=%WASM_SIMD% ...
 scons platform=web arch=wasm32 threads=%THREADS% wasm_simd=%WASM_SIMD% lto=none disable_exceptions=no -j%JOBS% target=%1 dev_build=no ^
-    >"%LOG_DIR%\web_native_%1.log" 2>&1
+    >"%LOG_DIR%\web_native_%1_%THREADS%.log" 2>&1
 if errorlevel 1 (
-    echo === ERROR: native %1 build FAILED ^(see "%LOG_DIR%\web_native_%1.log"^) ===
+    echo === ERROR: native %1 build FAILED ^(see "%LOG_DIR%\web_native_%1_%THREADS%.log"^) ===
     exit /b 1
 )
 echo [native] %1 ok
@@ -534,11 +544,11 @@ rem ---------------------------------------------------------------------------
 set "EXPORT_MODE=%1"
 rem release 与 debug 分开：debug 走 --export-debug 并输出到独立目录，
 rem 否则带调试符号的 side module 会混进发布包。
-set "EXPORT_DIR=%ROOT%WebBuild"
+set "EXPORT_DIR=%WEB_ROOT%"
 set "EXPORT_FUNC=--export-release"
 set "EXPORT_LOG=web_export_release.log"
 if /i "%EXPORT_MODE%"=="debug" (
-    set "EXPORT_DIR=%ROOT%WebBuildDebug"
+    set "EXPORT_DIR=%WEB_ROOT%Debug"
     set "EXPORT_FUNC=--export-debug"
     set "EXPORT_LOG=web_export_debug.log"
 )
@@ -713,6 +723,12 @@ if /i "%EXPORT_MODE%"=="release" if /i not "%PK_WEB_SPLIT_WORLD%"=="0" (
 rem Private browser front menu (default ON; disable with PK_WEB_FRONT_MENU=0). Requires Pillow for tabletop artwork.
 if /i "%EXPORT_MODE%"=="release" if /i not "%PK_WEB_FRONT_MENU%"=="0" (
     !PY! "%ROOT%tools\web_front_menu.py" --root "!EXPORT_DIR!"
+    if errorlevel 1 exit /b 1
+)
+
+rem Select before any engine download. Keep one URL, PCK, IDBFS and save bridge.
+if "%PK_WEB_DUAL%"=="1" (
+    !PY! "%ROOT%tools\web_dual.py" --root "!EXPORT_DIR!" --mode "!EXPORT_MODE!"
     if errorlevel 1 exit /b 1
 )
 

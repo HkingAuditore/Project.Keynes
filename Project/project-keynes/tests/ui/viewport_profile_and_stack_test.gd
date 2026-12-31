@@ -131,6 +131,24 @@ func _test_orientation_settings_and_sheet() -> void:
 		and GameSettingsScript.display_orientation_for("landscape") == DisplayServer.SCREEN_SENSOR_LANDSCAPE
 		and GameSettingsScript.display_orientation_for("portrait") == DisplayServer.SCREEN_SENSOR_PORTRAIT)
 
+	# GameSettings portrait_panel_default allowlist + refusal tests
+	_expect("normalize_portrait_panel_default accepts split/full/half",
+		GameSettingsScript.normalize_portrait_panel_default("split") == "split"
+		and GameSettingsScript.normalize_portrait_panel_default(" FULL ") == "full"
+		and GameSettingsScript.normalize_portrait_panel_default("Half") == "half")
+	_expect("REFUSE null/empty/invalid/non-string portrait_panel_default back to split",
+		GameSettingsScript.normalize_portrait_panel_default(null) == "split"
+		and GameSettingsScript.normalize_portrait_panel_default("") == "split"
+		and GameSettingsScript.normalize_portrait_panel_default(123) == "split"
+		and GameSettingsScript.normalize_portrait_panel_default("quarter") == "split")
+	_expect("country/inspector defaults map accurately for split/full/half",
+		GameSettingsScript.country_panel_default_expanded("split")
+		and GameSettingsScript.inspector_panel_default_detent("split") == &"half"
+		and GameSettingsScript.country_panel_default_expanded("full")
+		and GameSettingsScript.inspector_panel_default_detent("full") == &"full"
+		and not GameSettingsScript.country_panel_default_expanded("half")
+		and GameSettingsScript.inspector_panel_default_detent("half") == &"half")
+
 	# PortraitBottomSheet geometry & refusal tests
 	var sheet = PortraitBottomSheetScript.new()
 	_expect("REFUSE invalid detent id on set_detent",

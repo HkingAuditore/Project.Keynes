@@ -84,6 +84,10 @@ env = SConscript(os.path.join(_godot_cpp_dir, "SConstruct"))
 # Source layout
 # ---------------------------------------------------------------------------
 env.Append(CPPPATH=["src/"])
+# Keep the two Web ABIs in separate incremental object sets. The historical
+# shared-object suffix was plain .o for both; leave it for the inline build.
+if env["platform"] == "web" and env["threads"]:
+    env["SHOBJSUFFIX"] = env["suffix"] + ".threads.o"
 
 if env["platform"] == "windows" and env.get("is_msvc", False):
     # NativeSimulationHost catches domain faults at the thread boundary; make

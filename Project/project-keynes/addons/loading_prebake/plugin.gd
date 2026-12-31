@@ -14,7 +14,8 @@ extends EditorPlugin
 ##   2) 不一致就拉起独立的 headless 子进程跑 tools/prebake_loading_catalogs.gd 重烘
 ##      （OS.execute 同步阻塞，符合 _export_begin 不能 await / 不能用线程的约束）；
 ##   3) 仍然不一致时 push_error 给出可直接照抄的命令，并且**不写 {}**——继续打包磁盘上
-##      已有的快照，至少让导出包能启动，错误在导出日志里一眼可见；
+##      已有的快照，至少让导出包能启动，但必须明确告警：导出包跳过源指纹校验，会直接
+##      信任旧快照（可能导致主菜单与局内/源码版本经济目录哈希不一致，进而存档无法载入）；
 ##   4) 校验通过后用 add_file() 把 7 个快照打进 pck。
 ##
 ## 正常流程里预烘已经在 scripts/Build-Web.cmd 里先跑过，这里只会走第 1、4 步。
@@ -58,7 +59,7 @@ class CatalogExport extends EditorExportPlugin:
 					String(run.get("output", ""))])
 			status = baker.manifest_status()
 		if not bool(status.get("fresh", false)):
-			push_error("[loading-catalog] 预烘失败，导出继续使用磁盘上的旧快照（新开游戏会回退到源编译器，多花 4–5 秒）。请先手动运行：\n%s\n失败原因：%s" % [
+			push_error("[loading-catalog] 预烘失败，导出继续使用磁盘上的旧快照。注意：导出包会跳过源指纹校验并直接加载旧快照，可能与当前脚本/数据不一致并引发存档 economy_catalog_hash_manifest_mismatch！请先手动运行：\n%s\n失败原因：%s" % [
 				String(baker.prebake_command()), String(status.get("reason", ""))])
 		else:
 			print("[loading-catalog] 快照校验通过：%d 条源指纹，打包 7 个快照文件。" % int(status.get("entries", 0)))

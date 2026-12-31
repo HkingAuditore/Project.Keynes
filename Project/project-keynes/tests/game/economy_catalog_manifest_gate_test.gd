@@ -90,5 +90,15 @@ func _init() -> void:
 		and v_missing_dawn.get("detail") == "economy_catalog_no_provider",
 		"missing ecp2 provider refused for dawn save")
 
+	# 6. Prebaked economy hash helper refuses when disk load is disallowed or snapshots are missing.
+	LoadingCatalogCache.invalidate()
+	_expect(ExecutionContract._prebaked_economy_catalog_hash(owner, false) == 0,
+		"prebaked helper returns 0 when cache is empty and disk load is disallowed")
+	_expect(ExecutionContract._prebaked_economy_catalog_hash(owner, true, "res://data/nonexistent_catalog_dir/") == 0,
+		"prebaked helper returns 0 for missing snapshot directory")
+	var prebaked_hash := ExecutionContract._prebaked_economy_catalog_hash(owner, true)
+	_expect(prebaked_hash > 0,
+		"prebaked helper reads positive catalog_hash from valid loading_catalog_v1 snapshots")
+
 	print("economy_catalog_manifest_gate_test: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)

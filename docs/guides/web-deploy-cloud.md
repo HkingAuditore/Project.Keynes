@@ -126,7 +126,7 @@ scripts\Deploy-Cloud.cmd --dry-run  :: 只打 zip，打印计划，不上传
 ### 4.1 `check.html` 与 https
 
 部署后每个站点目录里都会多一个 `check.html`，打开它会直接告出 `isSecureContext` /
-`crossOriginIsolated` / `SharedArrayBuffer` 三项——threads 版三样缺一不可。
+`crossOriginIsolated` / `SharedArrayBuffer` 三项。该自检描述标准版的要求，双版本入口在缺少隔离或共享内存时自动使用兼容版。两个版本都要求安全上下文。
 
 关键点：**`SharedArrayBuffer` 只在 secure context 里可用**，所以用
 `http://<公网 IP>/web-debug/` 这种明文地址打开时，即使 COOP/COEP 头都对，浏览器也不会给

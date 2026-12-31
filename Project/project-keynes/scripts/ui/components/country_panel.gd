@@ -219,7 +219,7 @@ func show_section(section_id: String, model: Dictionary) -> void:
 	var was_open := is_panel_open() and not has_meta("_ui_active_tween")
 	_closing = false
 	if not was_open:
-		_mobile_shell.reset_portrait_sheet()
+		_mobile_shell.reset_portrait_sheet(self)
 	if is_rally_picking() and _normalized_section(section_id) != "military":
 		_military_workspace.cancel_rally_pick()
 	_section_id = _normalized_section(section_id)
@@ -258,7 +258,7 @@ func close_panel() -> void:
 		_politics_workspace.set_district_planning_panel_hidden(false)
 	if _country_rename != null:
 		_country_rename.close()
-	_mobile_shell.on_panel_closed()
+	_mobile_shell.on_panel_closed(self)
 	if _docked:
 		_docked = false
 		_sync_docked_chrome()
@@ -286,7 +286,7 @@ func reset_for_world() -> void:
 	if is_rally_picking():
 		_military_workspace.cancel_rally_pick()
 	_closing = false
-	_mobile_shell.on_panel_closed()
+	_mobile_shell.on_panel_closed(self)
 	if _technology_workspace != null and _technology_workspace.has_method("reset_navigation"):
 		_technology_workspace.reset_navigation()
 

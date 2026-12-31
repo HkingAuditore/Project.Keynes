@@ -8,6 +8,7 @@ extends RefCounted
 ##   - 接入 UIScreenStack 的 has_mobile_subview / pop_mobile_subview 逐级返回。
 
 const ViewportProfileScript := preload("res://scripts/ui/viewport_profile.gd")
+const GameSettingsServiceScript := preload("res://scripts/game/game_settings_service.gd")
 const DrillHeaderScene := preload("res://scenes/ui/mobile/mobile_drill_header.tscn")
 const DirectoryDrawerScene := preload("res://scenes/ui/mobile/mobile_directory_drawer.tscn")
 const MapWorkModePillScene := preload("res://scenes/ui/mobile/map_work_mode_pill.tscn")
@@ -16,7 +17,7 @@ var _header: Control = null
 var _drawer: Control = null
 var _dock_pill: Control = null
 var _active_shell: bool = false
-var _portrait_expanded: bool = false
+var _portrait_expanded: bool = true
 
 
 func is_active(panel: Control) -> bool:
@@ -43,8 +44,17 @@ func is_portrait_half_sheet(panel) -> bool:
 		and (panel._docked or not _portrait_expanded)
 
 
-func reset_portrait_sheet() -> void:
-	_portrait_expanded = false
+static func _default_expanded(panel = null) -> bool:
+	var pref = null
+	if panel != null and panel.is_inside_tree():
+		var settings: Node = panel.get_node_or_null("/root/GameSettings")
+		if settings != null and settings.has_method("values"):
+			pref = (settings.call("values") as Dictionary).get("portrait_panel_default", "split")
+	return GameSettingsServiceScript.country_panel_default_expanded(pref)
+
+
+func reset_portrait_sheet(panel = null) -> void:
+	_portrait_expanded = _default_expanded(panel)
 
 
 func set_portrait_expanded(panel, expanded: bool) -> void:
@@ -96,8 +106,8 @@ func sync(panel) -> void:
 		_show_dock_pill(panel)
 		return
 	if portrait_half:
-		# 竖屏默认打开与定位看图均停靠下半屏：上半屏留给实时可交互地图，
-		# 顶栏右侧提供「展开 / 半屏」（停靠态为「恢复全屏」）按需切换。
+		# 竖屏默认全屏打开；仅在停靠看图或玩家切到半屏时停靠下半屏，
+		# 顶栏右侧提供「半屏 / 展开」（停靠态为「恢复全屏」）按需切换。
 		var vp_h := float(prof.get("height", 1280.0))
 		_dismiss_dock_pill()
 		panel._center.visible = true
@@ -143,8 +153,8 @@ func update_header(panel) -> void:
 	_header.call("set_root", StringName(panel._section_id if not String(panel._section_id).is_empty() else "country"), label)
 
 
-func on_panel_closed() -> void:
-	_portrait_expanded = false
+func on_panel_closed(panel = null) -> void:
+	_portrait_expanded = _default_expanded(panel)
 	_dismiss_dock_pill()
 	if is_instance_valid(_drawer):
 		_drawer.call("close_drawer")
@@ -160,7 +170,7 @@ func has_mobile_subview(panel) -> bool:
 	var ws := _active_workspace(panel)
 	if ws != null and ws.has_method("has_mobile_subview") and bool(ws.call("has_mobile_subview")):
 		return true
-	if _active_shell and _portrait_expanded \
+	if _active_shell and _portrait_expanded and not _default_expanded(panel) \
 			and bool(ViewportProfileScript.from_control(panel).get("portrait", false)):
 		return true
 	return false
@@ -178,7 +188,7 @@ func pop_mobile_subview(panel) -> bool:
 	var ws := _active_workspace(panel)
 	if ws != null and ws.has_method("pop_mobile_subview") and bool(ws.call("pop_mobile_subview")):
 		return true
-	if _active_shell and _portrait_expanded \
+	if _active_shell and _portrait_expanded and not _default_expanded(panel) \
 			and bool(ViewportProfileScript.from_control(panel).get("portrait", false)):
 		set_portrait_expanded(panel, false)
 		return true

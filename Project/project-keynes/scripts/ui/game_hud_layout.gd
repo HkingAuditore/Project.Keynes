@@ -707,6 +707,10 @@ func collapse_portrait_sheet() -> bool:
 	return _portrait.collapse_sheet(self)
 
 
+func reset_portrait_sheet() -> void:
+	_portrait.reset_sheet(self)
+
+
 func _log_ui_layout_diagnostics(tag: String) -> void:
 	var vp_rect := _viewport.get_visible_rect()
 	var win := _window

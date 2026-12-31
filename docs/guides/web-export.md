@@ -148,23 +148,30 @@ scripts/serve_web.bat          :: = python tools/serve_web.py --port 8060 --root
 
 ## 3. 两个必须对齐的编译约束
 
-### 3.1 threads 必须和导出预设一致
+### 3.1 同一入口自动选择线程版或兼容版
 
-- 预设 `variant/thread_support=true` ↔ 编 wasm 时 `threads=yes`（**当前采用**）
-  → 产物名 `libdots_ext.web.template_release.wasm32.wasm`
-- 预设 `variant/thread_support=false` ↔ 编 wasm 时 `threads=no`
-  → 产物名 `libdots_ext.web.template_release.wasm32.nothreads.wasm`
+`scripts/Build-Web.cmd` 默认从同一份源码依次编译两套原生模块。保留 Web 预设的
+`variant/thread_support=true`，只导出一次主包和世界资源。打包脚本 `tools/web_dual.py`
+在生成清单和压缩之前接入本机 Godot 4.6.2 官方 `web_dlink_nothreads_*.zip`。
+使用同一域名和路径的 `ProjectKeynes.html`、同一 `ProjectKeynes.pck` 与存档同步逻辑。
+不要混用不同构建的引擎、模块与游戏包。
 
-两边不一致会让 pthread ABI 对不上，浏览器里表现为 side module 静默加载失败。
-`addons/dots_ext/dots_ext.gdextension` 里 `web.*.threads.wasm32` 与 `web.*.wasm32`
-两条 key 分别对应上面两种产物。`scripts/Build-Web.cmd` 默认 `threads=yes`，可用
-`PK_WEB_THREADS=no` 临时切回 nothreads。
+| 运行方式 | 引擎前缀 | 原生模块后缀 | 日模拟 |
+| --- | --- | --- | --- |
+| 标准 | ProjectKeynes | .wasm32.wasm | 后台线程 |
+| 兼容 | PKCompat | .wasm32.nothreads.wasm | 主线程内联 |
 
-threads 变体需要页面处于 **cross-origin isolated** 状态（SharedArrayBuffer）：
-`tools/serve_web.py` 已经发 `Cross-Origin-Opener-Policy` + `Cross-Origin-Embedder-Policy`。
-项目的 OA Pages 发布预设开启 PWA，用浏览器的 Service Worker 补齐这两个响应头。
-`scripts/Build-Web.cmd` 在导出后调用 `tools/patch_web_shell.py --wait-for-pwa`，等 Service Worker
-生效后再刷新一次。上面的本地服务直接提供响应头，可以直接启动。
+- 需要安全上下文（HTTPS 或本机 localhost）、WebAssembly、Fetch 和 WebGL 2。
+  首次打开时按跨源隔离、SharedArrayBuffer、Worker 和共享 WASM 内存探测结果分流，不依赖 UA。
+  缺少线程能力时直接选择兼容版，不等待 PWA 刷新。兼容版保留相同模拟规则，大地图高速推进可能卡顿。
+- `?runtime=compat` 强制兼容，其他值自动选择。调试可看 `window.pkRuntime` 和网络请求。
+  `?worker=0` 只改变标准版内的调度，不会切换引擎。
+- 完整部署输出目录。服务端保留 COOP same-origin 和 COEP require-corp 以便优先使用标准版。
+  `PK_WEB_STAGING=1` 输出到 WebBuildDual，`PK_WEB_DUAL=0` 回退单标准版。
+  `skip-native` 需要两个匹配的模块。旧 `PK_WEB_THREADS=no` 无法切换导出模板，构建将明确拒绝。
+- 检查入口可运行 `python -m unittest tools.perf.tests.test_web_dual`。
+  浏览器验收可运行 `python tools/perf/check_web_dual.py --root WebBuild --days 2`，需要 Playwright 和 Chromium。
+  脚本用本机独立浏览器上下文检查响应头、手动切换、引擎请求互斥与进入世界后的日推进。
 
 ### 3.2 必须 `disable_exceptions=no`
 

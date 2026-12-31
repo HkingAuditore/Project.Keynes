@@ -80,5 +80,8 @@ Build\dist\LATEST.txt                                        ← 最近一次的
   要小包可以裁 bank（会没音乐）或改导出预设排除不需要的目录；
 - **Android 不在本工具里**：仍用 `scripts\build_install_android.bat`（那个会装到设备上并抓
   logcat，是测试链路，不是分发链路）。需要分发 APK 时另说（还要签名配置）。
+  **Android 打包前必做**：在独立 headless 进程先跑
+  `--headless --path Project\project-keynes --script res://tools/prebake_loading_catalogs.gd`
+  刷新 `data/loading_catalog_v1/` 预烘快照（保证同一包内局内存档与冷启动回主菜单读档始终读取同一份 `economy.res`，避免切后台被杀重开后存档不可用；若 `sources.json` 已有未提交改动，先确认再覆盖）。详见 [`android-build.md`](./android-build.md) §1。
 - 工作区不干净时包名带 `-dirty`，**这是刻意保留的信息**：分发出的包能对回一个提交，
   但对不回干净状态。

@@ -104,7 +104,9 @@ func _fit_popup() -> void:
 	if not visible:
 		return
 	var host := get_parent() as Control
-	var avail_w := host.size.x if (host != null and host.size.x > 1.0) else get_viewport_rect().size.x
+	var vp_size := get_viewport_rect().size
+	var avail_w := host.size.x if (host != null and host.size.x > 1.0) else vp_size.x
+	var avail_h := host.size.y if (host != null and host.size.y > 1.0) else vp_size.y
 	var w := clampf(380.0, minf(240.0, avail_w - 16.0), maxf(240.0, avail_w - 16.0))
 	var mx := 12 if w < 340.0 else 18
 	var my := 12 if w < 340.0 else 14
@@ -117,6 +119,9 @@ func _fit_popup() -> void:
 	var sb_x := (inner_sb.get_margin(SIDE_LEFT) + inner_sb.get_margin(SIDE_RIGHT)) if inner_sb != null else 0.0
 	var inner_w := maxf(180.0, w - float(mx * 2) - sb_x)
 	_body.custom_minimum_size = Vector2(inner_w, 0)
+	if _body.visible and _body.size.x < inner_w - 0.5:
+		_body.size = Vector2(inner_w, _body.size.y)
+		_body.update_minimum_size()
 	for child in _choices.get_children():
 		var button := child as Button
 		if button != null:
@@ -124,8 +129,10 @@ func _fit_popup() -> void:
 			button.clip_text = true
 			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	custom_minimum_size = Vector2.ZERO
-	reset_size()
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+	var min_sz := get_combined_minimum_size()
+	var max_h := maxf(120.0, avail_h - 16.0)
+	size = Vector2(w, minf(maxf(min_sz.y, 0.0), max_h))
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 
 
 func close() -> void:

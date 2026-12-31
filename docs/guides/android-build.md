@@ -6,6 +6,13 @@
 ## 1. 构建链（一条命令即可出包）
 
 ```bat
+rem 0) 导出前先在独立 headless 进程刷新预烘加载目录快照（data\loading_catalog_v1\*）。
+rem    确保同一包内局内存档与冷启动回主菜单读档始终读取同一份 economy.res，
+rem    避免切后台被系统回收重开后存档变不可用。
+rem    注意：若工作区 sources.json 已有未提交改动，先确认再覆盖。
+"<GODOT_BIN>" --headless --path Project\project-keynes ^
+  --script res://tools/prebake_loading_catalogs.gd
+
 rem 1) 原生库（arm64 debug + release）。必须带 disable_exceptions=no，脚本已内置。
 gdext\build_android.bat
 

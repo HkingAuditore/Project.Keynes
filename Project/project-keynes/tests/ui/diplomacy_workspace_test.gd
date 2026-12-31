@@ -673,7 +673,26 @@ func _check_trade_portrait() -> void:
 					and gr.position.y >= -1.5 and gr.end.y <= vp.y + 1.5)
 				ws._good_tariff_popup.close()
 
-		# 3. 确认/送礼弹窗
+		# 3. 确认弹窗（先测首次打开的多行换行 ask，防止 autowrap 宽度为 1px 时纵向暴涨）
+		if vp == Vector2(1280, 720):
+			ws._confirm.ask("与远国缔结防御协定？", PackedStringArray([
+				"任一方遭到宣战时，另一方会被请求防守参战。",
+				"主动出征不触发求援。",
+				"拒绝防守求援或毁约将损及外交信誉。"]),
+				"提议", false, ws._gift_button, Callable())
+			await process_frame
+			await process_frame
+			var ar: Rect2 = ws._confirm.get_global_rect()
+			var tr: Rect2 = (ws.get_node("%ConfirmTitle") as Control).get_global_rect()
+			var br_btn: Rect2 = (ws.get_node("%ConfirmAccept") as Control).get_global_rect()
+			_expect("confirm ask popup(%s) stays compact inside viewport %s (title=%s accept=%s)" % [tag, ar, tr, br_btn],
+				ar.position.x >= -1.5 and ar.end.x <= vp.x + 1.5
+				and ar.position.y >= -1.5 and ar.end.y <= vp.y + 1.5
+				and ar.size.y <= 360.0
+				and tr.position.y >= -1.5 and br_btn.end.y <= vp.y + 1.5)
+			ws._confirm.close()
+
+		# 4. 送礼弹窗
 		if vp.x <= 540.0:
 			ws._gift_button.pressed.emit()
 			await process_frame

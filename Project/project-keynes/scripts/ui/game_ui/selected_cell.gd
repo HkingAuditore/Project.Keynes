@@ -43,6 +43,9 @@ func show_cell_panel(host, cell: HexCell) -> void:
 	if cell == null:
 		hide_cell_panel(host)
 		return
+	if not host._right_panel.visible and host._hud_layout_component != null \
+			and host._hud_layout_component.has_method("reset_portrait_sheet"):
+		host._hud_layout_component.reset_portrait_sheet()
 	# 只有当前可见的格子才值得开经济追踪：未探索与已探索但看不见的格子都拿不到
 	# 经济页签，追踪它只会让 recorder 白算一份。
 	_waiting_for_drawn_cell = not VisionSolver.displayed_fields_available(host._map)
@@ -93,6 +96,9 @@ func hide_cell_panel(host) -> void:
 	host._set_inspector_trace_cell(-1)
 	if host._right_panel != null:
 		host._right_panel.close_detail(false)
+		if host._hud_layout_component != null \
+				and host._hud_layout_component.has_method("reset_portrait_sheet"):
+			host._hud_layout_component.reset_portrait_sheet()
 		if host._right_panel._state.build_dock != null:
 			host._right_panel._state.build_dock.visible = false
 		host.call_deferred("_layout_right_panel")
