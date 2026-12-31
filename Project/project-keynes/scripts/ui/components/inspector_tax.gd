@@ -257,8 +257,9 @@ static func _register_tax_editor(panel, editor: TaxLaneEditor) -> void:
 	panel._tax_editors[key] = refs
 	if panel._pending_tax.has(key):
 		var pending: Dictionary = panel._pending_tax[key]
-		editor.mark_pending(int(pending.get(
-			"rate", editor.lane_data().get("base", 0))))
+		editor.mark_pending(
+			int(pending.get("rate", editor.lane_data().get("base", 0))),
+			int(pending.get("mode", editor.lane_data().get("mode", 0))))
 
 
 
@@ -313,9 +314,12 @@ static func _on_tax_reset_requested(panel, scope: String, kind: String, item_id:
 	if bool(result.get("ok", false)):
 		var refs: Array = panel._tax_editors.get(key, [])
 		var rate := 0
+		var mode := 0
 		if not refs.is_empty():
-			rate = int((refs[0] as TaxLaneEditor).lane_data().get("default_rate", 0))
-		panel._mark_tax_pending(key, rate, result, "clear")
+			var lane: Dictionary = (refs[0] as TaxLaneEditor).lane_data()
+			rate = int(lane.get("default_rate", 0))
+			mode = int(lane.get("default_mode", 0))
+		panel._mark_tax_pending(key, rate, result, "clear", mode)
 	else:
 		panel._resolve_tax_editor_key(key)
 		var message := String(result.get("message", result.get("reason", "")))

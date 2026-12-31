@@ -30,13 +30,18 @@
             buildings_store().last_maintenance_cost.write_scalar(g, 0, market_mutation_sink());
             continue;
         }
+        const int64_t maint_scale_q16 = type.kind == 2
+            ? Q16_ONE
+            : maintenance_utilization_scale_q16(group.last_capacity_q16);
         const int64_t maintenance_daily = daily_maintenance_cost_for_type(
             cell, type, _saturation_count);
         if (maintenance_daily != std::numeric_limits<int64_t>::max())
-            buildings_store().last_maintenance_due.write_scalar(g, saturating_mul(
-                saturating_mul(std::max<int64_t>(0, maintenance_daily),
-                    maintained_buildings, _saturation_count),
-                cell_days, _saturation_count), market_mutation_sink());
+            buildings_store().last_maintenance_due.write_scalar(g, mul_div_sat(
+                saturating_mul(
+                    saturating_mul(std::max<int64_t>(0, maintenance_daily),
+                        maintained_buildings, _saturation_count),
+                    cell_days, _saturation_count),
+                maint_scale_q16, Q16_ONE, _saturation_count), market_mutation_sink());
         const int32_t owner_slot = find_cohort_slot(cell, group.owner_signature_id);
         if (owner_slot < 0) continue;
         const int64_t building_days = saturating_mul(
@@ -63,8 +68,10 @@
                     !good_input_candidate_available(cell, resolved_good, true))
                     continue;
             }
-            const int64_t desired = saturating_mul(
+            const int64_t full_desired = saturating_mul(
                 building_days, resolved_daily, _saturation_count);
+            const int64_t desired = mul_div_sat(
+                full_desired, maint_scale_q16, Q16_ONE, _saturation_count);
             const int32_t signal = market_signal_index(cell, resolved_good);
             if (signal >= 0 && signal < static_cast<int32_t>(
                     _epoch_desired_business_demand.size())) {

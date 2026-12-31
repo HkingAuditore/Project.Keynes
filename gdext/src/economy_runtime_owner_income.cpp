@@ -31,7 +31,7 @@ int64_t NativeEconomyRuntime::market_trade_capacity_shortfall_ratio_q16(
 
 int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
         int32_t cell, int64_t owner_slots, int64_t extra_slots,
-        int64_t &sat) const {
+        int64_t &sat, int32_t building_type_id) const {
     if (cell < 0 || cell >= _cell_count.get() || owner_slots <= 0) return 0;
     const int32_t market = market_store().cell_to_market[cell];
     if (market < 0 || market >= market_store().market_count.get()) return 0;
@@ -169,7 +169,50 @@ int64_t NativeEconomyRuntime::merchant_retail_owner_income_per_day(
     // investment stops on its own -- no hard population cap needed.
     const int64_t denominator = std::max<int64_t>(1, saturating_add(
         merchant_population, std::max<int64_t>(0, extra_slots), sat));
-    return mul_div_sat(shared_pool, owner_slots, denominator, sat);
+    int64_t base_income = mul_div_sat(shared_pool, owner_slots, denominator, sat);
+    // When multiple tiers of merchant service posts coexist in the same cell,
+    // weight commercial pool attribution by service tier maturity so modern
+    // exchanges/logistics hubs capture a higher share and naturally retire
+    // obsolete primitive merchant posts. Single-tier cells keep ratio 1.0.
+    if (building_type_id >= 0 &&
+        building_type_id < static_cast<int32_t>(_building_types.size()) &&
+        cell >= 0 && cell + 1 < static_cast<int32_t>(_building_cell_offsets.size())) {
+        auto tier_weight = [&](int32_t tid) -> int64_t {
+            const int32_t rank = (tid >= 0 &&
+                    static_cast<size_t>(tid) < _investment_maturity_ranks.size())
+                ? std::max<int32_t>(0, _investment_maturity_ranks[static_cast<size_t>(tid)])
+                : 0;
+            return int64_t{1} << std::min<int32_t>(4, rank);
+        };
+        const int64_t my_weight = tier_weight(building_type_id);
+        int64_t total_slots = std::max<int64_t>(0, extra_slots);
+        int64_t total_weighted_slots = saturating_mul(
+            std::max<int64_t>(0, extra_slots), my_weight, sat);
+        bool has_multiple_tiers = false;
+        for (int32_t g = _building_cell_offsets[cell];
+             g < _building_cell_offsets[cell + 1]; ++g) {
+            const auto bg = building_view(static_cast<size_t>(g));
+            if (bg.count <= 0 || bg.operating_state != 0 || bg.type_id < 0 ||
+                bg.type_id >= static_cast<int32_t>(_building_types.size())) continue;
+            const BuildingType &bt = _building_types[bg.type_id];
+            if (!is_merchant_service_post(bt)) continue;
+            const int64_t w = tier_weight(bg.type_id);
+            if (w != my_weight) has_multiple_tiers = true;
+            const int64_t seats = bg.filled_owner > 0
+                ? bg.filled_owner
+                : saturating_mul(bg.count,
+                    std::max<int64_t>(1, bt.owner_slots_per_building), sat);
+            total_slots = saturating_add(total_slots, seats, sat);
+            total_weighted_slots = saturating_add(
+                total_weighted_slots, saturating_mul(seats, w, sat), sat);
+        }
+        if (has_multiple_tiers && total_slots > 0 && total_weighted_slots > 0) {
+            base_income = mul_div_sat(
+                saturating_mul(base_income, my_weight, sat),
+                total_slots, total_weighted_slots, sat);
+        }
+    }
+    return base_income;
 }
 
 int64_t NativeEconomyRuntime::projected_owner_income_per_day(
@@ -296,21 +339,8 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
     const int64_t observed_receipts = scale_fact(saturating_add(
         std::max<int64_t>(0, group.last_market_receipt),
         std::max<int64_t>(0, group.last_producer_support_receipt), sat));
-    int64_t realized_survival_output_value = 0;
-    if (group.last_output > 0 && group.cell >= 0 && group.cell < _cell_count.get()) {
-        const int32_t market = market_store().cell_to_market[group.cell];
-        for (int32_t i = 0; i < type.output_count; ++i) {
-            const int32_t good = _building_outputs[type.output_begin + i].good_id;
-            if (good < 0 || good >= market_store().good_count.get() ||
-                good >= static_cast<int32_t>(_survival_food_good_mask.size()) ||
-                _survival_food_good_mask[good] == 0) continue;
-            realized_survival_output_value = std::max<int64_t>(
-                realized_survival_output_value,
-                mul_div_sat(group.last_output,
-                    market_store().price[market_store().index(market, good)],
-                    GOODS_SCALE, sat));
-        }
-    }
+    // The owner consumed only what the household settlement credited.
+    // last_output also includes sold, discarded and unrelated joint goods.
     // Once a period has settled, mobility uses its actual cash receipts.
     // A production-plan quote can outlive both a price change and a workforce
     // move. Scaling that stale quote again invents income and causes workers
@@ -327,35 +357,27 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
         const int64_t unfilled_seats = std::max<int64_t>(0,
             saturating_sub(owner_jobs, std::max<int64_t>(0, group.filled_owner), sat));
         const int64_t post_daily = merchant_retail_owner_income_per_day(
-            group.cell, owner_jobs, unfilled_seats, sat);
+            group.cell, owner_jobs, unfilled_seats, sat, group.type_id);
         quoted_revenue = saturating_add(
             quoted_revenue, saturating_mul(post_daily, std::max<int64_t>(1, days), sat), sat);
     }
     const uint8_t owner_tax_mask = static_cast<uint8_t>(
         (1U << CountryApi::TAX_INCOME) |
         (1U << CountryApi::TAX_BUSINESS));
-    if ((_epoch_active_tax_mask & owner_tax_mask) == 0) {
-        const int64_t owner_pool = std::max<int64_t>(0,
-            saturating_sub(quoted_revenue,
-                saturating_add(saturating_add(
-                    input_cost, wage_cost, sat),
-                    maintenance_cost, sat), sat));
-        const int64_t economic_owner_pool = std::max<int64_t>(saturating_add(
-            owner_pool,
-            scale_fact(group.last_in_kind_livelihood_value), sat),
-            realized_survival_output_value);
-        // Per-owner daily disposable signal for mobility / UI.
-        return (economic_owner_pool / std::max<int64_t>(1, days)) /
-            std::max<int64_t>(1, owner_jobs);
-    }
-    const int64_t operating_income = saturating_sub(
-        quoted_revenue,
-        saturating_add(saturating_add(
-            input_cost, wage_cost, sat), maintenance_cost, sat), sat);
-    const int32_t business_rate = frozen_tax_rate(
-        group.cell, CountryApi::TAX_BUSINESS, group.type_id);
+    // Retained goods and cash share the same input bill. Floor the combined
+    // return only after subtracting that bill and the cash-only tax transfers.
+    const auto daily_owner_return = [&](int64_t cash) {
+        const int64_t value = saturating_add(
+            cash, scale_fact(group.last_in_kind_livelihood_value), sat);
+        return std::max<int64_t>(0, value) / std::max<int64_t>(1, days) / owner_jobs;
+    };
     const int64_t eligible_business_cost = saturating_add(
         saturating_add(input_cost, wage_cost, sat), maintenance_cost, sat);
+    const int64_t operating_income = saturating_sub(quoted_revenue, eligible_business_cost, sat);
+    if ((_epoch_active_tax_mask & owner_tax_mask) == 0)
+        return daily_owner_return(operating_income);
+    const int32_t business_rate = frozen_tax_rate(
+        group.cell, CountryApi::TAX_BUSINESS, group.type_id);
     const int64_t business_base = business_rate < 0
         ? std::max(eligible_business_cost, owner_living_cost)
         : std::max<int64_t>(0, quoted_revenue);
@@ -386,15 +408,9 @@ int64_t NativeEconomyRuntime::projected_owner_income_per_day(
     const int64_t income_transfer = expected_resolved_fiscal_transfer(
         group.cell, CountryApi::TAX_INCOME, profession,
         income_subsidy_base, absolute_owner_days, sat);
-    const int64_t owner_pool = std::max<int64_t>(0, saturating_sub(
+    return daily_owner_return(saturating_sub(
         saturating_sub(operating_income, business_transfer, sat),
         income_transfer, sat));
-    const int64_t economic_owner_pool = std::max<int64_t>(saturating_add(
-        owner_pool, scale_fact(group.last_in_kind_livelihood_value), sat),
-        realized_survival_output_value);
-    // Per-owner daily signal (group pool ÷ attached owner people ÷ days).
-    return (economic_owner_pool / std::max<int64_t>(1, days)) /
-        std::max<int64_t>(1, owner_jobs);
 }
 
 int64_t NativeEconomyRuntime::building_display_revenue(
@@ -413,7 +429,7 @@ int64_t NativeEconomyRuntime::building_display_revenue(
     const int64_t unfilled = std::max<int64_t>(0,
         saturating_sub(seats, std::max<int64_t>(0, group.filled_owner), sat));
     const int64_t daily = merchant_retail_owner_income_per_day(
-        group.cell, seats, unfilled, sat);
+        group.cell, seats, unfilled, sat, group.type_id);
     return saturating_mul(daily, std::max<int64_t>(1, cell_elapsed_days(group.cell)), sat);
 }
 

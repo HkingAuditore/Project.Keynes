@@ -221,7 +221,7 @@
         // A cell can have no unemployed people while still having a profitable
         // employee vacancy.  Let one incumbent owner from a lower-opportunity
         // lot cross that boundary.  This is deliberately a separate lane from
-        // owner↔owner reallocation: it preserves one owner on each source lot,
+        // owner↔owner reallocation: it protects the final local merchant,
         // moves at most one person per source/target group in this period, and
         // uses the same audited cohort transfer as every other profession move.
         if (mobility_period_q16 > 0 && !employee_targets.empty() &&
@@ -261,9 +261,19 @@
                 // This lane is reserved for a real labor shortage with a
                 // material opportunity. Ordinary vacancies continue through
                 // unemployed hiring and employee↔employee mobility.
-                if (target_vacancy_q16 < Q16_ONE / 4 ||
-                    vacancy_profit_signal_q16(target_group) < Q16_ONE / 8)
-                    continue;
+                const bool shortage = target_vacancy_q16 >= Q16_ONE / 4 &&
+                    vacancy_profit_signal_q16(target_group) >= Q16_ONE / 8;
+                // A small, solvent vacancy can draw an incumbent only after
+                // sustained underperformance. A projected salary without
+                // realized payroll is not evidence for this additional lane.
+                const bool paid_offer = target.take_home > 0 &&
+                    target.disposable_income > 0 && !target_group.wage_suspended &&
+                    target_group.realized_profit_margin_q16 >= 0 &&
+                    _building_role_base_wage_due[target.fill_index] > 0 &&
+                    _building_role_base_wage_paid[target.fill_index] >=
+                        _building_role_base_wage_due[target.fill_index] &&
+                    profession_available(cell, target.profession, true);
+                if (!shortage && !paid_offer) continue;
 
                 int32_t source_group_index = -1;
                 int32_t source_slot = -1;
@@ -309,6 +319,18 @@
                     if (candidate_source_slot < 0 ||
                         candidate_target_signature < 0)
                         continue;
+                    // Sources and targets are already eligibility-checked
+                    // and sorted. Track at most one observation per source
+                    // and review, even when several roles compete for it.
+                    bool sustained = false;
+                    if (paid_offer && OwnerLowReturn::threshold(
+                            source_income, target.take_home) != 0) {
+                        auto &history = _owner_low_returns[{cell,
+                            source_group.type_id, source_group.owner_signature_id}];
+                        sustained = history.observe(cooldown_today, mobility_days,
+                            source_income, target.take_home);
+                    }
+                    if (!shortage && !sustained) continue;
                     const int64_t improvement = improvement_q16(
                         source_income, target.disposable_income);
                     const int64_t hurdle = vacancy_adjusted_hurdle_q16(
@@ -319,7 +341,12 @@
                     // income hurdle. Vacancy and face-value profit may ease the
                     // hurdle via vacancy_adjusted_hurdle_q16, but a worse job
                     // (e.g. forager in-kind >> miner wage) stays ineligible.
-                    if (source_income > 0 && target.disposable_income > 0) {
+                    if (sustained) {
+                        // Both sides are net of taxes and before household
+                        // consumption here. Preserve the promotion hurdle.
+                        if (improvement_q16(source_income, target.take_home) < hurdle)
+                            continue;
+                    } else if (source_income > 0 && target.disposable_income > 0) {
                         if (!proportional_equilibrium_allows(
                                 source_group.filled_owner,
                                 group_owner_target[candidate - first],
@@ -374,6 +401,10 @@
                     population_store().employee_employed.write_scalar(destination, saturating_add(
                             population_store().employee_employed[destination],
                             1, _saturation_count), market_mutation_sink());
+                    // A second offer in this same review must see the first
+                    // departure before checking the final-merchant floor.
+                    if (source_profession == _merchant_profession_id)
+                        --local_merchant_population;
                     ++_building_employee_job_profession_changes;
                 } else {
                     // Same-profession owner→employee conversion stays in the
@@ -393,7 +424,21 @@
                 owner_job_group_used[target_group_index - first] = 1;
                 record_owner_mobility_cooldown(source_group_index,
                     target_group_index);
+                if (source_group.filled_owner == 0)
+                    record_owner_mobility_cooldown(source_group_index, source_group_index);
+                _owner_low_returns.erase({cell, source_group.type_id,
+                    source_group.owner_signature_id});
                 ++_building_employee_job_reallocations;
+            }
+        }
+        if (mobility_period_q16 > 0 && !_owner_low_returns.empty()) {
+            // A missing offer, a lost job or an ineligible owner breaks the
+            // streak. A cell range lookup avoids a global history scan.
+            auto it = _owner_low_returns.lower_bound({cell, 0, 0});
+            while (it != _owner_low_returns.end() && it->first[0] == cell) {
+                if (it->second.last_day != cooldown_today)
+                    it = _owner_low_returns.erase(it);
+                else ++it;
             }
         }
         for (int32_t target_group_index : owner_job_targets) {
@@ -572,6 +617,8 @@
                 }
                 buildings_store().filled_owner.write_scalar(source_group_index,
                     source_group.filled_owner - 1, market_mutation_sink());
+                _owner_low_returns.erase({cell, source_group.type_id,
+                    source_group.owner_signature_id});
                 buildings_store().filled_owner.write_scalar(target_group_index, saturating_add(
                     target_group.filled_owner, 1, _saturation_count), market_mutation_sink());
                 schedule_suspended_survival_restart(target_group);

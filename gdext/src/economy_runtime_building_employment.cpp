@@ -10,6 +10,80 @@ double elapsed_ms(const Clock::time_point &start) {
 }
 } // namespace
 
+// Review-local scratch. Only comparable, actually paying jobs with unfilled
+// owner-backed seats raise the reservation income. Investment quotes lack a
+// household signature; a promotion requiring new savings is never presumed.
+NativeEconomyRuntime::OwnerOpportunity NativeEconomyRuntime::owner_opportunity_by_cell(
+        int32_t cell, int64_t &sat) const {
+    thread_local std::vector<int64_t> prices;
+    prices.assign(_profession_ids.size(), 0);
+    if (cell < 0 || cell >= _cell_count.get() ||
+            _building_cell_offsets.size() != static_cast<size_t>(_cell_count.get() + 1))
+        return {prices};
+    int64_t open = 0;
+    for (int32_t g = _building_cell_offsets[cell]; g < _building_cell_offsets[cell + 1]; ++g) {
+        const auto group = building_view(static_cast<size_t>(g));
+        if (group.operating_state || group.wage_suspended || group.count <= 0 ||
+                group.type_id < 0 || static_cast<size_t>(group.type_id) >= _building_types.size())
+            continue;
+        const auto &type = _building_types[group.type_id];
+        if (type.kind == 3 || type.employee_count <= 0) continue;
+        int64_t utilization = std::clamp<int64_t>(group.planned_utilization_q16, 0, Q16_ONE);
+        if (type.owner_slots_per_building > 0)
+            utilization = std::min(utilization, mul_div_sat(group.filled_owner, Q16_ONE,
+                saturating_mul(group.count, type.owner_slots_per_building, sat), sat));
+        if (utilization <= 0) continue;
+        for (int32_t r = 0; r < type.employee_count; ++r) {
+            const auto &role = _building_employee_roles[type.employee_begin + r];
+            const int32_t p = role.profession_id;
+            const int32_t i = group.employee_fill_begin + r;
+            if (p < 0 || static_cast<size_t>(p) >= prices.size() ||
+                    i < 0 || static_cast<size_t>(i) >= _building_role_base_wage_paid.size() ||
+                    _building_role_base_wage_paid[i] <= 0 || profession_is_state_service_only(p))
+                continue;
+            const int64_t demand = mul_div_sat(saturating_mul(group.count,
+                role.slots_per_building, sat), utilization, Q16_ONE, sat);
+            const int64_t vacancies = demand - _building_employee_filled[i];
+            if (vacancies <= 0 || !profession_available(cell, p, true)) continue;
+            const int32_t signal = labor_signal_index(cell, p);
+            if (signal < 0 || _labor_signals.paid_wage_ema[signal] <= 0) continue;
+            const int64_t paid = mul_div_sat(_building_role_contract_wage[i],
+                std::min(_building_role_base_wage_paid[i], _building_role_base_wage_due[i]),
+                std::max<int64_t>(1, _building_role_base_wage_due[i]), sat);
+            const int64_t net = expected_after_tax_income(cell, p,
+                std::min<int64_t>(paid, _labor_signals.paid_wage_ema[signal]), sat);
+            if (net <= 0) continue;
+            prices[p] = std::max(prices[p], net);
+            open = saturating_add(open, vacancies, sat);
+        }
+    }
+    if (open == 0) return {prices};
+    int64_t idle = 0;
+    population_store().for_each_in_cell(cell, [&](int32_t slot) {
+        const auto sig = population_store().signature_id[slot];
+        if (sig < _signatures.size() && _signatures[sig].profession_id == _unemployed_profession_id)
+            idle = saturating_add(idle, population_store().population[slot], sat);
+    });
+    const int64_t weight = idle == 0 ? (open > 1 ? 100 : 90) :
+        idle < open ? 75 : idle <= saturating_mul(open, 2, sat) ? 50 : 20;
+    // One bounded pass over distinct professions, independent of lot count.
+    // Equal or lower entry qualifications need no assumed household wealth.
+    thread_local std::vector<int64_t> quotes;
+    quotes.assign(prices.size(), 0);
+    const auto entry = [&](size_t p) -> int64_t {
+        return p < _profession_entry_savings_days.size() ? _profession_entry_savings_days[p] : 0;
+    };
+    for (size_t target = 0; target < prices.size(); ++target) {
+        if (!prices[target]) continue;
+        const int64_t weighted = mul_div_sat(prices[target], weight, 100, sat);
+        for (size_t source = 0; source < prices.size(); ++source) {
+            if (entry(source) >= entry(target))
+                quotes[source] = std::max(quotes[source], weighted);
+        }
+    }
+    return {quotes};
+}
+
 bool NativeEconomyRuntime::run_building_employment_cell(
         int32_t cell, bool allow_owner_job_reallocation, std::string &error) {
     // This scope mutates cohorts and role fills, which are explicit quote keys;

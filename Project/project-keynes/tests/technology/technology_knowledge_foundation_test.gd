@@ -52,8 +52,33 @@ func _init() -> void:
 		ready.day = int(ready.day) + 1
 		_expect("eligible resource identification queues: %s" % id, _state(ready, id) == 3)
 	_assert_professional_prerequisites()
+	_assert_mechanization_route()
 	print("knowledge institution prerequisite: %s" % ("PASS" if _failures == 0 else "FAIL"))
 	quit(0 if _failures == 0 else 1)
+
+
+func _assert_mechanization_route() -> void:
+	var signals := PackedStringArray(["development.agricultural_employment_100_360d",
+		"development.employment.agriculture.250_360d"])
+	var completed: PackedStringArray = _compiled.technology_ids.duplicate()
+	for id in ["tech.terrace_farming", "tech.tenant_paddy_management",
+			"tech.potato_identification", "tech.rice_identification",
+			"tech.mechanized_agriculture", "tech.mechanical_threshing"]:
+		completed.erase(id)
+	var required := "tech.machine_tools"
+	for target in ["tech.mechanized_agriculture", "tech.mechanical_threshing"]:
+		var ready := _fixture(completed, signals)
+		_expect("regional crops and terraces optional for %s" % target, _state(ready, target) == 2)
+		_attempt_enqueue(ready, target, 2)
+		_expect("mechanization queues: %s" % target, _state(ready, target) == 3)
+		var missing := completed.duplicate()
+		missing.erase(required)
+		var blocked := _fixture(missing, signals)
+		_expect("machinery prerequisite required: %s" % required, _state(blocked, target) == 1)
+		_attempt_enqueue(blocked, target, 2, false)
+		_expect("blocked research stays locked: %s" % target, _state(blocked, target) == 1)
+		completed.append(target)
+		required = target
 
 
 func _fixture(completed_ids: PackedStringArray, signal_ids: PackedStringArray) -> Dictionary:

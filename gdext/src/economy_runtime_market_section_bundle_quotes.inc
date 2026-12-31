@@ -70,7 +70,8 @@
         return std::max<int64_t>(1, quoted);
     };
     const auto full_consumption_subsidy = [&](const BundleOrder &order,
-                                               int64_t units) {
+                                               int64_t units,
+                                               bool upper_bound) {
         if (units <= 0) return int64_t{0};
         const int32_t cell = cohort_cell(order.slot);
         const VariantChoice &variant = _variants[order.variant_index];
@@ -84,10 +85,11 @@
             if (rate >= 0) continue;
             const int64_t quantity = mul_div_sat(
                 units, component_quantity(order.slot, component), GOODS_SCALE, sat);
-            const int64_t component_base = mul_div_sat(
-                quantity,
-                market_store().price[market_store().index(market, component.good_id)],
-                GOODS_SCALE, sat);
+            const int64_t price =
+                market_store().price[market_store().index(market, component.good_id)];
+            const int64_t component_base = upper_bound
+                ? goods_cost(quantity, price, sat)
+                : mul_div_sat(quantity, price, GOODS_SCALE, sat);
             subsidy = saturating_add(subsidy,
                 -expected_resolved_fiscal_transfer(
                     cell, consumption_tax_kind,
@@ -119,35 +121,53 @@
             const int32_t cell = cohort_cell(order.slot);
             if (cell < 0 || cell >= _cell_count.get() || order.desired_units <= 0)
                 continue;
-            int64_t allocated = 0;
+            int64_t allocated_lower = 0;
+            int64_t allocated_upper = 0;
             if (consumption_tax_active) {
-                allocated = full_consumption_subsidy(
-                    order, order.desired_units);
+                allocated_lower = full_consumption_subsidy(
+                    order, order.desired_units, false);
+                allocated_upper = full_consumption_subsidy(
+                    order, order.desired_units, true);
             }
             const int32_t pay = family_purchase_pay_factor_q16(order.slot);
             if (pay < Q16_ONE) {
                 // Settlement discounts the pre-tax component base, so quoting
                 // against the tax-inclusive price would promise more than the
                 // family discount actually removes from the invoice.
-                const int64_t gross = mul_div_sat(
+                const int64_t gross_lower = mul_div_sat(
                     order.desired_units, order.base_unit_price, GOODS_SCALE, sat);
-                const int64_t family_request = mul_div_sat(
-                    gross, Q16_ONE - pay, Q16_ONE, sat);
-                const int64_t family_alloc = -expected_fiscal_transfer(
+                const int64_t gross_upper = goods_cost(
+                    order.desired_units, order.base_unit_price, sat);
+                const int64_t family_request_lower = mul_div_sat(
+                    gross_lower, Q16_ONE - pay, Q16_ONE, sat);
+                const int64_t family_request_upper = saturating_add(
+                    mul_div_sat(gross_upper, Q16_ONE - pay, Q16_ONE, sat),
+                    1, sat);
+                const int64_t family_alloc_lower = -expected_fiscal_transfer(
                     cell, consumption_tax_kind,
-                    family_request, -10000, sat);
-                allocated = saturating_add(
-                    allocated, family_alloc, sat);
+                    family_request_lower, -10000, sat);
+                const int64_t family_alloc_upper = -expected_fiscal_transfer(
+                    cell, consumption_tax_kind,
+                    family_request_upper, -10000, sat);
+                allocated_lower = saturating_add(
+                    allocated_lower, family_alloc_lower, sat);
+                allocated_upper = saturating_add(
+                    allocated_upper, family_alloc_upper, sat);
             }
-            if (allocated <= 0) continue;
+            if (allocated_upper <= 0) continue;
             int64_t &quota = quota_for_cell(cell);
-            allocated = std::min(allocated, quota);
-            if (allocated <= 0) continue;
-            quota -= allocated;
+            const int64_t quota_before = quota;
+            // Draw down the shared quota by the upper bound so GoodsBill
+            // rounding on an earlier order cannot starve later orders of escrow,
+            // while quoting only the lower bound to the cohort's budget.
+            const int64_t drawn = std::min(allocated_upper, quota);
+            quota -= drawn;
+            const int64_t quoted_alloc = std::min(allocated_lower, quota_before);
+            if (quoted_alloc <= 0) continue;
             // Floor the per-unit discount so the quoted order budget is never
             // lower than the net cash ultimately charged at settlement.
             order.quoted_subsidy_per_unit = mul_div_sat(
-                allocated, GOODS_SCALE, order.desired_units, sat);
+                quoted_alloc, GOODS_SCALE, order.desired_units, sat);
             order.unit_price = std::max<int64_t>(
                 0, saturating_sub(order.unit_price,
                                   order.quoted_subsidy_per_unit, sat));
@@ -343,12 +363,6 @@
                         need_environment_cache[need_index], Q16_ONE, sat);
                     living_target = std::max<int64_t>(1, mul_div_sat(
                         living_target, ethnicity_factor, Q16_ONE, sat));
-                    const int64_t tech_factor = tech_consumption_factor_q16(
-                        cohort_cell(slot), need, sat);
-                    if (tech_factor < Q16_ONE) {
-                        living_target = std::max<int64_t>(1, mul_div_sat(
-                            living_target, tech_factor, Q16_ONE, sat));
-                    }
                 }
             }
             if (score_sum <= 0) {

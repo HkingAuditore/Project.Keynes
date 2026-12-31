@@ -148,6 +148,8 @@ void NativeEconomyRuntime::prepare_restore_candidate_scratch() {
     _fiscal_settlement_continuation = {};
     _asset_peer_journal.clear();
     _investment_incumbent_records.clear();
+    _investment_history_index.clear();
+    _owner_low_returns.clear();
     _owner_mobility_cooldowns.clear();
     _owner_mobility_cooldown_index.clear();
     _owner_mobility_cooldown_index_dirty = true;

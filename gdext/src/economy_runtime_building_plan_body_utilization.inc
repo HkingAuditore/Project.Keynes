@@ -511,12 +511,19 @@
             saturating_mul(group_days, full_capacity_revenue, _saturation_count),
             effective_execution_q16, Q16_ONE, _saturation_count);
         group.last_quoted_market_receipt = group.last_expected_revenue;
-        group.last_quoted_operating_cost = mul_div_sat(
-            saturating_mul(group_days, operating, _saturation_count),
-            effective_execution_q16, Q16_ONE, _saturation_count);
+        const int64_t maint_scale_q16 = type.kind == 2
+            ? Q16_ONE
+            : maintenance_utilization_scale_q16(effective_execution_q16);
+        const int64_t non_maint_operating = saturating_sub(
+            operating, maintenance_cost, _saturation_count);
         group.last_maintenance_due = mul_div_sat(
             saturating_mul(group_days, maintenance_cost, _saturation_count),
-            effective_execution_q16, Q16_ONE, _saturation_count);
+            maint_scale_q16, Q16_ONE, _saturation_count);
+        group.last_quoted_operating_cost = saturating_add(
+            mul_div_sat(
+                saturating_mul(group_days, non_maint_operating, _saturation_count),
+                effective_execution_q16, Q16_ONE, _saturation_count),
+            group.last_maintenance_due, _saturation_count);
         if (margin_gap < 0) ++_unprofitable_building_groups;
         if (group.operating_state != 0) ++_loss_suspended_building_groups;
         _utilization_sum_q16 = saturating_add(

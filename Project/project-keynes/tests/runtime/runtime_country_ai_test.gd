@@ -438,11 +438,13 @@ func _check_guarded(catalog: Dictionary) -> void:
 	_run_days(resumed.ext, 11, 20)
 	_expect("guarded continuation equality", original.ext.encode_country_ai_state() == resumed.ext.encode_country_ai_state())
 	var other := _world(catalog, true)
-	var before: PackedByteArray = other.ext.encode_country_ai_state()
-	var rejected: Dictionary = other.ext.restore_country_ai_state(blob)
-	_expect("guarded cannot resume as rules", not rejected.ok and rejected.code == "pkai_model_mismatch" and other.ext.encode_country_ai_state() == before)
+	var cross_policy: Dictionary = other.ext.restore_country_ai_state(blob)
+	_expect("guarded can resume as rules with live policy",
+		bool(cross_policy.ok) and bool(cross_policy.get("policy_mismatch", false)))
+	var after_restore: PackedByteArray = other.ext.encode_country_ai_state()
 	settings.ai_model[32] ^= 1
-	_expect("guarded rejects corrupt weights atomically", not other.ext.configure_country_ai(settings).ok and other.ext.encode_country_ai_state() == before)
+	_expect("guarded rejects corrupt weights atomically",
+		not other.ext.configure_country_ai(settings).ok and other.ext.encode_country_ai_state() == after_restore)
 
 
 func _check_model_restore(catalog: Dictionary, directory: String) -> void:
@@ -470,10 +472,9 @@ func _check_model_restore(catalog: Dictionary, directory: String) -> void:
 		if variant == "HYBRID":
 			settings.ai_model = FileAccess.get_file_as_bytes(directory.path_join("small.pkml"))
 		var other := _world(settings, true)
-		var before: PackedByteArray = other.ext.encode_country_ai_state()
-		var rejected: Dictionary = other.ext.restore_country_ai_state(blob)
-		_expect("mismatched model or mode rejected atomically: " + variant,
-			not bool(rejected.ok) and rejected.code == "pkai_model_mismatch" and other.ext.encode_country_ai_state() == before)
+		var cross_policy: Dictionary = other.ext.restore_country_ai_state(blob)
+		_expect("mismatched model or mode resumes with policy_mismatch flag: " + variant,
+			bool(cross_policy.ok) and bool(cross_policy.get("policy_mismatch", false)))
 	var corrupt := blob.duplicate()
 	corrupt[corrupt.size() - 1] ^= 1
 	_expect("trailing archive corruption rejected", not bool(resumed.ext.restore_country_ai_state(corrupt).ok))

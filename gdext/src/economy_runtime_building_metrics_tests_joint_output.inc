@@ -97,6 +97,48 @@
         // unit (500 * 24 vs 1000 * 16). Reprice at half scale, then switch
         // between local and overflow output storage without changing totals.
         constexpr int32_t one = NativeEconomyRuntime::Q16_ONE;
+        // One producer can occupy demand for two goods in a singleton market.
+        // Confirm both claims are market-wide, and a new epoch clears both.
+        jr._market_cell_offsets = {0, 1};
+        jr.reserve_shared_output(0, 0, one / 2, -1, 0);
+        if (jr._shared_investment_flows[0].capacity != 1000 ||
+            jr._shared_investment_flows[1].capacity != 160 ||
+            jr.shared_investment_flow(0, 0) != nullptr) {
+            error = "investment_single_market_byproduct_reservation";
+            return false;
+        }
+        jr.prepare_shared_investment_flows();
+        if (!jr._shared_investment_flows.empty()) {
+            error = "investment_previous_epoch_capacity_reused";
+            return false;
+        }
+        // The same type is offered from two settlements. Replacing one
+        // historical quote must preserve the other settlement's contribution.
+        jr._market_cell_offsets = {0, 2};
+        NativeEconomyRuntime::InvestmentIncumbentRecord first_offer;
+        first_offer.cell = 0;
+        first_offer.output_good = 1;
+        first_offer.type_id = 0;
+        first_offer.daily_offered_capacity = 100;
+        first_offer.settled_unit_cost = 30;
+        auto second_offer = first_offer;
+        second_offer.cell = 1;
+        second_offer.daily_offered_capacity = 50;
+        second_offer.settled_unit_cost = 90;
+        jr.adjust_market_competitor(0, first_offer, false);
+        jr.adjust_market_competitor(0, second_offer, false);
+        jr.adjust_market_competitor(0, first_offer, true);
+        first_offer.daily_offered_capacity = 10;
+        jr.adjust_market_competitor(0, first_offer, false);
+        const auto *shared_quote = jr.shared_investment_flow(0, 1);
+        if (!shared_quote || shared_quote->competitors.size() != 1 ||
+            shared_quote->competitors[0].quantity != 60 ||
+            shared_quote->competitors[0].weighted_cost != 4800) {
+            error = "investment_shared_market_quote_double_counted";
+            return false;
+        }
+        jr._market_cell_offsets.clear();
+        jr._shared_investment_flows.clear();
         jr._building_types[0].input_begin = 0;
         jr._building_types[0].input_count = 1;
         jr._building_inputs = {{0, 1000, 0, 2, one}};
@@ -156,6 +198,38 @@
         jr._epoch_country_good_available[1] = 1;
         if (material() != 1 || physical != 501) {
             error = "startup_material_empty_with_frozen_capability";
+            return false;
+        }
+
+        // Two owners produce the same recipe at different costs. Equipment
+        // doubled one lot's actual output. A repeated review (including one
+        // with a rebuilt index) may never add the previous offer to it.
+        jr._epoch_country_building_type_offsets = {0, 0};
+        jr._building_types[0].input_count = 0;
+        jr.building_at(0).last_output = 4640;
+        jr.building_at(0).last_capacity_q16 = one;
+        jr.building_at(0).last_input_cost = 23200;
+        lot.last_output = 2320;
+        lot.last_capacity_q16 = one;
+        lot.last_input_cost = 46400;
+        jr.append_building_group(lot);
+        jr._building_cell_offsets = {0, 2};
+        for (int pass = 0; pass < 3; ++pass) {
+            if (pass == 2) jr._investment_history_index.clear();
+            jr.investment_evaluate_cell_types(ctx);
+            if (jr._investment_incumbent_records.size() != 2 ||
+                jr._investment_incumbent_lanes_scratch.size() != 4 ||
+                jr._investment_incumbent_records[0].daily_offered_capacity != 6000 ||
+                jr._investment_incumbent_records[1].daily_offered_capacity != 960) {
+                error = "investment_cost_history_duplicated_or_lost_equipment_output";
+                return false;
+            }
+        }
+        jr.building_at(0).operating_state = 1;
+        jr.building_at(1).count = 0;
+        jr.investment_evaluate_cell_types(ctx);
+        if (!jr._investment_incumbent_lanes_scratch.empty()) {
+            error = "investment_dismantled_or_suspended_history_still_competing";
             return false;
         }
     }

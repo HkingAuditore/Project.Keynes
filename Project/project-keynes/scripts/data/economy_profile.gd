@@ -304,6 +304,9 @@ extends Resource
 ## Challenger unit cost must beat incumbents by at least this Q16 fraction
 ## (default 1/16) before a no-gap type can steal their daily offered supply.
 @export_range(1, 65536, 1) var investment_displacement_min_advantage_q16: int = 4096
+@export var investment_payback_days_by_maturity := PackedInt32Array([365, 365, 365, 450, 540, 900, 1260, 1620])
+@export var investment_displacement_shares_q16 := PackedInt32Array([6554, 16384, 32768, 49152])
+@export var investment_displacement_thresholds_q16 := PackedInt32Array([9830, 19661, 32768])
 ## A non-merchant cohort only changes profession into merchant when its
 ## projected disposable-income improvement reaches this Q16 threshold.
 @export_range(1, 65536, 1) var investment_merchant_transition_min_improvement_q16: int = 32768
@@ -550,6 +553,9 @@ func to_native_profile() -> Dictionary:
 		"investment_max_growth_share_q16": investment_max_growth_share_q16,
 		"investment_new_type_seed_buildings": investment_new_type_seed_buildings,
 		"investment_displacement_min_advantage_q16": investment_displacement_min_advantage_q16,
+		"investment_payback_days_by_maturity": investment_payback_days_by_maturity,
+		"investment_displacement_shares_q16": investment_displacement_shares_q16,
+		"investment_displacement_thresholds_q16": investment_displacement_thresholds_q16,
 		"investment_merchant_transition_min_improvement_q16": investment_merchant_transition_min_improvement_q16,
 		"merchant_service_post_share_q16": merchant_service_post_share_q16,
 		"recovery_liquidation_max_share_q16": recovery_liquidation_max_share_q16,

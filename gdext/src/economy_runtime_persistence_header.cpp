@@ -395,9 +395,12 @@ bool NativeEconomyRuntime::decode_restore_header(
     _restore.expected_resource_rows = static_cast<int64_t>(_resource_ids.size()) *
         static_cast<int64_t>(_cell_count.get());
 #include "economy_runtime_persistence_header_section_frontier.inc"
-    const bool market_hash_ok = catalog_hash == _catalog_hash.get() ||
+    const bool migrate_industry = schema == 77 && country_schema == 23 &&
+        industry_economy_migration(catalog_hash, _catalog_hash.get(),
+            building_catalog_hash, _building_catalog_hash.get());
+    const bool market_hash_ok = migrate_industry || catalog_hash == _catalog_hash.get() ||
         economy_agrarian_route_migration(catalog_hash, _catalog_hash.get());
-    const bool building_hash_ok = building_catalog_hash == _building_catalog_hash.get();
+    const bool building_hash_ok = migrate_industry || building_catalog_hash == _building_catalog_hash.get();
     // One reason per rule. A single combined reason gave a player whose
     // save would not load nothing to act on: a changed catalog, a changed
     // map size, and a capacity knob all read the same.
@@ -421,15 +424,8 @@ bool NativeEconomyRuntime::decode_restore_header(
             : (_country_runtime != nullptr
                 ? static_cast<uint64_t>(country_reads().state_hash())
                 : 0);
-    // LOAD ORDER EXCEPTION (worker start after a save).
-    //
-    // The worker-start path applies the ECP2 bundle to Economy BEFORE Country is
-    // installed (`native_simulation_host.cpp`), so at this moment the live Country is
-    // still the freshly bootstrapped one -- measured:
-    // `saved_gen=19 live_gen=1 saved_hash=325166771088284131
-    //  live_hash=1824313771786949620`. Comparing hashes then can only fail, which is
-    // how every load of a real save ended in
-    // `economy_country_restore_order_or_hash_mismatch` -> `runtime_worker_start_failed`.
+    // During worker startup ECP2 can precede PKCN. At that point the live peer
+    // is still the bootstrap country, so the host must verify its identity later.
     //
     // `_accept_stale_country_identity` is set ONLY by the host while it is installing
     // a restore bundle, and cleared as soon as that start proceeds. Outside that
@@ -452,7 +448,7 @@ bool NativeEconomyRuntime::decode_restore_header(
     }
     const bool country_hash_matches = country_hash == expected_country_hash ||
         (!country_identity_deferred && _country_runtime != nullptr &&
-         (country_schema == 18 || (country_schema == 20 &&
+         (migrate_industry || country_schema == 18 || (country_schema == 20 &&
             economy_agrarian_route_migration(catalog_hash, _catalog_hash.get()))) &&
          country_reads().matches_migrated_checkpoint(country_hash));
     if (_country_runtime == nullptr || !country_reads().economy_available() ||

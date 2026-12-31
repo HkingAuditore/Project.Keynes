@@ -7,9 +7,22 @@
                 offer.type_id >= static_cast<int32_t>(_building_types.size()))
                 continue;
             const BuildingType &type = _building_types[offer.type_id];
+            const int64_t owner_daily_cost = (group.filled_owner > 0 &&
+                    group.owner_signature_id >= 0)
+                ? living_cost_for_signature(
+                    cell, group.owner_signature_id, _living_cost_base_plan_id,
+                    _saturation_count)
+                : 0;
+            const int64_t owner_period_opportunity = saturating_mul(
+                saturating_mul(owner_daily_cost,
+                    std::max<int64_t>(0, group.filled_owner), _saturation_count),
+                cell_days, _saturation_count);
+            const int64_t economic_cost = saturating_add(
+                std::max<int64_t>(0, group.last_operating_cost),
+                owner_period_opportunity, _saturation_count);
             const int64_t allocated = allocated_output_operating_cost(
                 type, offer.output_index,
-                std::max<int64_t>(0, group.last_operating_cost),
+                economic_cost,
                 _saturation_count);
             offer.unit_cost = mul_div_sat(
                 allocated, GOODS_SCALE, offer.qty, _saturation_count);

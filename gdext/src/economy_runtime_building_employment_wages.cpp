@@ -356,8 +356,8 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                 if (affordable_ceiling > 0) {
                     floor = std::min(floor, affordable_ceiling);
                 }
-                int64_t current = _building_role_contract_wage[index] > 0
-                    ? _building_role_contract_wage[index] : std::max(floor, local_average);
+                const int64_t contract = _building_role_contract_wage[index];
+                const int64_t current = contract > 0 ? contract : std::max(floor, local_average);
                 int64_t next = std::max(floor, local_average);
                 {
                     int64_t desired = std::max(floor, local_average);
@@ -389,7 +389,7 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                             shortage_bid, profit_q16, Q16_ONE,
                             _saturation_count);
                         const int64_t bid_add = cold_start_vacancy
-                            ? (profit_bid * 3) / 4
+                            ? mul_div_sat(profit_bid, 3, 4, _saturation_count)
                             : profit_bid / 2;
                         desired = std::max(desired,
                             saturating_add(floor, bid_add, _saturation_count));
@@ -404,7 +404,13 @@ bool NativeEconomyRuntime::prepare_cell_wages(int32_t cell, std::string &error) 
                     }
                     const bool cold_start_fast_ramp =
                         cold_start_vacancy && profit_q16 >= Q16_ONE / 4;
-                    if (desired > current) {
+                    // The first funded offer has no prior contract to reprice.
+                    // Applying the daily raise limit to a synthetic living-cost
+                    // anchor suppresses the vacancy premium on first hire.
+                    if (contract == 0 && role_filled == 0 && affordable_ceiling > 0 &&
+                            cold_start_fast_ramp) {
+                        next = desired;
+                    } else if (desired > current) {
                         const int64_t rise_mult = cold_start_fast_ramp ? 3 : 1;
                         const int64_t cap = std::max<int64_t>(1, mul_div_sat(
                             current, saturating_mul(

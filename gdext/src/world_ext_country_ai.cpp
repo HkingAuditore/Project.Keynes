@@ -9,6 +9,7 @@
 #include <godot_cpp/variant/utility_functions.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -635,7 +636,10 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
         if (!digest || _economy_runtime==nullptr) return fail("pkai_digest_invalid");
     }
     std::string error;
-    if (!ai_from(_country_ai_runtime)->restore(ai_bytes, ai_size, error))
+    const char *strict_env = std::getenv("PK_AI_STRICT_RESTORE");
+    const bool require_policy_match =
+        strict_env != nullptr && strict_env[0] == '1' && strict_env[1] == '\0';
+    if (!ai_from(_country_ai_runtime)->restore(ai_bytes, ai_size, error, require_policy_match))
         return fail(error.c_str());
     if (_economy_runtime != nullptr) {
         auto &economy = *static_cast<NativeEconomyRuntime *>(_economy_runtime);
@@ -652,6 +656,7 @@ Dictionary DCWorldExt::restore_country_ai_state(const PackedByteArray &bytes) {
     out["committed_day"] = report.committed_day;
     out["state_hash"] = static_cast<int64_t>(report.state_hash);
     out["catalog_mismatch"] = report.restored_catalog_mismatch;
+    out["policy_mismatch"] = report.restored_policy_mismatch;
     return out;
 }
 

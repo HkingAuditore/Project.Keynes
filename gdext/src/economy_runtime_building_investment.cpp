@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_runtime_investment_competition.h"
 #include "economy_runtime_building_investment_internal.h"
 #include "economy_cost_probe.h"
 #include "runtime_switch_registry.h"
@@ -255,6 +256,11 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
         _building_investment_payback_days.resize(building_count(), 0);
         _building_investment_rejection.resize(building_count(), 0);
         prepare_shared_investment_flows();
+        if (_investment_history_index.empty()) {
+            investment_competition::build_history_index(_investment_history_index,
+                _investment_incumbent_records, static_cast<size_t>(_cell_count.get()));
+        }
+        _investment_shared_history.assign(_investment_incumbent_records.size(), 0);
         _investment_pending_by_cell_type.clear();
         _investment_existing_by_cell_type.clear();
         const size_t review_divisor = static_cast<size_t>(
@@ -291,8 +297,11 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
       };
       const auto prepare_pending_started = Clock::now();
       for (const auto pending : pending_construction()) {
+        const int64_t pending_count_q16 = saturating_mul(pending.count, Q16_ONE, _saturation_count);
         reserve_shared_output(pending.cell, pending.type_id,
-            saturating_mul(pending.count, Q16_ONE, _saturation_count), -1);
+            pending_count_q16, -1, pending.owner_signature_id);
+        reserve_shared_input(pending.cell, pending.type_id,
+            pending_count_q16, -1);
         if (!is_review_cell(pending.cell)) continue;
         ensure_investment_cell_finance_lane(pending.cell);
         const uint64_t key = BuildingInvestmentCellContext::cell_key(pending.cell, pending.type_id);
@@ -339,6 +348,11 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
       const auto prepare_groups_started = Clock::now();
       for (const int32_t active_cell : _epoch_building_cells) {
        const bool reviewing = is_review_cell(active_cell);
+       const int32_t group_market = static_cast<size_t>(active_cell) < market_store().cell_to_market.size()
+           ? market_store().cell_to_market[active_cell] : -1;
+       const bool shared_market = group_market >= 0 &&
+           static_cast<size_t>(group_market + 1) < _market_cell_offsets.size() &&
+           _market_cell_offsets[group_market + 1] - _market_cell_offsets[group_market] > 1;
        for (int32_t g = _building_cell_offsets[active_cell];
             g < _building_cell_offsets[active_cell + 1]; ++g) {
        const auto group = building_view(static_cast<size_t>(g));
@@ -346,11 +360,35 @@ bool NativeEconomyRuntime::run_endogenous_building_investment(
             group.type_id < 0 || group.type_id >= static_cast<int32_t>(_building_types.size()))
             continue;
        if (group.operating_state != 1) {
+            // Piggyback on the existing live-group pass. Deleted, idle and
+            // suspended producers cannot keep a historical market offer alive.
+            if (shared_market && group.last_output > 0) {
+                auto &history = _investment_history_index[active_cell];
+                auto offer = investment_competition::find_offer(history,
+                    _investment_incumbent_records, group.type_id, 0);
+                for (; offer != history.end(); ++offer) {
+                    const uint32_t index = *offer;
+                    const auto &row = _investment_incumbent_records[index];
+                    if (row.type_id != group.type_id) break;
+                    if (_investment_shared_history[index] ||
+                        _current_day.get() - row.settled_day >
+                            std::max<int32_t>(1, _investment_review_days.get())) continue;
+                    adjust_market_competitor(group_market, row, false);
+                    _investment_shared_history[index] = 1;
+                }
+            }
             const int64_t idle = std::max<int64_t>(0,
                 std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE) -
                 std::clamp<int64_t>(group.planned_utilization_q16, 0, Q16_ONE));
             reserve_shared_output(group.cell, group.type_id,
                 saturating_mul(group.count, idle, _saturation_count), g);
+            const int64_t active_input_claim_q16 = std::max<int64_t>(
+                std::clamp<int64_t>(group.last_capacity_q16, 0, Q16_ONE),
+                std::clamp<int64_t>(group.planned_utilization_q16, 0, Q16_ONE));
+            if (active_input_claim_q16 > 0) {
+                reserve_shared_input(group.cell, group.type_id,
+                    saturating_mul(group.count, active_input_claim_q16, _saturation_count), g);
+            }
         }
         if (!reviewing) continue;
         const BuildingType &type = _building_types[group.type_id];

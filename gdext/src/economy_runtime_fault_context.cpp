@@ -81,6 +81,30 @@ Dictionary NativeEconomyRuntime::fatal_witness_report() const {
         witness["building_type_count"] = row.building_type_count;
         return witness;
     }
+    if (_household_market_fatal_row.valid &&
+        (reason.empty() || reason.rfind("household_", 0) == 0)) {
+        const HouseholdMarketFatalRow &row = _household_market_fatal_row;
+        Dictionary witness;
+        witness["reason"] = String::utf8(row.reason.c_str());
+        witness["market"] = row.market;
+        witness["cell"] = row.cell;
+        witness["cohort_slot"] = row.cohort_slot;
+        witness["local_cohort"] = row.local_cohort;
+        witness["funds"] = row.funds;
+        witness["working_capital_reserve"] = row.working_capital_reserve;
+        witness["available_cash"] = row.available_cash;
+        witness["cohort_spend"] = row.cohort_spend;
+        witness["cohort_base_spend"] = row.cohort_base_spend;
+        witness["cohort_consumption_tax"] = row.cohort_consumption_tax;
+        witness["cohort_consumption_subsidy"] = row.cohort_consumption_subsidy;
+        witness["overflow"] = row.overflow;
+        witness["consumption_tax_active"] = row.consumption_tax_active;
+        witness["subsidy_settlement"] = row.subsidy_settlement;
+        witness["family_purchase_discount_active"] = row.family_purchase_discount_active;
+        witness["primary_order_count"] = row.primary_order_count;
+        witness["fallback_order_count"] = row.fallback_order_count;
+        return witness;
+    }
     if (_investment_fatal_row.valid) {
         const InvestmentFatalRow &row = _investment_fatal_row;
         Dictionary witness;

@@ -112,6 +112,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _closing_totals = {};
     _closing_totals_valid = false;
     _fatal_context = FatalContext{};
+    _household_market_fatal_row = HouseholdMarketFatalRow{};
     _money_stage_diagnostics.clear();
     _money_stage_probe_epoch_id = -1;
     _money_stage_probe_last_diff = 0;
@@ -375,6 +376,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _employment_diagnostics.clear();
     _family_clamp_traces.clear();
     _investment_incumbent_records.clear();
+    _investment_history_index.clear();
     _investment_output_signals_scratch.clear();
     _investment_review_cell_indices.clear();
     _track_b_investment_cells_pending.clear();
@@ -606,6 +608,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _fiscal_epoch_paid.clear();
     _fiscal_escrow_by_country.clear();
     _asset_peer_journal.clear();
+    _owner_low_returns.clear();
     _owner_mobility_cooldowns.clear();
     _owner_mobility_cooldown_index.clear();
     _owner_mobility_cooldown_index_dirty = true;

@@ -81,7 +81,8 @@ bool NativeCountryRuntime::restore_core_checkpoint(
     }
     const uint64_t current_catalog = catalog_hash();
     const bool migrate = agrarian_route_migration(checkpoint.country_schema_version,
-        checkpoint.catalog_hash, current_catalog);
+        checkpoint.catalog_hash, current_catalog) ||
+        industry_country_migration(checkpoint.country_schema_version, checkpoint.catalog_hash, current_catalog);
     if (checkpoint.catalog_hash != current_catalog && !migrate &&
         !investment_catalog_migration(checkpoint.country_schema_version, checkpoint.catalog_hash, current_catalog)) {
         error = "country_checkpoint_catalog_mismatch";

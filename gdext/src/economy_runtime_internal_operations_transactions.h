@@ -229,7 +229,8 @@
     int64_t merchant_retail_owner_income_per_day(int32_t cell,
                                                  int64_t owner_slots,
                                                  int64_t extra_slots,
-                                                 int64_t &sat) const;
+                                                 int64_t &sat,
+                                                 int32_t building_type_id = -1) const;
     // True for the zero-output building types whose owner income is the
     // market retail pool rather than a goods receipt.
     bool is_merchant_service_post(const BuildingType &type) const;

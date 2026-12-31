@@ -1,5 +1,7 @@
 # 开发指南
 
+修改农业科研许可、投资或就业时，先核对[需求竞争与转业](../systems/economy/constraints.md#成熟产业的需求竞争与转业)。科技生成器、应用交汇、建筑许可与预烘目录需一致。旧档迁移按来源和目标目录成对验证，普通版与众筹版分开。用独立的 `PK_SAVE_DIR` 运行 `legacy_save_continuation_test.gd`，先自然推进，再单独授予机械化农业做对照，最后用新进程载入另存档。
+
 先读 [current-state.md](current-state.md) 和 [design.md](design.md)，确定数据所有者、运行线程和真正的提交点；边界规则见 [module-boundaries.md](module-boundaries.md)。目标接口不是已有 API。
 
 建筑内容增删与同代重复审查遵循 [建筑差异化与精简](feature-guides.md#建筑差异化与精简)，包括产业链、科技许可、发展成就和加载快照的同步要求。

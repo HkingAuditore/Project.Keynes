@@ -369,8 +369,18 @@ static func _economy_catalog_verdict(owner, raw_manifest, running: int,
 			return _economy_verdict(false, "economy_catalog_unstated", running, 0, false)
 		return _economy_verdict(true, "economy_catalog_unstated", running, 0, true)
 	if saved != running:
+		var industry_target := 0
+		if not require_stamped and int(entry.get("schema_version", 0)) == 75:
+			if saved == 18202174357807097 or saved == 18876290550624861:
+				industry_target = 71246904083376571
+			elif saved == 55408614375524039 or saved == 19142570097644987:
+				industry_target = 43286708525238583
+		if running == industry_target:
+			return _economy_verdict(true, "economy_catalog_industry_migration", running, saved, false)
 		if allow_easter_egg_variant:
 			var egg_running := _running_easter_egg_economy_catalog_hash(owner)
+			if egg_running != 0 and egg_running == industry_target:
+				return _economy_verdict(true, "economy_catalog_industry_migration", egg_running, saved, false)
 			if egg_running != 0 and saved == egg_running:
 				return _economy_verdict(true, "economy_catalog_matches_easter_egg", egg_running, saved, false)
 		return _economy_verdict(false, "economy_catalog_differs", running, saved, false)

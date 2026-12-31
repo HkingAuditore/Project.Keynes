@@ -271,7 +271,23 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         if (state == 0) {
             if (view_type.owner_slots_per_building <= 0 ||
                 view.owner_vacancy_cycles < vacancy_threshold) return;
-            const int64_t min_keep = view_type.kind == 2 ? 1 : 0;
+            bool has_other_service_anchor = false;
+            if (view_type.kind == 2 && view.cell >= 0 &&
+                view.cell + 1 < static_cast<int32_t>(_building_cell_offsets.size())) {
+                for (int32_t peer = _building_cell_offsets[view.cell];
+                     peer < _building_cell_offsets[view.cell + 1]; ++peer) {
+                    if (peer == g) continue;
+                    const auto pv = building_view(static_cast<size_t>(peer));
+                    if (pv.count > 0 && pv.operating_state == 0 &&
+                        pv.type_id >= 0 &&
+                        pv.type_id < static_cast<int32_t>(_building_types.size()) &&
+                        _building_types[pv.type_id].kind == 2) {
+                        has_other_service_anchor = true;
+                        break;
+                    }
+                }
+            }
+            const int64_t min_keep = (view_type.kind == 2 && !has_other_service_anchor) ? 1 : 0;
             if (view.count <= min_keep) return;
         }
     }
@@ -323,7 +339,24 @@ void NativeEconomyRuntime::review_recovery_building_group(int32_t g) {
         : group.count;
     const int64_t owner_shortfall = std::max<int64_t>(
         0, group.count - occupied_buildings);
-    const int64_t min_keep_buildings = type.kind == 2 ? 1 : 0;
+    bool has_other_active_service_anchor = false;
+    if (type.kind == 2 && group.cell >= 0 &&
+        group.cell + 1 < static_cast<int32_t>(_building_cell_offsets.size())) {
+        for (int32_t peer = _building_cell_offsets[group.cell];
+             peer < _building_cell_offsets[group.cell + 1]; ++peer) {
+            if (peer == g) continue;
+            const auto pv = building_view(static_cast<size_t>(peer));
+            if (pv.count > 0 && pv.operating_state == 0 &&
+                pv.type_id >= 0 &&
+                pv.type_id < static_cast<int32_t>(_building_types.size()) &&
+                _building_types[pv.type_id].kind == 2) {
+                has_other_active_service_anchor = true;
+                break;
+            }
+        }
+    }
+    const int64_t min_keep_buildings =
+        (type.kind == 2 && !has_other_active_service_anchor) ? 1 : 0;
     const int64_t max_retirable_by_floor = std::max<int64_t>(
         0, group.count - min_keep_buildings);
     int64_t confirmed_excess = 0;

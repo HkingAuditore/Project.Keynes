@@ -65,6 +65,28 @@ Dictionary NativeEconomyRuntime::fatal_context_report() const {
         row["building_type_count"] = _building_plan_fatal_row.building_type_count;
         out["building_plan_row"] = row;
     }
+    if (_household_market_fatal_row.valid) {
+        Dictionary row;
+        row["reason"] = String::utf8(_household_market_fatal_row.reason.c_str());
+        row["market"] = _household_market_fatal_row.market;
+        row["cell"] = _household_market_fatal_row.cell;
+        row["cohort_slot"] = _household_market_fatal_row.cohort_slot;
+        row["local_cohort"] = _household_market_fatal_row.local_cohort;
+        row["funds"] = _household_market_fatal_row.funds;
+        row["working_capital_reserve"] = _household_market_fatal_row.working_capital_reserve;
+        row["available_cash"] = _household_market_fatal_row.available_cash;
+        row["cohort_spend"] = _household_market_fatal_row.cohort_spend;
+        row["cohort_base_spend"] = _household_market_fatal_row.cohort_base_spend;
+        row["cohort_consumption_tax"] = _household_market_fatal_row.cohort_consumption_tax;
+        row["cohort_consumption_subsidy"] = _household_market_fatal_row.cohort_consumption_subsidy;
+        row["overflow"] = _household_market_fatal_row.overflow;
+        row["consumption_tax_active"] = _household_market_fatal_row.consumption_tax_active;
+        row["subsidy_settlement"] = _household_market_fatal_row.subsidy_settlement;
+        row["family_purchase_discount_active"] = _household_market_fatal_row.family_purchase_discount_active;
+        row["primary_order_count"] = _household_market_fatal_row.primary_order_count;
+        row["fallback_order_count"] = _household_market_fatal_row.fallback_order_count;
+        out["household_market_row"] = row;
+    }
     if (_construction_fatal_row.valid) {
         // Same reason as the investment row: a BUILDING_COMMIT
         // building_construction_preflight_*_drift stop has no cursor, so the

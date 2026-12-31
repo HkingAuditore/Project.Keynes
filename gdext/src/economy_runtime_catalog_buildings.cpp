@@ -323,6 +323,13 @@ bool NativeEconomyRuntime::compile_building_catalog(const Dictionary &catalog,
         return false;
     }
 #include "economy_runtime_catalog_building_columns.inc"
+    _investment_maturity_ranks = packed_i32(catalog, "building_maturity_ranks");
+    if ((catalog.has("building_maturity_ranks") && _investment_maturity_ranks.size() != types) ||
+        std::any_of(_investment_maturity_ranks.begin(), _investment_maturity_ranks.end(),
+            [](int32_t rank) { return rank < 0 || rank > 7; })) {
+        error = "building_maturity_rank_invalid";
+        return false;
+    }
     _building_types.resize(types);
     std::vector<std::pair<int32_t, int32_t>> upgrade_pairs;
     upgrade_pairs.reserve(types);

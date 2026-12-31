@@ -88,6 +88,14 @@
     int64_t merchant_protected_reserve(int32_t signal) const;
     int64_t daily_maintenance_cost_for_type(
         int32_t cell, const BuildingType &type, int64_t &sat) const;
+    static constexpr int64_t MAINTENANCE_FIXED_SHARE_Q16 = 22938; // ~35% fixed depreciation floor
+    static constexpr int64_t MAINTENANCE_VARIABLE_SHARE_Q16 =
+        Q16_ONE - MAINTENANCE_FIXED_SHARE_Q16; // ~65% utilization-linked wear
+    static inline int64_t maintenance_utilization_scale_q16(int64_t activity_q16) {
+        const int64_t clamped = std::clamp<int64_t>(activity_q16, 0, Q16_ONE);
+        return MAINTENANCE_FIXED_SHARE_Q16 +
+            (clamped * MAINTENANCE_VARIABLE_SHARE_Q16) / Q16_ONE;
+    }
     int64_t maintenance_settlement_price(
         int32_t cell, int32_t good, int64_t &sat) const;
     void rebuild_labor_signals();

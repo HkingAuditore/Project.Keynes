@@ -53,6 +53,7 @@ struct CountryAiReport {
     uint64_t records_dropped = 0;
     uint64_t restores = 0;
     bool restored_catalog_mismatch = false;
+    bool restored_policy_mismatch = false;
     double plan_ms_last = 0.0;
     double plan_ms_max = 0.0;
     double plan_ms_total = 0.0;
@@ -100,7 +101,8 @@ public:
     uint64_t state_hash() const;
 
     std::vector<uint8_t> encode() const;
-    bool restore(const uint8_t *data, size_t size, std::string &error);
+    bool restore(const uint8_t *data, size_t size, std::string &error,
+                 bool require_policy_match = false);
 
 private:
     std::vector<CountryAiFamilyPreferenceRow> family_preferences_locked(
@@ -110,7 +112,8 @@ private:
     mutable std::mutex _mutex;
     CountryAiCatalog _catalog;
     AiExperiment _experiment;
-    uint64_t policy_hash(uint64_t memory_hash, uint64_t topology) const;
+    static uint64_t policy_hash(uint64_t memory_hash, uint64_t topology,
+                                uint8_t policy, uint32_t schema, uint64_t model_hash);
     uint64_t _topology_hash = 0;
     bool _configured = false;
     bool _armed = false;

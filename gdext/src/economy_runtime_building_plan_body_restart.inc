@@ -17,6 +17,8 @@
             int64_t soft_bonus_sum_q16 = 0;
             int64_t restart_input_unit_cost = 0;
             int64_t restart_hard_input_unit_cost = 0;
+            thread_local std::vector<std::pair<int64_t, int64_t>> restart_hard_claims;
+            restart_hard_claims.clear();
             for (int32_t i = 0; i < type.input_count && physical_inputs_available; ++i) {
                 const ProductionInput &item = _building_inputs[type.input_begin + i];
                 const int64_t required_q16 = std::clamp<int64_t>(
@@ -26,6 +28,8 @@
                     one_building_days, item.quantity, _saturation_count);
                 bool candidate_available = false;
                 int64_t best_unit_cost = std::numeric_limits<int64_t>::max();
+                int64_t best_claim_lane = -1;
+                int64_t best_claim_physical = 0;
                 for (int32_t c = item.candidate_begin;
                      c < item.candidate_begin + item.candidate_count; ++c) {
                     const InputCandidate &candidate = _building_input_candidates[c];
@@ -46,13 +50,20 @@
                         group.cell, candidate.good_id,
                         physical_numerator / std::max<int32_t>(1, candidate.efficiency_q16),
                         _saturation_count, group.output_factor_q16, group.type_id);
+                    const int64_t lane = market_store().index(market, candidate.good_id);
                     const int64_t candidate_cost = mul_div_sat(
                         unit_physical,
-                        market_store().price[market_store().index(market, candidate.good_id)],
+                        market_store().price[lane],
                         GOODS_SCALE, _saturation_count);
-                    if (market_store().stock[market_store().index(market, candidate.good_id)] >= physical) {
+                    const int64_t available_stock = std::max<int64_t>(
+                        0, market_store().stock[lane] - restart_claimed_for(lane));
+                    if (available_stock >= physical) {
                         candidate_available = true;
-                        best_unit_cost = std::min(best_unit_cost, candidate_cost);
+                        if (candidate_cost < best_unit_cost) {
+                            best_unit_cost = candidate_cost;
+                            best_claim_lane = lane;
+                            best_claim_physical = physical;
+                        }
                     }
                 }
                 if (required_q16 >= Q16_ONE) {
@@ -65,6 +76,10 @@
                         restart_hard_input_unit_cost = saturating_add(
                             restart_hard_input_unit_cost, best_unit_cost,
                             _saturation_count);
+                        if (best_claim_lane >= 0 && best_claim_physical > 0) {
+                            restart_hard_claims.push_back(
+                                {best_claim_lane, best_claim_physical});
+                        }
                     }
                 } else if (candidate_available &&
                     best_unit_cost != std::numeric_limits<int64_t>::max()) {
@@ -275,8 +290,12 @@
                 const bool resource_unavailable = group.count > 0 &&
                     !physical_resources_available &&
                     group.severe_loss_cycles >= _building_severe_loss_cycles.get();
+                const bool input_unavailable = group.count > 0 &&
+                    !physical_inputs_available &&
+                    group.severe_loss_cycles >= _building_severe_loss_cycles.get();
                 _building_recovery_liquidation_eligible[group_index] =
-                    labor_unavailable || resource_unavailable || (executable &&
+                    labor_unavailable || resource_unavailable || input_unavailable ||
+                    (executable &&
                         recovery_profit_margin < _building_restart_margin_q16.get());
             }
             // Recovery must be able to bootstrap an empty owner roster. The
@@ -304,6 +323,9 @@
                     restart_demand_eligible ? 1 : 0;
             }
             if (viable) {
+                for (const auto &claim : restart_hard_claims) {
+                    add_restart_claimed(claim.first, claim.second);
+                }
                 group.pending_operating_state = 0;
                 group.severe_loss_cycles = 0;
                 group.recovery_failed_reviews = 0;
@@ -322,7 +344,7 @@
             ++_recovery_candidates;
             const int64_t post_daily = merchant_retail_owner_income_per_day(
                 group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
-                0, _saturation_count);
+                0, _saturation_count, group.type_id);
             const int64_t post_cost = saturating_add(
                 owner_living_cost_full, maintenance_cost, _saturation_count);
             const int64_t post_profit = saturating_sub(

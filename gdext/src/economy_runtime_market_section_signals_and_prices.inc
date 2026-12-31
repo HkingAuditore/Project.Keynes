@@ -111,6 +111,7 @@
         // it in the same units before applying the EMA so upstream demand is
         // not lost when the household component is small or zero.
         int64_t business_desired = 0;
+        int64_t business_funded = 0;
         int64_t business_shortfall = 0;
         int64_t total_nonhousehold = 0;
         const size_t signal_count = shared ? signals_by_good[good].size() :
@@ -122,6 +123,12 @@
                 business_desired = saturating_add(
                     business_desired,
                     std::max<int64_t>(0, _epoch_desired_business_demand[member_sig]),
+                    sat);
+            }
+            if (member_sig < static_cast<int32_t>(_epoch_funded_business_demand.size())) {
+                business_funded = saturating_add(
+                    business_funded,
+                    std::max<int64_t>(0, _epoch_funded_business_demand[member_sig]),
                     sat);
             }
             if (member_sig < static_cast<int32_t>(_epoch_business_shortfall.size())) {
@@ -137,8 +144,26 @@
                     sat);
             }
         }
+        const int64_t current_shelf_stock = _good_storage_modes[good] == 1
+            ? 0 : std::max<int64_t>(0, market_store().stock[idx]);
+        const int64_t realized_business = std::max<int64_t>(
+            total_nonhousehold, business_funded);
+        const int64_t realized_total_demand = saturating_add(
+            std::max<int64_t>(0, good_demand[good]), realized_business, sat);
+        // When shelves already hold >= 5 days of realized demand with zero
+        // unfilled shortfall, use realized/funded business demand rather than
+        // unfunded paper plans from halted factories.
+        const bool ample_unconstrained_shelf = _good_storage_modes[good] == 0 &&
+            business_shortfall == 0 && good_stock_shortfall[good] <= 0 &&
+            current_shelf_stock > 0 &&
+            current_shelf_stock >= saturating_mul(
+                std::max<int64_t>(GOODS_SCALE, realized_total_demand / market_days),
+                5, sat);
+        const int64_t effective_business_demand = ample_unconstrained_shelf
+            ? std::min<int64_t>(business_desired, realized_business)
+            : business_desired;
         const int64_t total_demand = saturating_add(
-            std::max<int64_t>(0, good_demand[good]), business_desired, sat);
+            std::max<int64_t>(0, good_demand[good]), effective_business_demand, sat);
         const int64_t daily_demand = total_demand / market_days;
         const int64_t alpha = std::min<int64_t>(Q16_ONE,
             static_cast<int64_t>(std::clamp<int32_t>(

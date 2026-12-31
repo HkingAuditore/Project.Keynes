@@ -482,9 +482,16 @@ int64_t NativeEconomyRuntime::update_cohort_satisfaction(
     const int64_t per_capita_baseline =
         population_store().income_baseline_ema[slot] / population;
     if (per_capita_baseline <= 0) {
-        // No trailing baseline yet (a freshly seeded or freshly emptied cohort).
-        // Treat growth as neutral rather than inventing a ratio from zero.
-        dims[SAT_DIM_INCOME] = per_capita_income > 0 ? Q16_ONE - 1 : Q16_ONE / 2;
+        // No trailing baseline yet. A persistently jobless cohort drawing down
+        // past savings with no positive net income feels real income insecurity
+        // rather than a neutral 50% score.
+        const bool jobless_no_income =
+            population_store().owner_employed[slot] <= 0 &&
+            population_store().employee_employed[slot] <= 0 &&
+            per_capita_income <= 0;
+        dims[SAT_DIM_INCOME] = per_capita_income > 0
+            ? Q16_ONE - 1
+            : (jobless_no_income ? Q16_ONE / 6 : Q16_ONE / 2);
     } else {
         const int64_t growth_q16 = mul_div_sat(
             std::max<int64_t>(0, per_capita_income), Q16_ONE,

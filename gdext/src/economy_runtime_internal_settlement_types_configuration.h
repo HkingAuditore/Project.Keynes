@@ -239,6 +239,10 @@
     EconomyTrackedScalar<int32_t> _investment_max_growth_share_q16{_metadata_changes, {{15, 51}, "config.investment_max_growth_share_q16", EconomyFieldEncoding::I32, 4}, 16384};
     EconomyTrackedScalar<int32_t> _investment_new_type_seed_buildings{_metadata_changes, {{15, 57}, "config.investment_new_type_seed_buildings", EconomyFieldEncoding::I32, 4}, 1};
     int32_t _investment_displacement_min_advantage_q16 = Q16_ONE / 16;
+    std::array<int32_t, 3> _investment_displacement_thresholds_q16{9830, 19661, 32768};
+    std::array<int32_t, 4> _investment_displacement_shares_q16{6554, 16384, 32768, 49152};
+    std::array<int32_t, 8> _investment_payback_days_by_maturity{365, 365, 365, 450, 540, 900, 1260, 1620};
+    std::vector<int32_t> _investment_maturity_ranks;
     EconomyTrackedScalar<int32_t> _investment_merchant_transition_min_improvement_q16{_metadata_changes, {{15, 54}, "config.investment_merchant_transition_min_improvement_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE / 2};
     int32_t _investment_sparse_mode = 2;
     EconomyTrackedScalar<int32_t> _recovery_liquidation_max_share_q16{_metadata_changes, {{15, 81}, "config.recovery_liquidation_max_share_q16", EconomyFieldEncoding::I32, 4}, Q16_ONE / 4};

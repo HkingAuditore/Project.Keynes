@@ -405,6 +405,28 @@ bool NativeEconomyRuntime::configure_profile(const Dictionary &profile, std::str
     _investment_displacement_min_advantage_q16 = std::clamp(dict_num<int32_t>(
         profile, "investment_displacement_min_advantage_q16",
         Q16_ONE / 16), 1, static_cast<int32_t>(Q16_ONE));
+    // Reconfiguration with a legacy profile must drop any previous overrides.
+    std::array<int32_t, 3> thresholds{9830, 19661, 32768};
+    std::array<int32_t, 4> shares{6554, 16384, 32768, 49152};
+    std::array<int32_t, 8> horizons{365, 365, 365, 450, 540, 900, 1260, 1620};
+    const auto read_curve = [&](const char *key, auto &out, int32_t upper) {
+        if (!profile.has(key)) return true;
+        const auto values = packed_i32(profile, key);
+        if (values.size() != out.size() || !std::is_sorted(values.begin(), values.end()) ||
+            values.front() <= 0 || values.back() > upper) return false;
+        std::copy(values.begin(), values.end(), out.begin());
+        return true;
+    };
+    if (!read_curve("investment_displacement_thresholds_q16", thresholds, Q16_ONE) ||
+        std::adjacent_find(thresholds.begin(), thresholds.end()) != thresholds.end() ||
+        !read_curve("investment_displacement_shares_q16", shares, Q16_ONE) ||
+        !read_curve("investment_payback_days_by_maturity", horizons, 36500)) {
+        error = "investment_policy_curve_invalid";
+        return false;
+    }
+    _investment_displacement_thresholds_q16 = thresholds;
+    _investment_displacement_shares_q16 = shares;
+    _investment_payback_days_by_maturity = horizons;
     _investment_merchant_transition_min_improvement_q16 =
         std::clamp(dict_num<int32_t>(
             profile, "investment_merchant_transition_min_improvement_q16",

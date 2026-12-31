@@ -299,6 +299,39 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
             }
         }
     }
+    // Track hard-input stock already claimed by suspended groups approved for
+    // restart within this planning pass (O(1) generation-stamped table) so a
+    // thin shelf cannot trigger dozens of simultaneous phantom restarts.
+    const size_t restart_input_lanes =
+        static_cast<size_t>(std::max<int32_t>(0, market_store().market_count.get())) *
+        static_cast<size_t>(std::max<int32_t>(0, market_store().good_count.get()));
+    thread_local std::vector<int64_t> restart_input_claimed;
+    thread_local std::vector<uint64_t> restart_input_claimed_key;
+    thread_local uint64_t restart_input_claimed_gen = 0;
+    ++restart_input_claimed_gen;
+    if (restart_input_claimed.size() < restart_input_lanes) {
+        restart_input_claimed.resize(restart_input_lanes, 0);
+        restart_input_claimed_key.resize(restart_input_lanes, 0);
+    }
+    auto restart_claimed_for = [&](int64_t lane) -> int64_t {
+        if (lane < 0 || static_cast<size_t>(lane) >= restart_input_claimed.size())
+            return 0;
+        const size_t idx = static_cast<size_t>(lane);
+        return restart_input_claimed_key[idx] == restart_input_claimed_gen
+            ? restart_input_claimed[idx] : 0;
+    };
+    auto add_restart_claimed = [&](int64_t lane, int64_t qty) {
+        if (qty <= 0 || lane < 0 ||
+            static_cast<size_t>(lane) >= restart_input_claimed.size()) return;
+        const size_t idx = static_cast<size_t>(lane);
+        if (restart_input_claimed_key[idx] != restart_input_claimed_gen) {
+            restart_input_claimed_key[idx] = restart_input_claimed_gen;
+            restart_input_claimed[idx] = qty;
+        } else {
+            restart_input_claimed[idx] = saturating_add(
+                restart_input_claimed[idx], qty, _saturation_count);
+        }
+    };
     for (int32_t active = active_begin; active < active_end; ++active) {
         const int32_t cell = active_cells[active];
         const int32_t group_begin = _building_cell_offsets[cell];
@@ -489,6 +522,17 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
         cell_monetary_units[slot] = units;
         return units;
     };
+        int64_t cell_active_service_buildings = 0;
+        for (int32_t g_svc = group_begin; g_svc < group_end; ++g_svc) {
+            const auto svc = building_view(static_cast<size_t>(g_svc));
+            if (svc.count <= 0 || svc.operating_state != 0 ||
+                svc.type_id < 0 ||
+                svc.type_id >= static_cast<int32_t>(_building_types.size())) continue;
+            if (_building_types[svc.type_id].kind == 2) {
+                cell_active_service_buildings = saturating_add(
+                    cell_active_service_buildings, svc.count, _saturation_count);
+            }
+        }
         for (const RecoveryPlanOrder &order : group_order) {
         const int32_t group_index = order.group;
         auto group = building_at(static_cast<size_t>(group_index));
@@ -520,11 +564,11 @@ bool NativeEconomyRuntime::prepare_building_economic_plan_body(
         const int64_t prior_climate_capacity_q16 = std::clamp<int64_t>(
             group.last_climate_capacity_q16, 0, Q16_ONE);
         prepare_group_climate_capacity(group, type);
-        if (type.kind == 2 && group.count <= 1) {
-            // Keep at least one service post per cell as the market anchor
-            // outside the loss/liquidation state machine. Oversupplied posts
-            // (count > 1) participate in commercial-pool loss checks so they
-            // can trim down toward equilibrium.
+        if (type.kind == 2 && cell_active_service_buildings <= 1 && group.count <= 1) {
+            // Keep at least one service post per cell in aggregate as the
+            // market anchor outside the loss/liquidation state machine.
+            // Excess posts (including obsolete lower-tier posts when a modern
+            // exchange/logistics hub is active) participate in loss checks.
             group.operating_state = 0;
             group.severe_loss_cycles = 0;
             group.recovery_cycles = 0;

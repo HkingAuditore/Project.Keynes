@@ -217,11 +217,16 @@
                         service_owner_income_per_day, _saturation_count);
                 }
             }
-            // Incumbent expansion: forecast the marginal building from
-            // revealed local unit economics so soft-input stock quotes
-            // cannot contradict already-settled same-type camps.
+            // Incumbent expansion: forecast marginal building from revealed local
+            // unit economics, including zero-output cash-bleeding incumbents.
+            const bool existing_observed_zero_output_loss =
+                existing != nullptr && existing->active_count > 0 &&
+                existing->sum_last_output <= 0 &&
+                (existing->sum_last_input_cost > 0 || existing->sum_last_base_wages_due > 0 ||
+                 existing->sum_last_maintenance_cost > 0);
             if (existing != nullptr && existing->active_count > 0 &&
-                existing->sum_last_output > 0 && revealed_util_q16 > 0) {
+                ((existing->sum_last_output > 0 && revealed_util_q16 > 0) ||
+                 existing_observed_zero_output_loss)) {
                 const int64_t days = static_cast<int64_t>(cell_elapsed_days(cell));
                 const int64_t buildings = existing->active_count;
                 const int64_t unit_cash = existing->sum_last_revenue /
@@ -278,8 +283,13 @@
             const int64_t daily_economic_revenue = saturating_add(
                 daily_after_tax_cash_revenue, daily_in_kind_livelihood,
                 _saturation_count);
+            // The foregone wage affects investment choice only. Cash buffers,
+            // taxable livelihood and in-kind consumption stay on the actual floor.
+            const int64_t economic_owner_cost = saturating_mul(
+                owner_opportunity.cost(type.owner_profession_id, living_cost),
+                std::max<int64_t>(1, type.owner_slots_per_building), _saturation_count);
             const int64_t daily_operating_cost = saturating_add(
-                daily_variable_cost, owner_livelihood, _saturation_count);
+                daily_variable_cost, economic_owner_cost, _saturation_count);
             const int64_t required_revenue = saturating_add(
                 daily_operating_cost, mul_div_sat(daily_operating_cost,
                     type.target_operating_margin_q16, Q16_ONE,
@@ -336,8 +346,12 @@
             const int64_t required_capital = private_led
                 ? std::max(construction_cost, full_capital - mul_div_sat(full_capital, 15, 100, _saturation_count))
                 : full_capital;
-            const int64_t max_payback = static_cast<int64_t>(_investment_max_payback_days.get()) *
-                (private_led ? 120 : 100) / 100;
+            const int32_t maturity = static_cast<size_t>(type_id) < _investment_maturity_ranks.size()
+                ? _investment_maturity_ranks[type_id] : 0;
+            // Preserve the global horizon as a scenario multiplier (365 = normal).
+            const int64_t max_payback = std::max<int64_t>(1,
+                static_cast<int64_t>(_investment_max_payback_days.get()) *
+                _investment_payback_days_by_maturity[maturity] * (private_led ? 120 : 100) / 36500);
             if (diagnostic != nullptr) {
                 diagnostic->required_capital = required_capital;
                 diagnostic->projected_profit_per_day = daily_profit;
@@ -396,7 +410,7 @@
             const int64_t effective_daily_return = daily_profit > 0
                 ? daily_profit : 0;
             const int64_t payback = effective_daily_return > 0
-                ? (required_capital + effective_daily_return - 1) / effective_daily_return
+                ? required_capital / effective_daily_return + (required_capital % effective_daily_return != 0)
                 : std::numeric_limits<int64_t>::max();
             const int64_t roc_capital_base = std::max<int64_t>({
                 static_cast<int64_t>(1),
@@ -423,8 +437,7 @@
             }
             const bool displacement_candidate = stealable > 0 &&
                 cost_advantage_q16 > 0;
-            if (payback > max_payback &&
-                !displacement_candidate) {
+            if (payback > max_payback) {
                 reject(INVESTMENT_REJECTION_PAYBACK);
                 continue;
             }
@@ -657,7 +670,11 @@
             }
             if (displacement_candidate &&
                 candidate.desired_count > candidate.plan.max_batch_count) {
-                candidate.plan.max_batch_count = candidate.desired_count;
+                const int64_t displacement_cap = std::max<int64_t>(
+                    2, saturating_mul(candidate.plan.max_batch_count, 2,
+                        _saturation_count));
+                candidate.plan.max_batch_count = std::min<int64_t>(
+                    candidate.desired_count, displacement_cap);
             }
             candidate.plan.request.max_batch_count =
                 candidate.plan.max_batch_count;

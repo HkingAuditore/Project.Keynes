@@ -2,6 +2,37 @@
 #include <cstdint>
 
 namespace pk {
+// PKCN 23 keeps all IDs and research slots. Existing completions are retained.
+constexpr uint64_t INDUSTRY_PRIOR_COUNTRY = 270366312408786960ULL;
+constexpr uint64_t INDUSTRY_CURRENT_COUNTRY = 17987371572350339646ULL;
+constexpr bool industry_country_migration(uint32_t version, uint64_t saved, uint64_t current) {
+    return version == 23 && saved == INDUSTRY_PRIOR_COUNTRY && current == INDUSTRY_CURRENT_COUNTRY;
+}
+// ECP2 75 embeds PKEC 77. Normal and crowdfunding catalogs have separate
+// identities. Recipes changed quantities, but kept all role and input spans.
+constexpr bool industry_economy_migration(int64_t saved, int64_t current,
+        int64_t saved_buildings, int64_t current_buildings) {
+    if (current_buildings != 67300869693145880LL) {
+        return false;
+    }
+    if (saved_buildings == 64616666346108689LL) {
+        return (saved == 18202174357807097LL && current == 71246904083376571LL) ||
+            (saved == 55408614375524039LL && current == 43286708525238583LL);
+    }
+    if (saved_buildings == 4327035530040062LL) {
+        return (saved == 18876290550624861LL && current == 71246904083376571LL) ||
+            (saved == 19142570097644987LL && current == 43286708525238583LL);
+    }
+    return false;
+}
+static_assert(!industry_country_migration(22, INDUSTRY_PRIOR_COUNTRY, INDUSTRY_CURRENT_COUNTRY));
+static_assert(!industry_country_migration(23, INDUSTRY_PRIOR_COUNTRY + 1, INDUSTRY_CURRENT_COUNTRY));
+static_assert(!industry_economy_migration(55408614375524039LL, 71246904083376571LL,
+    64616666346108689LL, 67300869693145880LL));
+static_assert(!industry_economy_migration(19142570097644987LL, 71246904083376571LL,
+    4327035530040062LL, 67300869693145880LL));
+static_assert(!industry_economy_migration(18202174357807097LL, 71246904083376571LL,
+    64616666346108688LL, 67300869693145880LL));
 // Country POD publication combines technology identity with political regimes.
 constexpr uint64_t AGRARIAN_PRIOR_COUNTRY_POD = 3811622189754818ULL ^ 4807462111660984314ULL;
 constexpr uint64_t AGRARIAN_CURRENT_COUNTRY_POD = 46987535104584999ULL ^ 4807462111660984314ULL;

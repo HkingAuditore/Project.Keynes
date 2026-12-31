@@ -165,6 +165,27 @@ func _init() -> void:
 		and v_bad_with_variant.get("detail") == "economy_catalog_differs",
 		"bogus hash still refused even when easter-egg variant is allowed")
 
+	# Only the exact pre-industrialization profile may cross each migration.
+	var old_base := good_manifest.duplicate(true)
+	old_base[0]["schema_version"] = 75
+	old_base[0][ArchiveContract.ECONOMY_CATALOG_HASH_KEY] = "18202174357807097"
+	var old_egg := old_base.duplicate(true)
+	old_egg[0][ArchiveContract.ECONOMY_CATALOG_HASH_KEY] = "55408614375524039"
+	_expect(ExecutionContract._economy_catalog_verdict(cold_owner, old_base, base_hash).ok,
+		"ordinary industry save migrates to the current base catalog")
+	_expect(ExecutionContract._economy_catalog_verdict(cold_owner, old_egg, base_hash, false, true).ok,
+		"cold preflight allows the known crowdfunding migration")
+	_expect(ExecutionContract._economy_catalog_verdict(cold_owner, old_egg, egg_hash).ok,
+		"decoded crowdfunding configuration selects its own migration")
+	_expect(not ExecutionContract._economy_catalog_verdict(cold_owner, old_egg, base_hash).ok
+		and not ExecutionContract._economy_catalog_verdict(cold_owner, old_base, egg_hash).ok,
+		"industry migration rejects crossed configurations")
+	_expect(not ExecutionContract._economy_catalog_verdict(cold_owner, old_base, base_hash, true).ok,
+		"tutorial still requires an exact catalog")
+	old_base[0]["schema_version"] = 74
+	_expect(not ExecutionContract._economy_catalog_verdict(cold_owner, old_base, base_hash).ok,
+		"unknown industry schema is refused")
+
 	# 8. An active easter-egg world must not poison _cached_economy_catalog_hash,
 	#    so base saves remain loadable both in-game and after returning to main menu.
 	var live_owner := FakeOwner.new()

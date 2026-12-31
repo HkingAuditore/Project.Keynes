@@ -45,6 +45,16 @@
 全树知识闭包、静态连线及玉米实践领域回归运行
 `python tools/technology_tree/test_prerequisite_foundations.py`。
 
+## 通用农业与作物知识
+
+机械化农业需要农业改良、机床和互换零件。机械脱粒继承机械化农业，梯田机械化还需要高地块茎农业提供梯田知识。通用农业机械的研究路线应允许无块茎、无水稻的内陆文明继续发展。
+
+机械化农场和自动化农场分别以对应机械技术为直接许可，另由建筑的 `required_technology_tags` 要求雨养田体系。水稻和块茎专用设施各自保留作物栽培要求。更新建筑许可时同步检查 `technology_network.json` 的应用交汇、`wave_a_unlock_integrity.py` 的作物知识规则和 `wave_b_prerequisites.py` 的通用前置。
+
+纤维捻制沿用植物或动物材料路线，家庭纺织坊和蒸汽纺织厂单独要求野生韧皮采集。汽车厂单独要求天然橡胶加工。内燃机与合成材料的研究在缺棉地区仍须可达。内陆文明须能发展河运、精密仪器与标准集装箱，畜种改良可从畜群管理和农艺交换进入。
+
+`python -m unittest discover -s tools/technology_tree` 在去除地域观察与接触信号后检查科技、建筑许可、建材和生产依赖，并通过重新加入梯田、佃作水田前置复现旧版阻塞。该检查假设其余经营信号均可获得。运行 `tests/technology/technology_unlock_closure_audit_test.gd -- --effective` 核对编译目录的生产依赖。
+
 ## 科技内容节奏审计（2026-11-08）
 
 新建或再平衡科技解锁前，先阅读 `docs/architecture/design.md` 和本指南，明确目录仍归 `technology_network.json`、建筑/物资/自然资源仍归各自 Profile，科技路线只负责研究资格，建筑完整门槛由直接科技与 `required_technology_tags` 合并而成。不要以应用交汇卡、目录标注时代或软投入伪造硬解锁。

@@ -167,11 +167,34 @@
                 invalidate_cell_monetary_units(group.cell);
             }
             // Missing a technologically available hard input is a recoverable
-            // execution blockage, not evidence of a realized operating loss.
-            // Keep the installed group active/idle so it retains a labor claim
-            // and can resume as soon as the input chain supplies it.
-            if (type.kind != 2 && group.operating_state == 0)
-                group.severe_loss_cycles = 0;
+            // execution blockage while cash outflows are zero, so a zero-cost
+            // camp stays idle. Once an observed staffed group bleeds real cash
+            // (maintenance/wages > revenue) with zero output, enforce the hard
+            // budget constraint with +2 grace cycles so zombie factories close.
+            if (type.kind != 2 && group.operating_state == 0) {
+                const int64_t miss_cash_cost = saturating_add(
+                    saturating_add(group.last_input_cost,
+                        group.last_base_wages_due, _saturation_count),
+                    group.last_maintenance_cost, _saturation_count);
+                const bool miss_bleeding =
+                    observed_capacity && group.filled_owner > 0 &&
+                    group.last_output <= 0 &&
+                    miss_cash_cost > std::max<int64_t>(0, group.last_revenue);
+                if (miss_bleeding) {
+                    const int32_t miss_threshold = static_cast<int32_t>(std::min<int64_t>(
+                        std::numeric_limits<int32_t>::max(),
+                        static_cast<int64_t>(std::max(1, _building_severe_loss_cycles.get())) + 2));
+                    group.severe_loss_cycles = static_cast<uint16_t>(std::min<int32_t>(
+                        miss_threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));
+                    if (group.severe_loss_cycles >= miss_threshold) {
+                        group.operating_state = 1;
+                        group.recovery_cycles = 0;
+                        invalidate_cell_monetary_units(group.cell);
+                    }
+                } else {
+                    group.severe_loss_cycles = 0;
+                }
+            }
             if (group.operating_state != 0) ++_loss_suspended_building_groups;
             continue;
         }
@@ -226,7 +249,7 @@
             revenue = saturating_add(revenue,
                 merchant_retail_owner_income_per_day(
                     group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
-                    0, _saturation_count),
+                    0, _saturation_count, group.type_id),
                 _saturation_count);
         }
         // Keep a full-capacity daily quote separate from the current staffed
@@ -403,10 +426,6 @@
                 (type.employee_count == 0 && type.input_count == 0 &&
                  type.resource_count == 0 && group.filled_owner > 0 &&
                  owner_living_cost > 0);
-            const int64_t owner_business_income = saturating_add(
-                group.last_revenue,
-                std::max<int64_t>(0, group.last_in_kind_livelihood_value),
-                _saturation_count);
             const int64_t owner_business_cost = saturating_add(
                 saturating_add(group.last_input_cost,
                     group.last_base_wages_due, _saturation_count),
@@ -488,7 +507,9 @@
             // retention to hide cash insolvency.
             const int64_t lifecycle_income =
                 (produces_survival_good || owner_business_cost <= 0)
-                    ? owner_business_income
+                    ? saturating_add(group.last_revenue,
+                        std::clamp<int64_t>(group.last_in_kind_livelihood_value,
+                            0, realized_owner_livelihood_floor), _saturation_count)
                     : group.last_revenue;
             const int64_t realized_after_tax_profit = saturating_sub(
                 saturating_sub(
@@ -524,43 +545,59 @@
                  !probe_retained_false_loss &&
                  realized_after_tax_margin <= _building_severe_loss_threshold_q16.get()) ||
                 resource_depleted;
-            if (realized_severe_loss) {
-                // Count consecutive realized operating losses only. An ACTIVE
-                // owner vacancy is an employment-stage condition. Treating it
-                // as a producer loss suspends the whole aggregate before the
-                // employment pass can refill the missing owner.
-                const int32_t threshold = std::max(1, _building_severe_loss_cycles.get());
+            // Hard budget constraint for cash-bleeding zero-output lots:
+            // exclude newly installed cold-start groups (!observed_capacity)
+            // and zero-cash-cost seasonal camps (owner_business_cost <= 0),
+            // but count consecutive bleeding cycles when an observed staffed
+            // group produces nothing while paying real cash maintenance/wages.
+            // Give zero-output input-blocked lots two extra grace cycles over
+            // ordinary negative-margin runs so brief input hiccups recover
+            // without granting zombie factories permanent immunity.
+            const bool cash_bleeding_zero_output =
+                !settled_production &&
+                observed_capacity &&
+                group.filled_owner > 0 &&
+                owner_business_cost > 0 &&
+                realized_after_tax_margin <= _building_severe_loss_threshold_q16.get();
+            const int32_t base_threshold = std::max(1, _building_severe_loss_cycles.get());
+            const int32_t effective_threshold = realized_severe_loss
+                ? base_threshold
+                : static_cast<int32_t>(std::min<int64_t>(
+                    std::numeric_limits<int32_t>::max(),
+                    static_cast<int64_t>(base_threshold) + 2));
+            if (realized_severe_loss || cash_bleeding_zero_output) {
+                // Count consecutive realized operating losses or cash-bleeding
+                // zero-output cycles. An ACTIVE owner vacancy remains an
+                // employment-stage condition handled via owner_vacancy_cycles.
                 group.severe_loss_cycles = static_cast<uint16_t>(std::min<int32_t>(
-                    threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));
-                if (group.severe_loss_cycles >= threshold) {
+                    effective_threshold, static_cast<int32_t>(group.severe_loss_cycles) + 1));
+                if (group.severe_loss_cycles >= effective_threshold) {
                     group.operating_state = 1;
                     group.recovery_cycles = 0;
                     suspended_now = true;
                     invalidate_cell_monetary_units(group.cell);
                 }
             } else {
-                // A staffed building with no settled loss may simply be blocked
-                // by labor, inputs, resources or working capital. None of those
-                // conditions advances the lifecycle counter.
+                // A zero-cost or profitable group does not advance the loss counter.
                 group.severe_loss_cycles = 0;
             }
             group.pending_operating_state = 255;
             group.recovery_cooldown_cycles = 0;
-            if (!suspended_now && group.severe_loss_cycles >= _building_severe_loss_cycles.get()) {
+            if (!suspended_now && group.severe_loss_cycles >= effective_threshold) {
                 group.operating_state = 1;
                 group.recovery_cycles = 0;
                 suspended_now = true;
                 invalidate_cell_monetary_units(group.cell);
             }
         } else if (is_merchant_service_post(type) && group.operating_state == 0) {
-            // Merchant service posts keep at least 1 unit per cell as market
-            // anchor. Excess posts whose diluted daily commercial pool falls
-            // below owner livelihood + maintenance enter normal loss suspension
-            // so recovery liquidation can trim oversupplied posts.
-            if (group.count > 1 && group.filled_owner > 0) {
+            // Merchant service posts keep at least 1 unit per cell in aggregate
+            // as market anchor. Excess posts (including lower-tier posts when a
+            // higher-tier exchange/hub coexists) enter normal loss suspension
+            // so recovery liquidation can retire obsolete posts.
+            if (cell_active_service_buildings > 1 && group.filled_owner > 0) {
                 const int64_t post_daily = merchant_retail_owner_income_per_day(
                     group.cell, std::max<int64_t>(1, type.owner_slots_per_building),
-                    0, _saturation_count);
+                    0, _saturation_count, group.type_id);
                 const int64_t post_cost = saturating_add(
                     owner_living_cost_full, maintenance_cost, _saturation_count);
                 const int64_t post_profit = saturating_sub(
@@ -577,6 +614,8 @@
                         group.operating_state = 1;
                         group.recovery_cycles = 0;
                         suspended_now = true;
+                        cell_active_service_buildings = std::max<int64_t>(
+                            0, cell_active_service_buildings - group.count);
                         invalidate_cell_monetary_units(group.cell);
                     }
                 } else {
@@ -592,7 +631,8 @@
         // consecutive owner-vacancy cycles independently of profit/loss
         // suspension. Vacant units pay no maintenance and are retired once
         // vacancy persists for `_building_severe_loss_cycles`, while staffed
-        // units keep operating; service buildings (kind 2) keep at least 1 unit.
+        // units keep operating; service buildings (kind 2) keep at least 1
+        // unit per cell in aggregate.
         if (type.kind != 3) {
             const int32_t threshold = std::max(1, _building_severe_loss_cycles.get());
             if (group.operating_state == 0 && type.owner_slots_per_building > 0) {
@@ -603,7 +643,8 @@
                         owner_slots - 1, _saturation_count) / owner_slots);
                 const int64_t owner_shortfall_buildings = std::max<int64_t>(
                     0, group.count - occupied_buildings);
-                const int64_t min_keep_buildings = type.kind == 2 ? 1 : 0;
+                const int64_t min_keep_buildings =
+                    (type.kind == 2 && cell_active_service_buildings <= group.count) ? 1 : 0;
                 const int64_t retirable_shortfall = std::max<int64_t>(
                     0, std::min<int64_t>(owner_shortfall_buildings,
                         std::max<int64_t>(0, group.count - min_keep_buildings)));

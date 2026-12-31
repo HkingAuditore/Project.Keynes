@@ -21,6 +21,7 @@ struct EconomyTargetSelectorTests {
     static bool run_producer_continuation(std::string &error);
     static bool run_prune_zero_group(NativeEconomyRuntime &rt, std::string &error);
     static bool run_military_market_for_cell(std::string &error);
+    static bool run_industrial_transition_mechanisms(std::string &error);
 };
 
 } // namespace pk

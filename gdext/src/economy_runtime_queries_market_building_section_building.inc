@@ -80,6 +80,8 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
     PackedInt64Array owner_capacity;
     PackedInt64Array owner_required;
     PackedInt64Array projected_owner_income;
+    PackedInt32Array owner_low_return_days;
+    PackedInt64Array owner_alternative_income;
     PackedInt64Array employee_tax_retention_q16;
     PackedInt64Array filled_owner;
     PackedInt64Array owner_openings;
@@ -197,6 +199,8 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
         }
         return nullptr;
     };
+    int64_t opportunity_sat = 0;
+    const auto outside = owner_opportunity_by_cell(cell_idx, opportunity_sat);
     for (int32_t group_idx = group_begin; group_idx < group_end; ++group_idx) {
         const auto group = building_at(static_cast<size_t>(group_idx));
         if (group.cell != cell_idx || group.count <= 0) continue;
@@ -214,6 +218,9 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
         group_counts.push_back(group.count);
         owner_capacity.push_back(full_owner_capacity);
         owner_required.push_back(planned_owner_required);
+        const auto low = _owner_low_returns.find({cell_idx, group.type_id, group.owner_signature_id});
+        owner_low_return_days.push_back(low == _owner_low_returns.end() ? 0 : low->second.days);
+        owner_alternative_income.push_back(outside.cost(type.owner_profession_id, 0));
         projected_owner_income.push_back(projected_owner_income_per_day(
             group, snapshot_sat));
         int64_t prospective_employee_required = 0;
@@ -605,6 +612,8 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
     out["owner_capacity"] = owner_capacity;
     out["owner_required"] = owner_required;
     out["projected_owner_income_per_day"] = projected_owner_income;
+    out["owner_low_return_days"] = owner_low_return_days;
+    out["owner_alternative_income_per_day"] = owner_alternative_income;
     out["opportunity_owner_income_per_day"] = opportunity_owner_income_per_day;
     out["opportunity_disposable_survival_power_per_day"] =
         opportunity_disposable_survival_power_per_day;
@@ -725,51 +734,7 @@ Dictionary NativeEconomyRuntime::building_cell_snapshot(int32_t cell_idx) const 
         investment_candidate_monetary_request_money_per_day;
     out["investment_candidate_monetary_expected_revenue_per_day"] =
         investment_candidate_monetary_expected_revenue_per_day;
-    out["realized_profit_margin_q16"] = realized_profit_margin_q16;
-    out["severe_loss_cycles"] = severe_loss_cycles;
-    out["owner_vacancy_cycles"] = owner_vacancy_cycles;
-    out["recovery_cycles"] = recovery_cycles;
-    out["pending_operating_state"] = pending_operating_state;
-    out["recovery_cooldown_cycles"] = recovery_cooldown_cycles;
-    out["recovery_failed_reviews"] = recovery_failed_reviews;
-    out["operating_state"] = operating_state;
-    out["merchant_debt_principal"] = merchant_debt_principal;
-    out["merchant_debt_premium"] = merchant_debt_premium;
-    out["merchant_debt_term_cycles_left"] = merchant_debt_term_cycles_left;
-    out["merchant_debt_delinquent_cycles"] = merchant_debt_delinquent_cycles;
-    out["last_in_kind_livelihood_value"] = last_in_kind_livelihood_value;
-    out["last_input"] = last_input;
-    out["last_output"] = last_output;
-    out["last_sold"] = last_sold;
-    out["last_discarded"] = last_discarded;
-    out["last_retained"] = last_retained;
-    out["last_resource"] = last_resource;
-    out["last_resource_generated"] = last_resource_generated;
-    out["last_revenue"] = last_revenue;
-    out["last_input_cost"] = last_input_cost;
-    out["last_wages_paid"] = last_wages_paid;
-    out["last_wages_due"] = last_wages_due;
-    out["last_expected_revenue"] = last_expected_revenue;
-    out["last_operating_cost"] = last_operating_cost;
-    out["last_maintenance_cost"] = last_maintenance_cost;
-    out["last_market_receipt"] = last_market_receipt;
-    out["last_bullion_mint_receipt"] = last_bullion_mint_receipt;
-    out["last_producer_support_receipt"] = last_producer_support_receipt;
-    out["last_business_tax_paid"] = last_business_tax_paid;
-    out["last_business_subsidy_received"] = last_business_subsidy_received;
-    out["last_maintenance_due"] = last_maintenance_due;
-    out["last_observed_capacity_days_q16"] = last_observed_capacity_days_q16;
-    out["last_quoted_market_receipt"] = last_quoted_market_receipt;
-    out["last_quoted_operating_cost"] = last_quoted_operating_cost;
-    out["last_margin_gap_q16"] = last_margin_gap_q16;
-    out["planned_utilization_q16"] = planned_utilization_q16;
-    out["last_base_wages_due"] = last_base_wages_due;
-    out["last_base_wages_paid"] = last_base_wages_paid;
-    out["last_bonus_due"] = last_bonus_due;
-    out["last_bonus_paid"] = last_bonus_paid;
-    out["wage_suspended"] = wage_suspended;
-    out["group_input_selected_offsets"] = group_input_selected_offsets;
-    out["group_input_selected_good_ids"] = group_input_selected_good_ids;
+#include "economy_runtime_queries_market_building_business_facts.inc"
     PackedInt32Array labor_professions;
     PackedInt64Array labor_contract_ema;
     PackedInt64Array labor_paid_ema;

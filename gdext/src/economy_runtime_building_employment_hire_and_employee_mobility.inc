@@ -144,6 +144,107 @@
                 int64_t need = std::max<int64_t>(0,
                     role_target - std::max<int64_t>(0, _building_employee_filled[fi]));
                 if (need <= 0) continue;
+                // High-wage modern employer roles may pull a bounded share
+                // (up to 20% of vacancy) directly from low-return primitive
+                // self-employed owners when after-tax disposable pay is at
+                // least 2x their current return and their goods are not in
+                // market shortage, so industrial transition proceeds even when
+                // a large unemployed pool remains.
+                const int32_t target_maturity =
+                    static_cast<size_t>(group.type_id) < _investment_maturity_ranks.size()
+                        ? _investment_maturity_ranks[static_cast<size_t>(group.type_id)]
+                        : 0;
+                const int64_t direct_target_cost = employee_living_cost(fi);
+                const int64_t direct_target_disposable = expected_wage - direct_target_cost;
+                const int32_t emp_market = (cell >= 0 &&
+                        static_cast<size_t>(cell) < market_store().cell_to_market.size())
+                    ? market_store().cell_to_market[cell] : -1;
+                if (need > 0 && expected_wage >= direct_target_cost &&
+                    direct_target_disposable > 0 && target_maturity >= 3 &&
+                    p != _unemployed_profession_id && p != _merchant_profession_id &&
+                    !profession_is_state_service_only(p) &&
+                    profession_available(cell, p, true) &&
+                    emp_market >= 0 && emp_market < market_store().market_count.get()) {
+                    int64_t direct_quota = std::max<int64_t>(1, need / 5);
+                    for (int32_t src_g = first; src_g < last && need > 0 && direct_quota > 0; ++src_g) {
+                        if (src_g == g) continue;
+                        const auto &src_snap = cell_groups[static_cast<size_t>(src_g - first)];
+                        if (src_snap.operating_state != 0 || src_snap.count <= 0) continue;
+                        const int64_t src_filled = std::max<int64_t>(
+                            0, buildings_store().filled_owner[src_g]);
+                        if (src_filled <= 0) continue;
+                        const BuildingType &src_type = _building_types[src_snap.type_id];
+                        if (src_type.kind == 2 || src_type.kind == 3 ||
+                            src_type.employee_count != 0) continue;
+                        const int32_t src_maturity =
+                            static_cast<size_t>(src_snap.type_id) < _investment_maturity_ranks.size()
+                                ? _investment_maturity_ranks[static_cast<size_t>(src_snap.type_id)]
+                                : 0;
+                        if (src_maturity > 2 || src_maturity >= target_maturity) continue;
+                        const int64_t src_disposable = labor_expected_owner_income[
+                            static_cast<size_t>(src_g - first)];
+                        if (direct_target_disposable <
+                                saturating_mul(std::max<int64_t>(1, src_disposable), 2,
+                                    _saturation_count)) continue;
+                        bool src_in_shortage = false;
+                        for (int32_t oi = 0; oi < src_type.output_count; ++oi) {
+                            const int32_t og = _building_outputs[
+                                src_type.output_begin + oi].good_id;
+                            if (og < 0 || og >= market_store().good_count.get()) continue;
+                            if (market_store().last_shortage_q16[
+                                    market_store().index(emp_market, og)] > 0) {
+                                src_in_shortage = true;
+                                break;
+                            }
+                        }
+                        if (src_in_shortage) continue;
+                        const int32_t src_sig = src_snap.owner_signature_id;
+                        if (src_sig < 0 || src_sig >= static_cast<int32_t>(_signatures.size()))
+                            continue;
+                        const int32_t src_slot = population_store().find_signature(
+                            cell, static_cast<uint32_t>(src_sig));
+                        if (src_slot < 0 || is_merchant_slot(src_slot)) continue;
+                        const int64_t src_owner_avail = std::min<int64_t>(
+                            std::max<int64_t>(0, population_store().population[src_slot]),
+                            std::max<int64_t>(0, population_store().owner_employed[src_slot]));
+                        if (src_owner_avail <= 0) continue;
+                        const int32_t src_eth = _signatures[src_sig].ethnicity_id;
+                        const int32_t target_sig = signature_for_profession_ethnicity(p, src_eth);
+                        if (target_sig < 0 || target_sig == src_sig) continue;
+                        const int64_t per_group_cap = std::max<int64_t>(1, src_filled / 5);
+                        const int64_t take = std::min({
+                            need, direct_quota, src_filled, src_owner_avail, per_group_cap});
+                        if (take <= 0) continue;
+                        bool drained = false;
+                        const uint64_t preferred_family =
+                            preferred_family_for_cohort(src_slot, 1, 0, p);
+                        // Decrement source owner_employed BEFORE move_cohort_population
+                        // because move_cohort_population clamps employment to the new
+                        // source population and may release src_slot when drained.
+                        population_store().owner_employed.write_scalar(src_slot,
+                            std::max<int64_t>(0, population_store().owner_employed[src_slot] - take),
+                            market_mutation_sink());
+                        if (!move_cohort_population(src_slot, cell, target_sig, take, error,
+                                                    &drained, preferred_family)) {
+                            return false;
+                        }
+                        buildings_store().filled_owner.write_scalar(src_g,
+                            std::max<int64_t>(0, src_filled - take), market_mutation_sink());
+                        _building_employee_filled.write_scalar(fi, saturating_add(
+                            _building_employee_filled[fi], take, _saturation_count),
+                            market_mutation_sink());
+                        const int32_t dest = population_store().find_signature(
+                            cell, static_cast<uint32_t>(target_sig));
+                        if (dest >= 0) {
+                            population_store().employee_employed.write_scalar(dest, saturating_add(
+                                population_store().employee_employed[dest], take, _saturation_count),
+                                market_mutation_sink());
+                        }
+                        need -= take;
+                        direct_quota -= take;
+                    }
+                }
+                if (need <= 0) continue;
                 // 鐩爣 slot 鎸夊叿浣?eth 瀹氾紙璺?eth 鎷涘嫙锛屾寜 eth 鍗囧簭绋冲畾鍙栨睜锛夈€?
                 const int32_t emp_eth_count = capture_employment_diagnostics
                     ? n_eth : static_cast<int32_t>(active_pool_eths.size());
@@ -249,6 +350,7 @@
             int64_t disposable_income = 0;
             int64_t mobile = 0;
             int64_t demand = 0;
+            int64_t take_home = 0;
         };
         thread_local std::vector<EmployeeRoleOpportunity> employee_sources;
         thread_local std::vector<EmployeeRoleOpportunity> employee_targets;
@@ -281,7 +383,7 @@
                     const EmployeeRoleOpportunity opportunity{
                         group_index, fill_index, role.profession_id,
                         saturating_sub(net, living, _saturation_count), 0,
-                        role_demand};
+                        role_demand, net};
                     // Military v1: soldiers never transfer OUT voluntarily.
                     const bool role_is_state_service =
                         profession_is_state_service_only(role.profession_id);

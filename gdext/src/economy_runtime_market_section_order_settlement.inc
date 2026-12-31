@@ -33,11 +33,14 @@
                         const int32_t rate = frozen_tax_rate(cohort_cell(orders[i].slot),
                             CountryApi::TAX_CONSUMPTION,
                             _components[variant.component_begin + c].good_id);
+                        // Settlement rounds each positive-rate component
+                        // independently via apply_fiscal_tax, not once per
+                        // distinct tax rate.
+                        if (rate > 0) rounding_reserve += (rate + 9999) / 10000;
                         size_t policy = 0;
                         while (policy < policies && budget_tax_rates[policy] != rate) ++policy;
                         if (policy == policies) {
                             budget_tax_rates[policies++] = rate;
-                            if (rate > 0) rounding_reserve += (rate + 9999) / 10000;
                         }
                     }
                 }

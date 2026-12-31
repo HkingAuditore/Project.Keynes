@@ -171,6 +171,7 @@ bool DCWorldExt::runtime_economy_target_selector_self_test() const {
     std::string error;
     const bool ok = EconomyTargetSelectorTests::run(error) &&
         EconomyTargetSelectorTests::run_military_market_for_cell(error) &&
+        EconomyTargetSelectorTests::run_industrial_transition_mechanisms(error) &&
         run_economy_prune_zero_group_with_modifier(error);
     if (!ok) {
         godot::UtilityFunctions::printerr(

@@ -96,17 +96,30 @@
     // same call that fills it.
     std::vector<FamilyOwnerClampTrace> _family_clamp_traces;
     // Review scratch. Rebuilt on epoch change, including construction outside today's review set.
+    struct MarketCompetitor {
+        int32_t type_id = -1;
+        int64_t quantity = 0;
+        int64_t weighted_cost = 0;
+    };
     struct SharedInvestmentFlow {
+        std::vector<MarketCompetitor> competitors;
         int64_t business = 0, substitutes = 0, supply = 0, withdrawals = 0, exports = 0;
         int64_t capacity = 0;
+        int64_t input_reserved = 0;
         int64_t remaining(int64_t shortage, int64_t local_capacity) const {
             return std::max<int64_t>(0, shortage - std::max(capacity, local_capacity));
         }
     };
     std::unordered_map<int64_t, SharedInvestmentFlow> _shared_investment_flows;
     void prepare_shared_investment_flows();
+    void adjust_market_competitor(int32_t market, const InvestmentIncumbentRecord &row, bool remove);
+    std::vector<uint8_t> _investment_shared_history;
     const SharedInvestmentFlow *shared_investment_flow(int32_t market, int32_t good) const;
-    void reserve_shared_output(int32_t cell, int32_t type_id, int64_t count_q16, int32_t group);
+    int64_t shared_input_reserved(int32_t market, int32_t good) const;
+    void reserve_shared_output(int32_t cell, int32_t type_id, int64_t count_q16, int32_t group,
+                               int32_t owner_signature = -1);
+    void reserve_shared_input(int32_t cell, int32_t type_id, int64_t count_q16,
+                              int32_t group = -1);
     std::unordered_map<uint64_t, int64_t> _investment_pending_by_cell_type;
     std::unordered_map<uint64_t, InvestmentExistingType>
         _investment_existing_by_cell_type;
@@ -123,6 +136,9 @@
     // Persistent settled incumbents keyed by (cell, output_good, type_id).
     // Updated only after a successful aggregate publish.
     std::vector<InvestmentIncumbentRecord> _investment_incumbent_records;
+    // Derived offsets into the append-only history. Never persist pointers or hash order.
+    std::vector<std::vector<uint32_t>> _investment_history_index;
+    std::map<std::array<int32_t, 3>, OwnerLowReturn> _owner_low_returns;
     std::vector<OwnerMobilityCooldown> _owner_mobility_cooldowns;
     std::unordered_map<OwnerMobilityCooldownKey, size_t,
                        OwnerMobilityCooldownKeyHash>

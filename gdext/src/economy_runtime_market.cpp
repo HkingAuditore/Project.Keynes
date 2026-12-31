@@ -300,12 +300,19 @@ int64_t NativeEconomyRuntime::desired_need_units_for_funds(
 }
 
 int64_t NativeEconomyRuntime::tech_consumption_factor_q16(
-        int32_t /*cell*/, const Need &/*need*/, int64_t &/*sat*/) const {
-    // Household demand scaling from technology now comes strictly from explicit
-    // technology modifiers (`country.household.consumption_factor` and
-    // `country.household.need.<id>.consumption_factor`), not an implicit global
-    // technology-completion curve.
-    return Q16_ONE;
+        int32_t cell, const Need &need, int64_t &/*sat*/) const {
+    if (cell < 0 || cell >= _cell_count.get()) return Q16_ONE;
+    if (need.stable_id >= 0 && need.stable_id < static_cast<int32_t>(_survival_food_need_mask.size()) &&
+        _survival_food_need_mask[need.stable_id] != 0) return Q16_ONE;
+    const int32_t era = satisfaction_country_era_index(cell);
+    if (era <= 1) return Q16_ONE;
+    const size_t idx = static_cast<size_t>(std::clamp(era, 0, 10));
+    static constexpr std::array<int32_t, 11> COMFORT = {
+        65536, 65536, 68813, 73400, 79954, 88474, 96993, 106168, 114688, 126157, 137626};
+    static constexpr std::array<int32_t, 11> LUXURY = {
+        65536, 65536, 70779, 77332, 86508, 98304, 111411, 124518, 137626, 154010, 170394};
+    if (need.satisfaction_tier >= SAT_DIM_LUXURY) return LUXURY[idx];
+    return need.satisfaction_tier >= SAT_DIM_COMFORT ? COMFORT[idx] : Q16_ONE;
 }
 
 int64_t NativeEconomyRuntime::wealth_reference_per_capita_for_cell(
@@ -343,11 +350,19 @@ int64_t NativeEconomyRuntime::desired_need_units_for_actor(
         wealth_ratio_q16, need.wealth_lut_q16, sat);
     wealth_factor = std::clamp<int64_t>(wealth_factor,
                                         need.wealth_min_q16, need.wealth_max_q16);
+    const int64_t raw_tech = tech_consumption_factor_q16(cell, need, sat);
+    // Engel's law + diminishing MPC: era lift activates at 2x..64x wealth_ratio.
+    const int64_t affluence_q16 = (wealth_ratio_q16 <= Q16_ONE * 2 || wealth_ratio_q16 >= Q16_ONE * 64) ? 0
+        : (wealth_ratio_q16 <= Q16_ONE * 6 ? mul_div_sat(wealth_ratio_q16 - Q16_ONE * 2, Q16_ONE, Q16_ONE * 4, sat)
+        : (wealth_ratio_q16 <= Q16_ONE * 32 ? Q16_ONE
+        : mul_div_sat(Q16_ONE * 64 - wealth_ratio_q16, Q16_ONE, Q16_ONE * 32, sat)));
+    const int64_t eff_tech = Q16_ONE + mul_div_sat(raw_tech - Q16_ONE, affluence_q16, Q16_ONE, sat);
+    const int64_t effective_wealth_factor = std::min<int64_t>(need.wealth_max_q16,
+        saturating_add(wealth_factor, mul_div_sat(std::min<int64_t>(wealth_factor, Q16_ONE * 4),
+            eff_tech - Q16_ONE, Q16_ONE, sat), sat));
     int64_t desired = saturating_mul(population, need.base_qty_per_person, sat);
     desired = saturating_mul(desired, std::max(1, dt_days), sat);
-    desired = mul_div_sat(desired, wealth_factor, Q16_ONE, sat);
-    desired = mul_div_sat(
-        desired, tech_consumption_factor_q16(cell, need, sat), Q16_ONE, sat);
+    desired = mul_div_sat(desired, effective_wealth_factor, Q16_ONE, sat);
     desired = mul_div_sat(desired, environment_factor_q16, Q16_ONE, sat);
     const int64_t ethnicity_factor = _ethnicity_need_factor_q16[
         static_cast<size_t>(signature.ethnicity_id) * _need_ids.size() + need.stable_id];

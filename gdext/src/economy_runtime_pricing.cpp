@@ -246,10 +246,9 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
             Q16_ONE, sat);
     }
     out.derived_q16 = shadow_derived_pressure_q16;
-    const int64_t flow = saturating_add(demand, effective_supply, sat);
-    out.excess_q16 = std::clamp<int64_t>(mul_div_sat(
-        saturating_sub(demand, effective_supply, sat), Q16_ONE,
-        std::max<int64_t>(GOODS_SCALE, flow), sat), -Q16_ONE, Q16_ONE);
+    const int64_t clamped_shortage_q16 = std::clamp<int64_t>(shortage_q16, 0, Q16_ONE);
+    bool suppress_low_stock_premium = false;
+    int64_t shelf_daily_supply = 0;
     if (_good_storage_modes[good] == 0) {
         // Align pricing inventory horizon with the good's configured target
         // inventory days rather than clamping to _epoch_days, so equilibrium
@@ -268,8 +267,43 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
                 : demand;
         out.inventory_target = mul_div_sat(
             price_inventory_demand, price_inventory_days_q16, Q16_ONE, sat);
-        out.shortage_q16 = std::clamp<int64_t>(shortage_q16, 0, Q16_ONE);
+        out.shortage_q16 = clamped_shortage_q16;
+        // Deliverable shelf stock above a working buffer acts as real short-term
+        // supply when producers are halted/idle (effective_supply <= 0) or when
+        // stock genuinely overhangs the 1.25x target during accumulation
+        // (effective_supply >= demand). Inside the [0.5x, 1.25x] healthy band
+        // with active balanced flow, leave excess_q16 governed by flow alone.
+        if (stock > 0 && demand > 0 && clamped_shortage_q16 < Q16_ONE) {
+            const int64_t five_day_demand = saturating_mul(demand, 5, sat);
+            const int64_t safe_buffer = out.inventory_target > 0
+                ? std::min<int64_t>(out.inventory_target / 2, five_day_demand)
+                : five_day_demand;
+            const int64_t severe_overhang_stock = out.inventory_target > 0
+                ? saturating_mul(out.inventory_target, 2, sat) : saturating_mul(five_day_demand, 2, sat);
+            if (effective_supply <= 0) {
+                const int64_t excess_shelf = std::max<int64_t>(0, stock - safe_buffer);
+                if (excess_shelf > 0) {
+                    shelf_daily_supply = mul_div_sat(
+                        excess_shelf / 15, Q16_ONE - clamped_shortage_q16, Q16_ONE, sat);
+                }
+            } else if (effective_supply >= demand && stock > severe_overhang_stock) {
+                const int64_t excess_shelf = stock - severe_overhang_stock;
+                shelf_daily_supply = mul_div_sat(
+                    excess_shelf / 30, Q16_ONE - clamped_shortage_q16, Q16_ONE, sat);
+            }
+            if (clamped_shortage_q16 == 0 &&
+                stock >= saturating_mul(demand, 10, sat) &&
+                (out.inventory_target <= 0 || stock * 10 >= out.inventory_target * 3)) {
+                suppress_low_stock_premium = true;
+            }
+        }
     }
+    const int64_t pricing_supply = saturating_add(
+        effective_supply, shelf_daily_supply, sat);
+    const int64_t flow = saturating_add(demand, pricing_supply, sat);
+    out.excess_q16 = std::clamp<int64_t>(mul_div_sat(
+        saturating_sub(demand, pricing_supply, sat), Q16_ONE,
+        std::max<int64_t>(GOODS_SCALE, flow), sat), -Q16_ONE, Q16_ONE);
     const int64_t price = std::max<int64_t>(1, market_store().price[market_store().index(market, good)]);
     const int64_t anchor = anchor_weight_total > 0
         ? anchor_weighted_sum / anchor_weight_total : 0;
@@ -335,7 +369,7 @@ NativeEconomyRuntime::PriceBasis NativeEconomyRuntime::price_basis(
             std::max<int64_t>(1, std::max<int64_t>(reversion_target, price)), sat),
             -Q16_ONE, Q16_ONE);
     }
-    return {out, false};
+    return {out, false, suppress_low_stock_premium};
 }
 
 int64_t NativeEconomyRuntime::inventory_pressure(int64_t target, int64_t stock, int64_t &sat) const {
@@ -381,7 +415,8 @@ NativeEconomyRuntime::PricePressure NativeEconomyRuntime::finish_pressure(
         const PriceBasis &basis, int32_t good, int64_t inventory, int64_t &sat) const {
     PricePressure out = basis.pressure;
     if (basis.fixed) return out;
-    out.inventory_q16 = inventory;
+    out.inventory_q16 = (basis.suppress_low_stock_premium && inventory > 0)
+        ? 0 : inventory;
     // Inventory overhang weakens only upward cost anchoring. This reuses the
     // existing normalized inventory signal, with no new per-market history.
     if (out.cost_q16 > 0 && out.inventory_q16 < 0) {

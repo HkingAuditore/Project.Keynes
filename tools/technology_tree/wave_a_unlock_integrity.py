@@ -56,7 +56,7 @@ DEFINING_OVERRIDES: dict[str, str] = {
     "method_packaging_plant_r7": "tech.electrification",
     "lead_ore_collector": "tech.steam_pumping",
     "zinc_ore_collector": "tech.steam_pumping",
-    "mechanized_farm": "tech.motorized_agriculture",
+    "mechanized_farm": "tech.mechanized_agriculture",
     "method_landed_estate_r6": "tech.motorized_agriculture",
     "method_cotton_collector_r6": "tech.motorized_agriculture",
     "ranching_station": "tech.modern_husbandry",
@@ -142,6 +142,27 @@ def closure_groups(model: Model, building_id: str, defining: str | None = None):
             closure_groups_detailed(model, building_id, defining)]
 
 
+# Equipment knowledge alone cannot teach a crop. Keep these application
+# requirements even when a different crop or a wild gatherer supplies a good.
+CULTIVATION_KNOWLEDGE = {
+    "medicinal_herb_garden": "tech.wild_medicinal_herb_collection",
+    "household_flax_plot": "tech.wild_flax_collection",
+    "mechanized_farm": "tech.rainfed_field_system",
+    "automated_farm": "tech.rainfed_field_system",
+    "method_potato_collector_r6": "tech.ridge_tuber_cultivation",
+    "method_rice_collector_r6": "tech.rice_paddy_cultivation",
+    "method_rice_collector_r10": "tech.rice_paddy_cultivation",
+}
+
+
+# Both modern ranches use structural materials. Bloomery iron includes timber
+# sawing and preserves their construction path without a mounted-warfare gate.
+RANCH_CONSTRUCTION_KNOWLEDGE = {
+    "ranching_station": "tech.iron_smelting",
+    "wildlife_ranch": "tech.iron_smelting",
+}
+
+
 def minimal_required(model: Model, building_id: str, defining: str, pool: list[str]) -> list[str]:
     """Smallest set of pool technologies that still closes the building's operations.
 
@@ -155,12 +176,17 @@ def minimal_required(model: Model, building_id: str, defining: str, pool: list[s
     technology common to every alternative, and those keep the previous choice.
     """
     covered = set(model.closure(defining))
+    chosen: list[str] = []
+    knowledge = (CULTIVATION_KNOWLEDGE.get(building_id)
+                 or RANCH_CONSTRUCTION_KNOWLEDGE.get(building_id))
+    if knowledge and knowledge not in covered:
+        chosen.append(knowledge)
+        covered.update(model.closure(knowledge))
     family = model.node[defining]["branch_family_id"]
     authored = set(model.full_gate(building_id))
     missing = [(acc, banned)
                for _k, _d, acc, banned in closure_groups_detailed(model, building_id, defining)
                if not acc & covered]
-    chosen: list[str] = []
     pool = [t for t in pool if t not in covered]
     while missing:
         best = None

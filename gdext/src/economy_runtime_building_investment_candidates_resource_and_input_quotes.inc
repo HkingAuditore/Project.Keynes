@@ -13,7 +13,7 @@
             service_owner_income_per_day = merchant_retail_owner_income_per_day(
                 cell, std::max<int64_t>(1, type.owner_slots_per_building),
                 std::max<int64_t>(1, type.owner_slots_per_building),
-                _saturation_count);
+                _saturation_count, type_id);
         }
         // Shadow-derived demand is only a pricing/investment pressure
         // signal.  It must not by itself justify a normal greenfield or
@@ -288,8 +288,12 @@
                 // merchants can fund it. Already coined output is never stock.
                 const int64_t face = monetary_face_value(candidate.good_id);
                 const bool is_monetary_good = face > 0;
-                int64_t offered = input_signal >= 0
-                    ? _market_signals.offered_supply_ema[input_signal] : 0;
+                const SharedInvestmentFlow *input_shared =
+                    shared_investment_flow(market, candidate.good_id);
+                int64_t offered = input_shared != nullptr
+                    ? input_shared->supply
+                    : (input_signal >= 0
+                        ? _market_signals.offered_supply_ema[input_signal] : 0);
                 int64_t base_unit_price = market_store().price[input_index];
                 if (is_monetary_good) {
                     const int64_t factor = _good_merchant_buy_factor_q16[candidate.good_id];
@@ -303,8 +307,12 @@
                         offered = 0;
                     }
                 }
+                const int64_t input_reserved_daily = shared_input_reserved(
+                    market, candidate.good_id);
+                const int64_t marginal_offered = std::max<int64_t>(
+                    0, offered - input_reserved_daily);
                 const int64_t effective_period_supply = saturating_add(
-                    free_stock, saturating_mul(offered,
+                    free_stock, saturating_mul(marginal_offered,
                         cell_elapsed_days(cell), _saturation_count),
                     _saturation_count);
                 const int64_t required_period = saturating_mul(

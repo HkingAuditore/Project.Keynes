@@ -10,7 +10,7 @@
       "era_id": "stone",
       "id": "app.adobe_yard",
       "industry_chain_id": "branch.construction_materials",
-      "layout_order": 103.01,
+      "layout_order": 25.01,
       "required_technology_ids": [
         "tech.earth_building",
         "tech.gathering"
@@ -85,7 +85,7 @@
       "building_ids": [
         "automobiles_plant"
       ],
-      "description": "汽车厂由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "汽车厂由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "汽车厂",
       "domain_id": "engineering",
       "era_id": "electrical",
@@ -93,9 +93,8 @@
       "industry_chain_id": "branch.petroleum_materials",
       "layout_order": 277.01,
       "required_technology_ids": [
-        "tech.electrochemistry",
         "tech.internal_combustion",
-        "tech.latex_smoke_coagulation"
+        "tech.rubber_working"
       ]
     },
     {
@@ -144,7 +143,7 @@
       "layout_order": 287.01,
       "required_technology_ids": [
         "tech.corporate_management",
-        "tech.household_landholding"
+        "tech.rainfed_field_system"
       ]
     },
     {
@@ -160,7 +159,7 @@
       "layout_order": 171.01,
       "required_technology_ids": [
         "tech.blast_furnace",
-        "tech.iron_smelting"
+        "tech.surface_coal_collection"
       ]
     },
     {
@@ -180,10 +179,26 @@
       ]
     },
     {
+      "id": "app.bowyer_camp",
+      "display_name": "弓箭营地",
+      "description": "弓箭营地由2项已掌握知识自动形成，不消耗研究点。",
+      "era_id": "stone",
+      "domain_id": "engineering",
+      "industry_chain_id": "backbone.tools_machinery",
+      "layout_order": 5.01,
+      "required_technology_ids": [
+        "tech.composite_tools",
+        "tech.hunting"
+      ],
+      "building_ids": [
+        "bowyer_camp"
+      ]
+    },
+    {
       "building_ids": [
         "brewery"
       ],
-      "description": "酿酒坊由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "酿酒坊由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "酿酒坊",
       "domain_id": "science",
       "era_id": "agrarian",
@@ -192,8 +207,7 @@
       "layout_order": 130.01,
       "required_technology_ids": [
         "tech.fermentation",
-        "tech.household_landholding",
-        "tech.timber_sawing"
+        "tech.rainfed_field_system"
       ]
     },
     {
@@ -315,7 +329,7 @@
       "building_ids": [
         "cottage_weaving"
       ],
-      "description": "家庭纺织坊由4项已掌握知识自动形成，不消耗研究点。",
+      "description": "家庭纺织坊由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "家庭纺织坊",
       "domain_id": "engineering",
       "era_id": "agrarian",
@@ -324,8 +338,6 @@
       "layout_order": 120.01,
       "required_technology_ids": [
         "tech.hand_spinning",
-        "tech.rainfed_field_system",
-        "tech.timber_sawing",
         "tech.wild_flax_collection"
       ]
     },
@@ -366,7 +378,7 @@
       "building_ids": [
         "court_tailor"
       ],
-      "description": "宫廷裁缝坊由4项已掌握知识自动形成，不消耗研究点。",
+      "description": "宫廷裁缝坊由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "宫廷裁缝坊",
       "domain_id": "society",
       "era_id": "empire",
@@ -375,9 +387,24 @@
       "layout_order": 185.01,
       "required_technology_ids": [
         "tech.guild_apprenticeship",
-        "tech.hand_spinning",
-        "tech.hunting",
-        "tech.timber_sawing"
+        "tech.hunting"
+      ]
+    },
+    {
+      "building_ids": [
+        "early_copper_mine"
+      ],
+      "description": "浅层铜矿由3项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "浅层铜矿",
+      "domain_id": "engineering",
+      "era_id": "empire",
+      "id": "app.early_copper_mine",
+      "industry_chain_id": "branch.heavy_industry",
+      "layout_order": 188.01,
+      "required_technology_ids": [
+        "tech.copper_mine_engineering",
+        "tech.mine_timbering",
+        "tech.natural_copper_identification"
       ]
     },
     {
@@ -398,9 +425,26 @@
     },
     {
       "building_ids": [
+        "early_iron_mine"
+      ],
+      "description": "浅层铁矿由3项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "浅层铁矿",
+      "domain_id": "engineering",
+      "era_id": "empire",
+      "id": "app.early_iron_mine",
+      "industry_chain_id": "branch.heavy_industry",
+      "layout_order": 188.01,
+      "required_technology_ids": [
+        "tech.iron_ore_identification",
+        "tech.mine_timbering",
+        "tech.surface_iron_collection"
+      ]
+    },
+    {
+      "building_ids": [
         "edible_oil_plant"
       ],
-      "description": "榨油坊由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "榨油坊由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "榨油坊",
       "domain_id": "agriculture",
       "era_id": "kingdom",
@@ -409,8 +453,7 @@
       "layout_order": 144.01,
       "required_technology_ids": [
         "tech.crop_rotation",
-        "tech.timber_sawing",
-        "tech.wild_maize_collection"
+        "tech.rainfed_field_system"
       ]
     },
     {
@@ -559,8 +602,8 @@
       "industry_chain_id": "branch.heavy_industry",
       "layout_order": 207.01,
       "required_technology_ids": [
-        "tech.gold_panning",
-        "tech.shaft_sinking"
+        "tech.shaft_sinking",
+        "tech.gold_panning"
       ]
     },
     {
@@ -656,8 +699,8 @@
       "industry_chain_id": "backbone.food_storage",
       "layout_order": 93.01,
       "required_technology_ids": [
-        "tech.gathering",
-        "tech.rainfed_field_system"
+        "tech.rainfed_field_system",
+        "tech.wild_flax_collection"
       ]
     },
     {
@@ -847,7 +890,7 @@
       "building_ids": [
         "medicinal_herb_garden"
       ],
-      "description": "药草园由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "药草园由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "药草园",
       "domain_id": "agriculture",
       "era_id": "agrarian",
@@ -855,7 +898,6 @@
       "industry_chain_id": "backbone.food_storage",
       "layout_order": 77.01,
       "required_technology_ids": [
-        "tech.rainfed_field_system",
         "tech.seed_selection",
         "tech.wild_medicinal_herb_collection"
       ]
@@ -876,6 +918,55 @@
         "tech.rainfed_field_system",
         "tech.timber_sawing",
         "tech.wild_medicinal_herb_collection"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_autonomous_forestry"
+      ],
+      "description": "自主林业经营站由2项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "自主林业经营站",
+      "domain_id": "engineering",
+      "era_id": "intelligent",
+      "id": "app.method_autonomous_forestry",
+      "industry_chain_id": "branch.computation_control",
+      "layout_order": 344.02,
+      "required_technology_ids": [
+        "tech.autonomous_forestry_operations",
+        "tech.forest_management"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_bauxite_collector_r9"
+      ],
+      "description": "掌握「矿物光谱遥感」和「特种合金」后可建造自动化铝土矿。",
+      "display_name": "自动化铝土矿",
+      "domain_id": "science",
+      "era_id": "information",
+      "id": "app.method_bauxite_collector_r9",
+      "industry_chain_id": "branch.geoscience_gis",
+      "layout_order": 327.01,
+      "required_technology_ids": [
+        "tech.mineral_spectral_survey",
+        "tech.specialty_alloys"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_forest_remote_sensing"
+      ],
+      "description": "森林遥感经营站由3项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "森林遥感经营站",
+      "domain_id": "science",
+      "era_id": "information",
+      "id": "app.method_forest_remote_sensing",
+      "industry_chain_id": "branch.geoscience_gis",
+      "layout_order": 324.01,
+      "required_technology_ids": [
+        "tech.forest_management",
+        "tech.geographic_information_systems",
+        "tech.satellite_observation"
       ]
     },
     {
@@ -941,14 +1032,31 @@
       "layout_order": 248.01,
       "required_technology_ids": [
         "tech.mechanized_agriculture",
-        "tech.rainfed_field_system"
+        "tech.ridge_tuber_cultivation"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_rare_earth_collector_r10"
+      ],
+      "description": "智能战略矿山由3项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "智能战略矿山",
+      "domain_id": "engineering",
+      "era_id": "intelligent",
+      "id": "app.method_rare_earth_collector_r10",
+      "industry_chain_id": "branch.heavy_industry",
+      "layout_order": 346.01,
+      "required_technology_ids": [
+        "tech.autonomous_mining",
+        "tech.deep_geophysics",
+        "tech.gunpowder_weapons"
       ]
     },
     {
       "building_ids": [
         "method_rice_collector_r10"
       ],
-      "description": "自动化稻作农场由4项已掌握知识自动形成，不消耗研究点。",
+      "description": "自动化稻作农场由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "自动化稻作农场",
       "domain_id": "agriculture",
       "era_id": "intelligent",
@@ -957,8 +1065,6 @@
       "layout_order": 357.01,
       "required_technology_ids": [
         "tech.adaptive_irrigation",
-        "tech.automated_agriculture",
-        "tech.precision_irrigation",
         "tech.rice_paddy_cultivation"
       ]
     },
@@ -966,7 +1072,7 @@
       "building_ids": [
         "method_rice_collector_r6"
       ],
-      "description": "机械化稻作农场由4项已掌握知识自动形成，不消耗研究点。",
+      "description": "机械化稻作农场由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "机械化稻作农场",
       "domain_id": "engineering",
       "era_id": "steam",
@@ -975,9 +1081,7 @@
       "layout_order": 259.01,
       "required_technology_ids": [
         "tech.mechanical_threshing",
-        "tech.mechanized_agriculture",
-        "tech.reed_harvesting",
-        "tech.wild_rice_collection"
+        "tech.rice_paddy_cultivation"
       ]
     },
     {
@@ -996,6 +1100,55 @@
         "tech.coke_smelting",
         "tech.oceanic_navigation",
         "tech.steam_power"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_stone_collector_r4"
+      ],
+      "description": "规模化采石场由3项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "规模化采石场",
+      "domain_id": "engineering",
+      "era_id": "empire",
+      "id": "app.method_stone_collector_r4",
+      "industry_chain_id": "branch.water_wind",
+      "layout_order": 179.01,
+      "required_technology_ids": [
+        "tech.ground_stone_tools",
+        "tech.road_engineering",
+        "tech.urban_waterworks"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_sulfur_collector_r10"
+      ],
+      "description": "智能硫矿由2项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "智能硫矿",
+      "domain_id": "engineering",
+      "era_id": "intelligent",
+      "id": "app.method_sulfur_collector_r10",
+      "industry_chain_id": "branch.heavy_industry",
+      "layout_order": 346.01,
+      "required_technology_ids": [
+        "tech.autonomous_mining",
+        "tech.gunpowder_formulation"
+      ]
+    },
+    {
+      "building_ids": [
+        "method_sulfur_collector_r8"
+      ],
+      "description": "现代硫矿由2项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "现代硫矿",
+      "domain_id": "society",
+      "era_id": "atomic",
+      "id": "app.method_sulfur_collector_r8",
+      "industry_chain_id": "branch.labor_management",
+      "layout_order": 311.01,
+      "required_technology_ids": [
+        "tech.gunpowder_formulation",
+        "tech.state_enterprises"
       ]
     },
     {
@@ -1062,8 +1215,8 @@
       "industry_chain_id": "branch.public_health",
       "layout_order": 280.01,
       "required_technology_ids": [
-        "tech.industrial_chemistry",
-        "tech.modern_medicine"
+        "tech.modern_medicine",
+        "tech.wild_medicinal_herb_collection"
       ]
     },
     {
@@ -1109,10 +1262,10 @@
       "era_id": "enlightenment",
       "id": "app.processed_food_plant",
       "industry_chain_id": "backbone.food_storage",
-      "layout_order": 279.01,
+      "layout_order": 242.01,
       "required_technology_ids": [
         "tech.canning",
-        "tech.salt_preservation"
+        "tech.rainfed_field_system"
       ]
     },
     {
@@ -1176,7 +1329,7 @@
       "layout_order": 286.01,
       "required_technology_ids": [
         "tech.modern_husbandry",
-        "tech.timber_sawing"
+        "tech.iron_smelting"
       ]
     },
     {
@@ -1225,6 +1378,22 @@
       "required_technology_ids": [
         "tech.coke_smelting",
         "tech.military.rifled_weapons"
+      ]
+    },
+    {
+      "id": "app.rubber_tapping_camp",
+      "display_name": "野生割胶营地",
+      "description": "野生割胶营地由2项已掌握知识自动形成，不消耗研究点。",
+      "era_id": "exploration",
+      "domain_id": "engineering",
+      "industry_chain_id": "branch.tropical_commodities",
+      "layout_order": 87.01,
+      "required_technology_ids": [
+        "tech.rubber_working",
+        "tech.deadwood_collection"
+      ],
+      "building_ids": [
+        "rubber_tapping_camp"
       ]
     },
     {
@@ -1301,7 +1470,7 @@
       "building_ids": [
         "staple_kitchen"
       ],
-      "description": "主食厨房由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "主食厨房由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "主食厨房",
       "domain_id": "engineering",
       "era_id": "agrarian",
@@ -1309,9 +1478,8 @@
       "industry_chain_id": "branch.wheat_rainfed",
       "layout_order": 108.01,
       "required_technology_ids": [
-        "tech.fire_control",
         "tech.grain_threshing",
-        "tech.household_landholding"
+        "tech.brine_collection"
       ]
     },
     {
@@ -1328,6 +1496,22 @@
       "required_technology_ids": [
         "tech.coke_smelting",
         "tech.steam_power"
+      ]
+    },
+    {
+      "building_ids": [
+        "steam_iron_mine"
+      ],
+      "description": "蒸汽动力铁矿由2项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "蒸汽动力铁矿",
+      "domain_id": "engineering",
+      "era_id": "steam",
+      "id": "app.steam_iron_mine",
+      "industry_chain_id": "branch.heavy_industry",
+      "layout_order": 250.01,
+      "required_technology_ids": [
+        "tech.iron_ore_identification",
+        "tech.steam_pumping"
       ]
     },
     {
@@ -1462,6 +1646,22 @@
       ]
     },
     {
+      "id": "app.textile_mill",
+      "display_name": "蒸汽纺织厂",
+      "description": "蒸汽纺织厂由2项已掌握知识自动形成，不消耗研究点。",
+      "era_id": "steam",
+      "domain_id": "engineering",
+      "industry_chain_id": "branch.textile_fibers",
+      "layout_order": 251.01,
+      "required_technology_ids": [
+        "tech.textile_machinery",
+        "tech.wild_flax_collection"
+      ],
+      "building_ids": [
+        "textile_mill"
+      ]
+    },
+    {
       "building_ids": [
         "tools_plant"
       ],
@@ -1483,7 +1683,7 @@
       "building_ids": [
         "wild_spice_grove"
       ],
-      "description": "野生香料林由3项已掌握知识自动形成，不消耗研究点。",
+      "description": "野生香料林由2项已掌握知识自动形成，不消耗研究点。",
       "display_name": "野生香料林",
       "domain_id": "agriculture",
       "era_id": "stone",
@@ -1491,174 +1691,24 @@
       "industry_chain_id": "branch.tropical_commodities",
       "layout_order": 50.01,
       "required_technology_ids": [
-        "tech.deadwood_collection",
-        "tech.gathering",
-        "tech.wild_spice_collection"
+        "tech.wild_spice_collection",
+        "tech.gathering"
       ]
     },
     {
       "building_ids": [
-        "early_copper_mine"
+        "wildlife_ranch"
       ],
-      "description": "浅层铜矿由3项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "浅层铜矿",
-      "domain_id": "engineering",
-      "era_id": "empire",
-      "id": "app.early_copper_mine",
-      "industry_chain_id": "branch.heavy_industry",
-      "layout_order": 188.01,
+      "description": "集约野畜牧场由2项已掌握知识自动形成，不消耗研究点。",
+      "display_name": "集约野畜牧场",
+      "domain_id": "agriculture",
+      "era_id": "electrical",
+      "id": "app.wildlife_ranch",
+      "industry_chain_id": "branch.pastoral_livestock",
+      "layout_order": 286.02,
       "required_technology_ids": [
-        "tech.copper_mine_engineering",
-        "tech.mine_timbering",
-        "tech.natural_copper_identification"
-      ]
-    },
-    {
-      "building_ids": [
-        "early_iron_mine"
-      ],
-      "description": "浅层铁矿由3项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "浅层铁矿",
-      "domain_id": "engineering",
-      "era_id": "empire",
-      "id": "app.early_iron_mine",
-      "industry_chain_id": "branch.heavy_industry",
-      "layout_order": 188.01,
-      "required_technology_ids": [
-        "tech.iron_ore_identification",
-        "tech.mine_timbering",
-        "tech.surface_iron_collection"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_autonomous_forestry"
-      ],
-      "description": "自主林业经营站由2项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "自主林业经营站",
-      "domain_id": "engineering",
-      "era_id": "intelligent",
-      "id": "app.method_autonomous_forestry",
-      "industry_chain_id": "branch.computation_control",
-      "layout_order": 344.02,
-      "required_technology_ids": [
-        "tech.autonomous_forestry_operations",
-        "tech.forest_management"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_bauxite_collector_r9"
-      ],
-      "description": "掌握「矿物光谱遥感」和「特种合金」后可建造自动化铝土矿。",
-      "display_name": "自动化铝土矿",
-      "domain_id": "science",
-      "era_id": "information",
-      "id": "app.method_bauxite_collector_r9",
-      "industry_chain_id": "branch.geoscience_gis",
-      "layout_order": 327.01,
-      "required_technology_ids": [
-        "tech.mineral_spectral_survey",
-        "tech.specialty_alloys"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_forest_remote_sensing"
-      ],
-      "description": "森林遥感经营站由3项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "森林遥感经营站",
-      "domain_id": "science",
-      "era_id": "information",
-      "id": "app.method_forest_remote_sensing",
-      "industry_chain_id": "branch.geoscience_gis",
-      "layout_order": 324.01,
-      "required_technology_ids": [
-        "tech.forest_management",
-        "tech.geographic_information_systems",
-        "tech.satellite_observation"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_rare_earth_collector_r10"
-      ],
-      "description": "智能战略矿山由3项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "智能战略矿山",
-      "domain_id": "engineering",
-      "era_id": "intelligent",
-      "id": "app.method_rare_earth_collector_r10",
-      "industry_chain_id": "branch.heavy_industry",
-      "layout_order": 346.01,
-      "required_technology_ids": [
-        "tech.autonomous_mining",
-        "tech.deep_geophysics",
-        "tech.gunpowder_weapons"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_stone_collector_r4"
-      ],
-      "description": "规模化采石场由3项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "规模化采石场",
-      "domain_id": "engineering",
-      "era_id": "empire",
-      "id": "app.method_stone_collector_r4",
-      "industry_chain_id": "branch.water_wind",
-      "layout_order": 179.01,
-      "required_technology_ids": [
-        "tech.ground_stone_tools",
-        "tech.road_engineering",
-        "tech.urban_waterworks"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_sulfur_collector_r10"
-      ],
-      "description": "智能硫矿由2项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "智能硫矿",
-      "domain_id": "engineering",
-      "era_id": "intelligent",
-      "id": "app.method_sulfur_collector_r10",
-      "industry_chain_id": "branch.heavy_industry",
-      "layout_order": 346.01,
-      "required_technology_ids": [
-        "tech.autonomous_mining",
-        "tech.gunpowder_formulation"
-      ]
-    },
-    {
-      "building_ids": [
-        "method_sulfur_collector_r8"
-      ],
-      "description": "现代硫矿由2项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "现代硫矿",
-      "domain_id": "society",
-      "era_id": "atomic",
-      "id": "app.method_sulfur_collector_r8",
-      "industry_chain_id": "branch.labor_management",
-      "layout_order": 311.01,
-      "required_technology_ids": [
-        "tech.gunpowder_formulation",
-        "tech.state_enterprises"
-      ]
-    },
-    {
-      "building_ids": [
-        "steam_iron_mine"
-      ],
-      "description": "蒸汽动力铁矿由2项已掌握知识自动形成，不消耗研究点。",
-      "display_name": "蒸汽动力铁矿",
-      "domain_id": "engineering",
-      "era_id": "steam",
-      "id": "app.steam_iron_mine",
-      "industry_chain_id": "branch.heavy_industry",
-      "layout_order": 250.01,
-      "required_technology_ids": [
-        "tech.iron_ore_identification",
-        "tech.steam_pumping"
+        "tech.modern_husbandry",
+        "tech.iron_smelting"
       ]
     }
   ],
@@ -8630,8 +8680,7 @@
       "expected_bindings": [],
       "hard_prerequisite_ids": [
         "tech.early_knowledge_institution",
-        "tech.gathering",
-        "tech.wild_flax_collection"
+        "tech.gathering"
       ],
       "id": "tech.fiber_twisting",
       "is_era_key": true,
@@ -8651,8 +8700,7 @@
         "exemption_reason": "",
         "required_ids": [
           "tech.early_knowledge_institution",
-          "tech.gathering",
-          "tech.wild_flax_collection"
+          "tech.gathering"
         ]
       },
       "layout_order": 17.0,
@@ -8675,8 +8723,7 @@
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 1 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
         "该科技需要先掌握「思考」。",
-        "该科技需要先掌握「采集」。",
-        "该科技需要先掌握 「野生韧皮采集」。"
+        "该科技需要先掌握「采集」。"
       ],
       "research_routes": [
         {
@@ -11562,7 +11609,7 @@
       "era_id": "agrarian",
       "expected_bindings": [],
       "hard_prerequisite_ids": [
-        "tech.fishing_boats"
+        "tech.stone_knapping"
       ],
       "id": "tech.river_transport",
       "is_era_key": true,
@@ -11580,7 +11627,7 @@
         ],
         "exemption_reason": "",
         "required_ids": [
-          "tech.fishing_boats"
+          "tech.stone_knapping"
         ]
       },
       "layout_order": 92.5,
@@ -11660,7 +11707,7 @@
         }
       ],
       "prerequisite_rationales": [
-        "该科技需要先掌握 「独木舟与桨舟」。"
+        "河运需要加工舟体和船桨的基础工具。"
       ],
       "research_routes": [
         {
@@ -12818,8 +12865,7 @@
         }
       ],
       "hard_prerequisite_ids": [
-        "tech.crop_domestication",
-        "tech.wild_medicinal_herb_collection"
+        "tech.crop_domestication"
       ],
       "id": "tech.seed_selection",
       "is_era_key": false,
@@ -12830,8 +12876,7 @@
         "alternative_groups": [],
         "exemption_reason": "",
         "required_ids": [
-          "tech.crop_domestication",
-          "tech.wild_medicinal_herb_collection"
+          "tech.crop_domestication"
         ]
       },
       "layout_order": 77.0,
@@ -12853,8 +12898,7 @@
       "node_role": "production_system",
       "opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「种子与繁育观察」。",
-        "该科技需要先掌握 「野生药草采集」。"
+        "该科技需要先掌握 「种子与繁育观察」。"
       ],
       "research_routes": [],
       "reveal_category": "general_knowledge",
@@ -13015,8 +13059,7 @@
         }
       ],
       "hard_prerequisite_ids": [
-        "tech.seed_selection",
-        "tech.wild_flax_collection"
+        "tech.seed_selection"
       ],
       "id": "tech.rainfed_field_system",
       "is_era_key": false,
@@ -13027,8 +13070,7 @@
         "alternative_groups": [],
         "exemption_reason": "",
         "required_ids": [
-          "tech.seed_selection",
-          "tech.wild_flax_collection"
+          "tech.seed_selection"
         ]
       },
       "layout_order": 93.0,
@@ -13050,8 +13092,7 @@
       "node_role": "production_system",
       "opportunity_cost": "占用通用研究预算，延后同代专业路线锚点",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「留种选育」。",
-        "该科技需要先掌握 「野生韧皮采集」。"
+        "该科技需要先掌握 「留种选育」。"
       ],
       "research_routes": [],
       "reveal_category": "general_knowledge",
@@ -22828,7 +22869,20 @@
         "policy": "single",
         "rationale": "本科技直接开放一座代表性生产设施。"
       },
-      "content_effects": [],
+      "content_effects": [
+        {
+          "kind": "building",
+          "id": "commercial_exchange",
+          "binding_kind": 2,
+          "subject": "building.commercial_exchange",
+          "attribute": "construction_and_production_access",
+          "operation": "unlock",
+          "value": 1,
+          "implementation": "BuildingProfile.technology_tags",
+          "status": "catalog_rebind",
+          "display_name": "商行"
+        }
+      ],
       "cost_points": 11000.0,
       "display_name": "市场制度",
       "domain_id": "society",
@@ -22841,7 +22895,12 @@
       "effect_summary": "国内贸易容量 +14%；贸易速度 +8%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.agrarian_society",
       "era_id": "kingdom",
-      "expected_bindings": [],
+      "expected_bindings": [
+        {
+          "kind": 2,
+          "id": "commercial_exchange"
+        }
+      ],
       "hard_prerequisite_ids": [
         "tech.early_trade",
         "tech.early_knowledge_institution"
@@ -40475,10 +40534,23 @@
         "该科技是后续节点「保险与精算」的直接前置。"
       ],
       "building_unlock_review": {
-        "policy": "support_only",
-        "rationale": "本科技提供制度、能力或效率修正，不新增独立建筑壳体。"
+        "policy": "single",
+        "rationale": "本科技直接开放一种与其名称对应、完成即可建设的生产设施。"
       },
-      "content_effects": [],
+      "content_effects": [
+        {
+          "kind": "building",
+          "id": "trading_house",
+          "binding_kind": 2,
+          "subject": "building.trading_house",
+          "attribute": "construction_and_production_access",
+          "operation": "unlock",
+          "value": 1,
+          "implementation": "BuildingProfile.technology_tags",
+          "status": "catalog_rebind",
+          "display_name": "特许商社"
+        }
+      ],
       "cost_points": 220000.0,
       "display_name": "特许商社",
       "domain_id": "society",
@@ -40491,7 +40563,12 @@
       "effect_summary": "国内贸易容量 +20%；贸易速度 +12%；全社会家庭消费 +8%",
       "era_entry_milestone_id": "tech.imperial_integration",
       "era_id": "exploration",
-      "expected_bindings": [],
+      "expected_bindings": [
+        {
+          "kind": 2,
+          "id": "trading_house"
+        }
+      ],
       "hard_prerequisite_ids": [
         "tech.mercantile_networks",
         "tech.double_entry_bookkeeping"
@@ -46485,7 +46562,7 @@
       "era_id": "enlightenment",
       "expected_bindings": [],
       "hard_prerequisite_ids": [
-        "tech.pastoral_networks",
+        "tech.herd_management",
         "tech.agronomic_exchange"
       ],
       "id": "tech.livestock_breeding",
@@ -46504,7 +46581,7 @@
         ],
         "exemption_reason": "",
         "required_ids": [
-          "tech.pastoral_networks",
+          "tech.herd_management",
           "tech.agronomic_exchange"
         ]
       },
@@ -46551,7 +46628,7 @@
       "node_role": "production_system",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「牧业网络」。",
+        "畜种选育需要繁殖和管理畜群的经验。",
         "该科技需要先掌握 「农艺交换」。"
       ],
       "research_routes": [
@@ -47328,7 +47405,6 @@
       "era_id": "enlightenment",
       "expected_bindings": [],
       "hard_prerequisite_ids": [
-        "tech.oceanic_navigation",
         "tech.precision_engineering"
       ],
       "id": "tech.precision_instruments",
@@ -47344,7 +47420,6 @@
         ],
         "exemption_reason": "",
         "required_ids": [
-          "tech.oceanic_navigation",
           "tech.precision_engineering"
         ]
       },
@@ -47367,7 +47442,6 @@
       "node_role": "handling",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 6 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「远洋航海」。",
         "该科技需要先掌握 「精密工程」。"
       ],
       "research_routes": [
@@ -52515,7 +52589,6 @@
       "hard_prerequisite_ids": [
         "tech.weaving",
         "tech.mechanical_workshops",
-        "tech.flax_retting",
         "tech.industrial_chemistry",
         "tech.guild_organization"
       ],
@@ -52530,7 +52603,6 @@
         "required_ids": [
           "tech.weaving",
           "tech.mechanical_workshops",
-          "tech.flax_retting",
           "tech.industrial_chemistry",
           "tech.guild_organization"
         ]
@@ -52616,7 +52688,6 @@
       "prerequisite_rationales": [
         "该科技需要先掌握 「织造」。",
         "该科技需要先掌握 「机械工坊」。",
-        "该科技需要先掌握 「沤麻」。",
         "该科技需要先掌握 「工业化学」。",
         "该科技需要先掌握 「行业组织」。"
       ],
@@ -54083,8 +54154,7 @@
       "hard_prerequisite_ids": [
         "tech.agricultural_improvement",
         "tech.machine_tools",
-        "tech.interchangeable_parts",
-        "tech.terrace_farming"
+        "tech.interchangeable_parts"
       ],
       "id": "tech.mechanized_agriculture",
       "is_era_key": true,
@@ -54101,8 +54171,7 @@
         "required_ids": [
           "tech.agricultural_improvement",
           "tech.machine_tools",
-          "tech.interchangeable_parts",
-          "tech.terrace_farming"
+          "tech.interchangeable_parts"
         ]
       },
       "layout_order": 248.0,
@@ -54150,8 +54219,7 @@
       "prerequisite_rationales": [
         "该科技需要先掌握 「农业改良」。",
         "该科技需要先掌握 「机床」。",
-        "该科技需要先掌握 「互换零件」。",
-        "该科技需要先掌握 「梯田农业」。"
+        "该科技需要先掌握 「互换零件」。"
       ],
       "research_routes": [
         {
@@ -54437,8 +54505,7 @@
         }
       ],
       "hard_prerequisite_ids": [
-        "tech.mechanized_agriculture",
-        "tech.tenant_paddy_management"
+        "tech.mechanized_agriculture"
       ],
       "id": "tech.mechanical_threshing",
       "is_era_key": true,
@@ -54453,8 +54520,7 @@
         ],
         "exemption_reason": "",
         "required_ids": [
-          "tech.mechanized_agriculture",
-          "tech.tenant_paddy_management"
+          "tech.mechanized_agriculture"
         ]
       },
       "layout_order": 259.0,
@@ -54500,8 +54566,7 @@
       "node_role": "power_scale",
       "opportunity_cost": "转入该路线需补齐历史锚点；时代 7 后的生产方式依赖专用资本、岗位或地理条件",
       "prerequisite_rationales": [
-        "该科技需要先掌握 「机械化农业」。",
-        "该科技需要先掌握 「佃作水田」。"
+        "该科技需要先掌握 「机械化农业」。"
       ],
       "research_routes": [
         {
@@ -55155,8 +55220,7 @@
       "expected_bindings": [],
       "hard_prerequisite_ids": [
         "tech.standardization",
-        "tech.steam_sawmilling",
-        "tech.maritime_dunnage"
+        "tech.steam_sawmilling"
       ],
       "id": "tech.corrugated_packaging",
       "is_era_key": false,
@@ -55168,8 +55232,7 @@
         "exemption_reason": "",
         "required_ids": [
           "tech.standardization",
-          "tech.steam_sawmilling",
-          "tech.maritime_dunnage"
+          "tech.steam_sawmilling"
         ]
       },
       "layout_order": 270.5,
@@ -55216,8 +55279,7 @@
       "opportunity_cost": "占用蒸汽时代工程研究预算，延后同代重工业或化学技术。",
       "prerequisite_rationales": [
         "该科技需要先掌握「标准化」以统一货箱尺寸模数。",
-        "该科技需要先掌握「蒸汽锯木」以大批量制箱制浆。",
-        "该科技需要先掌握「远洋垫舱与冰窖」积累的缓冲防震经验。"
+        "该科技需要先掌握「蒸汽锯木」以大批量制箱制浆。"
       ],
       "research_routes": [
         {
@@ -61324,8 +61386,7 @@
         "tech.machine_tools",
         "tech.coke_smelting",
         "tech.electrochemistry",
-        "tech.interchangeable_parts",
-        "tech.commodity_crop_management"
+        "tech.interchangeable_parts"
       ],
       "id": "tech.internal_combustion",
       "is_era_key": true,
@@ -61347,8 +61408,7 @@
           "tech.machine_tools",
           "tech.coke_smelting",
           "tech.electrochemistry",
-          "tech.interchangeable_parts",
-          "tech.commodity_crop_management"
+          "tech.interchangeable_parts"
         ]
       },
       "layout_order": 277.0,
@@ -61422,8 +61482,7 @@
         "该科技需要先掌握 「机床」。",
         "该科技需要先掌握 「焦炭冶炼」。",
         "该科技需要先掌握 「电化学」。",
-        "该科技需要先掌握 「互换零件」。",
-        "该科技需要先掌握 「商品作物管理」。"
+        "该科技需要先掌握 「互换零件」。"
       ],
       "research_routes": [
         {
@@ -62638,10 +62697,34 @@
       "branch_successor_ids": [],
       "branch_successor_rationales": [],
       "building_unlock_review": {
-        "policy": "single",
-        "rationale": "本科技直接开放一座代表性生产设施。"
+        "policy": "paired",
+        "rationale": "本科技开放一组共享同一核心知识、完成即可建设的生产设施。"
       },
       "content_effects": [
+        {
+          "attribute": "construction_and_production_access",
+          "binding_kind": 2.0,
+          "display_name": "机械化牧场",
+          "id": "ranching_station",
+          "implementation": "BuildingProfile.technology_tags",
+          "kind": "building",
+          "operation": "unlock",
+          "status": "existing_binding",
+          "subject": "building.ranching_station",
+          "value": 1.0
+        },
+        {
+          "kind": "building",
+          "id": "wildlife_ranch",
+          "binding_kind": 2,
+          "subject": "building.wildlife_ranch",
+          "attribute": "construction_and_production_access",
+          "operation": "unlock",
+          "value": 1,
+          "implementation": "BuildingProfile.technology_tags",
+          "status": "catalog_rebind",
+          "display_name": "集约野畜牧场"
+        },
         {
           "attribute": "production_access",
           "binding_kind": 1.0,
@@ -62667,18 +62750,6 @@
           "subject": "good.livestock_products",
           "summary_visible": false,
           "value": 1.0
-        },
-        {
-          "attribute": "construction_and_production_access",
-          "binding_kind": 2.0,
-          "display_name": "机械化牧场",
-          "id": "ranching_station",
-          "implementation": "BuildingProfile.technology_tags",
-          "kind": "building",
-          "operation": "unlock",
-          "status": "existing_binding",
-          "subject": "building.ranching_station",
-          "value": 1.0
         }
       ],
       "cost_points": 15400000.0,
@@ -62695,16 +62766,20 @@
       "era_id": "electrical",
       "expected_bindings": [
         {
-          "id": "edible_oil",
-          "kind": 1.0
+          "kind": 2,
+          "id": "ranching_station"
         },
         {
-          "id": "livestock_products",
-          "kind": 1.0
+          "kind": 2,
+          "id": "wildlife_ranch"
         },
         {
-          "id": "ranching_station",
-          "kind": 2.0
+          "kind": 1,
+          "id": "edible_oil"
+        },
+        {
+          "kind": 1,
+          "id": "livestock_products"
         }
       ],
       "hard_prerequisite_ids": [
@@ -69757,8 +69832,7 @@
         "tech.petroleum_refining",
         "tech.electrochemistry",
         "tech.petrochemical_industry",
-        "tech.plastics_engineering",
-        "tech.commodity_crop_management"
+        "tech.plastics_engineering"
       ],
       "id": "tech.synthetic_materials",
       "is_era_key": true,
@@ -69772,8 +69846,7 @@
           "tech.petroleum_refining",
           "tech.electrochemistry",
           "tech.petrochemical_industry",
-          "tech.plastics_engineering",
-          "tech.commodity_crop_management"
+          "tech.plastics_engineering"
         ]
       },
       "layout_order": 300.0,
@@ -69799,8 +69872,7 @@
         "该科技需要先掌握 「石油炼制」。",
         "该科技需要先掌握 「电化学」。",
         "该科技需要先掌握 「石油化工」。",
-        "该科技需要先掌握 「塑料工程」。",
-        "该科技需要先掌握 「商品作物管理」。"
+        "该科技需要先掌握 「塑料工程」。"
       ],
       "research_routes": [
         {
@@ -82250,10 +82322,23 @@
       "branch_successor_ids": [],
       "branch_successor_rationales": [],
       "building_unlock_review": {
-        "policy": "support_only",
-        "rationale": "本科技通过既有设施的新生产方式落地，不新增独立建筑壳体。"
+        "policy": "single",
+        "rationale": "本科技直接开放一种与其名称对应、完成即可建设的生产设施。"
       },
-      "content_effects": [],
+      "content_effects": [
+        {
+          "kind": "building",
+          "id": "automated_logistics_hub",
+          "binding_kind": 2,
+          "subject": "building.automated_logistics_hub",
+          "attribute": "construction_and_production_access",
+          "operation": "unlock",
+          "value": 1,
+          "implementation": "BuildingProfile.technology_tags",
+          "status": "catalog_rebind",
+          "display_name": "自主物流枢纽"
+        }
+      ],
       "cost_points": 660000000.0,
       "display_name": "自主物流",
       "domain_id": "engineering",
@@ -82266,7 +82351,12 @@
       "effect_summary": "国内贸易容量 +40%；贸易速度 +32%；商品「远洋船舶」产量 +8%；贸易运输损耗 -4%；全社会家庭消费 +12%",
       "era_entry_milestone_id": "tech.information_society",
       "era_id": "intelligent",
-      "expected_bindings": [],
+      "expected_bindings": [
+        {
+          "kind": 2,
+          "id": "automated_logistics_hub"
+        }
+      ],
       "hard_prerequisite_ids": [
         "tech.automated_logistics",
         "tech.autonomous_systems"
@@ -85045,16 +85135,6 @@
   },
   "visual_edges": [
     {
-      "from": "tech.military.war_bands",
-      "to": "tech.military.conscription",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.permanent_settlements",
-      "to": "tech.military.conscription",
-      "kind": "hard"
-    },
-    {
       "from": "tech.early_knowledge_institution",
       "to": "tech.natural_observation",
       "kind": "hard"
@@ -85581,6 +85661,16 @@
       "to": "tech.river_transport",
       "kind": "alternative",
       "route_id": "research_route.river_transport.grounded_knowledge"
+    },
+    {
+      "from": "tech.early_trade",
+      "to": "tech.private_building_rights",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.early_trade",
+      "to": "tech.private_building_rights",
+      "kind": "hard"
     },
     {
       "from": "tech.early_trade",
@@ -86121,17 +86211,7 @@
     },
     {
       "from": "tech.wild_flax_collection",
-      "to": "tech.fiber_twisting",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.wild_flax_collection",
       "to": "tech.flax_retting",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.wild_flax_collection",
-      "to": "tech.rainfed_field_system",
       "kind": "hard"
     },
     {
@@ -86197,11 +86277,6 @@
     {
       "from": "tech.medicinal_herb_identification",
       "to": "tech.wild_medicinal_herb_collection",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.wild_medicinal_herb_collection",
-      "to": "tech.seed_selection",
       "kind": "hard"
     },
     {
@@ -86510,6 +86585,11 @@
     },
     {
       "from": "tech.stone_knapping",
+      "to": "tech.river_transport",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.stone_knapping",
       "to": "tech.hand_spinning",
       "kind": "hard"
     },
@@ -86653,6 +86733,11 @@
     },
     {
       "from": "tech.hand_pottery",
+      "to": "tech.cooperage",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.hand_pottery",
       "to": "tech.copper_metallurgy",
       "kind": "hard"
     },
@@ -86669,6 +86754,11 @@
     {
       "from": "tech.hand_pottery",
       "to": "tech.movable_type_printing",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.military.war_bands",
+      "to": "tech.military.conscription",
       "kind": "hard"
     },
     {
@@ -86801,6 +86891,11 @@
       "kind": "hard"
     },
     {
+      "from": "tech.communal_specialization",
+      "to": "tech.private_building_rights",
+      "kind": "hard"
+    },
+    {
       "from": "tech.charcoal_burning",
       "to": "tech.copper_annealing",
       "kind": "hard"
@@ -86860,11 +86955,6 @@
       "from": "tech.fishing_boats",
       "to": "tech.river_transport",
       "kind": "branch"
-    },
-    {
-      "from": "tech.fishing_boats",
-      "to": "tech.river_transport",
-      "kind": "hard"
     },
     {
       "from": "tech.fishing_boats",
@@ -86975,6 +87065,11 @@
     {
       "from": "tech.tin_identification",
       "to": "tech.copper_mine_engineering",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.permanent_settlements",
+      "to": "tech.military.conscription",
       "kind": "hard"
     },
     {
@@ -87190,11 +87285,6 @@
       "from": "tech.flax_retting",
       "to": "tech.hand_spinning",
       "kind": "branch"
-    },
-    {
-      "from": "tech.flax_retting",
-      "to": "tech.textile_machinery",
-      "kind": "hard"
     },
     {
       "from": "tech.cotton_ginning",
@@ -87464,6 +87554,11 @@
     },
     {
       "from": "tech.herd_management",
+      "to": "tech.livestock_breeding",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.herd_management",
       "to": "tech.canning",
       "kind": "hard"
     },
@@ -87650,6 +87745,11 @@
     },
     {
       "from": "tech.timber_sawing",
+      "to": "tech.cooperage",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.timber_sawing",
       "to": "tech.road_engineering",
       "kind": "hard"
     },
@@ -87786,6 +87886,12 @@
       "from": "tech.record_keeping",
       "to": "tech.agrarian_society",
       "kind": "milestone_candidate"
+    },
+    {
+      "from": "tech.record_keeping",
+      "to": "tech.private_building_rights",
+      "kind": "alternative",
+      "route_id": "research_route.private_building_rights.knowledge"
     },
     {
       "from": "tech.record_keeping",
@@ -88090,6 +88196,18 @@
       "to": "tech.military.siegecraft",
       "kind": "alternative",
       "route_id": "research_route.military.siegecraft.grounded_knowledge"
+    },
+    {
+      "from": "tech.record_keeping",
+      "to": "tech.fiscal_non_intervention",
+      "kind": "alternative",
+      "route_id": "research_route.fiscal_non_intervention.knowledge"
+    },
+    {
+      "from": "tech.record_keeping",
+      "to": "tech.private_investment_charter",
+      "kind": "alternative",
+      "route_id": "research_route.private_investment_charter.knowledge"
     },
     {
       "from": "tech.household_landholding",
@@ -88460,6 +88578,16 @@
       "kind": "hard"
     },
     {
+      "from": "tech.private_building_rights",
+      "to": "tech.private_investment_charter",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.private_building_rights",
+      "to": "tech.private_investment_charter",
+      "kind": "hard"
+    },
+    {
       "from": "tech.pastoralism",
       "to": "tech.military.mounted_warfare",
       "kind": "branch"
@@ -88538,11 +88666,6 @@
     {
       "from": "tech.terrace_farming",
       "to": "tech.highland_tuber_farming",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.terrace_farming",
-      "to": "tech.mechanized_agriculture",
       "kind": "hard"
     },
     {
@@ -88789,12 +88912,28 @@
     },
     {
       "from": "tech.commodity_money",
+      "to": "tech.cooperage",
+      "kind": "alternative",
+      "route_id": "research_route.cooperage.guild_standards"
+    },
+    {
+      "from": "tech.commodity_money",
       "to": "tech.currency",
       "kind": "branch"
     },
     {
       "from": "tech.commodity_money",
       "to": "tech.currency",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.cooperage",
+      "to": "tech.waxed_packaging",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.cooperage",
+      "to": "tech.waxed_packaging",
       "kind": "hard"
     },
     {
@@ -89031,6 +89170,26 @@
       "kind": "hard"
     },
     {
+      "from": "tech.market_institutions",
+      "to": "tech.fiscal_non_intervention",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.market_institutions",
+      "to": "tech.fiscal_non_intervention",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.market_institutions",
+      "to": "tech.private_investment_charter",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.market_institutions",
+      "to": "tech.private_investment_charter",
+      "kind": "hard"
+    },
+    {
       "from": "tech.currency",
       "to": "tech.kingdom_administration",
       "kind": "milestone_candidate"
@@ -89061,10 +89220,26 @@
       "kind": "hard"
     },
     {
+      "from": "tech.currency",
+      "to": "tech.private_investment_charter",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.currency",
+      "to": "tech.private_investment_charter",
+      "kind": "hard"
+    },
+    {
       "from": "tech.road_engineering",
       "to": "tech.military.coastal_transport",
       "kind": "alternative",
       "route_id": "research_route.military.coastal_transport.grounded_capacity"
+    },
+    {
+      "from": "tech.road_engineering",
+      "to": "tech.waxed_packaging",
+      "kind": "alternative",
+      "route_id": "research_route.waxed_packaging.road_network"
     },
     {
       "from": "tech.road_engineering",
@@ -89217,6 +89392,11 @@
     },
     {
       "from": "tech.bark_paper_making",
+      "to": "tech.waxed_packaging",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.bark_paper_making",
       "to": "tech.plant_fiber_papermaking",
       "kind": "hard"
     },
@@ -89228,6 +89408,16 @@
     {
       "from": "tech.bark_paper_making",
       "to": "tech.woodblock_printing",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.waxed_packaging",
+      "to": "tech.maritime_dunnage",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.waxed_packaging",
+      "to": "tech.maritime_dunnage",
       "kind": "hard"
     },
     {
@@ -89393,6 +89583,16 @@
       "route_id": "research_route.geographic_information_systems.organized_capacity"
     },
     {
+      "from": "tech.state_bureaucracy",
+      "to": "tech.fiscal_non_intervention",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.state_bureaucracy",
+      "to": "tech.fiscal_non_intervention",
+      "kind": "hard"
+    },
+    {
       "from": "tech.customary_tenancy",
       "to": "tech.tenant_cereal_farming",
       "kind": "hard"
@@ -89445,11 +89645,6 @@
     {
       "from": "tech.tenant_paddy_management",
       "to": "tech.estate_paddy_management",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.tenant_paddy_management",
-      "to": "tech.mechanical_threshing",
       "kind": "hard"
     },
     {
@@ -89796,6 +89991,12 @@
       "to": "tech.property_cadastre",
       "kind": "alternative",
       "route_id": "research_route.property_cadastre.knowledge_integration"
+    },
+    {
+      "from": "tech.estate_accounting",
+      "to": "tech.free_migration_charter",
+      "kind": "alternative",
+      "route_id": "research_route.free_migration_charter.knowledge"
     },
     {
       "from": "tech.urban_food_supply",
@@ -90469,6 +90670,12 @@
       "route_id": "research_route.indentured_contracts.operating_practice"
     },
     {
+      "from": "tech.estate_cereal_management",
+      "to": "tech.free_migration_charter",
+      "kind": "alternative",
+      "route_id": "research_route.free_migration_charter.practice"
+    },
+    {
       "from": "tech.bills_of_exchange",
       "to": "tech.double_entry_bookkeeping",
       "kind": "branch"
@@ -90520,11 +90727,6 @@
       "from": "tech.pastoral_networks",
       "to": "tech.livestock_breeding",
       "kind": "branch"
-    },
-    {
-      "from": "tech.pastoral_networks",
-      "to": "tech.livestock_breeding",
-      "kind": "hard"
     },
     {
       "from": "tech.military.legion_logistics",
@@ -90796,6 +90998,12 @@
     },
     {
       "from": "tech.mercantile_networks",
+      "to": "tech.maritime_dunnage",
+      "kind": "alternative",
+      "route_id": "research_route.maritime_dunnage.mercantile_charter"
+    },
+    {
+      "from": "tech.mercantile_networks",
       "to": "tech.coastal_shipyards",
       "kind": "alternative",
       "route_id": "research_route.coastal_shipyards.operating_practice"
@@ -90839,6 +91047,16 @@
       "route_id": "research_route.political_economy.operating_practice"
     },
     {
+      "from": "tech.mercantile_networks",
+      "to": "tech.free_migration_charter",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.mercantile_networks",
+      "to": "tech.free_migration_charter",
+      "kind": "hard"
+    },
+    {
       "from": "tech.oceanic_navigation",
       "to": "tech.oceanic_ship_design",
       "kind": "branch"
@@ -90870,12 +91088,12 @@
     },
     {
       "from": "tech.oceanic_navigation",
-      "to": "tech.precision_instruments",
+      "to": "tech.port_hinterland_grid",
       "kind": "hard"
     },
     {
-      "from": "tech.oceanic_navigation",
-      "to": "tech.port_hinterland_grid",
+      "from": "tech.oceanic_ship_design",
+      "to": "tech.maritime_dunnage",
       "kind": "hard"
     },
     {
@@ -90922,6 +91140,11 @@
       "from": "tech.oceanic_ship_design",
       "to": "tech.aquaculture",
       "kind": "hard"
+    },
+    {
+      "from": "tech.maritime_dunnage",
+      "to": "tech.corrugated_packaging",
+      "kind": "branch"
     },
     {
       "from": "tech.coastal_shipyards",
@@ -91062,6 +91285,16 @@
       "route_id": "research_route.wage_contracts.institutional_scale"
     },
     {
+      "from": "tech.commercial_tenancy",
+      "to": "tech.free_migration_charter",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.commercial_tenancy",
+      "to": "tech.free_migration_charter",
+      "kind": "hard"
+    },
+    {
       "from": "tech.chartered_companies",
       "to": "tech.commodity_crop_management",
       "kind": "alternative",
@@ -91153,19 +91386,9 @@
     },
     {
       "from": "tech.commodity_crop_management",
-      "to": "tech.internal_combustion",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.commodity_crop_management",
       "to": "tech.aquaculture",
       "kind": "alternative",
       "route_id": "research_route.aquaculture.institutional_scale"
-    },
-    {
-      "from": "tech.commodity_crop_management",
-      "to": "tech.synthetic_materials",
-      "kind": "hard"
     },
     {
       "from": "tech.oceanic_provisioning",
@@ -91616,6 +91839,11 @@
       "to": "tech.industrial_chemistry",
       "kind": "alternative",
       "route_id": "research_route.industrial_chemistry.knowledge_integration"
+    },
+    {
+      "from": "tech.standardization",
+      "to": "tech.corrugated_packaging",
+      "kind": "hard"
     },
     {
       "from": "tech.standardization",
@@ -92680,6 +92908,12 @@
     },
     {
       "from": "tech.rail_logistics",
+      "to": "tech.corrugated_packaging",
+      "kind": "alternative",
+      "route_id": "research_route.corrugated_packaging.rail_standard"
+    },
+    {
+      "from": "tech.rail_logistics",
       "to": "tech.industrialization",
       "kind": "milestone_candidate"
     },
@@ -93209,12 +93443,27 @@
     },
     {
       "from": "tech.steam_sawmilling",
+      "to": "tech.corrugated_packaging",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.steam_sawmilling",
       "to": "tech.forest_products_industry",
       "kind": "branch"
     },
     {
       "from": "tech.steam_sawmilling",
       "to": "tech.forest_products_industry",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.corrugated_packaging",
+      "to": "tech.intermodal_containerization",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.corrugated_packaging",
+      "to": "tech.intermodal_containerization",
       "kind": "hard"
     },
     {
@@ -93548,6 +93797,11 @@
     {
       "from": "tech.petroleum_refining",
       "to": "tech.petrochemical_industry",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.petroleum_refining",
+      "to": "tech.hazardous_tanker_logistics",
       "kind": "hard"
     },
     {
@@ -93994,6 +94248,12 @@
     },
     {
       "from": "tech.mass_production",
+      "to": "tech.intermodal_containerization",
+      "kind": "alternative",
+      "route_id": "research_route.intermodal_containerization.mass_standard"
+    },
+    {
+      "from": "tech.mass_production",
       "to": "tech.specialty_alloys",
       "kind": "alternative",
       "route_id": "research_route.specialty_alloys.organized_capacity"
@@ -94358,6 +94618,11 @@
       "kind": "hard"
     },
     {
+      "from": "tech.cold_chain_industry",
+      "to": "tech.controlled_atmosphere_logistics",
+      "kind": "hard"
+    },
+    {
       "from": "tech.industrial_agronomy",
       "to": "tech.corporate_agribusiness",
       "kind": "alternative",
@@ -94477,6 +94742,11 @@
       "from": "tech.operations_research",
       "to": "tech.atomic_modernity",
       "kind": "milestone_candidate"
+    },
+    {
+      "from": "tech.petrochemical_industry",
+      "to": "tech.hazardous_tanker_logistics",
+      "kind": "hard"
     },
     {
       "from": "tech.petrochemical_industry",
@@ -94651,6 +94921,17 @@
     },
     {
       "from": "tech.global_logistics",
+      "to": "tech.hazardous_tanker_logistics",
+      "kind": "alternative",
+      "route_id": "research_route.hazardous_tanker_logistics.rail_safety"
+    },
+    {
+      "from": "tech.global_logistics",
+      "to": "tech.intermodal_containerization",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.global_logistics",
       "to": "tech.corporate_agribusiness",
       "kind": "hard"
     },
@@ -94684,6 +94965,22 @@
       "from": "tech.global_logistics",
       "to": "tech.digital_marketplaces",
       "kind": "application"
+    },
+    {
+      "from": "tech.hazardous_tanker_logistics",
+      "to": "tech.automated_logistics",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.intermodal_containerization",
+      "to": "tech.automated_logistics",
+      "kind": "branch"
+    },
+    {
+      "from": "tech.intermodal_containerization",
+      "to": "tech.controlled_atmosphere_logistics",
+      "kind": "alternative",
+      "route_id": "research_route.controlled_atmosphere_logistics.biopharma_standards"
     },
     {
       "from": "tech.specialty_alloys",
@@ -95476,6 +95773,11 @@
     },
     {
       "from": "tech.sensor_networks",
+      "to": "tech.controlled_atmosphere_logistics",
+      "kind": "hard"
+    },
+    {
+      "from": "tech.sensor_networks",
       "to": "tech.precision_irrigation",
       "kind": "hard"
     },
@@ -95529,6 +95831,11 @@
       "from": "tech.sensor_networks",
       "to": "tech.military.ai_defense_grid",
       "kind": "hard"
+    },
+    {
+      "from": "tech.controlled_atmosphere_logistics",
+      "to": "tech.autonomous_logistics",
+      "kind": "branch"
     },
     {
       "from": "tech.precision_irrigation",
@@ -95878,207 +96185,6 @@
       "from": "tech.autonomous_labor_coordination",
       "to": "tech.cognitive_automation",
       "kind": "milestone_candidate"
-    },
-    {
-      "from": "tech.state_bureaucracy",
-      "to": "tech.fiscal_non_intervention",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.market_institutions",
-      "to": "tech.fiscal_non_intervention",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.market_institutions",
-      "to": "tech.private_investment_charter",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.currency",
-      "to": "tech.private_investment_charter",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.mercantile_networks",
-      "to": "tech.free_migration_charter",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.commercial_tenancy",
-      "to": "tech.free_migration_charter",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.market_institutions",
-      "to": "tech.fiscal_non_intervention",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.market_institutions",
-      "to": "tech.private_investment_charter",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.currency",
-      "to": "tech.private_investment_charter",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.state_bureaucracy",
-      "to": "tech.fiscal_non_intervention",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.mercantile_networks",
-      "to": "tech.free_migration_charter",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.commercial_tenancy",
-      "to": "tech.free_migration_charter",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.hand_pottery",
-      "to": "tech.cooperage",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.timber_sawing",
-      "to": "tech.cooperage",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.cooperage",
-      "to": "tech.waxed_packaging",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.cooperage",
-      "to": "tech.waxed_packaging",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.bark_paper_making",
-      "to": "tech.waxed_packaging",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.waxed_packaging",
-      "to": "tech.maritime_dunnage",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.waxed_packaging",
-      "to": "tech.maritime_dunnage",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.oceanic_ship_design",
-      "to": "tech.maritime_dunnage",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.maritime_dunnage",
-      "to": "tech.corrugated_packaging",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.standardization",
-      "to": "tech.corrugated_packaging",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.steam_sawmilling",
-      "to": "tech.corrugated_packaging",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.maritime_dunnage",
-      "to": "tech.corrugated_packaging",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.corrugated_packaging",
-      "to": "tech.intermodal_containerization",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.global_logistics",
-      "to": "tech.intermodal_containerization",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.corrugated_packaging",
-      "to": "tech.intermodal_containerization",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.intermodal_containerization",
-      "to": "tech.automated_logistics",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.petroleum_refining",
-      "to": "tech.hazardous_tanker_logistics",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.petrochemical_industry",
-      "to": "tech.hazardous_tanker_logistics",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.hazardous_tanker_logistics",
-      "to": "tech.automated_logistics",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.cold_chain_industry",
-      "to": "tech.controlled_atmosphere_logistics",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.sensor_networks",
-      "to": "tech.controlled_atmosphere_logistics",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.controlled_atmosphere_logistics",
-      "to": "tech.autonomous_logistics",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.early_trade",
-      "to": "tech.private_building_rights",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.early_trade",
-      "to": "tech.private_building_rights",
-      "kind": "branch"
-    },
-    {
-      "from": "tech.communal_specialization",
-      "to": "tech.private_building_rights",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.record_keeping",
-      "to": "tech.private_building_rights",
-      "kind": "alternative",
-      "route_id": "research_route.private_building_rights.knowledge"
-    },
-    {
-      "from": "tech.private_building_rights",
-      "to": "tech.private_investment_charter",
-      "kind": "hard"
-    },
-    {
-      "from": "tech.private_building_rights",
-      "to": "tech.private_investment_charter",
-      "kind": "branch"
     }
   ]
 }

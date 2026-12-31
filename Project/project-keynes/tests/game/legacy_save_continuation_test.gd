@@ -139,16 +139,83 @@ func _run() -> void:
 	# save's own pause state after the world goes live, so the test clock is
 	# asserted every frame instead of once.
 	var start_day := loaded_clock.day_index()
-	for _frame in range(6000):
+	var duration := 1
+	var option := OS.get_environment("PK_LEGACY_CONTINUE_DAYS")
+	if not option.is_empty():
+		if not option.is_valid_int() or int(option) < 1 or int(option) > 3600:
+			_expect("continuation days must be in 1..3600", false)
+			await _finish()
+			return
+		duration = int(option)
+	var previous_day := start_day
+	var confirmed_report := 0
+	if duration > 1:
+		_game_save.set("_autosave_enabled", false)
+		Engine.max_fps = 0
+		var grant_now := OS.get_environment("PK_LEGACY_GRANT_MECHANIZATION") == "1"
+		var research := OS.get_environment("PK_LEGACY_RESEARCH_MECHANIZATION") == "1"
+		if grant_now and research:
+			_expect("choose exactly one mechanization intervention", false)
+			await _finish()
+			return
+		if grant_now or research:
+			var player := loaded_scene.get_node("PlayerController")
+			var country = loaded_host.generator().get_country_facade()
+			var handle: int = player.get_player_country_handle()
+			var command: Dictionary
+			if research:
+				command = country.enqueue_research(handle, &"tech.mechanized_agriculture",
+					0, -1, start_day + 1, 500)
+			else:
+				command = country.grant_technology(handle, &"tech.mechanized_agriculture",
+					start_day + 1, 500, true)
+			_expect("mechanized agriculture control command admitted", command.get("ok", false))
+			if not command.get("ok", false):
+				await _finish()
+				return
+	var previous_usec := Time.get_ticks_usec()
+	var idle_frames := 0
+	while idle_frames < 6000:
 		await get_tree().process_frame
+		idle_frames += 1
+		if duration > 1 and loaded_host.player_confirmation_view().get("reason", "") == "annual_report_confirmation_required":
+			var report_id := int(loaded_host.annual_report_status().get("ready_report_id", 0))
+			if report_id > confirmed_report:
+				var receipt := loaded_host.mark_annual_report_presented(report_id)
+				if not receipt.get("admitted", false):
+					_expect("annual report admitted", false)
+					break
+				confirmed_report = report_id
 		if loaded_clock.paused:
 			loaded_clock.pause(false)
 		loaded_clock.speed_multiplier = 20.0
-		if loaded_clock.day_index() > start_day:
+		var current := loaded_clock.day_index()
+		if current > previous_day:
+			var now := Time.get_ticks_usec()
+			if duration > 1:
+				print("[continuation] day=%d advance=%d wall_us=%d" %
+					[current, current - previous_day, now - previous_usec])
+			previous_day = current
+			previous_usec = now
+			idle_frames = 0
+			var elapsed := current - start_day
+			if elapsed < duration and elapsed in [30, 180, 360, 1080]:
+				var checkpoint: Dictionary = await _game_save.call("request_manual_save", prime_slot)
+				_expect("checkpoint %d committed" % elapsed, checkpoint.get("ok", false))
+				if not checkpoint.get("ok", false):
+					break
+				var source := save_dir.path_join(prime_slot + ".pksv")
+				var destination := save_dir.path_join("continuation_%d.pksv" % elapsed)
+				_expect("checkpoint %d copied" % elapsed,
+					DirAccess.copy_absolute(source, destination) == OK)
+		if current >= start_day + duration:
 			break
 	_expect("restored legacy world advances (day %d -> %d)"
 		% [start_day, loaded_clock.day_index()],
-		loaded_clock.day_index() > start_day)
+		loaded_clock.day_index() >= start_day + duration)
+	if duration > 1 and _failures.is_empty():
+		var snapshot: Dictionary = await _game_save.call("request_manual_save", prime_slot)
+		_expect("continued economy can be saved", bool(snapshot.get("ok", false)))
 	await _finish()
 
 

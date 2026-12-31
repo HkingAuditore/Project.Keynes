@@ -321,6 +321,7 @@
         int64_t startup_demand = 0;
         int64_t remote_startup_demand = 0;
         bool startup_incremental = false;
+        int64_t excess_reserved = 0;
     };
 
     // Scratch lane used while evaluating one cell's investment review. The
@@ -417,6 +418,49 @@
         int64_t real_work_units = 0;
         std::string failure_reason;
     };
+
+    // Only the exact keyed owner lot has continuity across structural reorders.
+    struct OwnerLowReturn {
+        int64_t last_day = -1;
+        uint16_t days = 0;
+
+        static int32_t threshold(int64_t income, int64_t alternative) {
+            if (alternative <= 0) return 0;
+            // Strict 40/60/80% cutoffs without overflowing the money lane.
+            const auto below = [&](int64_t fifths) {
+                return income < (alternative / 5) * fifths +
+                    ((alternative % 5) * fifths + 4) / 5;
+            };
+            return below(2) ? 30 : below(3) ? 60 : below(4) ? 90 : 0;
+        }
+        bool observe(int64_t day, int64_t interval, int64_t income,
+                     int64_t alternative) {
+            const int32_t limit = threshold(income, alternative);
+            if (!limit || interval <= 0 || day < 0) {
+                *this = {};
+                return false;
+            }
+            if (day != last_day) {
+                if (last_day < 0 || day < last_day || day - last_day > interval)
+                    days = 0;
+                const int64_t elapsed = days ? day - last_day : interval;
+                days = static_cast<uint16_t>(std::min<int64_t>(
+                    90, days + std::min<int64_t>(90, elapsed)));
+                last_day = day;
+            }
+            return days >= limit;
+        }
+    };
+
+    struct OwnerOpportunity {
+        const std::vector<int64_t> &by_profession;
+        int64_t cost(int32_t profession, int64_t living) const {
+            return profession >= 0 &&
+                    static_cast<size_t>(profession) < by_profession.size()
+                ? std::max(living, by_profession[profession]) : living;
+        }
+    };
+    OwnerOpportunity owner_opportunity_by_cell(int32_t cell, int64_t &sat) const;
 
     struct OwnerMobilityCooldown {
         int32_t cell = -1;
@@ -517,6 +561,7 @@
     struct PriceBasis {
         PricePressure pressure;
         bool fixed = false;
+        bool suppress_low_stock_premium = false;
     };
 
     struct Command {

@@ -22,7 +22,10 @@ static func _capture_tax_drafts(draft_tax: Dictionary, tax_editors: Dictionary, 
 			var editor := editor_value as TaxLaneEditor
 			if editor == null or not editor.is_editing():
 				continue
-			draft_tax[key] = editor.displayed_rate()
+			draft_tax[key] = {
+				"rate": editor.displayed_rate(),
+				"mode": editor.displayed_mode(),
+			}
 			break
 
 
@@ -33,11 +36,13 @@ static func _restore_tax_drafts(draft_tax: Dictionary, tax_editors: Dictionary, 
 		var key := String(key_value)
 		if pending_tax.has(key):
 			continue
-		var rate := int(draft_tax[key])
+		var entry = draft_tax[key]
+		var rate := int(entry.get("rate", 0)) if entry is Dictionary else int(entry)
+		var mode := int(entry.get("mode", -1)) if entry is Dictionary else -1
 		for editor_value in tax_editors.get(key, []):
 			var editor := editor_value as TaxLaneEditor
 			if editor != null and not editor.is_pending():
-				editor.apply_draft(rate)
+				editor.apply_draft(rate, mode)
 	draft_tax.clear()
 
 

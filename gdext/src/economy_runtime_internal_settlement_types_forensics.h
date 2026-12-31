@@ -92,6 +92,31 @@
         std::string reason;
     };
     BuildingPlanFatalRow _building_plan_fatal_row;
+    // Failing row for HOUSEHOLD_MARKET settlement stops (e.g.
+    // household_invoice_exceeds_reserved_cash), capturing the exact cohort and
+    // invoice breakdown. Diagnostics only: never persisted, hashed, or restored.
+    struct HouseholdMarketFatalRow {
+        bool valid = false;
+        int32_t market = -1;
+        int32_t cell = -1;
+        int32_t cohort_slot = -1;
+        int32_t local_cohort = -1;
+        int64_t funds = 0;
+        int64_t working_capital_reserve = 0;
+        int64_t available_cash = 0;
+        int64_t cohort_spend = 0;
+        int64_t cohort_base_spend = 0;
+        int64_t cohort_consumption_tax = 0;
+        int64_t cohort_consumption_subsidy = 0;
+        int64_t overflow = 0;
+        bool consumption_tax_active = false;
+        bool subsidy_settlement = false;
+        bool family_purchase_discount_active = false;
+        int32_t primary_order_count = 0;
+        int32_t fallback_order_count = 0;
+        std::string reason;
+    };
+    HouseholdMarketFatalRow _household_market_fatal_row;
     // Per-leg snapshot of the investment commit, recorded while the writes
     // happen. A drift backstop can then be diagnosed from a single player log:
     // it shows what each leg actually carried / corrected / credited and how much

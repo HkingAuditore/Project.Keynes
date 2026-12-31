@@ -1,4 +1,5 @@
 #include "economy_runtime.h"
+#include "economy_runtime_investment_competition.h"
 #include "economy_runtime_building_investment_internal.h"
 #include "country_api.h"
 #include "runtime_switch_registry.h"
@@ -113,56 +114,24 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
     std::vector<InvestmentIncumbentLane> &incumbent_lanes =
         _investment_incumbent_lanes_scratch;
     incumbent_lanes.clear();
-    auto upsert_incumbent_record = [&](const InvestmentIncumbentRecord &rec) {
-        if (rec.cell < 0 || rec.output_good < 0 || rec.type_id < 0 ||
-            rec.daily_offered_capacity <= 0 || rec.settled_unit_cost <= 0) {
-            return;
+    const auto owner_opportunity = owner_opportunity_by_cell(cell, _saturation_count);
+    // The direct quote probe bypasses epoch preparation for a newly built world.
+    if (_investment_history_index.empty()) {
+        investment_competition::build_history_index(_investment_history_index,
+            _investment_incumbent_records, static_cast<size_t>(_cell_count.get()));
+        _investment_shared_history.assign(_investment_incumbent_records.size(), 0);
+    }
+    auto &history = _investment_history_index[cell];
+    const bool shared_market = market >= 0 &&
+        static_cast<size_t>(market + 1) < _market_cell_offsets.size() &&
+        _market_cell_offsets[market + 1] - _market_cell_offsets[market] > 1;
+    // An incumbent has one persisted quote per type/output, but distinct
+    // ownership groups keep their actual costs for the current local review.
+    for (uint32_t i : history) {
+        if (i < _investment_shared_history.size() && _investment_shared_history[i]) {
+            adjust_market_competitor(market, _investment_incumbent_records[i], true);
+            _investment_shared_history[i] = 0;
         }
-        for (InvestmentIncumbentRecord &existing :
-             _investment_incumbent_records) {
-            if (existing.cell == rec.cell &&
-                existing.output_good == rec.output_good &&
-                existing.type_id == rec.type_id) {
-                existing = rec;
-                return;
-            }
-        }
-        _investment_incumbent_records.push_back(rec);
-    };
-    auto push_incumbent_lane = [&](const InvestmentIncumbentLane &lane) {
-        if (lane.good_id < 0 || lane.type_id < 0 ||
-            lane.daily_offered <= 0 || lane.unit_cost <= 0) return;
-        for (InvestmentIncumbentLane &existing : incumbent_lanes) {
-            if (existing.good_id == lane.good_id &&
-                existing.type_id == lane.type_id) {
-                if (lane.unit_cost < existing.unit_cost)
-                    existing.unit_cost = lane.unit_cost;
-                existing.daily_offered = saturating_add(
-                    existing.daily_offered, lane.daily_offered,
-                    _saturation_count);
-                existing.stealable_capacity = saturating_add(
-                    existing.stealable_capacity, lane.stealable_capacity,
-                    _saturation_count);
-                return;
-            }
-        }
-        incumbent_lanes.push_back(lane);
-    };
-    // Prefer the persistent settled incumbent table. Current-cycle last_*
-    // fields may be zero mid-review and must not erase prior evidence.
-    for (const InvestmentIncumbentRecord &rec :
-         _investment_incumbent_records) {
-        if (rec.cell != cell) continue;
-        InvestmentIncumbentLane lane;
-        lane.good_id = rec.output_good;
-        lane.type_id = rec.type_id;
-        lane.unit_cost = rec.settled_unit_cost;
-        lane.daily_offered = rec.daily_offered_capacity;
-        lane.stealable_capacity = std::max<int64_t>(
-            rec.stealable_capacity, rec.daily_offered_capacity);
-        lane.owner_fill = rec.owner_fill;
-        lane.employee_fill = rec.employee_fill;
-        push_incumbent_lane(lane);
     }
     if (_building_cell_offsets.size() ==
             static_cast<size_t>(_cell_count.get() + 1)) {
@@ -171,7 +140,7 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
              group_index < _building_cell_offsets[cell + 1];
              ++group_index) {
             const auto group = building_view(static_cast<size_t>(group_index));
-            if (group.count <= 0 || group.operating_state == 1 ||
+            if (group.count <= 0 || group.operating_state == 1 || group.last_output <= 0 ||
                 group.type_id < 0 ||
                 group.type_id >= static_cast<int32_t>(
                     _building_types.size())) continue;
@@ -191,35 +160,54 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
                 }
             }
             const int64_t owner_livelihood = saturating_mul(
-                investment_living_cost(group.owner_signature_id,
-                    _saturation_count),
+                owner_opportunity.cost(incumbent_type.owner_profession_id,
+                    investment_living_cost(group.owner_signature_id, _saturation_count)),
                 std::max<int64_t>(0, group.filled_owner), _saturation_count);
             const int64_t period_livelihood = saturating_mul(
                 owner_livelihood, epoch_days, _saturation_count);
             // Total economic operating cost of producing `qty` units includes
-            // inputs, paid wages, maintenance, and owner livelihood. In-kind
+            // inputs, contractual base wages, maintenance, and owner livelihood. In-kind
             // retention is compensation/revenue, not a negative production cost;
             // subtracting it zeroed out self-retaining incumbents and shielded
             // them from cost-advantage displacement.
             const int64_t settled_operating = saturating_add(
                 saturating_add(saturating_add(
                     std::max<int64_t>(0, group.last_input_cost),
-                    std::max<int64_t>(0, group.last_base_wages_paid),
+                    std::max<int64_t>(0, group.last_base_wages_due),
                     _saturation_count),
                     std::max<int64_t>(0, group.last_maintenance_cost),
                     _saturation_count),
                 period_livelihood, _saturation_count);
+            if (settled_operating <= 0) continue;
+            // last_capacity is measured before equipment productivity. Use the
+            // actual quantity produced, splitting joint output by the same
+            // pre-bonus recipe weights as production. Prefix rounding conserves
+            // the group total and avoids a second pass for single-output lots.
+            thread_local std::vector<int64_t> output_prefix;
+            output_prefix.clear();
+            int64_t weight = 0;
+            if (incumbent_type.output_count > 1) {
+                for (int32_t j = 0; j < incumbent_type.output_count; ++j) {
+                    const auto &item = _building_outputs[incumbent_type.output_begin + j];
+                    weight = saturating_add(weight, effective_building_output_quantity(
+                        group, item.good_id, item.quantity,
+                        std::max<int64_t>(1, group.last_capacity_q16),
+                        building_days, _saturation_count), _saturation_count);
+                    output_prefix.push_back(weight);
+                }
+                if (weight <= 0) continue;
+            }
+            int64_t assigned = 0;
             for (int32_t output = 0;
                  output < incumbent_type.output_count; ++output) {
                 const GoodAmount &item = _building_outputs[
                     incumbent_type.output_begin + output];
-                const int64_t qty = std::max<int64_t>(0, group.last_output) > 0
-                    ? effective_building_output_quantity(
-                        group, item.good_id, item.quantity,
-                        std::max<int64_t>(1, group.last_capacity_q16),
-                        building_days, _saturation_count)
-                    : 0;
-                if (qty <= 0 || settled_operating <= 0) continue;
+                const int64_t cumulative = output + 1 == incumbent_type.output_count
+                    ? group.last_output
+                    : mul_div_sat(group.last_output, output_prefix[output], weight, _saturation_count);
+                const int64_t qty = cumulative - assigned;
+                assigned = cumulative;
+                if (qty <= 0) continue;
                 const int64_t allocated = allocated_output_operating_cost(
                     incumbent_type, output, settled_operating,
                     _saturation_count);
@@ -228,34 +216,84 @@ bool NativeEconomyRuntime::investment_evaluate_cell_types(
                 lane.type_id = group.type_id;
                 lane.unit_cost = mul_div_sat(
                     allocated, GOODS_SCALE, qty, _saturation_count);
-                lane.daily_offered = (qty + epoch_days - 1) / epoch_days;
+                lane.daily_offered = 1 + (qty - 1) / epoch_days;
                 if (lane.daily_offered <= 0 || lane.unit_cost <= 0) continue;
                 lane.stealable_capacity = lane.daily_offered;
                 lane.owner_fill = std::max<int64_t>(0, group.filled_owner);
                 lane.employee_fill = employee_fill;
-                push_incumbent_lane(lane);
-                InvestmentIncumbentRecord rec;
-                rec.cell = cell;
-                rec.type_id = group.type_id;
-                rec.output_good = item.good_id;
-                rec.settled_unit_cost = lane.unit_cost;
-                rec.daily_offered_capacity = lane.daily_offered;
-                rec.owner_fill = lane.owner_fill;
-                rec.employee_fill = lane.employee_fill;
-                rec.settled_day = _current_day.get();
-                rec.generation = static_cast<int64_t>(_committed_generation);
-                rec.stealable_capacity = lane.stealable_capacity;
-                upsert_incumbent_record(rec);
+                incumbent_lanes.push_back(lane);
             }
         }
+        // Save the quantity-weighted price of all owners, once per active
+        // type/output. Never add last review's quote to today's same supply.
         std::stable_sort(incumbent_lanes.begin(), incumbent_lanes.end(),
-            [](const InvestmentIncumbentLane &a,
-               const InvestmentIncumbentLane &b) {
-                if (a.good_id != b.good_id) return a.good_id < b.good_id;
-                if (a.unit_cost != b.unit_cost)
-                    return a.unit_cost < b.unit_cost;
-                return a.type_id < b.type_id;
+            [](const auto &a, const auto &b) {
+                return std::tie(a.good_id, a.type_id) < std::tie(b.good_id, b.type_id);
             });
+        for (size_t first = 0; first < incumbent_lanes.size();) {
+            const auto &lane = incumbent_lanes[first];
+            InvestmentIncumbentRecord rec;
+            rec.cell = cell;
+            rec.type_id = lane.type_id;
+            rec.output_good = lane.good_id;
+            rec.settled_day = _current_day.get();
+            rec.generation = static_cast<int64_t>(_committed_generation);
+            int64_t weighted = 0;
+            do {
+                const auto &part = incumbent_lanes[first++];
+                rec.owner_fill = saturating_add(rec.owner_fill, part.owner_fill, _saturation_count);
+                rec.employee_fill = saturating_add(rec.employee_fill, part.employee_fill, _saturation_count);
+                rec.daily_offered_capacity = saturating_add(
+                    rec.daily_offered_capacity, part.daily_offered, _saturation_count);
+                weighted = saturating_add(weighted, saturating_mul(
+                    part.unit_cost, part.daily_offered, _saturation_count), _saturation_count);
+            } while (first < incumbent_lanes.size() &&
+                incumbent_lanes[first].good_id == lane.good_id &&
+                incumbent_lanes[first].type_id == lane.type_id);
+            rec.settled_unit_cost = std::max<int64_t>(1, weighted / rec.daily_offered_capacity);
+            rec.stealable_capacity = rec.daily_offered_capacity;
+            const auto found = investment_competition::find_offer(history,
+                _investment_incumbent_records, rec.type_id, rec.output_good);
+            if (found == history.end() || _investment_incumbent_records[*found].type_id != rec.type_id ||
+                _investment_incumbent_records[*found].output_good != rec.output_good) {
+                history.insert(found, static_cast<uint32_t>(_investment_incumbent_records.size()));
+                _investment_incumbent_records.push_back(rec);
+                _investment_shared_history.push_back(0);
+            } else {
+                _investment_incumbent_records[*found] = rec;
+            }
+        }
+        for (uint32_t i : history) {
+            const auto &rec = _investment_incumbent_records[i];
+            const auto installed = _investment_existing_by_cell_type.find(
+                BuildingInvestmentCellContext::cell_key(cell, rec.type_id));
+            const bool awaiting = installed != _investment_existing_by_cell_type.end() &&
+                installed->second.active_count > 0 && installed->second.filled_owner > 0 &&
+                installed->second.sum_last_output <= 0 && installed->second.representative_group >= 0 &&
+                building_view(static_cast<size_t>(installed->second.representative_group))
+                    .last_observed_capacity_days_q16 == 0;
+            const bool current = rec.settled_day == _current_day.get() &&
+                installed != _investment_existing_by_cell_type.end() &&
+                installed->second.sum_last_output > 0;
+            if (!current) {
+                if (!investment_competition::use_history(awaiting, current,
+                        _current_day.get() - rec.settled_day, _investment_review_days.get())) continue;
+                incumbent_lanes.push_back({rec.output_good, rec.type_id,
+                    rec.settled_unit_cost, rec.daily_offered_capacity,
+                    rec.stealable_capacity, rec.owner_fill, rec.employee_fill});
+            }
+            if (shared_market) {
+                adjust_market_competitor(market, rec, false);
+                _investment_shared_history[i] = 1;
+            }
+        }
+        // Only singleton markets query these lanes directly. The current
+        // rows are already sorted above, unless historical fallback appended.
+        if (!shared_market && !std::is_sorted(incumbent_lanes.begin(), incumbent_lanes.end(),
+                [](const auto &a, const auto &b) { return a.good_id < b.good_id; })) {
+            std::stable_sort(incumbent_lanes.begin(), incumbent_lanes.end(),
+                [](const auto &a, const auto &b) { return a.good_id < b.good_id; });
+        }
     }
     // Greenfield types compete on market signal, margin, payback, and sponsor
     // capital. Do not hard-block every new industry merely because some other

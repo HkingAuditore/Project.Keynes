@@ -34,7 +34,7 @@ func _run() -> void:
 	_expect("hunting camp and hide shelter profiles are named clearly",
 		hunting_profile != null and shelter_profile != null
 		and String(hunting_profile.display_name) == "狩猎营地"
-		and String(shelter_profile.display_name) == "生皮刮制棚")
+		and String(shelter_profile.display_name) == "原始制衣棚")
 	_expect("hunting and food substitute goods use player-facing names",
 		meat_profile != null and raw_hide_profile != null and fur_profile != null
 		and livestock_products_profile != null and prepared_staples_profile != null
@@ -68,7 +68,7 @@ func _run() -> void:
 	var families: PackedInt32Array = catalog.building_upgrade_family_indices
 	_expect("hunting camp remains the agriculture hunting entry",
 		int(sectors[hunting_camp]) == agriculture_sector
-		and String(chains[hunting_camp]) == "hunting"
+		and String(chains[hunting_camp]) == "production.meat"
 		and String(roles[hunting_camp]) == "entry"
 		and int(families[hunting_camp]) >= 0)
 	var hunting_tags := _building_tags(catalog,
@@ -95,8 +95,8 @@ func _run() -> void:
 		and _metric_equals(inputs.get("stone_spears", {}), "required_q16", 16384))
 	_expect("hunting camp absorbs the former trapline yields",
 		int(outputs.get("meat", 0)) == 2250
-		and int(outputs.get("raw_hide", 0)) == 650
-		and int(outputs.get("fur", 0)) == 550)
+		and int(outputs.get("raw_hide", 0)) == 400
+		and int(outputs.get("fur", 0)) == 750)
 	var resources := _production_resources(catalog, hunting_camp)
 	_expect("hunting camp extracts wild game locally at the merged scale",
 		resources.size() == 1
@@ -108,10 +108,10 @@ func _run() -> void:
 	var shelter_hide_required := 1722
 	var hunting_hide := int(outputs.get("raw_hide", 0))
 	var hunting_shelters := _minimum_building_count(shelter_hide_required, hunting_hide)
-	_expect("three hunting camps close one hide scraping shelter",
+	_expect("five hunting camps close one hide scraping shelter",
 		_metric_equals(shelter_inputs.get("raw_hide", {}), "quantity", 1722)
 		and _metric_equals(shelter_inputs.get("raw_hide", {}), "required_q16", 65536)
-		and hunting_shelters == 3
+		and hunting_shelters == 5
 		and (hunting_shelters - 1) * hunting_hide < shelter_hide_required
 		and hunting_shelters * hunting_hide >= shelter_hide_required)
 

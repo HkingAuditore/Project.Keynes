@@ -301,11 +301,23 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
     auto previously_allocated_driver = [&](int32_t good_id) {
         int64_t used = 0;
         for (int32_t j = 0; j < portfolio_size; ++j) {
-            if (portfolio[j].driver_good_id != good_id) continue;
-            used = saturating_add(used, saturating_mul(
-                portfolio[j].plan.allocated_count,
-                portfolio[j].driver_output_per_building,
-                _saturation_count), _saturation_count);
+            const auto &prior = portfolio[j];
+            if (prior.plan.allocated_count <= 0) continue;
+            if (prior.driver_good_id == good_id) {
+                used = saturating_add(used, saturating_mul(prior.plan.allocated_count,
+                    prior.driver_output_per_building, _saturation_count), _saturation_count);
+                continue;
+            }
+            const auto &producer = _building_types[prior.plan.type_id];
+            for (int32_t i = 0; i < producer.output_count; ++i) {
+                const auto &output = _building_outputs[producer.output_begin + i];
+                if (output.good_id != good_id) continue;
+                const int64_t qty = effective_building_output_quantity_for_target(cell,
+                    prior.plan.type_id, prior.plan.owner_signature_id, good_id, output.quantity,
+                    prior.plan.utilization_q16, 1, _saturation_count);
+                used = saturating_add(used, saturating_mul(prior.plan.allocated_count,
+                    qty, _saturation_count), _saturation_count);
+            }
         }
         return used;
     };
@@ -496,6 +508,108 @@ void NativeEconomyRuntime::investment_allocate_portfolio(
             }
         }
         cap = std::min(cap, material_lo);
+        // Marginal hard-input flow cap: prevent one review batch from
+        // scheduling more multi-building expansion than the shared market's
+        // unreserved hard-input supply (plus free stock) can sustain, while
+        // preserving single-unit greenfield bootstrap already admitted by
+        // viability.
+        const int32_t port_market = (cell >= 0 &&
+                static_cast<size_t>(cell) < market_store().cell_to_market.size())
+            ? market_store().cell_to_market[cell] : -1;
+        if (cap > 1 && type.input_count > 0 && port_market >= 0) {
+            const int64_t period_days = std::max<int64_t>(1, cell_elapsed_days(cell));
+            for (int32_t i = 0; i < type.input_count && cap > 1; ++i) {
+                const ProductionInput &input = _building_inputs[type.input_begin + i];
+                if (std::clamp<int64_t>(input.required_q16, 0, Q16_ONE) < Q16_ONE)
+                    continue;
+                int64_t best_additional = 0;
+                bool has_available_candidate = false;
+                for (int32_t c = input.candidate_begin;
+                     c < input.candidate_begin + input.candidate_count; ++c) {
+                    const InputCandidate &cand = _building_input_candidates[c];
+                    if (cand.good_id < 0 ||
+                        cand.good_id >= market_store().good_count.get() ||
+                        !good_input_candidate_available(cell, cand.good_id, true))
+                        continue;
+                    has_available_candidate = true;
+                    const int64_t numerator = saturating_add(
+                        saturating_mul(input.quantity, Q16_ONE, _saturation_count),
+                        std::max<int32_t>(1, cand.efficiency_q16) - 1,
+                        _saturation_count);
+                    const int64_t physical_daily = effective_production_input_quantity(
+                        cell, cand.good_id,
+                        numerator / std::max<int32_t>(1, cand.efficiency_q16),
+                        _saturation_count, static_cast<int32_t>(Q16_ONE),
+                        candidate.plan.type_id);
+                    if (physical_daily <= 0) {
+                        best_additional = cap;
+                        break;
+                    }
+                    const int64_t input_lane = market_store().index(port_market, cand.good_id);
+                    const int32_t input_sig = market_signal_index(cell, cand.good_id);
+                    const int64_t reserved_stock = input_sig >= 0
+                        ? merchant_protected_reserve(input_sig) : 0;
+                    const int64_t free_stock = std::max<int64_t>(
+                        0, market_store().stock[input_lane] - reserved_stock);
+                    const SharedInvestmentFlow *input_shared =
+                        shared_investment_flow(port_market, cand.good_id);
+                    const int64_t offered = input_shared != nullptr
+                        ? input_shared->supply
+                        : (input_sig >= 0 ? _market_signals.offered_supply_ema[input_sig] : 0);
+                    int64_t portfolio_claimed_daily = 0;
+                    for (int32_t j = 0; j < portfolio_size; ++j) {
+                        if (portfolio[j].plan.allocated_count <= 0) continue;
+                        const BuildingType &other_type =
+                            _building_types[portfolio[j].plan.type_id];
+                        for (int32_t oi = 0; oi < other_type.input_count; ++oi) {
+                            const ProductionInput &o_in =
+                                _building_inputs[other_type.input_begin + oi];
+                            if (std::clamp<int64_t>(o_in.required_q16, 0, Q16_ONE) < Q16_ONE)
+                                continue;
+                            for (int32_t oc = o_in.candidate_begin;
+                                 oc < o_in.candidate_begin + o_in.candidate_count; ++oc) {
+                                if (_building_input_candidates[oc].good_id != cand.good_id)
+                                    continue;
+                                const int64_t o_num = saturating_add(
+                                    saturating_mul(o_in.quantity, Q16_ONE, _saturation_count),
+                                    std::max<int32_t>(1, _building_input_candidates[oc].efficiency_q16) - 1,
+                                    _saturation_count);
+                                const int64_t o_daily = effective_production_input_quantity(
+                                    cell, cand.good_id,
+                                    o_num / std::max<int32_t>(1, _building_input_candidates[oc].efficiency_q16),
+                                    _saturation_count, static_cast<int32_t>(Q16_ONE),
+                                    portfolio[j].plan.type_id);
+                                portfolio_claimed_daily = saturating_add(
+                                    portfolio_claimed_daily,
+                                    saturating_mul(o_daily, portfolio[j].plan.allocated_count,
+                                        _saturation_count),
+                                    _saturation_count);
+                                break;
+                            }
+                        }
+                    }
+                    const int64_t total_reserved_daily = saturating_add(
+                        shared_input_reserved(port_market, cand.good_id),
+                        portfolio_claimed_daily, _saturation_count);
+                    const int64_t marginal_offered = std::max<int64_t>(
+                        0, offered - total_reserved_daily);
+                    const int64_t avail_period = saturating_add(
+                        free_stock,
+                        saturating_mul(marginal_offered, period_days, _saturation_count),
+                        _saturation_count);
+                    const int64_t req_period = saturating_mul(
+                        physical_daily, period_days, _saturation_count);
+                    const int64_t supported = req_period > 0
+                        ? avail_period / req_period : cap;
+                    best_additional = std::max(best_additional, supported);
+                }
+                if (has_available_candidate) {
+                    const int64_t min_floor =
+                        candidate.plan.allocated_count == 0 ? 1 : 0;
+                    cap = std::min(cap, std::max(min_floor, best_additional));
+                }
+            }
+        }
         for (int32_t edge = 0; edge < type.resource_count; ++edge) {
             const ResourceAmount &item = _building_resources[
                 type.resource_begin + edge];

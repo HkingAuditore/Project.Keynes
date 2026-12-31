@@ -35,7 +35,7 @@ EDITS: dict[str, list[tuple[str, str]]] = {
         ("tech.masonry", "排水沟渠与暗渠依赖砌体结构（参照印度河流域城市排污与罗马大下水道）。"),
     ],
     "tech.river_transport": [
-        ("tech.fishing_boats", "河运由渔舟造船经验放大为载货船只与航道组织。"),
+        ("tech.stone_knapping", "河运需要加工舟体和船桨的基础工具。"),
     ],
     "tech.road_engineering": [
         ("tech.permanent_settlements", "道路网络连接长期聚落与市场。"),
@@ -224,7 +224,7 @@ EDITS: dict[str, list[tuple[str, str]]] = {
         ("tech.experimental_science", "对照试验来自实验科学方法。"),
     ],
     "tech.livestock_breeding": [
-        ("tech.pastoral_networks", "畜种改良需要成规模、可追踪系谱的畜群。"),
+        ("tech.herd_management", "畜种选育需要繁殖和管理畜群的经验。"),
         ("tech.agronomic_exchange", "选育引入了跨区域交换的优良畜种与经验。"),
     ],
     "tech.wage_contracts": [
@@ -247,7 +247,6 @@ EDITS: dict[str, list[tuple[str, str]]] = {
         ("tech.agricultural_improvement", "合作社集中推广改良农法与共用设施。"),
     ],
     "tech.precision_instruments": [
-        ("tech.oceanic_navigation", "六分仪与航海钟为远洋定位而改进。"),
         ("tech.precision_engineering", "精密仪器需要精密加工的刻度与齿轮。"),
     ],
     # Identification nodes must be revealed by the coal deposit itself, so the core
@@ -283,6 +282,7 @@ EDITS: dict[str, list[tuple[str, str]]] = {
     "tech.mechanized_agriculture": [
         ("tech.agricultural_improvement", "机械化农业服务于改良后的规模化农场。"),
         ("tech.machine_tools", "农业机械的铁制零件由机床批量加工。"),
+        ("tech.interchangeable_parts", "通用农机需要规格统一、能够互换的零部件。"),
     ],
     "tech.industrial_organization": [
         ("tech.guild_organization", "工业组织由行会生产组织转变而来。"),

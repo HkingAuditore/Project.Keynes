@@ -184,8 +184,31 @@
 
     const auto merchant_start = Clock::now();
     for (int32_t local = 0; local < cohort_count; ++local) {
-        if (cohort_spend[local] > std::max<int64_t>(0,
-                population_store().funds[slots[local]] - cohort_working_capital_reserve[local])) {
+        const int32_t slot = slots[local];
+        const int64_t funds = population_store().funds[slot];
+        const int64_t reserve = cohort_working_capital_reserve[local];
+        const int64_t available = std::max<int64_t>(0, funds - reserve);
+        if (cohort_spend[local] > available) {
+            _household_market_fatal_row = HouseholdMarketFatalRow{};
+            _household_market_fatal_row.valid = true;
+            _household_market_fatal_row.market = market;
+            _household_market_fatal_row.cell = cohort_cell(slot);
+            _household_market_fatal_row.cohort_slot = slot;
+            _household_market_fatal_row.local_cohort = local;
+            _household_market_fatal_row.funds = funds;
+            _household_market_fatal_row.working_capital_reserve = reserve;
+            _household_market_fatal_row.available_cash = available;
+            _household_market_fatal_row.cohort_spend = cohort_spend[local];
+            _household_market_fatal_row.cohort_base_spend = cohort_base_spend[local];
+            _household_market_fatal_row.cohort_consumption_tax = cohort_consumption_tax[local];
+            _household_market_fatal_row.cohort_consumption_subsidy = cohort_consumption_subsidy[local];
+            _household_market_fatal_row.overflow = cohort_spend[local] - available;
+            _household_market_fatal_row.consumption_tax_active = consumption_tax_active;
+            _household_market_fatal_row.subsidy_settlement = subsidy_settlement;
+            _household_market_fatal_row.family_purchase_discount_active = family_purchase_discount_active;
+            _household_market_fatal_row.primary_order_count = static_cast<int32_t>(primary_orders.size());
+            _household_market_fatal_row.fallback_order_count = static_cast<int32_t>(fallback_orders.size());
+            _household_market_fatal_row.reason = "household_invoice_exceeds_reserved_cash";
             error = "household_invoice_exceeds_reserved_cash";
             return false;
         }

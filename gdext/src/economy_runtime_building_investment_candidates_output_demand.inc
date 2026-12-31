@@ -152,7 +152,14 @@
             int64_t reserved_output = mul_div_sat(
                 effective_unit_output, reserved_capacity_q16, Q16_ONE,
                 _saturation_count);
-            if (shared) reserved_output = std::max(reserved_output, shared->capacity);
+            if (shared) {
+                reserved_output = std::max(reserved_output, shared->capacity);
+            } else if (const auto it = _shared_investment_flows.find(index);
+                       it != _shared_investment_flows.end()) {
+                reserved_output = std::max(reserved_output, it->second.capacity);
+            }
+            const int64_t excess_reserved = investment_competition::excess_reservation(
+                reserved_output, output_deficit);
             output_deficit = std::max<int64_t>(0, output_deficit - reserved_output);
             const int64_t organic_after_reserved = std::max<int64_t>(
                 0, organic_output_deficit -
@@ -206,6 +213,7 @@
             }
             OutputInvestmentSignal item;
             item.good_id = output.good_id;
+            item.excess_reserved = excess_reserved;
             item.pressure_q16 = output_pressure_q16;
             item.deficit = output_deficit;
             item.utilization_q16 = effective_unit_output > 0
