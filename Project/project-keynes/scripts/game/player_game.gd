@@ -11,7 +11,7 @@ const DawnChapterBootstrapScript = preload("res://scripts/game/dawn_chapter_boot
 const DEFAULT_DAY_NIGHT_ENABLED := true
 
 # 桌面玩家场景默认高画质；mobile/web 由 GameSettings.render_quality 驱动
-# 编译期 MOBILE_QUALITY_* + 运行期 visual_quality（auto→LOW）。
+# 编译期 MOBILE_QUALITY_* + 运行期 visual_quality（手机自动低档，PC Web 自动中档）。
 @export_range(0, 2, 1) var visual_quality: int = 2
 @export_range(0, 2, 1) var mobile_quality_tier: int = 0
 @export var perf_sampler_enabled: bool = false
@@ -198,7 +198,7 @@ func _connect_signals() -> void:
 	_ui_manager.exit_game_requested.connect(_request_exit_game)
 	var settings: Node = _game_settings()
 	if settings != null:
-		settings.follow_map_camera(_camera, _world_clock)
+		settings.follow_map_camera(_camera)
 		if not settings.settings_changed.is_connected(_on_settings_changed):
 			settings.settings_changed.connect(_on_settings_changed)
 
@@ -447,12 +447,12 @@ func _push_visual_toggles() -> void:
 	var mobile := OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios") \
 		or DCFeatureFlags.is_mobile_web()
 	var graphics := GraphicsQualitySettings.resolve(quality_values, mobile)
-	# 默认触摸档保留 2x 抗锯齿来抑制地图边缘闪烁；显式低档关闭额外采样。
+	# 地图和主窗口共用抗锯齿策略。
 	var msaa := msaa_for_quality(quality_setting, _touch_profile())
 	var viewport := get_viewport()
 	if viewport != null:
 		viewport.msaa_2d = msaa
-	visual_quality = _resolved_visual_quality(quality_setting)
+	visual_quality = GraphicsQualitySettings.DETAIL_LEVEL[graphics.render_quality]
 	# mobile/web：编译期 MOBILE_QUALITY_* 档必须在 set_visual_quality 之前推送。
 	if DCFeatureFlags.uses_shader_quality_tier() and _renderer.has_method("set_mobile_quality_tier"):
 		_renderer.set_mobile_quality_tier(_shader_quality_define_from_setting(quality_setting))
@@ -534,19 +534,6 @@ func _set_layers_hidden(root: Node, needles: PackedStringArray) -> void:
 
 func _on_settings_changed(_settings: Dictionary) -> void:
 	_push_visual_toggles()
-
-
-func _resolved_visual_quality(quality: String) -> int:
-	match quality:
-		"low":
-			return 0
-		"medium":
-			return 1
-		"high":
-			return 2
-		_:
-			# auto：原生移动端与移动浏览器默认 LOW；桌面与 PC-Web 默认 HIGH。
-			return 0 if DCFeatureFlags.is_limited_render_platform() else 2
 
 
 ## [terrain-materials-runtime 2026-11-25] 档位 → 是否允许采样地面材质贴图

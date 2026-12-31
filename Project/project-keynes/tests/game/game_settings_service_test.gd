@@ -17,6 +17,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	var boot := root.get_node_or_null("OtaBootstrap")
+	if boot != null and not boot.services_mounted:
+		await boot.services_ready
 	var service := root.get_node_or_null("GameSettings")
 	_expect("settings autoload is available", service != null)
 	if service == null:
@@ -230,8 +233,8 @@ func _check_graphics_options(service: Node) -> void:
 	_expect("desktop automatic uses full detail and follows the display",
 		desktop.render_quality == "high" and desktop.map_render_scale == 100 \
 		and desktop.fog_render_scale == 100 and desktop.cloud_shadow and desktop.frame_rate_limit == 0)
-	_expect("mobile automatic defaults to 65% terrain and half-size fog",
-		mobile.render_quality == "low" and mobile.map_render_scale == 65 \
+	_expect("mobile automatic defaults to 85% terrain and half-size fog",
+		mobile.render_quality == "low" and mobile.map_render_scale == 85 \
 		and mobile.fog_render_scale == 50 and not mobile.cloud_shadow and mobile.frame_rate_limit == GraphicsQualitySettings.ADAPTIVE_FPS)
 	_expect("mobile clarity options include 65% and 50%",
 		GraphicsQualitySettings.is_supported_value("map_render_scale", 65) \
@@ -239,10 +242,10 @@ func _check_graphics_options(service: Node) -> void:
 	var legacy := GraphicsQualitySettings.resolve({"render_quality": "medium"}, true)
 	_expect("an existing preset remains valid without new fields",
 		legacy.render_quality == "medium" and legacy.water_detail == 1
-		and legacy.map_render_scale == 75 and legacy.fog_render_scale == 50)
+		and legacy.map_render_scale == 90 and legacy.fog_render_scale == 50)
 	var mobile_high := GraphicsQualitySettings.resolve({"render_quality": "high"}, true)
 	_expect("mobile high detail raises map and fog render scales for visible tier separation",
-		mobile_high.water_detail == 2 and mobile_high.map_render_scale == 90 and mobile_high.fog_render_scale == 75)
+		mobile_high.water_detail == 2 and mobile_high.map_render_scale == 100 and mobile_high.fog_render_scale == 75)
 
 	var options := GraphicsOptionsScene.instantiate()
 	root.add_child(options)
@@ -309,14 +312,14 @@ func _check_map_frame_limit(service: Node) -> void:
 	root.add_child(camera)
 	var clock := WorldClock.new()
 	service.update({"graphics_custom": true, "frame_rate_limit": GraphicsQualitySettings.ADAPTIVE_FPS}, false)
-	service.follow_map_camera(camera, clock)
-	_expect("running simulation keeps 60 fps while the map is still", Engine.max_fps == 60)
+	service.follow_map_camera(camera)
+	_expect("running simulation stays at 30 fps while the map is still", Engine.max_fps == 30)
 	clock.pause(true)
 	service._process(0.0)
 	_expect("paused stationary map uses 30 fps", Engine.max_fps == 30)
 	clock.pause(false)
 	service._process(0.0)
-	_expect("resuming simulation restores 60 fps", Engine.max_fps == 60)
+	_expect("resuming without navigation stays at 30 fps", Engine.max_fps == 30)
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = true
 	service._input(touch)
@@ -329,7 +332,7 @@ func _check_map_frame_limit(service: Node) -> void:
 	_expect("second finger keeps interactive rate", Engine.max_fps == 60)
 	touch.index = 1
 	service._input(touch)
-	_expect("reading after release stays at 60 fps while simulation runs", Engine.max_fps == 60)
+	_expect("reading after release returns to 30 fps while simulation runs", Engine.max_fps == 30)
 	clock.pause(true)
 	service._process(0.0)
 	_expect("paused reading returns to 30 fps", Engine.max_fps == 30)

@@ -185,7 +185,7 @@ const DRIFT_DEBUG_LOG: bool = false
 
 func _init() -> void:
 	weather_cell_field_enabled = cell_field_setting_enabled()
-	valley_fog_enabled = bool(ProjectSettings.get_setting(VALLEY_FOG_SETTING, not OS.has_feature("mobile")))
+	valley_fog_enabled = bool(ProjectSettings.get_setting(VALLEY_FOG_SETTING, not DCFeatureFlags.is_limited_render_platform()))
 
 
 @export var valley_fog_enabled := true:

@@ -167,7 +167,7 @@ static func set_weather_fronts(host, fronts: Array) -> void:
 	#   - GPUParticles primitives: ~3600→1200 (-2400)
 	#   - 内部 16-loop 早 break（weather_front_count uniform 写 4）
 	# 选 4 而非 0 保留视觉效果："最近 4 个 front 仍可见，远处天气只在 cell 数据上推进"。
-	if OS.has_feature("mobile") and fronts.size() > 4:
+	if DCFeatureFlags.is_limited_render_platform() and fronts.size() > 4:
 		fronts = fronts.slice(0, 4)
 	var n_now: int = fronts.size()
 	var should_log: bool = false

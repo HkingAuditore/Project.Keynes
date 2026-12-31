@@ -134,11 +134,18 @@ func _check_fog_overscan_pan_reuse() -> void:
 	_expect("idle interval due triggers redraw",
 		target.needs_draw(layer, 50, world))
 
+	Engine.set_meta(DCFeatureFlags.WEB_MOBILE_OVERRIDE_META, true)
+	target.elapsed = 0.08
+	_expect("mobile idle fog reuses the cached texture at 80 ms", not target.needs_draw(layer, 50, world))
+	target.elapsed = 0.101
+	_expect("mobile idle fog refreshes at 100 ms", target.needs_draw(layer, 50, world))
+
 	# Vision revision bump triggers immediate redraw.
 	world.fog_texture_revision = 2
 	_expect("fog mask revision change triggers immediate redraw",
 		target.needs_draw(layer, 50, world))
 
+	Engine.remove_meta(DCFeatureFlags.WEB_MOBILE_OVERRIDE_META)
 	target.drop(layer, mesh)
 	host_vp.queue_free()
 	await process_frame

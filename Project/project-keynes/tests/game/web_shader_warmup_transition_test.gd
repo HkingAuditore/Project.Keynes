@@ -13,6 +13,9 @@ func _run() -> void:
 	if warmup.reload() != OK:
 		quit(1)
 		return
+	var boot := root.get_node_or_null("OtaBootstrap")
+	if boot != null and not boot.services_mounted:
+		await boot.services_ready
 	var flow := root.get_node("GameFlow")
 	var menu := Node.new()
 	root.add_child(menu)

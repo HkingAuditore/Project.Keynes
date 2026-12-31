@@ -4,6 +4,7 @@ extends RefCounted
 ## Renders with a small overscan margin so panning within the margin reuses the cached texture
 ## instead of forcing a full-screen redraw every frame.
 const IDLE_REDRAW_INTERVAL := 1.0 / 15.0
+const MOBILE_REDRAW_INTERVAL := 1.0 / 10.0
 const OVERSCAN_RATIO := 0.125
 const SIZE_DEADBAND_PX := 8
 const ZOOM_REANCHOR_TOLERANCE := 0.03
@@ -89,7 +90,8 @@ func sync_visibility(layer: CanvasItem, percent: int) -> void:
 
 func needs_draw(layer: CanvasItem, percent: int, world: WorldData) -> bool:
 	var revision := world.fog_texture_revision if world != null else -1
-	var time_due := elapsed >= IDLE_REDRAW_INTERVAL
+	var interval := MOBILE_REDRAW_INTERVAL if DCFeatureFlags.is_limited_render_platform() else IDLE_REDRAW_INTERVAL
+	var time_due := elapsed >= interval
 	# A texture can receive a new visibility mask without changing object identity.
 	# Standalone callers without a publisher keep drawing their external inputs.
 	var force_redraw := dirty or not _has_rendered or revision != _revision or world == null or time_due
@@ -98,7 +100,7 @@ func needs_draw(layer: CanvasItem, percent: int, world: WorldData) -> bool:
 	if not force_redraw and not reanchored:
 		return false
 	if time_only:
-		elapsed = fmod(elapsed, IDLE_REDRAW_INTERVAL)
+		elapsed = fmod(elapsed, interval)
 	else:
 		elapsed = 0.0
 	dirty = false

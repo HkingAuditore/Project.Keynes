@@ -35,7 +35,7 @@ static func _hm_max_dim() -> int:
 			"high": return 2048
 			"medium": return 1024
 			"low": return HM_MAX_DIM_MOBILE
-			_: return HM_MAX_DIM_MOBILE if DCFeatureFlags.is_mobile_web() else 2048
+			_: return HM_MAX_DIM_MOBILE if DCFeatureFlags.is_mobile_web() else 1024
 	if OS.has_feature("mobile"):
 		return HM_MAX_DIM_MOBILE
 	return HM_MAX_DIM_DESKTOP

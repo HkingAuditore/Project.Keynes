@@ -210,7 +210,7 @@ static func web_high_program_prefix(water: bool, cell_field: String, shared_ligh
 
 
 static func web_lighting_boot_enabled() -> bool:
-	if not OS.has_feature("web") or not web_pc_high_boot_enabled():
+	if not OS.has_feature("web") or DCFeatureFlags.is_mobile_web() or not web_pc_high_boot_enabled():
 		return false
 	if not Engine.has_meta("pk_web_lighting_boot"):
 		var enabled := true
@@ -233,8 +233,8 @@ static func web_pc_high_boot_enabled() -> bool:
 		var bridge: Object = Engine.get_singleton("JavaScriptBridge")
 		if bridge != null:
 			raw = String(bridge.call("eval", "new URLSearchParams(window.location.search).get('quality') || ''")).strip_edges().to_lower()
-	var enabled := true if raw == "high" else (false if raw == "low" or raw == "medium"
-		else not DCFeatureFlags.is_mobile_web())
+	# 只决定高档程序是否可用。实际预热和绘制仍需显式选择高档。
+	var enabled := raw not in ["low", "medium"]
 	Engine.set_meta("pk_web_pc_high_boot", enabled)
 	return enabled
 

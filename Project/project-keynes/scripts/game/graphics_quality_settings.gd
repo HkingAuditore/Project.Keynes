@@ -16,16 +16,17 @@ const OPTION_VALUES := {
 }
 
 
-static func resolve(settings: Dictionary, mobile: bool) -> Dictionary:
+static func resolve(settings: Dictionary, mobile: bool, web: bool = OS.has_feature("web")) -> Dictionary:
 	var preset := str(settings.get("render_quality", "auto"))
 	if not PRESET_IDS.has(preset):
 		preset = "auto"
-	var quality := ("low" if mobile else "high") if preset == "auto" else preset
+	var automatic := "low" if mobile else ("medium" if web else "high")
+	var quality := automatic if preset == "auto" else preset
 	var detail: int = DETAIL_LEVEL[quality]
 	var map_scale := 100
 	if mobile:
-		var mobile_map_scales := [65, 75, 90]
-		map_scale = mobile_map_scales[detail]
+		var mobile_map_scales := [65, 90, 100]
+		map_scale = 85 if preset == "auto" else mobile_map_scales[detail]
 	elif preset == "low":
 		map_scale = 85
 	var fog_scales := [50, 75, 100]

@@ -217,7 +217,7 @@ func _sync_expeditions() -> void:
 	var states: PackedInt32Array = page.get("states", PackedInt32Array())
 	var keep := {}
 	for i in range(handles.size()):
-		if keep.size() >= (2 if OS.has_feature("mobile") else 4):
+		if keep.size() >= (2 if DCFeatureFlags.is_limited_render_platform() else 4):
 			break
 		if i >= states.size() or int(states[i]) not in [1, 3]:
 			continue
@@ -417,7 +417,7 @@ func play_activity(cell: int, kind: StringName, caption: String = "") -> bool:
 				replace_index = i
 		if bool(effect.major) == major:
 			count += 1
-	var cap := MAJOR_CAP if major else (1 if OS.has_feature("mobile") else AMBIENT_CAP)
+	var cap := MAJOR_CAP if major else (1 if DCFeatureFlags.is_limited_render_platform() else AMBIENT_CAP)
 	if count >= cap and replace_index < 0:
 		if not major and cell == selected:
 			for i in range(_effects.size()):

@@ -292,7 +292,7 @@ static func _menu_settings(host: Node) -> Dictionary:
 
 static func _plan_settings(values: Dictionary, limited: bool) -> Dictionary:
 	# Custom weather may change while the menu preset stays the same.
-	var resolved := GraphicsSettings.resolve(values, limited)
+	var resolved := GraphicsSettings.resolve(values, limited, true)
 	return {"preset": String(values.get("render_quality", "auto")), "weather": int(resolved.weather_detail)}
 
 
@@ -348,14 +348,14 @@ static func await_ready(host: Node) -> void:
 ## Only the selected land/water pair and near vegetation are drawn at startup.
 static func _startup_plan(catalogue: Array, preset: String, limited: bool, weather_detail := -1,
 		family_enabled: bool = preload("res://scripts/rendering/renderer_detail_settings.gd").DEFAULT_FAMILY_RENDERER) -> Array:
-	var settings := GraphicsSettings.resolve({"render_quality": preset}, limited)
+	var settings := GraphicsSettings.resolve({"render_quality": preset}, limited, true)
 	var quality := int(GraphicsSettings.DETAIL_LEVEL[settings.render_quality])
 	if weather_detail < 0:
 		weather_detail = settings.weather_detail
 	var draw_weather := ShaderVariants.web_weather_visible(weather_detail, limited)
 	var bloom := MapPost.quality_for(quality, limited, true) > 0
 	var high := ShaderVariants.web_pc_high_boot_enabled() \
-		and (preset == "high" or (preset == "auto" and not limited))
+		and quality == 2
 	var plan := []
 	for entry in catalogue:
 		var label := String(entry.label)
@@ -366,7 +366,8 @@ static func _startup_plan(catalogue: Array, preset: String, limited: bool, weath
 			continue
 		if label == "map_post_composite" and not bloom:
 			continue
-		if label in ["weather_overlay", "weather_cell_curtain"] and not draw_weather:
+		# Web 固定 LOW 编译档，WeatherLayer 的雨幕实例容量为零。
+		if label == "weather_cell_curtain" or (label == "weather_overlay" and not draw_weather):
 			continue
 		# Only missing mineral art requires the separate procedural fallback.
 		if label == "resource_impostor_geology":
@@ -390,7 +391,7 @@ static func _startup_plan(catalogue: Array, preset: String, limited: bool, weath
 			entry = {"label": label, "code": horizon + String(entry.code)}
 		elif label == "fog_of_war":
 			# The standard player scene starts with terrain early-out disabled.
-			var volumetric := preset in ["medium", "high"] or (preset == "auto" and not limited)
+			var volumetric := quality >= 1
 			var fog := FOG_WEB_PREFIX + "#define PK_FOG_NO_TERRAIN_QUERY\n"
 			if volumetric:
 				fog += "#define PK_FOG_VOLUMETRIC\n"
@@ -414,6 +415,11 @@ const TERRAIN_PROGRAMS := ["world_map", "world_water_web", "world_map_high", "wo
 
 
 ## The loader exposes the starter only when the release carries prelink captures.
+static func _matches_prelink(preset: String, limited: bool) -> bool:
+	var quality: String = GraphicsSettings.resolve({"render_quality": preset}, limited, true).render_quality
+	return quality == "low" if limited else quality == "high" and ShaderVariants.web_pc_high_boot_enabled()
+
+
 static func _start_prelink() -> void:
 	if not Engine.has_singleton("JavaScriptBridge"):
 		return
@@ -421,7 +427,7 @@ static func _start_prelink() -> void:
 
 
 static func _terrain_prelink_window(preset: String) -> Object:
-	if preset != "auto" or not Engine.has_singleton("JavaScriptBridge"):
+	if not Engine.has_singleton("JavaScriptBridge") or not _matches_prelink(preset, DCFeatureFlags.is_limited_render_platform()):
 		return null
 	var bridge := Engine.get_singleton("JavaScriptBridge")
 	var window: Object = bridge.get_interface("window")
@@ -481,9 +487,12 @@ static func run(host: Node) -> void:
 		_running = false
 		return
 	_planned_settings = _menu_settings(host)
-	_start_prelink()
+	# 已发布的预链接包只覆盖手机低档和桌面高档，避免中档额外编译整套高档程序。
+	var limited := DCFeatureFlags.is_limited_render_platform()
+	if _matches_prelink(_planned_settings.preset, limited):
+		_start_prelink()
 	var codes := _pending_programs(_startup_plan(_collect_codes(), _planned_settings.preset,
-		DCFeatureFlags.is_limited_render_platform(), _planned_settings.weather))
+		limited, _planned_settings.weather))
 	# A first draw immediately queries LINK_STATUS. Let ANGLE finish the same
 	# program in parallel while Godot submits the other warmup draws and loads scripts.
 	var prelink := _terrain_prelink_window(_planned_settings.preset)

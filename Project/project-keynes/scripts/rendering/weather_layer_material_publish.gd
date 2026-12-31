@@ -350,7 +350,7 @@ static func _curtain_layer_capacity(layer) -> int:
 	var tier: String = layer._weather_shader_tier()
 	if tier == "MOBILE_QUALITY_LOW" or tier == "MOBILE_QUALITY_MID":
 		return 0
-	if OS.has_feature("mobile"):
+	if DCFeatureFlags.is_limited_render_platform():
 		return layer._CURTAIN_LAYER_COUNT_MOBILE
 	return layer._CURTAIN_LAYER_COUNT_DESKTOP
 
@@ -387,7 +387,7 @@ static func _init_particles_pool(layer) -> void:
 	# effect（line 405-460 那段），mobile 玩家仍能看到天气表现。
 	# _sync_particles_pool 入口的 'if _particles_pool.is_empty(): return' 守卫
 	# 保证空池不会触发 NPE。
-	if OS.has_feature("mobile"):
+	if DCFeatureFlags.is_limited_render_platform():
 		layer._state.fallback_particle_texture = layer._build_fallback_particle_texture()
 		layer._state.process_material_cache.clear()
 		layer._state.particles_pool.clear()

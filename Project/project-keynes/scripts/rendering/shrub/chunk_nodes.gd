@@ -323,7 +323,7 @@ static func _shadow_min_zoom(host) -> float:
 	# Profiles default shadow_min_zoom to a negative value meaning "use the tier default".
 	if (configured_min is float or configured_min is int) and float(configured_min) > 0.0:
 		return float(configured_min)
-	if OS.has_feature("mobile"):
+	if DCFeatureFlags.is_limited_render_platform():
 		return 1.25
 	# [veg-lod-high 2026-10-18] 高画质在总览 zoom 也保留树影：拉远到极远总览仍保持
 	# 柔和树下投影，避免画面变平。

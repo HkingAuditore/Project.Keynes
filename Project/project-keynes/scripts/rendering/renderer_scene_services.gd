@@ -229,7 +229,9 @@ static func _ready(host, frames = null) -> void:
 		host._mobile_quality_tier_define = "MOBILE_QUALITY_LOW"
 		var settings: Node = host.get_node_or_null("/root/GameSettings")
 		var q_str := String(settings.values().get("render_quality", "auto")) if settings != null and settings.has_method("values") else "auto"
-		host.visual_quality = 0 if q_str == "low" else (1 if q_str == "medium" else (2 if q_str == "high" else (0 if DCFeatureFlags.is_limited_render_platform() else 2)))
+		const Quality := preload("res://scripts/game/graphics_quality_settings.gd")
+		var profile := Quality.resolve({"render_quality": q_str}, DCFeatureFlags.is_limited_render_platform(), true)
+		host.visual_quality = Quality.DETAIL_LEVEL[profile.render_quality]
 	_load_shader(host, )
 	if host._map != null and host._world != null:
 		host._rebuild()
@@ -762,7 +764,7 @@ static func set_visual_quality(host, q: int) -> void:
 
 	var was_cloud_direct = host._cloud_shadow_direct_active()
 	var was_web_pc_high = host._web_pc_high_active()
-	# 移动 Web 的高档仍使用精简陆地，但需要完整地平线回退。
+	# URL 限制高档程序时，精简陆地仍需按画质更新地平线。
 	var horizon_changed: bool = OS.has_feature("web") and host._world_map_web_min_active() \
 		and (host.visual_quality >= 2) != (q >= 2)
 	var old_sky_quality_prefix = host._desktop_sky_quality_prefix()

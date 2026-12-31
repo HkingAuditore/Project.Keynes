@@ -74,7 +74,17 @@ static func detail_scatter_layer_reports(host) -> Array:
 
 static func _detail_total_instance_budget(host) -> int:
 	var detail: int = host._graphics_details.vegetation_detail
-	if OS.has_feature("mobile"):
+	var limited := DCFeatureFlags.is_limited_render_platform()
+	var cap := _instance_cap(host, detail, limited)
+	if cap <= 0 or not (limited or OS.has_feature("web")):
+		return cap
+	# 总览时逐渐减少动态细节，保留静态树冠。常规缩放恢复完整预算。
+	var weight := smoothstep(0.25, 0.85, float(host._camera_zoom))
+	return maxi(1, roundi(cap * lerpf(0.5, 1.0, weight)))
+
+
+static func _instance_cap(host, detail: int, limited: bool) -> int:
+	if limited:
 		var mobile_high = maxi(0, host.detail_scatter_mobile_total_instance_budget)
 		match detail if detail >= 0 else host._mobile_quality_tier_from_define(host._mobile_quality_tier_define):
 			0:

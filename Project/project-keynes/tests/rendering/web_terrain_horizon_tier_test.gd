@@ -18,7 +18,7 @@ func _run() -> void:
 		var catalogue := WebShaderWarmup._collect_codes()
 		for mobile in [false, true]:
 			for preset in ["auto", "low", "medium", "high"]:
-				var high: bool = preset == "high" or (preset == "auto" and not mobile)
+				var high: bool = preset == "high"
 				var target := "world_map_high" if high and pc_high else "world_map"
 				var found := 0
 				for entry in WebShaderWarmup._startup_plan(catalogue, preset, mobile):

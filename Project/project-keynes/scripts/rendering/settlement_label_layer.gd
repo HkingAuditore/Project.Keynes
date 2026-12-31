@@ -107,7 +107,7 @@ func configure(map: MapData, camera: Camera2D, facade, hex_size: float,
 	_hex_size = hex_size
 	_wrap_period_x = wrap_period_x
 	_fog_enabled = fog_enabled
-	_ensure_pool(MOBILE_CAP if OS.has_feature("mobile") else DESKTOP_CAP)
+	_ensure_pool(MOBILE_CAP if DCFeatureFlags.is_limited_render_platform() else DESKTOP_CAP)
 	sync_from_runtime(true)
 	set_process(true)
 
