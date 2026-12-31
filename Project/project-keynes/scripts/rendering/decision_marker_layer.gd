@@ -589,6 +589,8 @@ func _panel_open(marker: Marker) -> bool:
 	if marker == _event_marker:
 		return _ui_manager != null and _ui_manager.has_method("is_narrative_event_modal_open") \
 			and bool(_ui_manager.is_narrative_event_modal_open())
+	if is_instance_valid(_family_dialog):
+		return _family_dialog.is_offer_open() and not _family_dialog.is_collapsed()
 	return _ui_manager != null and _ui_manager.has_method("is_family_founding_modal_open") \
 		and bool(_ui_manager.is_family_founding_modal_open())
 

@@ -136,6 +136,13 @@ func set_safe_area(rect: Rect2) -> void:
 
 func present_offer(offer: Dictionary) -> void:
 	if _offer_open and _offer_id == int(offer.get("offer_id", 0)) and _generation == int(offer.get("generation", 0)):
+		if _collapsed:
+			_manual_collapsed = false
+			if _inspector_obscures:
+				_above_existing_inspector = true
+				_sync_collapsed(true)
+			else:
+				set_collapsed(false)
 		return
 	_cancel_stage_delay()
 	_close_revision += 1
@@ -363,7 +370,9 @@ func _sync_collapsed(animate: bool) -> void:
 	_update_columns()
 	if _offer_open:
 		if _collapsed:
-			_collapsed_entry.grab_focus()
+			var focus_owner := get_viewport().gui_get_focus_owner()
+			if focus_owner != null and is_ancestor_of(focus_owner):
+				focus_owner.release_focus()
 		else:
 			_grab_first_card_focus()
 	collapsed_changed.emit(_collapsed)
@@ -377,14 +386,13 @@ func _apply_collapsed_visuals(animate: bool) -> void:
 	_veil.visible = not _collapsed
 	if _collapsed: reveal_all()
 	_archive_surface.visible = not _collapsed
-	_collapsed_entry.visible = _collapsed
+	_collapsed_entry.visible = false
 	if _body != null:
 		_body.visible = not _collapsed
 	if _rule != null:
 		_rule.visible = not _collapsed
-	_collapsed_entry.tooltip_text = "返回家族扶持" if _inspector_obscures else "展开候选家族，继续扶持抉择"
-	if animate and _offer_open:
-		UIAnimation.crossfade(_collapsed_entry if _collapsed else _archive_surface, UITokens.ANIM_FAST)
+	if animate and _offer_open and not _collapsed:
+		UIAnimation.crossfade(_archive_surface, UITokens.ANIM_FAST)
 
 
 func _on_locate_pressed() -> void:

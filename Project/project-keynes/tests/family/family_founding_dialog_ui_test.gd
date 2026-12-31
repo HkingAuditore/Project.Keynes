@@ -263,11 +263,18 @@ func _run() -> void:
 	locate_btn.emit_signal("pressed")
 	_expect("locate button emits cell index for map/inspector focus", _located_cell == 17)
 	dialog.toggle_collapsed()
-	_expect("collapse mode hides body to reveal map and shrinks height",
+	_expect("collapse mode hides body and collapsed entry bar so top-left HUD stays clear",
 		dialog.is_collapsed()
 		and not (dialog.get_node("ArchiveSurface/Frame/Margin/Column/Body") as Control).visible
-		and (dialog.get_node("%CollapsedEntry") as Control).visible
-		and (dialog.get_node("%CollapsedEntry") as Control).size.y <= 50.0)
+		and not (dialog.get_node("ArchiveSurface") as Control).visible
+		and not (dialog.get_node("%CollapsedEntry") as Control).visible)
+	dialog.present_offer({"offer_id": 9, "generation": 3})
+	_expect("re-opening same offer from map marker expands collapsed dialog and keeps state",
+		not dialog.is_collapsed()
+		and second.is_details_expanded()
+		and shared_panel.visible
+		and (dialog.get_node("ArchiveSurface/Frame/Margin/Column/Body") as Control).visible)
+	dialog.toggle_collapsed()
 	dialog.toggle_collapsed()
 	_expect("expanding restores body, card grid, and shared details selection",
 		not dialog.is_collapsed()
