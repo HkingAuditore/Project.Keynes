@@ -230,12 +230,23 @@ NativeSimulationHost::execute_ideology_worker_stage(
         queue_annual_worker_reward(day);
     std::deque<RuntimeIdeologyPodCommand> commands;
     std::vector<RuntimeDomainAck> acks;
+    bool apply_cell_tags = false;
+    int32_t cell_tag_words = 0;
+    std::vector<uint64_t> cell_tags;
     {
         std::lock_guard<std::mutex> lock(_ideology_transport_mutex);
         commands.swap(_ideology_commands);
         acks.assign(_ideology_acks.begin(), _ideology_acks.end());
         _ideology_acks.clear();
+        if (_ideology_cell_tags_pending) {
+            apply_cell_tags = true;
+            cell_tag_words = _ideology_pending_cell_tag_words;
+            cell_tags.swap(_ideology_pending_cell_tags);
+            _ideology_cell_tags_pending = false;
+        }
     }
+    if (apply_cell_tags)
+        _ideology_pod_authority.set_cell_tags(cell_tag_words, cell_tags);
     while (!commands.empty()) {
         const RuntimeIdeologyPodCommand command = commands.front();
         commands.pop_front();

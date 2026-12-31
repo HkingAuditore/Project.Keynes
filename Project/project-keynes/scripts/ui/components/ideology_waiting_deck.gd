@@ -13,12 +13,14 @@ class DrawStack:
 		name = "WaitingDeck"
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		var attach_shadow := not OS.has_feature("android")
 		for index in BACK_COUNT:
 			var back := DeckBack.new()
 			back.name = "DeckBack%d" % index
 			back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(back)
-			IdeologyArt.attach_paper_shadow(back, 0.23 if index == BACK_COUNT - 1 else 0.12)
+			if attach_shadow:
+				IdeologyArt.attach_paper_shadow(back, 0.23 if index == BACK_COUNT - 1 else 0.12)
 			_backs.append(back)
 		set_card_size(Vector2(208, 276))
 

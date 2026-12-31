@@ -218,6 +218,8 @@ func show_section(section_id: String, model: Dictionary) -> void:
 	_model = model
 	var was_open := is_panel_open() and not has_meta("_ui_active_tween")
 	_closing = false
+	if not was_open:
+		_mobile_shell.reset_portrait_sheet()
 	if is_rally_picking() and _normalized_section(section_id) != "military":
 		_military_workspace.cancel_rally_pick()
 	_section_id = _normalized_section(section_id)
@@ -443,11 +445,12 @@ func set_docked(enabled: bool) -> void:
 
 
 func _sync_docked_chrome() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE if _docked else Control.MOUSE_FILTER_STOP
+	var pass_through := _docked or _mobile_shell.is_portrait_half_sheet(self)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE if pass_through else Control.MOUSE_FILTER_STOP
 	var scrim := get_node_or_null("Scrim") as Control
 	if scrim != null:
-		scrim.visible = not _docked
-		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if _docked else Control.MOUSE_FILTER_STOP
+		scrim.visible = not pass_through
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if pass_through else Control.MOUSE_FILTER_STOP
 	if _dialog != null:
 		_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
 	var can_dock := not _docked and supports_manual_dock()
@@ -469,6 +472,10 @@ func _sync_docked_chrome() -> void:
 
 func is_docked() -> bool:
 	return _docked
+
+
+func is_portrait_half_sheet() -> bool:
+	return _mobile_shell.is_portrait_half_sheet(self)
 
 
 func is_district_planning_active() -> bool:

@@ -680,18 +680,130 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		}
 		rows.append(row)
 		rows_by_id[row_id] = row
-	var total = int(page.get("total", rows.size()))
+	var live_count = rows.size()
+	var live_ids: Dictionary = {}
+	for value in order_ids:
+		live_ids[int(value)] = true
+	var recent_order_ids: PackedInt64Array = page.get(
+		"recent_order_ids", PackedInt64Array())
+	var recent_directions: PackedInt32Array = page.get(
+		"recent_directions", PackedInt32Array())
+	var recent_sources: PackedInt32Array = page.get(
+		"recent_source_cells", PackedInt32Array())
+	var recent_destinations: PackedInt32Array = page.get(
+		"recent_destination_cells", PackedInt32Array())
+	var recent_days: PackedInt64Array = page.get(
+		"recent_days", PackedInt64Array())
+	var recent_quantities: PackedInt64Array = page.get(
+		"recent_quantities", PackedInt64Array())
+	var recent_unit_prices: PackedInt32Array = page.get(
+		"recent_unit_prices", PackedInt32Array())
+	var recent_destination_prices: PackedInt32Array = page.get(
+		"recent_destination_prices", PackedInt32Array())
+	var recent_base_values: PackedInt64Array = page.get(
+		"recent_base_values", PackedInt64Array())
+	var recent_capacity_works: PackedInt64Array = page.get(
+		"recent_capacity_work", PackedInt64Array())
+	var recent_flags_arr: PackedByteArray = page.get(
+		"recent_flags", PackedByteArray())
+	var total = int(page.get("total", live_count))
 	var page_begin = int(page.get("page_begin", 0))
+	var recent_count = 0
+	var recent_units = 0
+	var recent_sig_ids = PackedStringArray()
+	if page_begin == 0:
+		for i in range(recent_order_ids.size()):
+			var order_id = int(recent_order_ids[i])
+			if live_ids.has(order_id):
+				continue
+			var direction = int(recent_directions[i]) if i < recent_directions.size() else 0
+			var source_cell = int(recent_sources[i]) if i < recent_sources.size() else -1
+			var destination_cell = int(recent_destinations[i]) if i < recent_destinations.size() else -1
+			var counterpart = source_cell if direction > 0 else destination_cell
+			var settled_day = int(recent_days[i]) if i < recent_days.size() else day
+			var quantity = int(recent_quantities[i]) if i < recent_quantities.size() else 0
+			var base_value = int(recent_base_values[i]) if i < recent_base_values.size() else 0
+			var source_price = int(recent_unit_prices[i]) if i < recent_unit_prices.size() else 0
+			var destination_price = int(recent_destination_prices[i]) if i < recent_destination_prices.size() else 0
+			var capacity = int(recent_capacity_works[i]) if i < recent_capacity_works.size() else 0
+			var flags = int(recent_flags_arr[i]) if i < recent_flags_arr.size() else 0
+			var counterpart_visible: bool = counterpart >= 0 and VisionSolver.displayed_fog_state(
+				host._map, counterpart) == VisionSolver.FOG_VISIBLE
+			var counterpart_name = "视野外"
+			var counterpart_sub = ""
+			if counterpart_visible:
+				counterpart_name = _trade_counterpart_name(host, counterpart)
+				var coord = _trade_counterpart_coord(host, counterpart)
+				if counterpart_name.is_empty():
+					counterpart_name = coord
+				elif not coord.is_empty():
+					counterpart_sub = coord
+				if (flags & 1) != 0:
+					counterpart_sub = "跨国" if counterpart_sub.is_empty() \
+						else "跨国 · %s" % counterpart_sub
+			var age = day - settled_day
+			var route_text := "今日"
+			if age == 1:
+				route_text = "昨日"
+			elif age > 1 and age < 100:
+				route_text = "%d日前" % age
+			elif age >= 100 or age < 0:
+				var cal := WorldClock.calendar_for_day(settled_day)
+				route_text = "%d月%d日" % [int(cal.month), int(cal.day_of_month)]
+			var price_text = "—"
+			if counterpart_visible and source_price > 0 and destination_price > 0:
+				price_text = "%s → %s" % [
+					host._money_text(source_price), host._money_text(destination_price)]
+			recent_count += 1
+			recent_units += quantity
+			recent_sig_ids.append(str(order_id))
+			var row_id = "trade_recent_%d_%d" % [order_id, i]
+			var row = {
+				"id": row_id,
+				"tooltip": _trade_order_tooltip(h, order_id, direction, counterpart_name,
+					counterpart_visible, quantity, source_price, destination_price,
+					base_value, 0, capacity, settled_day, settled_day, 0,
+					0, flags, true),
+				"muted": false,
+				"locate_cell": counterpart if counterpart_visible else -1,
+				"cells": {
+					"dir": {"text": "运入" if direction > 0 else "运出",
+						"color": UITokens.DOSSIER_VERDIGRIS if direction > 0
+							else UITokens.DOSSIER_OXBLOOD},
+					"counterpart": {"text": counterpart_name,
+						"sub": counterpart_sub},
+					"quantity": {"text": h._Construction_delegate._goods_unit_text(h, quantity),
+						"value": float(quantity) / 1000.0, "sort": quantity},
+					"price": {"text": price_text,
+						"sort": destination_price if counterpart_visible else 0},
+					"route": {"text": route_text, "value": 1.0,
+						"sort": -settled_day,
+						"bar_color": UITokens.DOSSIER_VERDIGRIS},
+					"status": {"text": "已结算",
+						"color": UITokens.DOSSIER_INK_MUTED},
+				},
+			}
+			rows.append(row)
+			rows_by_id[row_id] = row
 	var page_label = ""
-	if total > rows.size() or page_begin > 0:
+	if total > live_count or page_begin > 0:
 		page_label = "%d-%d / %d" % [
-			page_begin + 1, page_begin + rows.size(), total]
-	var page_text = "%d 笔 · %s 单位" % [rows.size(),
-		UITokens.format_compact_number_cn(float(page_units) / 1000.0, 2)]
-	if waiting_receivers > 0:
-		page_text += " · 待收款 %d 笔" % waiting_receivers
-	if first_arrival >= 0 and not rows.is_empty():
-		page_text += " · 最近到达 %s" % WorldClock.date_text_for_day(first_arrival)
+			page_begin + 1, page_begin + live_count, total]
+	var page_text := ""
+	if live_count > 0:
+		page_text = "%d 笔 · %s 单位" % [live_count,
+			UITokens.format_compact_number_cn(float(page_units) / 1000.0, 2)]
+		if waiting_receivers > 0:
+			page_text += " · 待收款 %d 笔" % waiting_receivers
+		if first_arrival >= 0:
+			page_text += " · 最近到达 %s" % WorldClock.date_text_for_day(first_arrival)
+		if recent_count > 0:
+			page_text += " · 近期成交 %d 笔" % recent_count
+	elif recent_count > 0:
+		page_text = "最近 %d 笔 · %s 单位" % [recent_count,
+			UITokens.format_compact_number_cn(float(recent_units) / 1000.0, 2)]
+	else:
+		page_text = "0 笔 · 0 单位"
 	var ids = PackedStringArray()
 	for value in order_ids:
 		ids.append(str(int(value)))
@@ -703,13 +815,13 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		"rows_by_id": rows_by_id,
 		"total": total,
 		"offset": page_begin,
-		"limit": int(page.get("limit", rows.size())),
+		"limit": int(page.get("limit", live_count)),
 		"has_more": bool(page.get("has_more", false)),
 		"page_label": page_label,
 		"hint": page_text,
 		"empty_text": "",
-		"signature": "%d|%d|%d|%d|%s|%s" % [generation, day, page_begin,
-			total, vision_key, ",".join(ids)],
+		"signature": "%d|%d|%d|%d|%s|%s|%s" % [generation, day, page_begin,
+			total, vision_key, ",".join(ids), ",".join(recent_sig_ids)],
 		"sample_day": day,
 		"economy_generation": generation,
 	}
@@ -745,10 +857,11 @@ static func _trade_order_tooltip(host, order_id: int, direction: int, counterpar
 		counterpart_visible: bool, quantity: int, source_price: int,
 		destination_price: int, base_value: int, escrow: int, capacity: int,
 		departure: int, arrival: int, remaining: int, delivered: int,
-		flags: int) -> String:
+		flags: int, settled: bool = false) -> String:
 	var lines = PackedStringArray()
-	lines.append("订单 #%d · %s" % [order_id,
-		"运入" if direction > 0 else "运出"])
+	lines.append("订单 #%d · %s%s" % [order_id,
+		"运入" if direction > 0 else "运出",
+		"（已结算）" if settled else ""])
 	if counterpart_visible:
 		lines.append("对端：%s" % counterpart_name)
 	else:
@@ -758,14 +871,20 @@ static func _trade_order_tooltip(host, order_id: int, direction: int, counterpar
 	if counterpart_visible and source_price > 0 and destination_price > 0:
 		lines.append("单价：%s → %s" % [
 			host._money_text(source_price), host._money_text(destination_price)])
-	lines.append("出发 %s → 到达 %s（%s）" % [
-		WorldClock.date_text_for_day(departure), WorldClock.date_text_for_day(arrival),
-		"今日到达" if remaining <= 0 else "剩余 %d 日" % remaining])
-	lines.append("托管现金 %s · 运力 %s" % [
-		host._money_text(escrow),
-		UITokens.format_compact_number_cn(float(capacity), 1)])
-	if delivered != 0:
-		lines.append("货物已交付，卖方现金待收款。")
+	if settled:
+		lines.append("成交日：%s · 运力 %s" % [
+			WorldClock.date_text_for_day(arrival),
+			UITokens.format_compact_number_cn(float(capacity), 1)])
+		lines.append("已结算（仅记录本次开局/读档后的最近 5 笔，不写入存档）。")
+	else:
+		lines.append("出发 %s → 到达 %s（%s）" % [
+			WorldClock.date_text_for_day(departure), WorldClock.date_text_for_day(arrival),
+			"今日到达" if remaining <= 0 else "剩余 %d 日" % remaining])
+		lines.append("托管现金 %s · 运力 %s" % [
+			host._money_text(escrow),
+			UITokens.format_compact_number_cn(float(capacity), 1)])
+		if delivered != 0:
+			lines.append("货物已交付，卖方现金待收款。")
 	var notes = PackedStringArray()
 	if (flags & 1) != 0:
 		notes.append("跨国贸易")

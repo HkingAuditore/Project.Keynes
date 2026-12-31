@@ -732,6 +732,8 @@ Dictionary NativeEconomyRuntime::family_expedition_snapshot(
         procurement_pending ? procurement.quantity : 0;
     out["kit_procurement_started_day"] =
         procurement_pending ? procurement.started_day : -1;
+    out["kit_procurement_last_error"] = procurement_pending
+        ? String(procurement.last_error.c_str()) : String();
     const auto rejection = _family_expedition_procurement_rejections.find(
         expedition);
     const bool rejected = rejection != _family_expedition_procurement_rejections.end() &&

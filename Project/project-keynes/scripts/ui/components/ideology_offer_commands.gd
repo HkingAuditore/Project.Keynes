@@ -2,6 +2,13 @@ extends RefCounted
 
 ## Applies ideology, promotion, and offer commands and displays their receipts.
 
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+
+
+static func _log_draw_step(step: String, detail: Dictionary = {}) -> void:
+	print("[ideology-draw] %s %s" % [step, JSON.stringify(detail)])
+	SessionDiagnosticsScript.record_breadcrumb(step, detail)
+
 
 static func _open_offer(owner: IdeologyWorkspace) -> void:
 	var generation := int(owner._snapshot.get("offer_generation", 0))
@@ -15,7 +22,13 @@ static func _open_offer(owner: IdeologyWorkspace) -> void:
 	var blocked: String = owner._presentation_component._blocking_confirmation_reason(owner, false)
 	if not blocked.is_empty():
 		owner._show_result({"ok": false, "reason": blocked}); return
+	_log_draw_step("ideology_draw_tap", {"generation": generation})
 	var result: Dictionary = owner._player_controller.request_command(IdeologyWorkspace.PlayerControllerScript.COMMAND_IDEOLOGY_OFFER)
+	_log_draw_step("ideology_draw_requested", {
+		"ok": bool(result.get("ok", false)),
+		"reason": String(result.get("reason", "")),
+		"sequence": int(result.get("sequence", -1)),
+	})
 	if not bool(result.get("ok", false)): owner._show_result(result)
 
 
@@ -117,6 +130,13 @@ static func _on_ideology_offer_ready(owner: IdeologyWorkspace, snapshot: Diction
 	if snapshot.is_empty():
 		return
 	owner._snapshot = snapshot
+	var ids: PackedInt32Array = snapshot.get("offer_ids", PackedInt32Array())
+	_log_draw_step("ideology_offer_ready", {
+		"generation": int(snapshot.get("offer_generation", 0)),
+		"choice_count": ids.size(),
+		"offer_active": bool(snapshot.get("offer_active", false)),
+		"ids": Array(ids),
+	})
 	owner._presentation = CountryViewModel.present_ideology(owner._snapshot, owner._catalog)
 	owner._index_states()
 	if bool(owner._snapshot.get("offer_active", false)) and int(owner._snapshot.get("offer_generation", 0)) > owner._state.revealed_generation:

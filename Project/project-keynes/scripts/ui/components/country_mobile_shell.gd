@@ -16,6 +16,7 @@ var _header: Control = null
 var _drawer: Control = null
 var _dock_pill: Control = null
 var _active_shell: bool = false
+var _portrait_expanded: bool = false
 
 
 func is_active(panel: Control) -> bool:
@@ -29,18 +30,51 @@ func is_header_visible() -> bool:
 	return _header != null and _header.visible
 
 
+func is_portrait_expanded() -> bool:
+	return _portrait_expanded
+
+
+func is_portrait_half_sheet(panel) -> bool:
+	if panel == null or not panel.is_inside_tree():
+		return false
+	var prof := ViewportProfileScript.from_control(panel)
+	return bool(prof.get("hierarchical", false)) \
+		and bool(prof.get("portrait", false)) \
+		and (panel._docked or not _portrait_expanded)
+
+
+func reset_portrait_sheet() -> void:
+	_portrait_expanded = false
+
+
+func set_portrait_expanded(panel, expanded: bool) -> void:
+	if _portrait_expanded == expanded:
+		return
+	_portrait_expanded = expanded
+	if panel != null:
+		panel._update_responsive_layout()
+
+
+func toggle_portrait_expanded(panel) -> void:
+	set_portrait_expanded(panel, not _portrait_expanded)
+
+
 func sync(panel) -> void:
 	if panel == null or panel._dialog == null or panel._center == null:
 		return
 	var scrim := panel.get_node_or_null("Scrim") as Control
 	var active := is_active(panel)
 	_active_shell = active
+	var prof := ViewportProfileScript.from_control(panel)
+	var portrait := bool(prof.get("portrait", false))
+	var portrait_half: bool = active and portrait and (bool(panel._docked) or not _portrait_expanded)
+	var pass_through_map: bool = bool(panel._docked) or portrait_half
 
-	# 无论桌面或移动端：停靠看图时必须撤掉全屏遮罩并放行地图输入。
+	# 无论桌面或移动端：停靠看图或竖屏半屏态下必须撤掉全屏遮罩并放行上半屏地图输入。
 	if scrim != null:
-		scrim.visible = not panel._docked
-		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if panel._docked else Control.MOUSE_FILTER_STOP
+		scrim.visible = not pass_through_map
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE if pass_through_map else Control.MOUSE_FILTER_STOP
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if pass_through_map else Control.MOUSE_FILTER_STOP
 
 	if panel._docked and panel.is_rally_picking():
 		panel._center.visible = false
@@ -57,23 +91,20 @@ func sync(panel) -> void:
 		return
 
 	_ensure_header(panel)
-	var prof := ViewportProfileScript.from_control(panel)
-	var portrait := bool(prof.get("portrait", false))
-	if panel._docked and panel.visible:
-		if portrait:
-			# 竖屏定位看图：上半屏 100% 留给实时地图（不再额外飘顶部胶囊与告警条重叠），
-			# 下半屏保持国家卷宗可见可操作，并在卷宗顶栏直接提供「恢复全屏」按钮。
-			var vp_h := float(prof.get("height", 1280.0))
-			_dismiss_dock_pill()
-			panel._center.visible = true
-			panel._center.offset_left = 4.0
-			panel._center.offset_right = -4.0
-			panel._center.offset_top = roundf(vp_h * 0.50)
-			panel._center.offset_bottom = -4.0
-		else:
-			panel._center.visible = false
-			_show_dock_pill(panel)
-			return
+	if panel._docked and panel.visible and not portrait:
+		panel._center.visible = false
+		_show_dock_pill(panel)
+		return
+	if portrait_half:
+		# 竖屏默认打开与定位看图均停靠下半屏：上半屏留给实时可交互地图，
+		# 顶栏右侧提供「展开 / 半屏」（停靠态为「恢复全屏」）按需切换。
+		var vp_h := float(prof.get("height", 1280.0))
+		_dismiss_dock_pill()
+		panel._center.visible = true
+		panel._center.offset_left = 4.0
+		panel._center.offset_right = -4.0
+		panel._center.offset_top = roundf(vp_h * 0.50)
+		panel._center.offset_bottom = -4.0
 	else:
 		_dismiss_dock_pill()
 		panel._center.visible = true
@@ -90,7 +121,15 @@ func sync(panel) -> void:
 		compact_close.visible = false
 	if _header != null:
 		_header.visible = true
-		_header.call("configure_actions", "恢复全屏" if (portrait and panel._docked) else "", true, "≡ 目录")
+		var secondary_label := ""
+		if portrait:
+			if panel._docked:
+				secondary_label = "恢复全屏"
+			elif _portrait_expanded:
+				secondary_label = "半屏"
+			else:
+				secondary_label = "展开"
+		_header.call("configure_actions", secondary_label, true, "≡ 目录")
 		update_header(panel)
 
 
@@ -105,6 +144,7 @@ func update_header(panel) -> void:
 
 
 func on_panel_closed() -> void:
+	_portrait_expanded = false
 	_dismiss_dock_pill()
 	if is_instance_valid(_drawer):
 		_drawer.call("close_drawer")
@@ -120,6 +160,9 @@ func has_mobile_subview(panel) -> bool:
 	var ws := _active_workspace(panel)
 	if ws != null and ws.has_method("has_mobile_subview") and bool(ws.call("has_mobile_subview")):
 		return true
+	if _active_shell and _portrait_expanded \
+			and bool(ViewportProfileScript.from_control(panel).get("portrait", false)):
+		return true
 	return false
 
 
@@ -134,6 +177,10 @@ func pop_mobile_subview(panel) -> bool:
 		return true
 	var ws := _active_workspace(panel)
 	if ws != null and ws.has_method("pop_mobile_subview") and bool(ws.call("pop_mobile_subview")):
+		return true
+	if _active_shell and _portrait_expanded \
+			and bool(ViewportProfileScript.from_control(panel).get("portrait", false)):
+		set_portrait_expanded(panel, false)
 		return true
 	return false
 
@@ -182,7 +229,10 @@ func _ensure_header(panel) -> void:
 		open_section_drawer(panel))
 	_header.secondary_pressed.connect(func() -> void:
 		if panel._docked:
-			panel.undock_from_player())
+			_portrait_expanded = true
+			panel.undock_from_player()
+		elif bool(ViewportProfileScript.from_control(panel).get("portrait", false)):
+			toggle_portrait_expanded(panel))
 	_header.close_pressed.connect(func() -> void: panel.close_from_player())
 	page_area.add_child(_header)
 	page_area.move_child(_header, 0)

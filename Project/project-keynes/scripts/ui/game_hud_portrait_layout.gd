@@ -86,7 +86,10 @@ func apply_map_safe_area_overlays(layout, safe: Rect2) -> Rect2:
 	var host_size: Vector2 = layout._host_size()
 	var origin: Vector2 = layout._ui_origin()
 	var bottom_cut := safe.end.y
-	if layout._country_panel != null and layout._country_panel.visible and layout._country_panel.is_docked():
+	if layout._country_panel != null and layout._country_panel.visible \
+			and (layout._country_panel.is_docked() \
+				or (layout._country_panel.has_method("is_portrait_half_sheet") \
+					and bool(layout._country_panel.call("is_portrait_half_sheet")))):
 		var dock_top := origin.y + host_size.y * 0.50 - UITokens.SPACE_SM
 		bottom_cut = minf(bottom_cut, dock_top)
 	if layout._peace_window != null and layout._peace_window.visible:
@@ -112,9 +115,12 @@ func layout_right_panel(layout) -> void:
 	var detail_now := detail_open or family_open
 	if detail_now and not _was_detail_open:
 		_detent_before_detail = _sheet.detent()
-		_sheet.set_detent(PortraitBottomSheet.DETENT_FULL)
+		# 竖屏详情/工作台默认保持半屏，仅在用户收起至 peek 条时自动抬回半屏。
+		if _sheet.detent() == PortraitBottomSheet.DETENT_PEEK:
+			_sheet.set_detent(PortraitBottomSheet.DETENT_HALF)
 	elif not detail_now and _was_detail_open:
-		_sheet.set_detent(_detent_before_detail)
+		if _detent_before_detail == PortraitBottomSheet.DETENT_PEEK:
+			_sheet.set_detent(_detent_before_detail)
 	_was_detail_open = detail_now
 	var rect := _sheet.current_rect(host_sz, top_clearance, 4.0, _sheet_bottom_margin(layout))
 	panel.set_compact_detail_mode(true)
@@ -149,7 +155,10 @@ func layout_overlay_legend(layout) -> void:
 		var rect := _sheet.current_rect(host_sz, _sheet_top_clearance(layout),
 			4.0, _sheet_bottom_margin(layout))
 		bottom_offset = maxf(bottom_offset, host_sz.y - rect.position.y + UITokens.SPACE_SM)
-	elif layout._country_panel != null and layout._country_panel.visible and layout._country_panel.is_docked():
+	elif layout._country_panel != null and layout._country_panel.visible \
+			and (layout._country_panel.is_docked() \
+				or (layout._country_panel.has_method("is_portrait_half_sheet") \
+					and bool(layout._country_panel.call("is_portrait_half_sheet")))):
 		bottom_offset = maxf(bottom_offset, host_sz.y * 0.50 + UITokens.SPACE_SM)
 	legend.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	legend.offset_right = -UITokens.SPACE_SM

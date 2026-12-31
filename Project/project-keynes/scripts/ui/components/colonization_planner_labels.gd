@@ -71,6 +71,8 @@ static func _procurement_reason_text(reason: String) -> String:
 	if reason.find("stock_insufficient") >= 0 or reason.find("goods_insufficient") >= 0 \
 			or reason.find("stock_drift") >= 0:
 		return "源地库存在成交前已被消耗"
+	if reason.find("transfer_pending") >= 0:
+		return "国库转账排队中"
 	if reason.find("gate_closed") >= 0:
 		return "暂时无法动用国库"
 	if reason.find("merchant_missing") >= 0:

@@ -185,6 +185,51 @@ Dictionary NativeEconomyRuntime::trade_orders_for_cell(
     out["line_export_transfers"] = line_export_transfers;
     out["line_transaction_transfers"] = line_transaction_transfers;
     out["line_flags"] = line_flags;
+    PackedInt64Array recent_order_ids;
+    PackedInt32Array recent_directions;
+    PackedInt32Array recent_source_cells;
+    PackedInt32Array recent_destination_cells;
+    PackedInt64Array recent_days;
+    PackedInt64Array recent_quantities;
+    PackedInt32Array recent_unit_prices;
+    PackedInt32Array recent_destination_prices;
+    PackedInt64Array recent_base_values;
+    PackedInt64Array recent_capacity_work;
+    PackedByteArray recent_flags;
+    if (good_index >= 0 && page_begin == 0) {
+        const uint64_t key =
+            (static_cast<uint64_t>(static_cast<uint32_t>(cell_idx)) << 32) |
+            static_cast<uint32_t>(good_index);
+        const auto history = _recent_cell_trade_orders.find(key);
+        if (history != _recent_cell_trade_orders.end()) {
+            const auto &recent = history->second;
+            for (auto it = recent.rbegin(); it != recent.rend(); ++it) {
+                const bool outbound = it->source_cell == cell_idx;
+                recent_order_ids.push_back(it->order_id);
+                recent_directions.push_back(outbound ? -1 : 1);
+                recent_source_cells.push_back(it->source_cell);
+                recent_destination_cells.push_back(it->destination_cell);
+                recent_days.push_back(it->day);
+                recent_quantities.push_back(it->quantity);
+                recent_unit_prices.push_back(it->source_price);
+                recent_destination_prices.push_back(it->destination_price);
+                recent_base_values.push_back(it->base_value);
+                recent_capacity_work.push_back(it->capacity_work);
+                recent_flags.push_back(it->flags);
+            }
+        }
+    }
+    out["recent_order_ids"] = recent_order_ids;
+    out["recent_directions"] = recent_directions;
+    out["recent_source_cells"] = recent_source_cells;
+    out["recent_destination_cells"] = recent_destination_cells;
+    out["recent_days"] = recent_days;
+    out["recent_quantities"] = recent_quantities;
+    out["recent_unit_prices"] = recent_unit_prices;
+    out["recent_destination_prices"] = recent_destination_prices;
+    out["recent_base_values"] = recent_base_values;
+    out["recent_capacity_work"] = recent_capacity_work;
+    out["recent_flags"] = recent_flags;
     return out;
 }
 

@@ -143,7 +143,7 @@ void RuntimeNarrative::enqueue_envoy(const NarrativeDay &input, const NarrativeE
     meta["from_name"] = text(view.name_of(envoy.from));
     meta["opinion"] = envoy.opinion;
     meta["war_id"] = envoy.war;
-    meta["mandatory"] = envoy.kind >= DIPLO_PROPOSE_PEACE;
+    meta["mandatory"] = envoy.kind == DIPLO_PROPOSE_PEACE || envoy.kind == DIPLO_PROPOSE_CALL_TO_ARMS;
     Dictionary ctx;
     ctx["from"] = meta["from_name"];
     ctx["enemy"] = text(view.name_of(envoy.enemy));

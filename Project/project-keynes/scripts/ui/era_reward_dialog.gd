@@ -205,7 +205,7 @@ func _layout_popup() -> void:
 	for choice in _choices:
 		choice.custom_minimum_size = Vector2(card_w, card_h)
 	var max_height := maxf(260.0, host_size.y - 48.0)
-	var desired_h := minf(max_height, card_h + 148.0 if wide else max_height)
+	var desired_h := minf(max_height, card_h + 148.0 if wide else maxf(roundf(host_size.y * 0.52), 360.0))
 	_popup.size = Vector2(width, desired_h)
 	_popup.position = Vector2(
 		(host_size.x - width) * 0.5,

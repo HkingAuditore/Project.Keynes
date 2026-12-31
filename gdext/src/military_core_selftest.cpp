@@ -733,6 +733,7 @@ bool MilitaryCore::self_test(std::string &report) {
     if (!test_war_devastation(t, report)) return false;
     if (!test_partial_discharge(t, report)) return false;
     if (!test_ai_reaction(t, report)) return false;
+    if (!test_ai_non_adjacent_war(t, report)) return false;
     if (!test_procurement(t, report) || !test_simplified_supply_logistics(t, report) || !test_supply_shares(t, report)) return false;
     if (!test_maintenance(t, report)) return false;
     if (!test_army_pay(t, report)) return false;

@@ -104,6 +104,19 @@ func _check_live_rotation_roundtrip() -> void:
 	_expect("rotation_roundtrip: portrait preserves economy section and fits 720x1600 (%s)" % prect,
 		String(panel.call("current_section")) == "economy" and panel.visible
 		and prect.end.x <= 722.0 and prect.end.y <= 1602.0)
+	_expect("rotation_roundtrip: portrait CountryPanel defaults to bottom half (%s)" % prect,
+		bool(panel.call("is_portrait_half_sheet")) and prect.position.y >= 700.0)
+	# Expand to full screen and collapse via pop_mobile_subview
+	panel._mobile_shell.set_portrait_expanded(panel, true)
+	await process_frame
+	await process_frame
+	var erect: Rect2 = panel.call("layout_diagnostics").get("dialog_rect", Rect2())
+	_expect("rotation_roundtrip: expanded portrait CountryPanel fills screen (%s)" % erect,
+		not bool(panel.call("is_portrait_half_sheet")) and erect.position.y <= 100.0)
+	_expect("rotation_roundtrip: pop_mobile_subview collapses expanded portrait panel",
+		bool(panel.call("pop_mobile_subview")) and bool(panel.call("is_portrait_half_sheet")))
+	await process_frame
+	await process_frame
 	# Dock in portrait -> bottom half visible
 	panel.call("set_docked", true)
 	await process_frame

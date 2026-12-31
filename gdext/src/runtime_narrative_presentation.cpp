@@ -1,5 +1,7 @@
 #include "runtime_narrative.h"
 
+#include "diplomacy_types.h"
+
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -437,7 +439,15 @@ bool RuntimeNarrative::is_mandatory_offer(const Dictionary &offer) {
     if (bool(offer.get("war_declaration_offer", false))) return true;
     const Dictionary meta = offer.get("meta", Dictionary());
     const String kind = String(meta.get("kind", ""));
-    if (kind == "diplomacy") return bool(meta.get("mandatory", false));
+    if (kind == "diplomacy") {
+        // Legacy queued offers created before defensive pact / trade proposals were added
+        // after DIPLO_PROPOSE_CALL_TO_ARMS may carry mandatory=true; trust proposal_kind when present.
+        if (meta.has("proposal_kind")) {
+            const int32_t pk = meta.get("proposal_kind", 0);
+            return pk == DIPLO_PROPOSE_PEACE || pk == DIPLO_PROPOSE_CALL_TO_ARMS;
+        }
+        return bool(meta.get("mandatory", false));
+    }
     return kind == "rebellion_crisis" || kind == "war_declared";
 }
 

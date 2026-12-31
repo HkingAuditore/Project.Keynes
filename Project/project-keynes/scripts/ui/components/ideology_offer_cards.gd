@@ -2,6 +2,19 @@ extends RefCounted
 
 ## Builds and animates the draw tray, waiting deck, and offer candidates.
 
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
+
+
+static func _log_draw_step(step: String, detail: Dictionary = {}) -> void:
+	print("[ideology-draw] %s %s" % [step, JSON.stringify(detail)])
+	SessionDiagnosticsScript.record_breadcrumb(step, detail)
+
+
+static func _play_reveal_sfx(audio: Node, index: int) -> void:
+	_log_draw_step("ideology_reveal_sfx_before", {"index": index})
+	var played := bool(audio.call("play_event_cue", &"ideology_reveal"))
+	_log_draw_step("ideology_reveal_sfx_after", {"index": index, "played": played})
+
 
 static func _offer_slot_count(owner: IdeologyWorkspace) -> int:
 	var ids: PackedInt32Array = owner._snapshot.get("offer_ids", PackedInt32Array())
@@ -56,9 +69,10 @@ static func _apply_stage_metrics(owner: IdeologyWorkspace) -> void:
 	var card_size := _stage_card_size(owner)
 	owner._state.stage_card_applied = card_size
 	owner._state.stage_slot_count_applied = slot_count
-	if owner._offer != null:
-		var panel := owner._offer_layer.theme.get_stylebox(&"panel", &"PKIdeologyStage").duplicate() as StyleBox
-		if owner._compact:
+	if owner._offer != null and owner._offer_layer != null and owner._offer_layer.theme != null:
+		var base_panel := owner._offer_layer.theme.get_stylebox(&"panel", &"PKIdeologyStage")
+		var panel := base_panel.duplicate() as StyleBox if base_panel != null else StyleBoxEmpty.new()
+		if owner._compact and panel != null:
 			panel.content_margin_top = 6.0
 			panel.content_margin_bottom = 6.0
 		owner._offer.add_theme_stylebox_override(&"panel", panel)
@@ -230,6 +244,7 @@ static func _rebuild_offer(owner: IdeologyWorkspace) -> void:
 
 
 static func _render_draw_waiting(owner: IdeologyWorkspace) -> void:
+	_log_draw_step("ideology_draw_waiting", {"generation": int(owner._snapshot.get("offer_generation", 0))})
 	_clear_armed_offer(owner)
 	owner._state.offer_title.text = "正在抽取"
 	owner._state.offer_hint.text = "正在整理候选国策…"
@@ -286,7 +301,8 @@ static func _set_stage_visible(owner: IdeologyWorkspace, show: bool) -> void:
 	owner._offer_layer.visible = true
 	owner._apply_stage_metrics()
 	owner.call_deferred("_apply_stage_metrics")
-	if IdeologyWorkspace.motion_reduced():
+	# Avoid full-layer offscreen alpha compositing over multiple ShaderMaterials on Android.
+	if IdeologyWorkspace.motion_reduced() or OS.has_feature("android"):
 		owner._offer_layer.modulate.a = 1.0
 		return
 	owner._offer_layer.modulate.a = 0.0
@@ -298,13 +314,22 @@ static func _set_stage_visible(owner: IdeologyWorkspace, show: bool) -> void:
 ## is shown without a reveal, so a previous cover can never linger.
 static func _play_reveal(owner: IdeologyWorkspace, count: int) -> void:
 	var reveal_count := mini(count, owner._choices.size())
-	if IdeologyWorkspace.motion_reduced() or not owner.is_visible_in_tree():
+	var is_android := OS.has_feature("android")
+	var reduced := IdeologyWorkspace.motion_reduced()
+	_log_draw_step("ideology_reveal_start", {
+		"count": reveal_count,
+		"android": is_android,
+		"reduced_motion": reduced,
+		"visible": owner.is_visible_in_tree(),
+	})
+	if reduced or not owner.is_visible_in_tree():
 		for index in reveal_count:
 			var card := owner._choice(index)
 			if card == null:
 				continue
 			card.call("reset_motion")
 			card.call("set_face_up", true)
+		_log_draw_step("ideology_reveal_done", {"count": reveal_count, "instant": true})
 		return
 	owner._offer_anim_busy = true
 	var audio: Node = owner.get_node_or_null("/root/GameAudio")
@@ -318,8 +343,8 @@ static func _play_reveal(owner: IdeologyWorkspace, count: int) -> void:
 		if audio != null and audio.has_method("play_event_cue"):
 			var reveal_sfx := owner.create_tween()
 			reveal_sfx.tween_interval(index * 0.095)
-			reveal_sfx.tween_callback(audio.call.bind("play_event_cue", &"ideology_reveal"))
-		if int(card.get("_rarity")) > 1:
+			reveal_sfx.tween_callback(_play_reveal_sfx.bind(audio, index))
+		if not is_android and int(card.get("_rarity")) > 1:
 			var sheen := owner.create_tween()
 			sheen.tween_interval(0.30 + index * 0.07)
 			sheen.tween_callback(card.call.bind("play_gloss", 1))
@@ -336,6 +361,7 @@ static func _finish_offer_animation(owner: IdeologyWorkspace) -> void:
 			card.call("set_face_up", true)
 	if owner.is_visible_in_tree() and owner._choice_0 != null:
 		owner._choice_0.grab_focus()
+	_log_draw_step("ideology_reveal_done", {"generation": int(owner._snapshot.get("offer_generation", 0))})
 	owner._rebuild_offer()
 
 
@@ -410,6 +436,7 @@ static func _choose_offer(owner: IdeologyWorkspace, choice_index: int) -> void:
 			or owner._state.armed_offer_identity != _offer_identity(owner):
 		return
 	var generation := int(owner._snapshot.get("offer_generation", 0))
+	_log_draw_step("ideology_choose_tap", {"generation": generation, "choice_index": choice_index})
 	var result: Dictionary = owner._player_controller.request_command(
 		IdeologyWorkspace.PlayerControllerScript.COMMAND_IDEOLOGY_CHOOSE, {
 			"offer_generation": generation,

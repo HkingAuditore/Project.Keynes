@@ -44,3 +44,32 @@ func _run() -> void:
 	_expect("direction and tariffs use the viewing country", correct)
 	var unrelated: Dictionary = ext.get_country_trade_snapshot(fixture.exporter_handle, "partner_goods", 2, 64)
 	_expect("other partners have no history", unrelated.get("recent_days", PackedInt64Array()).is_empty())
+	# Per-(cell, good) recent settled trade orders (capped at 5, session-only, not saved).
+	var traded_goods: PackedInt32Array = sent.get("goods", PackedInt32Array())
+	var good_idx := -1 if traded_goods.is_empty() else int(traded_goods[0])
+	var exp_orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 12, good_idx)
+	var imp_orders: Dictionary = ext.get_trade_orders_for_cell(1, 0, 12, good_idx)
+	var unfiltered_orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 12, -1)
+	var exp_recent_ids: PackedInt64Array = exp_orders.get("recent_order_ids", PackedInt64Array())
+	var imp_recent_ids: PackedInt64Array = imp_orders.get("recent_order_ids", PackedInt64Array())
+	var exp_recent_dirs: PackedInt32Array = exp_orders.get("recent_directions", PackedInt32Array())
+	var imp_recent_dirs: PackedInt32Array = imp_orders.get("recent_directions", PackedInt32Array())
+	var exp_recent_days: PackedInt64Array = exp_orders.get("recent_days", PackedInt64Array())
+	var newest_first := exp_recent_ids.size() == 5
+	for i in range(1, exp_recent_ids.size()):
+		if exp_recent_ids[i - 1] <= exp_recent_ids[i] or exp_recent_days[i - 1] < exp_recent_days[i]:
+			newest_first = false
+	_expect("recent cell trade orders capped at 5 newest-first without changing live total",
+		good_idx >= 0 and int(exp_orders.get("total", -1)) == 0 and newest_first
+		and imp_recent_ids == exp_recent_ids
+		and exp_recent_dirs == PackedInt32Array([-1, -1, -1, -1, -1])
+		and imp_recent_dirs == PackedInt32Array([1, 1, 1, 1, 1])
+		and unfiltered_orders.get("recent_order_ids", PackedInt64Array()).is_empty())
+	var saved := _save_economy(ext)
+	var saved_hash := int(ext.get_economy_state_hash())
+	var restore_result := _restore_economy(ext, saved.get("chunks", [])) if bool(saved.get("ok", false)) else {"ok": false}
+	var restored_orders: Dictionary = ext.get_trade_orders_for_cell(0, 0, 12, good_idx) if bool(restore_result.get("ok", false)) else {}
+	_expect("recent cell trade orders clear on restore and keep state hash unchanged",
+		bool(saved.get("ok", false)) and bool(restore_result.get("ok", false))
+		and int(ext.get_economy_state_hash()) == saved_hash
+		and restored_orders.get("recent_order_ids", PackedInt64Array()).is_empty())

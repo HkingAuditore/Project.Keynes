@@ -57,6 +57,11 @@ class PreparingControllerStub extends ControllerStub:
 	var due_day := 7062
 	var phase := 5
 	var missing := 4
+	var material_required := 30
+	var blocker := "BRIDGE"
+	var topup_missing := 0
+	var procurement_quantity := 0
+	var procurement_last_error := ""
 
 	func get_family_expeditions(offset: int, limit: int) -> Dictionary:
 		if pending: return {"ok": false, "busy": true, "read_view_pending": true, "reason": "economy_read_view_pending"}
@@ -68,10 +73,14 @@ class PreparingControllerStub extends ControllerStub:
 
 	func get_family_expedition_snapshot(_handle: int) -> Dictionary:
 		return {"ok": true, "kit_bridge_required_units": 100,
-			"kit_bridge_missing_units": missing, "state": 4, "population": 3, "source_cell": 3, "target_cell": 2, "kit_material_required_units": 30,
-			"kit_material_missing_units": 0, "kit_blocker": "BRIDGE",
+			"kit_bridge_missing_units": missing, "state": 4, "population": 3, "source_cell": 3, "target_cell": 2,
+			"kit_material_required_units": material_required,
+			"kit_material_missing_units": 0, "kit_topup_missing_units": topup_missing,
+			"kit_blocker": blocker,
 			"kit_procurement_pending": true, "kit_procurement_phase": phase,
-			"kit_procurement_started_day": 7061, "kit_procurement_good_id": 1}
+			"kit_procurement_started_day": 7061, "kit_procurement_good_id": 1,
+			"kit_procurement_quantity": procurement_quantity,
+			"kit_procurement_last_error": procurement_last_error}
 
 	func good_display_name(_good: int) -> String:
 		return "木材"
@@ -154,6 +163,30 @@ func _run_preparing_refresh() -> void:
 		and panel._preview_title.text != "在途队伍")
 	_expect("preparation refresh preserves clickable row nodes",
 		panel._expedition_row_refs[101] == row_wrap)
+	# TOPUP：总量已达标但单品仍差量时，进度条不再错误显示 100%，并展示补买量、
+	# 在途采购量与重试原因。
+	stub.missing = 0
+	stub.material_required = 0
+	stub.blocker = "TOPUP"
+	stub.topup_missing = 12000
+	stub.procurement_quantity = 4500
+	stub.procurement_last_error = "colonization_treasury_transfer_pending"
+	panel._show_expeditions()
+	_expect("TOPUP caps meters below 100% and surfaces topup/retry details",
+		panel._preview_meters.meter_count() == 2
+		and panel._preview_meters._meters[0].value_text != "100%"
+		and panel._preview_meters._meters[1].value_text != "100%"
+		and panel._preview_effects.text.contains("仍需补买 12")
+		and panel._preview_effects.text.contains("正在用国库采购木材 4.5 件")
+		and panel._preview_effects.text.contains("国库转账排队中"))
+	# 验证窄屏无空格中文批注启用按字折行，不再横向截断。
+	var notes: InspectorNoteList = panel._state.route_notes
+	notes.size.x = 180.0
+	notes._relayout()
+	_expect("route notes wrap long CJK text with grapheme breaking",
+		notes._paragraphs.size() == 1
+		and (notes._paragraphs[0].break_flags & TextServer.BREAK_GRAPHEME_BOUND) != 0
+		and notes._paragraphs[0].get_line_count() >= 2)
 	var cancelled: Array = []
 	panel.cancel_requested.connect(func(handle: int) -> void: cancelled.append(handle))
 	panel._expedition_cancel.pressed.emit()

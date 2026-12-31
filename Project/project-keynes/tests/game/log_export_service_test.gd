@@ -185,6 +185,33 @@ func _test_active_godot_log_ordering_and_exit_reasons() -> bool:
 			or not content.contains("LOW_MEMORY"):
 		push_error("ordering/exit_reasons bundle content mismatch")
 		return false
+
+	# 模拟玩家崩溃后连续重启两次停在主菜单（当前日志 >= 5 行，previous_session 为 menu）：
+	# 仍应附带 [previous_full_log] 与 [older_full_log] 以及 [available_logs]。
+	var older_crash := FileAccess.open(log_dir.path_join("godot2026-12-25T10.00.00.log"), FileAccess.WRITE)
+	older_crash.store_string("older_crash_session_marker\n")
+	older_crash.close()
+	var menu_active := FileAccess.open(log_dir.path_join("godot.log"), FileAccess.WRITE)
+	menu_active.store_string("boot_1\nboot_2\nboot_3\nboot_4\nboot_5\nboot_6\nboot_7\nboot_8\n")
+	menu_active.close()
+	SessionDiagnosticsScript.begin_session(diag_path, log_dir)
+	SessionDiagnosticsScript.mark_menu("boot")
+	SessionDiagnosticsScript.begin_session(diag_path, log_dir)
+	var menu_bundle := LogExportServiceScript.export_full_diagnostics_bundle({
+		"log_dir_override": log_dir,
+		"incidents_dir_override": "user://_tmp_nonexistent_incidents_dir",
+		"active_log_name": "godot.log",
+	})
+	if not bool(menu_bundle.get("ok", false)):
+		push_error("menu bundle export failed: %s" % str(menu_bundle))
+		return false
+	var menu_content := FileAccess.get_file_as_string(String(menu_bundle["bundle_path"]))
+	if not menu_content.contains("[available_logs]") \
+			or not menu_content.contains("[previous_full_log]") \
+			or not menu_content.contains("[older_full_log]") \
+			or not menu_content.contains("older_crash_session_marker"):
+		push_error("menu export should still attach previous_full_log and older_full_log")
+		return false
 	return true
 
 

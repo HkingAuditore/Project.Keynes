@@ -395,8 +395,11 @@ static func _refresh_expedition_detail(host) -> void:
 		var materials = int(snap.get("kit_material_required_units", 0))
 		var missing_bridge = int(snap.get("kit_bridge_missing_units", 0))
 		var missing_materials = int(snap.get("kit_material_missing_units", 0))
-		for data in [["total", "总进度", bridge + materials, missing_bridge + missing_materials],
-				["bridge", "旅途补给", bridge, missing_bridge], ["materials", "开工建材", materials, missing_materials]]:
+		var topup_missing = maxi(0, int(snap.get("kit_topup_missing_units", 0)))
+		var effective = KitStatusText._effective_missing_units(
+			bridge, missing_bridge, materials, missing_materials, topup_missing)
+		for data in [["total", "总进度", bridge + materials, int(effective.total)],
+				["bridge", "旅途补给", bridge, int(effective.bridge)], ["materials", "开工建材", materials, int(effective.materials)]]:
 			if int(data[2]) > 0:
 				var percent = KitStatusText._stock_percent(int(data[2]), int(data[3]))
 				meters.append({"id": data[0], "label": data[1], "value": float(percent) / 100.0,

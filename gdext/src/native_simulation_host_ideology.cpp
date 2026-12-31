@@ -203,8 +203,12 @@ bool NativeSimulationHost::publish_ideology_opinion_snapshot(
 
 void NativeSimulationHost::set_ideology_cell_tags(
         int32_t words, const std::vector<uint64_t> &bits) {
+    // Stage under transport lock and apply on the worker thread so callers
+    // never mutate _ideology_pod_authority concurrently with plan_day/commit_day.
     std::lock_guard<std::mutex> lock(_ideology_transport_mutex);
-    _ideology_pod_authority.set_cell_tags(words, bits);
+    _ideology_pending_cell_tag_words = words;
+    _ideology_pending_cell_tags = bits;
+    _ideology_cell_tags_pending = true;
 }
 
 bool NativeSimulationHost::queue_ideology_pod_command(

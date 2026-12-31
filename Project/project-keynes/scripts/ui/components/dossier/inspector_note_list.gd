@@ -47,6 +47,8 @@ func _relayout() -> void:
 	for raw in _notes:
 		var note: Dictionary = raw
 		var paragraph := TextParagraph.new()
+		paragraph.break_flags = (TextServer.BREAK_MANDATORY
+			| TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND)
 		paragraph.width = width
 		paragraph.add_string(String(note.get("text", "")), _font("sans"), FONT_SIZE)
 		_paragraphs.append(paragraph)

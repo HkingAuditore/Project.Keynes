@@ -143,6 +143,7 @@ class TradeOrderTestFacade extends RefCounted:
 	var order_generation := 7
 	var order_sample_day := 10
 	var order_total := 2
+	var recent_orders: Dictionary = {}
 
 	func good_ids() -> PackedStringArray:
 		return good_ids_value
@@ -202,7 +203,7 @@ class TradeOrderTestFacade extends RefCounted:
 		var line_dest_prices := PackedInt32Array()
 		var line_base := PackedInt64Array()
 		var line_flags := PackedByteArray()
-		if begin == 0 and limit >= 2:
+		if begin == 0 and limit >= 2 and total >= 2:
 			ids = PackedInt64Array([101, 102])
 			directions = PackedInt32Array([1, -1])
 			sources = PackedInt32Array([1, 0])
@@ -221,7 +222,7 @@ class TradeOrderTestFacade extends RefCounted:
 			line_dest_prices = PackedInt32Array([15000, 25000])
 			line_base = PackedInt64Array([30000, 80000])
 			line_flags = PackedByteArray([0, 1])
-		return {
+		var resp := {
 			"ok": true, "total": total, "page_begin": begin,
 			"offset": offset, "limit": limit,
 			"has_more": begin + ids.size() < total,
@@ -240,6 +241,9 @@ class TradeOrderTestFacade extends RefCounted:
 			"line_destination_prices": line_dest_prices,
 			"line_base_values": line_base, "line_flags": line_flags,
 		}
+		if not recent_orders.is_empty() and begin == 0:
+			resp.merge(recent_orders, true)
+		return resp
 
 
 class TradeOrderTestGenerator extends RefCounted:
@@ -1280,6 +1284,49 @@ func _initialize() -> void:
 	if String(next_generation.get("signature", "")) == \
 			String(visible_model.get("signature", "")):
 		failures.append("trade order signature ignored vision revision")
+	# 当日即时结算后无存活订单时，应显示最近成交单并保持迷雾遮蔽与「已结算」状态。
+	trade_facade.order_total = 0
+	trade_facade.recent_orders = {
+		"recent_order_ids": PackedInt64Array([302, 301]),
+		"recent_directions": PackedInt32Array([-1, 1]),
+		"recent_source_cells": PackedInt32Array([0, 2]),
+		"recent_destination_cells": PackedInt32Array([1, 0]),
+		"recent_days": PackedInt64Array([10, 9]),
+		"recent_quantities": PackedInt64Array([1500, 2500]),
+		"recent_unit_prices": PackedInt32Array([10000, 12000]),
+		"recent_destination_prices": PackedInt32Array([14000, 16000]),
+		"recent_base_values": PackedInt64Array([15000, 30000]),
+		"recent_capacity_work": PackedInt64Array([2, 3]),
+		"recent_flags": PackedByteArray([0, 1]),
+	}
+	var recent_map := MapData.new(3, 1)
+	recent_map.visible_arr = PackedByteArray([1, 1, 0])
+	recent_map.explored_arr = PackedByteArray([1, 1, 1])
+	recent_map.fog_solved = true
+	recent_map.vision_revision = 5
+	var recent_vm := CellInspectorViewModel.new()
+	recent_vm.set_context(recent_map, trade_generator, null, null, 0.42, 22.0)
+	var recent_model: Dictionary = recent_vm.trade_orders_model(
+		0, "gathered_plants", 0, 12, 9, 10)
+	var recent_rows: Array = recent_model.get("rows", [])
+	if recent_rows.size() != 2 \
+			or not String(recent_model.get("hint", "")).begins_with("最近 2 笔"):
+		failures.append("recent settled trade orders did not render when live orders are empty")
+	else:
+		var r0_cells: Dictionary = (recent_rows[0] as Dictionary).get("cells", {})
+		var r1_cells: Dictionary = (recent_rows[1] as Dictionary).get("cells", {})
+		if String((r0_cells.get("status", {}) as Dictionary).get("text", "")) != "已结算" \
+				or String((r0_cells.get("route", {}) as Dictionary).get("text", "")) != "今日" \
+				or String((r0_cells.get("counterpart", {}) as Dictionary).get("text", "")) != "洛阳" \
+				or int((recent_rows[0] as Dictionary).get("locate_cell", -1)) != 1:
+			failures.append("visible recent settled trade order row mismatch")
+		if String((r1_cells.get("route", {}) as Dictionary).get("text", "")) != "昨日" \
+				or String((r1_cells.get("counterpart", {}) as Dictionary).get("text", "")) != "视野外" \
+				or String((r1_cells.get("price", {}) as Dictionary).get("text", "")) != "—" \
+				or int((recent_rows[1] as Dictionary).get("locate_cell", 0)) != -1:
+			failures.append("hidden recent settled trade order was not masked")
+	trade_facade.recent_orders = {}
+	trade_facade.order_total = 2
 
 	# 切到人口页签时，页头「就业率」KPI 必须与地理/汇总口径一致，不得回落为 0%。
 	var emp_generator := EmploymentParityGenerator.new()

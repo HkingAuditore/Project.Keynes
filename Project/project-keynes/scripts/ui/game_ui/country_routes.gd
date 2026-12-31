@@ -6,6 +6,7 @@ const MilitaryPeaceRoutes = preload("res://scripts/ui/game_ui/military_peace_rou
 const CountryDockRoutesScript = preload("res://scripts/ui/game_ui/country_dock_routes.gd")
 const WarRoutes = preload("res://scripts/ui/game_ui/war_declaration_routes.gd")
 const HistoricalFigureToastPollerScript = preload("res://scripts/ui/game_ui/historical_figure_toast_poller.gd")
+const SessionDiagnosticsScript = preload("res://scripts/diagnostics/session_diagnostics.gd")
 var _dock_routes := CountryDockRoutesScript.new()
 var _historical_toast_poller := HistoricalFigureToastPollerScript.new()
 
@@ -468,7 +469,15 @@ func _on_player_command_completed_audio(host, id: StringName, result: Dictionary
 		&"country.admin.district.remove": &"tech_cancel", &"country.admin.district.tax.clear_policy": &"tech_cancel",
 	}
 	if cues.has(id):
-		host._play_progression_cue(cues[id])
+		var cue: StringName = cues[id]
+		var is_ideology_draw := id in [&"ideology.offer", &"ideology.reroll", &"ideology.choose"]
+		if is_ideology_draw:
+			print("[ideology-draw] sfx_before id=%s cue=%s" % [String(id), String(cue)])
+			SessionDiagnosticsScript.record_breadcrumb("ideology_sfx_before", {"id": String(id), "cue": String(cue)})
+		host._play_progression_cue(cue)
+		if is_ideology_draw:
+			print("[ideology-draw] sfx_after id=%s cue=%s" % [String(id), String(cue)])
+			SessionDiagnosticsScript.record_breadcrumb("ideology_sfx_after", {"id": String(id), "cue": String(cue)})
 
 func _on_player_command_settled(host, id: StringName, result: Dictionary) -> void:
 	if id in [&"era.advance.start", &"era.advance.pause", &"era.advance.resume"]:

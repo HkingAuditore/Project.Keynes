@@ -309,9 +309,11 @@ func _layout_gm_panel() -> void:
 	if PortraitLayoutScript.is_portrait_host(_host_size()):
 		var max_w := maxf(viewport_width - UITokens.SPACE_SM * 2.0, 200.0)
 		var portrait_w := clampf(max_w, minf(GM_PANEL_MIN_WIDTH, max_w), GM_PANEL_TARGET_WIDTH)
+		var portrait_top := maxf(_portrait.top_bar_height(self) + UITokens.SPACE_SM,
+			roundf(_host_size().y * 0.50))
 		_gm_console.offset_left = UITokens.SPACE_SM
 		_gm_console.offset_right = UITokens.SPACE_SM + portrait_w
-		_gm_console.offset_top = _portrait.top_bar_height(self) + UITokens.SPACE_SM
+		_gm_console.offset_top = portrait_top
 		_gm_console.offset_bottom = -UITokens.SPACE_SM
 		return
 	var panel_width_right := RIGHT_PANEL_WIDTH

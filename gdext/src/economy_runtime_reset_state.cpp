@@ -305,6 +305,7 @@ Dictionary NativeEconomyRuntime::reset(const String &reason) {
     _country_partner_display_rows.clear();
     _partner_good_display_ledger.clear();
     _partner_recent_trades.clear();
+    _recent_cell_trade_orders.clear();
     _country_good_display_dirty.clear();
     _country_partner_display_dirty.clear();
     _country_trade_revision = 0;

@@ -149,6 +149,34 @@ func _run() -> void:
 		and dialog.displayed == [peace_offer] and published.size() == 2 \
 		and published[1].is_empty()
 
+	# 旧存档中若防御协定(7)/互惠通商(8)/双边交易(9)曾误带 mandatory=true，仍按 proposal_kind 仅浮出气泡。
+	var legacy_non_war_marker_only := true
+	for idx in [7, 8, 9]:
+		dialog.displayed.clear()
+		published.clear()
+		var legacy_offer := {
+			"offer_id": 30 + idx,
+			"offer_generation": 1,
+			"event_id": "evt.diplomacy.trade_agreement",
+			"meta": {"kind": "diplomacy", "proposal_kind": idx, "mandatory": true},
+			"options": [{"text": "同意"}, {"text": "婉拒"}],
+		}
+		story.offer = legacy_offer
+		flow.try_present()
+		legacy_non_war_marker_only = legacy_non_war_marker_only \
+			and not flow.is_locked() and not dialog.opened \
+			and dialog.displayed.is_empty() and published == [legacy_offer]
+
+	# 求援参战(6)仍为强制外交。
+	var call_to_arms_offer := {
+		"offer_id": 40,
+		"offer_generation": 1,
+		"event_id": "evt.diplomacy.call_to_arms",
+		"meta": {"kind": "diplomacy", "proposal_kind": 6, "mandatory": false},
+		"options": [{"text": "参战"}, {"text": "拒绝"}],
+	}
+	var call_to_arms_forced: bool = Flow.is_mandatory_offer(call_to_arms_offer)
+
 	# 结算 record 含 null 可选字段（如旧存档或外交事件 record）时，show_outcome 不得崩溃。
 	var real_dialog := Dialog.new()
 	root.add_child(real_dialog)
@@ -183,6 +211,9 @@ func _run() -> void:
 	print("Narrative marker: held=", held, " presented=", presented, " suppressed=", suppressed,
 		" soft_marker_only=", soft_marker_only, " crisis_forced=", crisis_forced,
 		" treaty_marker_only=", treaty_marker_only, " peace_forced=", peace_forced,
+		" legacy_non_war_marker_only=", legacy_non_war_marker_only,
+		" call_to_arms_forced=", call_to_arms_forced,
 		" outcome_ok=", outcome_ok)
 	quit(0 if held and presented and suppressed and soft_marker_only and crisis_forced \
-		and treaty_marker_only and peace_forced and outcome_ok else 1)
+		and treaty_marker_only and peace_forced and legacy_non_war_marker_only \
+		and call_to_arms_forced and outcome_ok else 1)

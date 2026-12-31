@@ -22,9 +22,10 @@
 //      / white peace when losing or the war is long, priced with evaluate_peace
 //      and only proposed when price <= willing (the core applies the same rule
 //      to incoming offers, so "accept when willing >= price" is automatic).
-//   6. Declare war (180 days since our last declaration) on the neighbour with
-//      the highest war_desire: strength, enmity and prize against its allies
-//      and our own strain. Otherwise take one diplomatic step
+//   6. Declare war (180 days since our last declaration) on the best target
+//      (adjacent, or a reachable non-adjacent country within diplomatic contact
+//      range) with the highest war_desire: strength, enmity and prize against
+//      its allies and our own strain. Otherwise take one diplomatic step
 //      (military_core_ai_diplomacy.cpp).
 //   7. Peace-time cleanup: idle armies on own cells are stationed back.
 // A follow-up after a declaration or corps creation waits for committed ids.
@@ -64,6 +65,7 @@ constexpr int64_t kPeaceWhiteLongDays = 2 * 365;
 constexpr int64_t kPeaceWhiteLosingDays = 90;
 constexpr int64_t kPeaceWhiteFutileDays = 180;
 constexpr int32_t kMaxCedeTerms = 16;
+constexpr int32_t kMaxNonAdjBfsNodes = 2048;
 constexpr int64_t kEquipmentUnavailable = 0x3fffffffffffffffll;
 
 struct AiScratch {
@@ -536,7 +538,8 @@ DiplomacyAiView diplomacy_view(const MilitaryCore &core, const MilitaryWorldDige
     view.total_pop.assign((size_t)s.cap, 0);
     view.total_cells.assign((size_t)s.cap, 0);
     for (int32_t b = 0; b < s.cap; ++b) {
-        if (!view.adjacent[(size_t)b]) continue;
+        if (b == slot) continue;
+        if (!view.adjacent[(size_t)b] && !core.diplomatic_contact(slot, b, view, digest)) continue;
         view.sighted[(size_t)b] = s.estimate(slot, b);
         view.total_pop[(size_t)b] = s.owned_pop[(size_t)b];
         view.total_cells[(size_t)b] = s.owned_cells[(size_t)b];
@@ -557,6 +560,65 @@ DiplomacyAiView diplomacy_view(const MilitaryCore &core, const MilitaryWorldDige
     return view;
 }
 
+// Read-only bounded BFS from our controlled territory over currently passable
+// cells (unclaimed land, open borders, or water unlocked by naval tech).
+// Returns the lowest-id outer border land cell of `target` at the shortest
+// reachable step distance, or -1 if blocked/out of budget.
+int32_t reachable_outer_border_claim(const MilitaryCore &core, const MilitaryWorldDigest &digest,
+                                     const AiScratch &s, int32_t slot, int32_t target) {
+    const int32_t cells = core._terrain.cell_count;
+    if (cells <= 0 || slot < 0 || slot >= s.cap || target < 0 || target >= s.cap) return -1;
+    const int32_t lo = s.ctrl_off[(size_t)slot], hi = s.ctrl_off[(size_t)slot + 1];
+    if (lo >= hi) return -1;
+
+    static thread_local std::vector<uint32_t> stamp;
+    static thread_local uint32_t gen = 0;
+    static thread_local std::vector<std::pair<int32_t, int32_t>> queue;
+    if (stamp.size() < (size_t)cells) stamp.assign((size_t)cells, 0);
+    if (++gen == 0) {
+        std::fill(stamp.begin(), stamp.end(), 0u);
+        gen = 1;
+    }
+    queue.clear();
+    for (int32_t i = lo; i < hi && (int32_t)queue.size() < kMaxNonAdjBfsNodes; ++i) {
+        const int32_t cell = s.ctrl_cells[(size_t)i];
+        if (cell < 0 || cell >= cells || stamp[(size_t)cell] == gen) continue;
+        if (!core.passable_for(cell, slot, digest)) continue;
+        stamp[(size_t)cell] = gen;
+        queue.emplace_back(cell, 0);
+    }
+
+    int32_t best_claim = -1;
+    int32_t found_depth = -1;
+    for (size_t head = 0; head < queue.size(); ++head) {
+        const int32_t cell = queue[head].first;
+        const int32_t depth = queue[head].second;
+        if (found_depth >= 0 && depth > found_depth) break;
+        const size_t base = (size_t)cell * 6;
+        for (int dir = 0; dir < 6; ++dir) {
+            const int32_t nb = core._terrain.neighbors[base + (size_t)dir];
+            if (nb < 0 || nb >= cells) continue;
+            if (owner_at(digest, nb) == target && s.eff[(size_t)nb] == target) {
+                const bool water = (size_t)nb < core._terrain.is_water.size() &&
+                                   core._terrain.is_water[(size_t)nb] != 0;
+                if (!water && core.passable_for(nb, -1, digest)) {
+                    if (best_claim < 0 || nb < best_claim) {
+                        best_claim = nb;
+                        found_depth = depth;
+                    }
+                }
+                continue;
+            }
+            if (found_depth >= 0 || (int32_t)queue.size() >= kMaxNonAdjBfsNodes) continue;
+            if (stamp[(size_t)nb] == gen) continue;
+            if (!core.passable_for(nb, slot, digest)) continue;
+            stamp[(size_t)nb] = gen;
+            queue.emplace_back(nb, depth + 1);
+        }
+    }
+    return best_claim;
+}
+
 bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const AiScratch &s, int32_t slot,
                     uint64_t handle, const DiplomacyAiView &view) {
     const int64_t day = core._last_day;
@@ -566,35 +628,44 @@ bool decide_declare(MilitaryCore &core, const MilitaryWorldDigest &digest, const
     }
     if (day - last_declared < kWarCooldownDays) return false;
     if (core.country_soldiers(slot) <= 0) return false;
-    int32_t target = -1, desire = 0;
+    int32_t target = -1, desire = 0, target_claim = -1;
     for (int32_t b = 0; b < s.cap; ++b) {
-        if (b == slot || !s.adjacent[(size_t)slot * (size_t)s.cap + (size_t)b]) continue;
+        if (b == slot) continue;
+        const bool adjacent = s.adjacent[(size_t)slot * (size_t)s.cap + (size_t)b] != 0;
+        if (!adjacent && !core.diplomatic_contact(slot, b, view, digest)) continue;
         const uint64_t hb = (size_t)b < digest.country_handle.size() ? digest.country_handle[(size_t)b] : 0;
         if (hb == 0 || core.country_slot_for_handle(hb) != b) continue;
         if (core.war_eligibility(slot, b, day).barrier != DIPLO_WAR_ALLOWED) continue;
-        // The best border cell must look worth a try with the troops at home.
-        if (core.invasion_odds_bp(slot, b) < kInvasionOddsBp) continue;
+        // Adjacent targets must clear the border breach check; non-adjacent
+        // targets rely on war_desire plus a walkable/sailable route to the border.
+        if (adjacent && core.invasion_odds_bp(slot, b) < kInvasionOddsBp) continue;
         const int32_t score = core.war_desire(slot, b, view, digest);
-        if (score > desire) { desire = score; target = b; }
+        if (score <= desire) continue;
+        int32_t claim = -1;
+        if (adjacent) {
+            for (int32_t i = s.ctrl_off[slot]; i < s.ctrl_off[slot + 1]; ++i) {
+                const auto here = s.ctrl_cells[i];
+                if (owner_at(digest, here) != slot) continue;
+                for (int dir = 0; dir < 6; ++dir) {
+                    const auto cell = core._terrain.neighbors[size_t(here) * 6 + dir];
+                    if (cell >= 0 && owner_at(digest, cell) == b && s.eff[cell] == b &&
+                        (claim < 0 || cell < claim)) claim = cell;
+                }
+            }
+        } else {
+            claim = reachable_outer_border_claim(core, digest, s, slot, b);
+        }
+        if (claim < 0) continue;
+        desire = score;
+        target = b;
+        target_claim = claim;
     }
-    if (target < 0) return false;
+    if (target < 0 || target_claim < 0) return false;
     MilitaryCommand cmd;
     cmd.op = MCMD_WAR_DECLARE;
     cmd.other = digest.country_handle[(size_t)target];
-    // Only demand a cell on a directly observed border. A stable tie-break
-    // avoids consulting hidden inland resources or other countries' targets.
-    int32_t claim = -1;
-    for (int32_t i = s.ctrl_off[slot]; i < s.ctrl_off[slot + 1]; ++i) {
-        const auto here = s.ctrl_cells[i];
-        if (owner_at(digest, here) != slot) continue;
-        for (int dir = 0; dir < 6; ++dir) {
-            const auto cell = core._terrain.neighbors[size_t(here) * 6 + dir];
-            if (owner_at(digest, cell) == target && s.eff[cell] == target && (claim < 0 || cell < claim)) claim = cell;
-        }
-    }
-    if (claim < 0) return false;
     cmd.count = MPEACE_CEDE_CELL;
-    cmd.value = claim;
+    cmd.value = target_claim;
     return ai_submit(core, handle, std::move(cmd));
 }
 

@@ -594,7 +594,8 @@ func play_event_cue(cue: StringName, world_pos: Vector2 = Vector2.INF) -> bool:
 			return false
 		_event_descriptions[cue] = description
 	var instance := int(ClassDB.class_call_static("StudioEventDescription", "create_instance", description))
-	if instance == 0:
+	if instance == 0 or not bool(ClassDB.class_call_static("StudioEventInstance", "is_valid", instance)):
+		_event_descriptions.erase(cue)
 		return false
 	# Era-layered SFX automatically select Stone(0) / Agrarian(1) / Kingdom(2) / Empire(3) material.
 	if has_method("era_index"):

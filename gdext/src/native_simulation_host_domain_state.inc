@@ -201,6 +201,9 @@
     std::deque<RuntimeIdeologyPodCommand> _ideology_commands;
     std::deque<RuntimeDomainIntent> _ideology_intents;
     std::deque<RuntimeDomainAck> _ideology_acks;
+    bool _ideology_cell_tags_pending = false;
+    int32_t _ideology_pending_cell_tag_words = 0;
+    std::vector<uint64_t> _ideology_pending_cell_tags;
     // Worker-thread only: Ideology transitions waiting for Modifier results.
     struct IdeologyModifierInflight {
         RuntimeDomainIntent intent;

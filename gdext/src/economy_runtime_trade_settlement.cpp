@@ -486,6 +486,44 @@ bool NativeEconomyRuntime::settle_due_trade_orders(std::string &error,
                 stage_cell_summary(dst_cell, build_cell_summary(dst_cell));
         }
         if (credited == escrow) {
+            // Record display-only recent settled lines per (cell, good) before
+            // compacting the order out of trade_orders_store().
+            const int32_t src_cell = trade_orders_store().sources[order];
+            const int32_t dst_cell = trade_orders_store().destinations[order];
+            const int64_t order_id = trade_orders_store().ids[order];
+            const int64_t settled_day = _sample_day;
+            const int64_t cap_work = trade_orders_store().capacity_work[order];
+            const int32_t line_begin = trade_orders_store().line_offsets[order];
+            const int32_t line_end = trade_orders_store().line_offsets[order + 1];
+            const auto push_recent = [&](int32_t cell, int32_t good, int32_t line) {
+                if (cell < 0 || good < 0) return;
+                const uint64_t key =
+                    (static_cast<uint64_t>(static_cast<uint32_t>(cell)) << 32) |
+                    static_cast<uint32_t>(good);
+                auto &recent = _recent_cell_trade_orders[key];
+                if (recent.size() >= MAX_RECENT_CELL_TRADE_ORDERS) {
+                    recent.erase(recent.begin());
+                }
+                recent.push_back({
+                    order_id,
+                    settled_day,
+                    trade_orders_store().line_quantities[line],
+                    trade_orders_store().line_base_values[line],
+                    cap_work,
+                    src_cell,
+                    dst_cell,
+                    trade_orders_store().line_unit_prices[line],
+                    trade_orders_store().line_destination_prices[line],
+                    trade_orders_store().line_flags[line],
+                });
+            };
+            for (int32_t line = line_begin; line < line_end; ++line) {
+                const int32_t good = trade_orders_store().line_goods[line];
+                push_recent(src_cell, good, line);
+                if (dst_cell != src_cell) {
+                    push_recent(dst_cell, good, line);
+                }
+            }
             trade_orders_store().cash_escrow.write_scalar(order, 0, market_mutation_sink());
             remove[order] = 1;
         } else {

@@ -146,7 +146,7 @@ static func _apply_good_dossier_data(owner: ObjectDetailDialog, row: Dictionary,
 # 不重建节点树，也不在日 tick 里自行查询/计算。
 static func _trade_order_columns(owner: ObjectDetailDialog) -> Array:
 	return [
-		{"id": "dir", "label": "方向", "width": 42.0},
+		{"id": "dir", "label": "方向", "width": 48.0},
 		{"id": "counterpart", "label": "对端", "expand": true, "min_width": 78.0},
 		{"id": "quantity", "label": "数量", "width": 60.0, "kind": "number"},
 		{"id": "price", "label": "单价", "width": 92.0, "kind": "money", "optional": true},

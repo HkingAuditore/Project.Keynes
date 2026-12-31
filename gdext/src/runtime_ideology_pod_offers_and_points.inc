@@ -48,8 +48,9 @@ int32_t RuntimeIdeologyPodAuthority::unlocked_era_for(
         const int32_t technology = _catalog.era_milestone_technologies[static_cast<size_t>(era)];
         if (technology < 0 || era <= reached) continue;
         const size_t index =
-            static_cast<size_t>(slot) * country.technology_words + technology / 64;
-        if ((country.country_technologies[index] & (1ull << (technology % 64))) != 0)
+            static_cast<size_t>(slot) * country.technology_words + static_cast<size_t>(technology / 64);
+        if (index < country.country_technologies.size() &&
+            (country.country_technologies[index] & (1ull << (technology % 64))) != 0)
             reached = era;
     }
     return reached;

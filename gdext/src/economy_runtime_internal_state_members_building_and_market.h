@@ -256,6 +256,22 @@
     // Display only. Both directions share one bounded history per country pair.
     static constexpr size_t MAX_RECENT_PARTNER_TRADES = 20;
     std::map<std::pair<int32_t, int32_t>, std::vector<PartnerRecentTradeEntry>> _partner_recent_trades;
+    struct RecentCellTradeOrderEntry {
+        int64_t order_id = 0;
+        int64_t day = 0;
+        int64_t quantity = 0;
+        int64_t base_value = 0;
+        int64_t capacity_work = 0;
+        int32_t source_cell = -1;
+        int32_t destination_cell = -1;
+        int32_t source_price = 0;
+        int32_t destination_price = 0;
+        uint8_t flags = 0;
+    };
+    // Display only. Bounded to the most recent 5 settled lines per (cell, good).
+    // Cleared on reset/restore; never persisted, hashed, or read by simulation.
+    static constexpr size_t MAX_RECENT_CELL_TRADE_ORDERS = 5;
+    std::unordered_map<uint64_t, std::vector<RecentCellTradeOrderEntry>> _recent_cell_trade_orders;
     std::vector<uint8_t> _country_good_display_dirty;
     std::vector<uint8_t> _country_partner_display_dirty;
     EconomyTrackedScalar<uint64_t> _country_trade_revision{_metadata_changes, {{15, 5}, "metadata.country_trade_revision", EconomyFieldEncoding::U64, 8}, 0};

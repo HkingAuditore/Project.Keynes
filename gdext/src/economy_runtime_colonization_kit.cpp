@@ -165,10 +165,11 @@ bool NativeEconomyRuntime::reserve_preparing_family_expedition_cargo(
                     }
                     cash = goods_cost(quantity, price, _saturation_count);
                 }
-                consume_colonization_procurement_allowance(payer, cash);
                 purchased = start_family_expedition_procurement(
                     continuation, expedition, source_cell, market, good,
                     cargo_flags, quantity, cash, error);
+                if (purchased || continuation.active)
+                    consume_colonization_procurement_allowance(payer, cash);
             }
             if (!purchased) {
                 if (error.empty()) error = "colonization_treasury_purchase_failed";
@@ -359,6 +360,16 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
                     RuntimeDomainId::ECONOMY)) {
                 if (!_simulation_host->finish_worker_country_asset(
                         c.pending_request_id, terminal, error)) {
+                    // finish_worker_country_asset already consumed and erased
+                    // any downgraded non-COMPLETED terminal. Clear the active
+                    // slot too, or the global procurement lane waits forever
+                    // for a terminal record that no longer exists.
+                    if (terminal.code != RuntimeEconomyAssetResultCode::COMPLETED) {
+                        c.active = false;
+                        c.pending_request_id = 0;
+                        c.last_error = error.empty()
+                            ? "colonization_treasury_peer_rejected" : error;
+                    }
                     return false;
                 }
             } else if (!_simulation_host->flush_country_economy_asset_commits(
@@ -431,6 +442,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
                 c.pending_request_id);
             c.host_peer = true;
             c.phase = 5;
+            c.last_error.clear();
             error = "colonization_treasury_transfer_pending";
             return false;
         }
@@ -440,8 +452,11 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
             // operation gate) must not discard that completed leg: doing so
             // leaves cash and market goods debited while the expedition cargo
             // is still empty, which later trips the global conservation audit.
-            // Keep the continuation at phase 4 and retry the treasury ->
-            // expedition transfer on the next pulse.
+            // Keep the continuation at phase 4, surface the retry reason for
+            // diagnostics, and retry the treasury -> expedition transfer on the
+            // next pulse.
+            c.last_error = error.empty()
+                ? "colonization_treasury_transfer_pending" : error;
             c.host_peer = false;
             c.phase = 4;
             error = "colonization_treasury_transfer_pending";
@@ -493,6 +508,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
             return false;
         }
         if (!_epoch_active) _pending_opening_transfers.from_treasury += c.quantity;
+        c.last_error.clear();
         c.active = false;
         return true;
     }
@@ -546,6 +562,7 @@ bool NativeEconomyRuntime::advance_family_expedition_procurement(
                 c.pending_request_id);
         }
         if (!_epoch_active) _pending_opening_transfers.from_treasury += c.quantity;
+        c.last_error.clear();
         c.active = false;
         return true;
     }

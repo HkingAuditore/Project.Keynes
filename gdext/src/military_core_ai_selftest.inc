@@ -108,3 +108,103 @@ bool test_ai(const MilitaryTerrainInput &t, std::string &report, uint64_t &hash_
     hash_out = c.state_hash();
     return true;
 }
+
+// Non-adjacent AI countries separated by unclaimed land declare war when in
+// diplomatic contact range and reachable, pick a valid outer-border claim,
+// and refuse when blocked or out of contact range.
+bool test_ai_non_adjacent_war(const MilitaryTerrainInput &t, std::string &report) {
+    auto setup = [&](int32_t cap0, int32_t cap1, bool wall, Sim &sim) -> bool {
+        if (!sim.init(t, 4343)) return false;
+        sim.dg.cell_owner_slot.assign((size_t)t.cell_count, -1);
+        sim.dg.cell_owner_slot[(size_t)cap0] = 0;
+        sim.dg.cell_owner_slot[(size_t)cap1] = 1;
+        sim.dg.country_capital_cell = {cap0, cap1, -1};
+        sim.dg.country_handle = {handle_for(0), handle_for(1), 0};
+        sim.dg.country_annual_revenue = {100000 * MILITARY_MONEY_SCALE, 10000 * MILITARY_MONEY_SCALE, 0};
+        sim.dg.country_cash = {1000000 * MILITARY_MONEY_SCALE, 100000 * MILITARY_MONEY_SCALE, 0};
+        sim.dg.cell_population.assign((size_t)t.cell_count, 100);
+        sim.dg.cell_population[(size_t)cap0] = 1000;
+        sim.dg.cell_population[(size_t)cap1] = 100;
+        if (wall) {
+            for (int32_t row = 0; row < kH; ++row) {
+                sim.core._terrain.cover[(size_t)cell_at(0, row)] = 2;  // seal west wrap
+                sim.core._terrain.cover[(size_t)cell_at(10, row)] = 2; // seal east path
+            }
+        }
+        const int32_t lot = sim.core.lot_find_or_create(MILITARY_LOT_GARRISON, cap0, 0, 0, 256);
+        if (lot < 0) return false;
+        sim.core._lots.count[(size_t)lot] = 100;
+        sim.core._last_digest = sim.dg;
+        sim.core.set_ai_country(0, true);
+        sim.core._last_day = 30;
+        sim.dg.day = 30;
+        sim.core._ai_next_decision_day[0] = 30;
+        return true;
+    };
+
+    // 1. Reachable across unclaimed land within contact range => declares war.
+    {
+        Sim sim;
+        ST_CHECK(setup(cell_at(4, 12), cell_at(12, 12), false, sim), "non-adj setup reachable");
+        ST_CHECK(sim.core.cell_distance(cell_at(4, 12), cell_at(12, 12)) <= 24, "non-adj within contact range");
+        ST_CHECK(sim.core.invasion_odds_bp(0, 1) == 0, "invasion_odds_bp remains 0 without shared border");
+        std::vector<MilitaryIntent> intents;
+        sim.core.run_country_ai(sim.dg, intents);
+        bool declared = false;
+        for (const auto &cmd : sim.core._pending) {
+            if (cmd.op == MCMD_WAR_DECLARE && cmd.other == handle_for(1)) {
+                declared = true;
+                ST_CHECK(cmd.count == MPEACE_CEDE_CELL && cmd.value == cell_at(12, 12),
+                         "non-adj war claims reachable enemy outer border cell");
+            }
+        }
+        ST_CHECK(declared, "non-adj reachable AI declares war across unclaimed land");
+    }
+
+    // 2. Blocked by an impassable wall => does not declare war.
+    {
+        Sim sim;
+        ST_CHECK(setup(cell_at(4, 12), cell_at(12, 12), true, sim), "non-adj setup walled");
+        std::vector<MilitaryIntent> intents;
+        sim.core.run_country_ai(sim.dg, intents);
+        bool declared = false;
+        for (const auto &cmd : sim.core._pending)
+            declared |= cmd.op == MCMD_WAR_DECLARE;
+        ST_CHECK(!declared, "non-adj blocked AI does not declare war");
+    }
+
+    // 3. Beyond diplomatic contact range (> 24) => does not declare war.
+    {
+        const MilitaryTerrainInput wide = make_hex_terrain(60, 24);
+        const int32_t c0 = 12 * 60 + 2;
+        const int32_t c1 = 12 * 60 + 30;
+        Sim sim;
+        ST_CHECK(sim.init(wide, 4344), "non-adj setup far");
+        sim.dg.cell_owner_slot.assign((size_t)wide.cell_count, -1);
+        sim.dg.cell_owner_slot[(size_t)c0] = 0;
+        sim.dg.cell_owner_slot[(size_t)c1] = 1;
+        sim.dg.country_capital_cell = {c0, c1, -1};
+        sim.dg.country_handle = {handle_for(0), handle_for(1), 0};
+        sim.dg.country_annual_revenue = {100000 * MILITARY_MONEY_SCALE, 10000 * MILITARY_MONEY_SCALE, 0};
+        sim.dg.country_cash = {1000000 * MILITARY_MONEY_SCALE, 100000 * MILITARY_MONEY_SCALE, 0};
+        sim.dg.cell_population.assign((size_t)wide.cell_count, 100);
+        sim.dg.cell_population[(size_t)c0] = 1000;
+        sim.dg.cell_population[(size_t)c1] = 100;
+        const int32_t lot = sim.core.lot_find_or_create(MILITARY_LOT_GARRISON, c0, 0, 0, 256);
+        ST_CHECK(lot >= 0, "non-adj far lot");
+        sim.core._lots.count[(size_t)lot] = 100;
+        sim.core._last_digest = sim.dg;
+        sim.core.set_ai_country(0, true);
+        sim.core._last_day = 30;
+        sim.dg.day = 30;
+        sim.core._ai_next_decision_day[0] = 30;
+        ST_CHECK(sim.core.cell_distance(c0, c1) > 24, "non-adj beyond contact range");
+        std::vector<MilitaryIntent> intents;
+        sim.core.run_country_ai(sim.dg, intents);
+        bool declared = false;
+        for (const auto &cmd : sim.core._pending)
+            declared |= cmd.op == MCMD_WAR_DECLARE;
+        ST_CHECK(!declared, "non-adj out-of-range AI does not declare war");
+    }
+    return true;
+}

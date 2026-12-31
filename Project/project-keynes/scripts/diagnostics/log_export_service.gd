@@ -12,6 +12,7 @@ const DEFAULT_LOG_DIR := "user://logs"
 const DEFAULT_CHOOSER_TITLE := "分享 Project.Keynes 诊断日志"
 const DEFAULT_MAX_INCIDENTS := 10
 const MAX_INCIDENT_TOTAL_BYTES := 5 * 1024 * 1024
+const MAX_EXTRA_LOG_BYTES := 2 * 1024 * 1024
 const FLAG_GRANT_READ_URI_PERMISSION := 1
 
 
@@ -161,13 +162,33 @@ static func export_full_diagnostics_bundle(options: Dictionary = {}) -> Dictiona
 	var active_log_name := String(options.get("active_log_name", ""))
 	var log_entries := collect_log_files(log_dir, active_log_name)
 	if not log_entries.is_empty():
+		sections.append("")
+		sections.append("[available_logs] count=%d" % log_entries.size())
+		for i in mini(log_entries.size(), 10):
+			var entry: Dictionary = log_entries[i]
+			sections.append("  [%d] %s bytes=%d mtime=%d" % [
+				i,
+				String(entry.get("name", "")),
+				int(entry.get("bytes", 0)),
+				int(entry.get("mtime", 0)),
+			])
 		var latest := log_entries[0]
-		var latest_content := FileAccess.get_file_as_string(String(latest.get("path", "")))
 		_append_full_log_section(sections, "full_log", latest)
-		var latest_is_sparse := latest_content.strip_edges().is_empty() \
-			or latest_content.split("\n", false).size() < 5
-		if (prev_abnormal or prev_unclean or latest_is_sparse) and log_entries.size() >= 2:
+		# Always attach the previous rotated log regardless of whether the prior
+		# session stopped at menu: players often reopen once before exporting.
+		if log_entries.size() >= 2:
 			_append_full_log_section(sections, "previous_full_log", log_entries[1])
+		# Also attach one older rotated log when within size cap so a crash followed
+		# by two menu launches still keeps its original log in the exported bundle.
+		if log_entries.size() >= 3:
+			var older := log_entries[2]
+			var older_bytes := int(older.get("bytes", _file_byte_size(String(older.get("path", "")))))
+			if older_bytes <= MAX_EXTRA_LOG_BYTES:
+				_append_full_log_section(sections, "older_full_log", older)
+			else:
+				sections.append("")
+				sections.append("[older_full_log] skipped file=%s bytes=%d (exceeds %d)" % [
+					String(older.get("name", "")), older_bytes, MAX_EXTRA_LOG_BYTES])
 
 	var stamp := Time.get_datetime_string_from_system(false, true)
 	stamp = stamp.replace(":", "-").replace("T", "_").replace(" ", "_")

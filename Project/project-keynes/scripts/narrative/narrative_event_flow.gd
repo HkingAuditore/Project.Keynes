@@ -43,6 +43,10 @@ static func is_war_declaration_offer(offer: Dictionary) -> bool:
 	return meta is Dictionary and String(meta.get("kind", "")) == "war_declared"
 
 
+const _DIPLO_PROPOSE_PEACE := 5
+const _DIPLO_PROPOSE_CALL_TO_ARMS := 6
+
+
 static func is_mandatory_offer(offer: Dictionary) -> bool:
 	if offer.is_empty():
 		return false
@@ -53,6 +57,9 @@ static func is_mandatory_offer(offer: Dictionary) -> bool:
 		return false
 	var kind := String(meta.get("kind", ""))
 	if kind == "diplomacy":
+		if meta.has("proposal_kind"):
+			var pk := int(meta.get("proposal_kind", 0))
+			return pk == _DIPLO_PROPOSE_PEACE or pk == _DIPLO_PROPOSE_CALL_TO_ARMS
 		return _dict_bool(meta, "mandatory")
 	return kind == "rebellion_crisis" or kind == "war_declared"
 
