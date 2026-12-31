@@ -11,9 +11,46 @@ class FakeOwner:
 	extends RefCounted
 	var _runtime_host = null
 	var _cached_economy_catalog_hash: int = 0
+	var _cached_easter_egg_economy_catalog_hash: int = 0
 
 	func _contract_value(value) -> int:
 		return ExecutionContract._contract_value(value)
+
+
+class FakeFacade:
+	extends RefCounted
+	var _catalog: Dictionary = {}
+
+	func _init(catalog: Dictionary) -> void:
+		_catalog = catalog
+
+	func is_configured() -> bool:
+		return true
+
+	func native_catalog() -> Dictionary:
+		return _catalog
+
+
+class FakeGenerator:
+	extends RefCounted
+	var _facade: FakeFacade
+
+	func _init(facade: FakeFacade) -> void:
+		_facade = facade
+
+	func get_economy_facade() -> FakeFacade:
+		return _facade
+
+
+class FakeHost:
+	extends RefCounted
+	var _generator: FakeGenerator
+
+	func _init(generator: FakeGenerator) -> void:
+		_generator = generator
+
+	func generator() -> FakeGenerator:
+		return _generator
 
 
 var _failures := 0
@@ -99,6 +136,61 @@ func _init() -> void:
 	var prebaked_hash := ExecutionContract._prebaked_economy_catalog_hash(owner, true)
 	_expect(prebaked_hash > 0,
 		"prebaked helper reads positive catalog_hash from valid loading_catalog_v1 snapshots")
+
+	# 7. Crowdfunding easter-egg variant hash is accepted on cold-start ordinary checks,
+	#    refused when variant is disallowed, and bogus hashes remain refused.
+	var cold_owner := FakeOwner.new()
+	var base_hash := ExecutionContract._running_economy_catalog_hash(cold_owner)
+	var egg_hash := ExecutionContract._running_easter_egg_economy_catalog_hash(cold_owner)
+	_expect(base_hash > 0 and egg_hash > 0 and base_hash != egg_hash,
+		"base and easter-egg economy catalog hashes are distinct positive values")
+	var egg_manifest := [{
+		"provider_id": ArchiveContract.ECONOMY_CATALOG_PROVIDER_ID,
+		"schema_version": 60,
+		ArchiveContract.ECONOMY_CATALOG_HASH_KEY: str(egg_hash),
+	}]
+	var v_egg_cold: Dictionary = ExecutionContract._economy_catalog_verdict(
+		cold_owner, egg_manifest, base_hash, false, true)
+	_expect(bool(v_egg_cold.get("ok", false))
+		and v_egg_cold.get("detail") == "economy_catalog_matches_easter_egg",
+		"cold-start ordinary check accepts easter-egg variant save")
+	var v_egg_disallowed: Dictionary = ExecutionContract._economy_catalog_verdict(
+		cold_owner, egg_manifest, base_hash, false, false)
+	_expect(not bool(v_egg_disallowed.get("ok", true))
+		and v_egg_disallowed.get("detail") == "economy_catalog_differs",
+		"exact base check refuses easter-egg variant save when disallowed")
+	var v_bad_with_variant: Dictionary = ExecutionContract._economy_catalog_verdict(
+		cold_owner, bad_manifest, base_hash, false, true)
+	_expect(not bool(v_bad_with_variant.get("ok", true))
+		and v_bad_with_variant.get("detail") == "economy_catalog_differs",
+		"bogus hash still refused even when easter-egg variant is allowed")
+
+	# 8. An active easter-egg world must not poison _cached_economy_catalog_hash,
+	#    so base saves remain loadable both in-game and after returning to main menu.
+	var live_owner := FakeOwner.new()
+	var egg_live_host := FakeHost.new(FakeGenerator.new(FakeFacade.new({
+		"catalog_hash": egg_hash,
+		"family_culture_group_ids": PackedStringArray(["han", "patron"]),
+	})))
+	live_owner._runtime_host = egg_live_host
+	var resolved_base := ExecutionContract._running_economy_catalog_hash(live_owner)
+	_expect(resolved_base == base_hash,
+		"live easter-egg world does not poison base economy catalog hash")
+	_expect(live_owner._cached_easter_egg_economy_catalog_hash == egg_hash,
+		"live easter-egg world caches its hash in easter-egg slot")
+	var base_manifest := [{
+		"provider_id": ArchiveContract.ECONOMY_CATALOG_PROVIDER_ID,
+		"schema_version": 60,
+		ArchiveContract.ECONOMY_CATALOG_HASH_KEY: str(base_hash),
+	}]
+	var v_base_in_egg_game: Dictionary = ExecutionContract._economy_catalog_verdict(
+		live_owner, base_manifest, resolved_base, false, true)
+	_expect(bool(v_base_in_egg_game.get("ok", false)),
+		"base save remains compatible while inside an easter-egg game")
+	var v_egg_in_egg_game: Dictionary = ExecutionContract._economy_catalog_verdict(
+		live_owner, egg_manifest, resolved_base, false, true)
+	_expect(bool(v_egg_in_egg_game.get("ok", false)),
+		"easter-egg save remains compatible while inside an easter-egg game")
 
 	print("economy_catalog_manifest_gate_test: %d failures" % _failures)
 	quit(0 if _failures == 0 else 1)

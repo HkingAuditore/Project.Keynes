@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ArchiveContract = preload("res://scripts/game/save_archive_contract.gd")
+const CrowdfundingEasterEggPack = preload("res://scripts/data/crowdfunding_easter_egg_pack.gd")
 
 ## Validates an incoming save's manifest, runtime schema, and execution contract.
 
@@ -208,12 +209,32 @@ static func _contract_verdict_message(detail: String, running: int, saved: int) 
 	return ""
 
 
-## Current runtime economy catalog hash, or 0 if unavailable.
-## Uses the live economy facade when a world is active; otherwise, in export
-## builds (or when LoadingCatalogCache is already prepared), reads the same
-## prebaked economy snapshot that gameplay will load, so cold-start main-menu
-## checks never diverge from in-game saves. Falls back to compiling the default
-## authored catalog when no valid prebaked snapshot is used.
+static func _catalog_has_crowdfunding_easter_egg(catalog: Dictionary) -> bool:
+	var groups = catalog.get("family_culture_group_ids", PackedStringArray())
+	return groups is PackedStringArray \
+		and (groups as PackedStringArray).has(CrowdfundingEasterEggPack.PATRON_CULTURE_GROUP_ID)
+
+
+static func _get_cached_easter_egg_hash(owner) -> int:
+	if owner == null or not ("_cached_easter_egg_economy_catalog_hash" in owner):
+		return 0
+	return int(owner.get("_cached_easter_egg_economy_catalog_hash"))
+
+
+static func _set_cached_easter_egg_hash(owner, value: int) -> void:
+	if owner != null and ("_cached_easter_egg_economy_catalog_hash" in owner):
+		owner.set("_cached_easter_egg_economy_catalog_hash", value)
+
+
+## Current runtime BASE economy catalog hash (without optional crowdfunding
+## easter-egg pack), or 0 if unavailable.
+## Uses the live economy facade when a base world is active (and caches the
+## easter-egg hash separately when an easter-egg world is active, so it never
+## poisons base-catalog checks); otherwise, in export builds (or when
+## LoadingCatalogCache is already prepared), reads the same prebaked economy
+## snapshot that gameplay will load, so cold-start main-menu checks never
+## diverge from in-game saves. Falls back to compiling the default authored
+## catalog when no valid prebaked snapshot is used.
 static func _running_economy_catalog_hash(owner, host = null) -> int:
 	var target = host if host != null else owner._runtime_host
 	if target != null and target.has_method("generator"):
@@ -222,11 +243,15 @@ static func _running_economy_catalog_hash(owner, host = null) -> int:
 			var facade = generator.get_economy_facade()
 			if facade != null and facade.has_method("is_configured") and facade.is_configured() \
 					and facade.has_method("native_catalog"):
+				var live_catalog: Dictionary = facade.native_catalog()
 				var live_hash: int = owner._contract_value(
-					facade.native_catalog().get("catalog_hash", 0))
+					live_catalog.get("catalog_hash", 0))
 				if live_hash != 0:
-					owner._cached_economy_catalog_hash = live_hash
-					return live_hash
+					if _catalog_has_crowdfunding_easter_egg(live_catalog):
+						_set_cached_easter_egg_hash(owner, live_hash)
+					else:
+						owner._cached_economy_catalog_hash = live_hash
+						return live_hash
 	if int(owner._cached_economy_catalog_hash) != 0:
 		return int(owner._cached_economy_catalog_hash)
 	var prebaked_hash := _prebaked_economy_catalog_hash(owner, not OS.has_feature("editor"))
@@ -243,35 +268,80 @@ static func _running_economy_catalog_hash(owner, host = null) -> int:
 	return computed
 
 
-## Reads the economy catalog_hash from LoadingCatalogCache when prepared, or
+## Economy catalog hash for the optional `crowdfunding_easter_egg` variant,
+## derived lazily from the same base catalog (prebaked snapshot in exports, or
+## compiled source) that gameplay uses when restoring an easter-egg save.
+static func _running_easter_egg_economy_catalog_hash(owner, host = null) -> int:
+	var target = host if host != null else owner._runtime_host
+	if target != null and target.has_method("generator"):
+		var generator = target.generator()
+		if generator != null and generator.has_method("get_economy_facade"):
+			var facade = generator.get_economy_facade()
+			if facade != null and facade.has_method("is_configured") and facade.is_configured() \
+					and facade.has_method("native_catalog"):
+				var live_catalog: Dictionary = facade.native_catalog()
+				if _catalog_has_crowdfunding_easter_egg(live_catalog):
+					var live_hash: int = owner._contract_value(
+						live_catalog.get("catalog_hash", 0))
+					if live_hash != 0:
+						_set_cached_easter_egg_hash(owner, live_hash)
+						return live_hash
+	var cached_egg := _get_cached_easter_egg_hash(owner)
+	if cached_egg != 0:
+		return cached_egg
+	var base_catalog := _prebaked_economy_catalog(not OS.has_feature("editor"))
+	if base_catalog.is_empty():
+		var catalog_script = load("res://scripts/economy/economy_catalog.gd")
+		if catalog_script == null or not catalog_script.has_method("compile_native_catalog"):
+			return 0
+		base_catalog = catalog_script.compile_native_catalog()
+	if base_catalog.is_empty() or not bool(base_catalog.get("ok", false)):
+		return 0
+	var egg_catalog := CrowdfundingEasterEggPack.apply_to_compiled_economy_catalog(base_catalog)
+	var computed: int = owner._contract_value(egg_catalog.get("catalog_hash", 0))
+	if computed != 0:
+		_set_cached_easter_egg_hash(owner, computed)
+	return computed
+
+
+## Reads the economy catalog columns from LoadingCatalogCache when prepared, or
 ## directly from the prebaked snapshot files when `allow_disk_load` is true
 ## (used by export builds, where LoadingCatalogCache.prepare() trusts those
-## same files without source fingerprinting). Returns 0 on any missing or
+## same files without source fingerprinting). Returns {} on any missing or
 ## incompatible snapshot.
-static func _prebaked_economy_catalog_hash(owner, allow_disk_load: bool,
-		directory: String = LoadingCatalogCache.DIRECTORY) -> int:
+static func _prebaked_economy_catalog(allow_disk_load: bool,
+		directory: String = LoadingCatalogCache.DIRECTORY) -> Dictionary:
 	var cached := LoadingCatalogCache.economy_catalog()
 	if bool(cached.get("ok", false)):
-		var cached_hash: int = owner._contract_value(cached.get("catalog_hash", 0))
-		if cached_hash != 0:
-			return cached_hash
+		return cached
 	if not allow_disk_load:
-		return 0
+		return {}
 	var economy_path := directory.path_join("economy.res")
 	var technology_path := directory.path_join("technology.res")
 	if not ResourceLoader.exists(economy_path) or not ResourceLoader.exists(technology_path):
-		return 0
+		return {}
 	var economy_res := ResourceLoader.load(economy_path)
 	var technology_res := ResourceLoader.load(technology_path)
 	if economy_res == null or technology_res == null:
-		return 0
+		return {}
 	var economy_cols = economy_res.get("columns")
 	var technology_cols = technology_res.get("columns")
 	if not economy_cols is Dictionary or not technology_cols is Dictionary:
-		return 0
+		return {}
 	if not bool(economy_cols.get("ok", false)):
-		return 0
+		return {}
 	if not LoadingCatalogCache._compatible_reductions(economy_cols, technology_cols):
+		return {}
+	return economy_cols
+
+
+## Reads the economy catalog_hash from LoadingCatalogCache when prepared, or
+## directly from the prebaked snapshot files when `allow_disk_load` is true.
+## Returns 0 on any missing or incompatible snapshot.
+static func _prebaked_economy_catalog_hash(owner, allow_disk_load: bool,
+		directory: String = LoadingCatalogCache.DIRECTORY) -> int:
+	var economy_cols := _prebaked_economy_catalog(allow_disk_load, directory)
+	if economy_cols.is_empty():
 		return 0
 	return owner._contract_value(economy_cols.get("catalog_hash", 0))
 
@@ -280,8 +350,12 @@ static func _prebaked_economy_catalog_hash(owner, allow_disk_load: bool,
 ## Returns {ok, code, detail, saved, running, deferred, message}.
 ## When `require_stamped` is true (tutorial saves), an archive missing the
 ## `economy_catalog_hash` manifest stamp is refused instead of deferred.
+## When `allow_easter_egg_variant` is true (header-only slot lists and pre-decode
+## ordinary load checks), an archive stamped with the current build's
+## `crowdfunding_easter_egg` variant hash is also accepted; `prepare_load`
+## re-verifies against the exact variant once `new_game_config` is decoded.
 static func _economy_catalog_verdict(owner, raw_manifest, running: int,
-		require_stamped: bool = false) -> Dictionary:
+		require_stamped: bool = false, allow_easter_egg_variant: bool = false) -> Dictionary:
 	var entry := _manifest_entry_for(raw_manifest, ArchiveContract.ECONOMY_CATALOG_PROVIDER_ID)
 	if entry.is_empty():
 		if require_stamped:
@@ -295,6 +369,10 @@ static func _economy_catalog_verdict(owner, raw_manifest, running: int,
 			return _economy_verdict(false, "economy_catalog_unstated", running, 0, false)
 		return _economy_verdict(true, "economy_catalog_unstated", running, 0, true)
 	if saved != running:
+		if allow_easter_egg_variant:
+			var egg_running := _running_easter_egg_economy_catalog_hash(owner)
+			if egg_running != 0 and saved == egg_running:
+				return _economy_verdict(true, "economy_catalog_matches_easter_egg", egg_running, saved, false)
 		return _economy_verdict(false, "economy_catalog_differs", running, saved, false)
 	return _economy_verdict(true, "economy_catalog_matches", running, saved, false)
 

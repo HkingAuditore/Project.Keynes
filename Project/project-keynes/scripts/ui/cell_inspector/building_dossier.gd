@@ -5,6 +5,8 @@ const FamilyWorkspaceProjection = preload("res://scripts/ui/family_workspace_pro
 static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var count_text = String(row.get("count", "1 栋"))
 	var count_raw = maxi(1, int(row.get("count_raw", int(FamilyWorkspaceProjection._parse_leading_float(count_text, 1.0)))))
+	var period_days: int = maxi(1, int(row.get("period_days", 1)))
+	var unit_days: float = float(count_raw * period_days)
 	var owner_raw = String(row.get("owner", "业主 · 本地产业"))
 	var owner_short = owner_raw.trim_prefix("业主 · ").strip_edges()
 	var status_text = String(row.get("status", "正常运转"))
@@ -62,12 +64,48 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	var finance: Dictionary = row.get("finance", {})
 	var rev_text = String(finance.get("revenue", "—"))
 	var cost_text = String(finance.get("cost", "—"))
-	var gross_rev_text = String(finance.get("gross_revenue_text", rev_text))
-	var total_cost_text = String(finance.get("total_cost_with_tax_text", cost_text))
 	var profit_positive = bool(finance.get("profit_positive", not profit_text.begins_with("-") and not profit_text.begins_with("−") and not is_halted))
+	var cash_rev = float(finance.get("cash_revenue_float", 0.0))
+	var in_kind_rev = float(finance.get("in_kind_float", 0.0))
+	var subsidy_rev = float(finance.get("subsidy_float", 0.0))
+	var total_rev = float(finance.get("revenue_float", FamilyWorkspaceProjection._parse_leading_float(rev_text, cash_rev + in_kind_rev + subsidy_rev)))
+	var input_cost_val = float(finance.get("input_cost_float", 0.0))
+	var wages_val = float(finance.get("wages_cost_float", finance.get("wages_paid_float", 0.0)))
+	var maintenance_val = float(finance.get("maintenance_float", 0.0))
+	var tax_val = maxf(0.0, float(finance.get("business_tax_float", 0.0)))
+	var withheld_tax_val = maxf(0.0, float(finance.get("withheld_business_tax_float", tax_val)))
+	var operating_cost = float(finance.get("cost_float", FamilyWorkspaceProjection._parse_leading_float(cost_text, input_cost_val + wages_val)))
+	# Percentage business tax is withheld from last_revenue before publishing,
+	# whereas absolute daily business tax is debited directly from owner funds
+	# without reducing last_revenue. Add back only the withheld portion so
+	# gross_revenue - total_cost always reconciles to profit.
+	var gross_revenue = float(finance.get("gross_revenue_float", total_rev + withheld_tax_val))
+	var total_cost = float(finance.get("total_cost_with_tax_float", operating_cost + tax_val))
+
+	var profit_avg: float = profit_val / unit_days
+	var gross_revenue_avg: float = gross_revenue / unit_days
+	var total_cost_avg: float = total_cost / unit_days
+	var is_avg_profit_kpi: bool = profit_label == "净额" and not is_halted
+	var kpi_profit_title: String = "单栋日均净额" if is_avg_profit_kpi else (
+		"本期%s" % profit_label if profit_label in ["利润", "亏损"] else profit_label)
+	var kpi_profit_value: float = profit_avg if is_avg_profit_kpi else profit_val
+	var kpi_profit_text: String = ("%s%s" % ["+" if profit_avg > 0.0 else "", _format_avg_money(profit_avg)]) \
+		if is_avg_profit_kpi else profit_text
+	var raw_profit_spark: PackedFloat32Array = row.get("profit_spark", PackedFloat32Array())
+	var kpi_profit_spark := raw_profit_spark
+	var raw_profit_delta := float(row.get("profit_delta", NAN))
+	var kpi_profit_delta := raw_profit_delta
+	if is_avg_profit_kpi:
+		kpi_profit_spark = PackedFloat32Array()
+		kpi_profit_spark.resize(raw_profit_spark.size())
+		for s_idx in range(raw_profit_spark.size()):
+			kpi_profit_spark[s_idx] = raw_profit_spark[s_idx] / unit_days
+		if not is_nan(raw_profit_delta):
+			kpi_profit_delta = raw_profit_delta / unit_days
 	var profit_caption = ""
 	if not finance.is_empty():
-		profit_caption = "收 %s · 支 %s" % [gross_rev_text, total_cost_text]
+		profit_caption = "收 %s · 支 %s" % [
+			_format_avg_money(gross_revenue_avg), _format_avg_money(total_cost_avg)]
 
 	var kpis = [
 		{
@@ -110,15 +148,15 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 		},
 		{
 			"id": "building_profit",
-			"title": "本期%s" % profit_label if profit_label in ["利润", "亏损"] else profit_label,
-			"value": profit_val,
+			"title": kpi_profit_title,
+			"value": kpi_profit_value,
 			"kind": "text",
-			"text": profit_text,
+			"text": kpi_profit_text,
 			"caption": profit_caption,
 			"tone": "risk" if (is_halted or not profit_positive) else "",
 			"positive_good": true,
-			"spark": row.get("profit_spark", PackedFloat32Array()),
-			"delta": float(row.get("profit_delta", NAN)),
+			"spark": kpi_profit_spark,
+			"delta": kpi_profit_delta,
 			"icon": &"trend.up" if (profit_positive and not is_halted) else &"trend.down",
 		},
 	]
@@ -320,82 +358,71 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 	if not unused_input_notes.is_empty():
 		unused_inputs_summary = "可选增产投入（本期未用）\n%s" % "\n".join(unused_input_notes)
 
-	var cash_rev = float(finance.get("cash_revenue_float", 0.0))
-	var in_kind_rev = float(finance.get("in_kind_float", 0.0))
-	var subsidy_rev = float(finance.get("subsidy_float", 0.0))
-	var total_rev = float(finance.get("revenue_float", FamilyWorkspaceProjection._parse_leading_float(rev_text, cash_rev + in_kind_rev + subsidy_rev)))
-	var input_cost_val = float(finance.get("input_cost_float", 0.0))
-	var wages_val = float(finance.get("wages_cost_float", finance.get("wages_paid_float", 0.0)))
-	var maintenance_val = float(finance.get("maintenance_float", 0.0))
-	var tax_val = maxf(0.0, float(finance.get("business_tax_float", 0.0)))
-	var withheld_tax_val = maxf(0.0, float(finance.get("withheld_business_tax_float", tax_val)))
-	var operating_cost = float(finance.get("cost_float", FamilyWorkspaceProjection._parse_leading_float(cost_text, input_cost_val + wages_val)))
-	# Percentage business tax is withheld from last_revenue before publishing,
-	# whereas absolute daily business tax is debited directly from owner funds
-	# without reducing last_revenue. Add back only the withheld portion so
-	# gross_revenue - total_cost always reconciles to profit.
-	var gross_revenue = float(finance.get("gross_revenue_float", total_rev + withheld_tax_val))
-	var total_cost = float(finance.get("total_cost_with_tax_float", operating_cost + tax_val))
-
 	# 兼容未携带细分浮点字段的旧字典（按 breakdown 解析）
 	if cash_rev <= 0.0 and in_kind_rev <= 0.0 and subsidy_rev <= 0.0 and total_rev > 0.0:
 		cash_rev = total_rev
 	var gross_cash_rev = float(finance.get("gross_cash_revenue_float", cash_rev + withheld_tax_val))
 	var revenue_segments = []
 	if gross_cash_rev > 0.0001:
+		var gross_cash_rev_avg: float = gross_cash_rev / unit_days
 		revenue_segments.append({
 			"label": "市场销售（税前）",
-			"value": gross_cash_rev,
-			"text": String(finance.get("gross_cash_revenue_text",
-				UITokens.format_compact_number_cn(gross_cash_rev, 2))),
+			"value": gross_cash_rev_avg,
+			"text": _format_avg_money(gross_cash_rev_avg),
 			"color": UITokens.DOSSIER_VERDIGRIS,
 		})
 	if in_kind_rev > 0.0001:
+		var in_kind_rev_avg: float = in_kind_rev / unit_days
 		revenue_segments.append({
 			"label": "自用留存折算",
-			"value": in_kind_rev,
-			"text": String(finance.get("in_kind_text", UITokens.format_compact_number_cn(in_kind_rev, 2))),
+			"value": in_kind_rev_avg,
+			"text": _format_avg_money(in_kind_rev_avg),
 			"color": UITokens.DOSSIER_BRASS,
 		})
 	if subsidy_rev > 0.0001:
+		var subsidy_rev_avg: float = subsidy_rev / unit_days
 		revenue_segments.append({
 			"label": "经营补贴",
-			"value": subsidy_rev,
-			"text": String(finance.get("subsidy_text", UITokens.format_compact_number_cn(subsidy_rev, 2))),
+			"value": subsidy_rev_avg,
+			"text": _format_avg_money(subsidy_rev_avg),
 			"color": UITokens.DOSSIER_SLATE,
 		})
 
 	var cost_segments = []
 	if input_cost_val > 0.0001:
+		var input_cost_avg: float = input_cost_val / unit_days
 		cost_segments.append({
 			"label": "原材料成本",
-			"value": input_cost_val,
-			"text": String(finance.get("input_cost_text", UITokens.format_compact_number_cn(input_cost_val, 2))),
+			"value": input_cost_avg,
+			"text": _format_avg_money(input_cost_avg),
 			"color": UITokens.DOSSIER_OXBLOOD,
 		})
 	if wages_val > 0.0001:
+		var wages_avg: float = wages_val / unit_days
 		cost_segments.append({
 			"label": "工资成本",
-			"value": wages_val,
-			"text": String(finance.get("wages_cost_text", UITokens.format_compact_number_cn(wages_val, 2))),
+			"value": wages_avg,
+			"text": _format_avg_money(wages_avg),
 			"color": UITokens.DOSSIER_BRASS,
 		})
 	if maintenance_val > 0.0001:
+		var maintenance_avg: float = maintenance_val / unit_days
 		cost_segments.append({
 			"label": "维护支出",
-			"value": maintenance_val,
-			"text": String(finance.get("maintenance_text", UITokens.format_compact_number_cn(maintenance_val, 2))),
+			"value": maintenance_avg,
+			"text": _format_avg_money(maintenance_avg),
 			"color": UITokens.DOSSIER_SLATE,
 		})
 	if tax_val > 0.0001:
+		var tax_avg: float = tax_val / unit_days
 		cost_segments.append({
 			"label": "营业税费",
-			"value": tax_val,
-			"text": String(finance.get("business_tax_text", UITokens.format_compact_number_cn(tax_val, 2))),
+			"value": tax_avg,
+			"text": _format_avg_money(tax_avg),
 			"color": UITokens.DOSSIER_UMBER,
 		})
 
-	var finance_note = ""
+	var finance_note = "按单栋日均折算（%d 栋 · %d 日周期）" % [count_raw, period_days] if not finance.is_empty() else ""
 	var loss_visible := profit_val < -0.0001 and not is_halted and not finance.is_empty()
 	var largest_cost_label := ""
 	var largest_cost_value := 0.0
@@ -406,11 +433,12 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 			largest_cost_label = String(segment.get("label", ""))
 	var loss_summary := ""
 	if loss_visible:
-		loss_summary = "每日亏损 %s；最大支出：%s %s" % [
-			String(finance.get("profit_loss_text", UITokens.format_compact_number_cn(absf(profit_val), 2))),
-			largest_cost_label, String(finance.get("largest_cost_text",
-				UITokens.format_compact_number_cn(largest_cost_value, 2)))]
+		loss_summary = "单栋日均亏损 %s；最大支出：%s %s" % [
+			_format_avg_money(absf(profit_avg)),
+			largest_cost_label, _format_avg_money(largest_cost_value)]
 
+	var total_cost_avg_text := _format_avg_money(total_cost_avg)
+	var gross_revenue_avg_text := _format_avg_money(gross_revenue_avg)
 	return {
 		"kpis": kpis,
 		"insights": insights,
@@ -421,12 +449,12 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 		"production_bars": production_bars,
 		"unused_inputs_summary": unused_inputs_summary,
 		"finance_diverging_bar": {
-			"left_label": "含税总支出",
-			"left_value": total_cost,
-			"left_text": String(finance.get("total_cost_with_tax_text", UITokens.format_compact_number_cn(total_cost, 2))),
-			"right_label": "税前总收入",
-			"right_value": gross_revenue,
-			"right_text": String(finance.get("gross_revenue_text", UITokens.format_compact_number_cn(gross_revenue, 2))),
+			"left_label": "含税支出/栋/日",
+			"left_value": total_cost_avg,
+			"left_text": total_cost_avg_text,
+			"right_label": "税前收入/栋/日",
+			"right_value": gross_revenue_avg,
+			"right_text": gross_revenue_avg_text,
 		},
 		"revenue_segments": revenue_segments,
 		"cost_segments": cost_segments,
@@ -436,14 +464,21 @@ static func building_dossier_model(row: Dictionary) -> Dictionary:
 		"loss_summary": loss_summary,
 		"loss_cost_segments": cost_segments,
 		"loss_diverging_bar": {
-			"left_label": "含税总支出",
-			"left_value": total_cost,
-			"left_text": String(finance.get("total_cost_with_tax_text", UITokens.format_compact_number_cn(total_cost, 2))),
-			"right_label": "税前总收入",
-			"right_value": gross_revenue,
-			"right_text": String(finance.get("gross_revenue_text", UITokens.format_compact_number_cn(gross_revenue, 2))),
+			"left_label": "含税支出/栋/日",
+			"left_value": total_cost_avg,
+			"left_text": total_cost_avg_text,
+			"right_label": "税前收入/栋/日",
+			"right_value": gross_revenue_avg,
+			"right_text": gross_revenue_avg_text,
 		},
 	}
+
+
+static func _format_avg_money(value: float) -> String:
+	var abs_val := absf(value)
+	if abs_val > 0.000001 and abs_val < 0.01:
+		return "%.4f" % value
+	return UITokens.format_compact_number_cn(value, 2)
 
 
 static func _factor_color(ratio: float) -> Color:

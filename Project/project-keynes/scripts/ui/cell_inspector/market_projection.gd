@@ -3,6 +3,8 @@ extends RefCounted
 ## Builds market, demand, and trade-order projections from published values.
 
 const TRADE_ORDER_PAGE_SIZE = 12
+const DistrictNaming = preload("res://scripts/ui/admin_district_naming.gd")
+const OverviewProjection = preload("res://scripts/ui/cell_inspector/cell_overview_projection.gd")
 
 static var _building_profiles_loaded: bool = false
 static var _building_profiles_by_id: Dictionary = {}
@@ -622,18 +624,10 @@ static func _build_trade_orders_model(host, page: Dictionary,
 		var flags = int(order_flags[i]) if i < order_flags.size() else 0
 		var counterpart_visible: bool = counterpart >= 0 and VisionSolver.displayed_fog_state(
 			host._map, counterpart) == VisionSolver.FOG_VISIBLE
-		var counterpart_name = "视野外"
-		var counterpart_sub = ""
-		if counterpart_visible:
-			counterpart_name = _trade_counterpart_name(host, counterpart)
-			var coord = _trade_counterpart_coord(host, counterpart)
-			if counterpart_name.is_empty():
-				counterpart_name = coord
-			elif not coord.is_empty():
-				counterpart_sub = coord
-			if (flags & 1) != 0:
-				counterpart_sub = "跨国" if counterpart_sub.is_empty() \
-					else "跨国 · %s" % counterpart_sub
+		var counterpart_info := _trade_counterpart_display(
+			host, counterpart, counterpart_visible, flags)
+		var counterpart_name: String = counterpart_info.name
+		var counterpart_sub: String = counterpart_info.sub
 		var remaining = maxi(0, arrival - day)
 		var span = maxi(1, arrival - departure)
 		var progress = clampf(float(day - departure) / float(span), 0.0, 1.0)
@@ -729,18 +723,10 @@ static func _build_trade_orders_model(host, page: Dictionary,
 			var flags = int(recent_flags_arr[i]) if i < recent_flags_arr.size() else 0
 			var counterpart_visible: bool = counterpart >= 0 and VisionSolver.displayed_fog_state(
 				host._map, counterpart) == VisionSolver.FOG_VISIBLE
-			var counterpart_name = "视野外"
-			var counterpart_sub = ""
-			if counterpart_visible:
-				counterpart_name = _trade_counterpart_name(host, counterpart)
-				var coord = _trade_counterpart_coord(host, counterpart)
-				if counterpart_name.is_empty():
-					counterpart_name = coord
-				elif not coord.is_empty():
-					counterpart_sub = coord
-				if (flags & 1) != 0:
-					counterpart_sub = "跨国" if counterpart_sub.is_empty() \
-						else "跨国 · %s" % counterpart_sub
+			var counterpart_info := _trade_counterpart_display(
+				host, counterpart, counterpart_visible, flags)
+			var counterpart_name: String = counterpart_info.name
+			var counterpart_sub: String = counterpart_info.sub
 			var age = day - settled_day
 			var route_text := "今日"
 			if age == 1:
@@ -828,18 +814,107 @@ static func _build_trade_orders_model(host, page: Dictionary,
 
 
 
+static func _country_facade(host):
+	if host.has_method("_country_facade"):
+		return host._country_facade()
+	if host._generator == null or not host._generator.has_method("get_country_facade"):
+		return null
+	return host._generator.get_country_facade()
+
+
+static func _trade_counterpart_display(host, counterpart: int,
+		counterpart_visible: bool, flags: int) -> Dictionary:
+	var counterpart_name := "视野外"
+	var counterpart_sub := ""
+	if counterpart_visible:
+		counterpart_name = _trade_counterpart_name(host, counterpart)
+		var coord := _trade_counterpart_coord(host, counterpart)
+		if counterpart_name.is_empty():
+			counterpart_name = coord
+		elif not coord.is_empty():
+			counterpart_sub = coord
+		if (flags & 1) != 0:
+			counterpart_sub = "跨国" if counterpart_sub.is_empty() \
+				else "跨国 · %s" % counterpart_sub
+	return {"name": counterpart_name, "sub": counterpart_sub}
+
+
 static func _trade_counterpart_name(host, cell_idx: int) -> String:
-	var h = host
 	if host._trade_order_names.has(cell_idx):
 		return String(host._trade_order_names[cell_idx])
 	var summary = host._Overview_delegate._population_summary(host, cell_idx)
-	if not bool(summary.get("ok", false)):
-		return ""
-	var name = String(summary.get("settlement_name", "")).strip_edges()
+	var summary_ok := bool(summary.get("ok", false))
+	var settlement_name := String(summary.get("settlement_name", "")).strip_edges() \
+		if summary_ok else ""
+	var country_name := ""
+	var district_name := ""
+	if host._Overview_delegate != null and host._Overview_delegate.has_method("_country_summary"):
+		var country_summary: Dictionary = host._Overview_delegate._country_summary(host, cell_idx)
+		if bool(country_summary.get("owned", false)):
+			var raw_country := String(country_summary.get("country_name", "")).strip_edges()
+			if not raw_country.is_empty() and raw_country != "无主之地" and raw_country != "未知国家":
+				country_name = raw_country
+			district_name = _trade_counterpart_district_name(
+				host, cell_idx, country_summary, settlement_name)
+	var parts := PackedStringArray()
+	if not country_name.is_empty():
+		parts.append(country_name)
+	if not district_name.is_empty():
+		parts.append(district_name)
+	if not settlement_name.is_empty():
+		parts.append(settlement_name)
+	var display_name := " · ".join(parts)
+	if not summary_ok:
+		return display_name
 	if host._trade_order_names.size() > host.TRADE_ORDER_NAME_CACHE_LIMIT:
 		host._trade_order_names.clear()
-	host._trade_order_names[cell_idx] = name
-	return name
+	host._trade_order_names[cell_idx] = display_name
+	return display_name
+
+
+static func _trade_counterpart_district_name(host, cell_idx: int,
+		country_summary: Dictionary, settlement_name: String) -> String:
+	var country_facade = _country_facade(host)
+	if country_facade == null or not country_facade.has_method("cell_district_info"):
+		return ""
+	var info: Dictionary = country_facade.cell_district_info(cell_idx)
+	if not bool(info.get("ok", false)):
+		return ""
+	var country_handle := int(country_summary.get("country_handle", info.get("country_handle", 0)))
+	var did := int(info.get("district_id", 0))
+	var is_cap := bool(info.get("is_capital_district", false))
+	var center_cell := int(info.get("center_cell", -1))
+	var covered := bool(info.get("is_covered", false)) and did > 0
+	var custom_name := String(info.get("name_override", info.get("district_name", ""))).strip_edges()
+	var snap: Dictionary = {}
+	if country_handle > 0 and country_facade.has_method("districts_snapshot"):
+		snap = country_facade.districts_snapshot(country_handle)
+	if not covered and bool(snap.get("ok", false)):
+		var capital_cell := int(country_summary.get("capital_cell", -1))
+		var found := OverviewProjection.find_district_record(
+			snap.get("districts", []), cell_idx, capital_cell)
+		if not found.is_empty():
+			did = int(found.get("district_id", 0))
+			center_cell = int(found.get("center_cell", -1))
+			is_cap = bool(found.get("is_capital", false)) \
+				or (capital_cell >= 0 and center_cell == capital_cell)
+			covered = did > 0
+			if custom_name.is_empty():
+				custom_name = String(found.get("name_override", "")).strip_edges()
+	if did <= 0:
+		return custom_name
+	var center_name := ""
+	if center_cell == cell_idx:
+		center_name = settlement_name
+	elif center_cell >= 0 and host._map != null \
+			and VisionSolver.displayed_fog_state(host._map, center_cell) == VisionSolver.FOG_VISIBLE \
+			and host._Overview_delegate != null:
+		var cpop: Dictionary = host._Overview_delegate._population_summary(host, center_cell)
+		if bool(cpop.get("ok", false)):
+			center_name = String(cpop.get("settlement_name", "")).strip_edges()
+	var ordinals := DistrictNaming.country_ordinals(snap.get("districts", [])) \
+		if bool(snap.get("ok", false)) else {}
+	return DistrictNaming.resolve_name(is_cap, custom_name, center_name, int(ordinals.get(did, 0)))
 
 
 

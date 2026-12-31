@@ -703,6 +703,7 @@ static func _building_category(host, snapshot: Dictionary, cell_idx: int = -1, c
 			"demolition_owner": demolition_owner,
 			"count": "%d" % count,
 			"count_raw": count,
+			"period_days": period_days,
 			"owner": "业主 · %s" % h._Construction_delegate._owner_profession_name(h, snapshot, int(owner_signatures[i]) if i < owner_signatures.size() else -1),
 			"owner_icon": owner_icon,
 			"owner_actual_raw": owner_actual,

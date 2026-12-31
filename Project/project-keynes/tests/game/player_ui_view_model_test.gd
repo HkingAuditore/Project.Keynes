@@ -246,11 +246,52 @@ class TradeOrderTestFacade extends RefCounted:
 		return resp
 
 
+class TradeOrderTestCountryFacade extends RefCounted:
+	var cell_summary_calls: Array[int] = []
+	var district_info_calls: Array[int] = []
+	var districts_snapshot_calls := 0
+
+	func cell_summary(cell_idx: int) -> Dictionary:
+		cell_summary_calls.append(cell_idx)
+		return {
+			"ok": true,
+			"owned": true,
+			"country_handle": 7,
+			"country_name": "神国",
+			"capital_cell": 0,
+		}
+
+	func cell_district_info(cell_idx: int) -> Dictionary:
+		district_info_calls.append(cell_idx)
+		return {
+			"ok": true,
+			"is_covered": true,
+			"district_id": 2,
+			"country_handle": 7,
+			"center_cell": cell_idx,
+			"is_capital_district": false,
+		}
+
+	func districts_snapshot(_country_handle: int) -> Dictionary:
+		districts_snapshot_calls += 1
+		return {
+			"ok": true,
+			"districts": [
+				{"district_id": 1, "center_cell": 0, "is_capital": true},
+				{"district_id": 2, "center_cell": 1, "is_capital": false},
+			],
+		}
+
+
 class TradeOrderTestGenerator extends RefCounted:
 	var facade := TradeOrderTestFacade.new()
+	var country_facade = null
 
 	func get_economy_facade():
 		return facade
+
+	func get_country_facade():
+		return country_facade
 
 
 class PlayerDiscoveryCountryFacade extends RefCounted:
@@ -1284,6 +1325,35 @@ func _initialize() -> void:
 	if String(next_generation.get("signature", "")) == \
 			String(visible_model.get("signature", "")):
 		failures.append("trade order signature ignored vision revision")
+	# 有国家/行政区数据时，逐单商路对端应显示「国家 · 行政区 · 地名」，
+	# 且不可见对端仍不得查询国家或行政区接口。
+	var named_map := MapData.new(2, 1)
+	named_map.visible_arr = PackedByteArray([1, 0])
+	named_map.explored_arr = PackedByteArray([1, 1])
+	named_map.fog_solved = true
+	named_map.vision_revision = 6
+	var named_gen := TradeOrderTestGenerator.new()
+	var named_country := TradeOrderTestCountryFacade.new()
+	named_gen.country_facade = named_country
+	var named_vm := CellInspectorViewModel.new()
+	named_vm.set_context(named_map, named_gen, null, null, 0.42, 22.0)
+	var named_hidden := named_vm.trade_orders_model(
+		0, "gathered_plants", 0, 12, 11, 10)
+	if not named_country.cell_summary_calls.is_empty() \
+			or not named_country.district_info_calls.is_empty() \
+			or not named_gen.facade.summary_calls.is_empty():
+		failures.append("hidden counterpart queried country or district facade")
+	named_map.visible_arr[1] = 1
+	named_map.vision_revision = 7
+	var named_visible := named_vm.trade_orders_model(
+		0, "gathered_plants", 0, 12, 11, 10)
+	var named_rows: Array = named_visible.get("rows", [])
+	var named_cp: Dictionary = ((named_rows[0] as Dictionary).get("cells", {})
+		as Dictionary).get("counterpart", {}) if not named_rows.is_empty() else {}
+	if String(named_cp.get("text", "")) != "神国 · 洛阳行政区 · 洛阳" \
+			or String(named_cp.get("sub", "")) != "地块 2" \
+			or named_gen.facade.summary_calls.size() != 1:
+		failures.append("visible counterpart did not show country, district, and settlement name: %s" % str(named_cp))
 	# 当日即时结算后无存活订单时，应显示最近成交单并保持迷雾遮蔽与「已结算」状态。
 	trade_facade.order_total = 0
 	trade_facade.recent_orders = {

@@ -60,6 +60,8 @@ func _initialize() -> void:
 			return
 		if not _test_detail_quotes():
 			return
+		if not _test_per_building_daily_average(view_model):
+			return
 		print("[building-inspector-state] PASS")
 		quit(0)
 
@@ -298,16 +300,18 @@ func _test_absolute_vs_withheld_business_tax_accounting(view_model: CellInspecto
 		_fail("absolute-taxed zero-revenue building did not show loss dossier")
 		return false
 	var post_bar: Dictionary = post_dossier.get("finance_diverging_bar", {})
-	if absf(float(post_bar.get("left_value", 0.0)) - 0.13) > 0.0001 \
+	var expected_avg_tax := 0.13 / (40.0 * 5.0)
+	if absf(float(post_bar.get("left_value", 0.0)) - expected_avg_tax) > 0.00001 \
 			or absf(float(post_bar.get("right_value", -1.0))) > 0.0001:
-		_fail("absolute-taxed zero-revenue diverging bar did not match expense vs revenue")
+		_fail("absolute-taxed zero-revenue diverging bar did not match per-building daily average")
 		return false
 	if not (post_dossier.get("revenue_segments", []) as Array).is_empty():
 		_fail("absolute-taxed zero-revenue building fabricated revenue segments")
 		return false
 	var post_kpi := _find_by_id(post_dossier.get("kpis", []), "building_profit")
-	if not String(post_kpi.get("caption", "")).contains("支 0.13"):
-		_fail("building profit KPI caption omitted direct business tax expense")
+	if String(post_kpi.get("title", "")) != "单栋日均净额" \
+			or not String(post_kpi.get("caption", "")).contains("支 %.4f" % expected_avg_tax):
+		_fail("building profit KPI caption did not display per-building daily average tax expense")
 		return false
 
 	# 2. Producing building with absolute business tax (unwithheld):
@@ -455,6 +459,57 @@ func _suspended_silver_mine_snapshot() -> Dictionary:
 		"building_resource_ids": PackedStringArray(),
 		"good_ids": PackedStringArray(["gold", "logs"]),
 	}
+
+
+func _test_per_building_daily_average(view_model: CellInspectorViewModel) -> bool:
+	var snap := _suspended_silver_mine_snapshot()
+	snap["operating_state"] = PackedByteArray([0])
+	snap["severe_loss_cycles"] = PackedInt32Array([0])
+	snap["period_days"] = 7
+	snap["group_counts"] = PackedInt64Array([10])
+	snap["owner_capacity"] = PackedInt64Array([10])
+	snap["owner_required"] = PackedInt64Array([10])
+	snap["filled_owner"] = PackedInt64Array([10])
+	snap["capacity_q16"] = PackedInt64Array([65536])
+	# Total revenue 140.00, total cost 70.00 (input 42.00 + maintenance 28.00), profit 70.00
+	# Per building per day (10 * 7 = 70): rev 2.00, cost 1.00, profit +1.00
+	snap["last_revenue"] = PackedInt64Array([1400000])
+	snap["last_input_cost"] = PackedInt64Array([420000])
+	snap["last_maintenance_cost"] = PackedInt64Array([280000])
+	snap["last_operating_cost"] = PackedInt64Array([700000])
+	var rows: Array = view_model._building_category(snap).get("building_rows", [])
+	if rows.size() != 1:
+		_fail("per-building daily average test row missing")
+		return false
+	var row: Dictionary = rows[0]
+	if int(row.get("period_days", 0)) != 7:
+		_fail("building row omitted period_days")
+		return false
+	row["profit_spark"] = PackedFloat32Array([70.0, 140.0])
+	row["profit_delta"] = 70.0
+	var dossier := CellInspectorViewModel.building_dossier_model(row)
+	var kpi := _find_by_id(dossier.get("kpis", []), "building_profit")
+	if String(kpi.get("title", "")) != "单栋日均净额" \
+			or absf(float(kpi.get("value", 0.0)) - 1.0) > 0.0001 \
+			or String(kpi.get("text", "")) != "+1" \
+			or String(kpi.get("caption", "")) != "收 2 · 支 1":
+		_fail("building profit KPI did not average by count * period_days: %s" % str(kpi))
+		return false
+	var spark: PackedFloat32Array = kpi.get("spark", PackedFloat32Array())
+	if spark.size() != 2 or absf(spark[0] - 1.0) > 0.0001 or absf(spark[1] - 2.0) > 0.0001 \
+			or absf(float(kpi.get("delta", 0.0)) - 1.0) > 0.0001:
+		_fail("building profit spark/delta did not average by count * period_days")
+		return false
+	var bar: Dictionary = dossier.get("finance_diverging_bar", {})
+	if absf(float(bar.get("right_value", 0.0)) - 2.0) > 0.0001 \
+			or absf(float(bar.get("left_value", 0.0)) - 1.0) > 0.0001:
+		_fail("finance diverging bar did not average by count * period_days")
+		return false
+	var note := String(dossier.get("finance_note", ""))
+	if not note.contains("单栋日均") or not note.contains("10 栋") or not note.contains("7 日周期"):
+		_fail("finance_note did not state averaging basis: %s" % note)
+		return false
+	return true
 
 
 func _find_by_id(rows: Array, target_id: String) -> Dictionary:

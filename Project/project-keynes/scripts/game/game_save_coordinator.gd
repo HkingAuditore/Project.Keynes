@@ -45,6 +45,7 @@ var _provider_entries: Array = []
 var _provider_registration_error: Dictionary = {}
 var _economy_format: Dictionary = {}
 var _cached_economy_catalog_hash: int = 0
+var _cached_easter_egg_economy_catalog_hash: int = 0
 var _next_runtime_save_request_id: int = 1
 
 
@@ -148,7 +149,7 @@ func _filter_compatible_slots(slots: Array, require_economy_catalog_stamp: bool 
 			slot.reason = "存档需要的游戏系统或数据版本与当前游戏不兼容。"
 		else:
 			var econ := _economy_catalog_verdict(manifest, running_economy_hash,
-				require_economy_catalog_stamp)
+				require_economy_catalog_stamp, not require_economy_catalog_stamp)
 			if not bool(econ.get("ok", false)):
 				slot.loadable = false
 				slot.incompatible = bool(slot.get("exists", false))
@@ -335,7 +336,7 @@ func prepare_load(slot_id: String) -> Dictionary:
 		return _result(false, "save_provider_incompatible",
 			"存档版本与当前游戏不兼容，无法读取。")
 	var econ := _economy_catalog_verdict(manifest, _running_economy_catalog_hash(),
-		not dawn_profile.is_empty())
+		not dawn_profile.is_empty(), dawn_profile.is_empty())
 	if not bool(econ.get("ok", false)):
 		return _result(false, String(econ.get("code", ArchiveContract.ECONOMY_CATALOG_MANIFEST_CODE)),
 			String(econ.get("message", "")))
@@ -351,6 +352,15 @@ func prepare_load(slot_id: String) -> Dictionary:
 	var unpacked := SaveSections.decode_campaign(_providers, bytes_by_id, container.header)
 	if not unpacked.ok: return unpacked
 	var decoded: Dictionary = unpacked.sections
+	var uses_easter_egg := bool(decoded.get("new_game_config", {}).get("base", {}).get(
+		"crowdfunding_easter_egg", false))
+	var expected_econ_hash := _running_easter_egg_economy_catalog_hash() if uses_easter_egg \
+		else _running_economy_catalog_hash()
+	var exact_econ := _economy_catalog_verdict(manifest, expected_econ_hash,
+		not dawn_profile.is_empty(), false)
+	if not bool(exact_econ.get("ok", false)):
+		return _result(false, String(exact_econ.get("code", ArchiveContract.ECONOMY_CATALOG_MANIFEST_CODE)),
+			String(exact_econ.get("message", "")))
 	_pending_load = {
 		"slot_id": slot_id,
 		"header": container.header,
@@ -611,9 +621,14 @@ func _running_economy_catalog_hash(host = null) -> int:
 	return ExecutionContract._running_economy_catalog_hash(self, host)
 
 
+func _running_easter_egg_economy_catalog_hash(host = null) -> int:
+	return ExecutionContract._running_easter_egg_economy_catalog_hash(self, host)
+
+
 func _economy_catalog_verdict(raw_manifest, running: int,
-		require_stamped: bool = false) -> Dictionary:
-	return ExecutionContract._economy_catalog_verdict(self, raw_manifest, running, require_stamped)
+		require_stamped: bool = false, allow_easter_egg_variant: bool = false) -> Dictionary:
+	return ExecutionContract._economy_catalog_verdict(self, raw_manifest, running,
+		require_stamped, allow_easter_egg_variant)
 
 
 func _capture_native_runtime_bundle(generation: int = -1) -> Dictionary:
