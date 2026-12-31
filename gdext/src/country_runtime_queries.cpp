@@ -685,7 +685,10 @@ void NativeCountryRuntime::sample_economy_goods_audit(
         country_cash_total = spent;
     }
     for (size_t slot = 0; slot < country_count; ++slot) {
-        if (slot >= active.size() || active[slot] == 0) continue;
+        // Cumulative research and era-advancement sinks are monotone historical
+        // totals (like admin_cash_spent_total). Include inactive/annexed slots
+        // so annexation cannot drop the aggregate below Economy's opening pin
+        // and clamp away real same-epoch consumption.
         if (slot < treasury_consumed.size()) {
             const int64_t value = treasury_consumed[slot];
             if (value > 0 &&
@@ -695,6 +698,16 @@ void NativeCountryRuntime::sample_economy_goods_audit(
             else if (value > 0)
                 research_consumed_total += value;
         }
+        if (slot < consumed.size()) {
+            const int64_t value = consumed[slot];
+            if (value > 0 &&
+                research_consumed_total >
+                    std::numeric_limits<int64_t>::max() - value)
+                research_consumed_total = std::numeric_limits<int64_t>::max();
+            else if (value > 0)
+                research_consumed_total += value;
+        }
+        if (slot >= active.size() || active[slot] == 0) continue;
         if (slot < cash.size()) {
             const int64_t value = cash[slot];
             if (value > 0 &&
@@ -702,15 +715,6 @@ void NativeCountryRuntime::sample_economy_goods_audit(
                 country_cash_total = std::numeric_limits<int64_t>::max();
             else
                 country_cash_total += value;
-        }
-        if (slot < consumed.size()) {
-            const int64_t value = consumed[slot];
-            if (value > 0 &&
-                research_consumed_total >
-                    std::numeric_limits<int64_t>::max() - value)
-                research_consumed_total = std::numeric_limits<int64_t>::max();
-            else
-                research_consumed_total += value;
         }
         if (good_count == 0 || goods.size() < (slot + 1u) * good_count) continue;
         const size_t base = slot * good_count;
@@ -731,13 +735,15 @@ int64_t NativeCountryRuntime::research_consumed_total() const {
     const auto worker = _simulation_host != nullptr &&
         _simulation_host->domain_is_worker_authoritative(RuntimeDomainId::COUNTRY)
         ? _simulation_host->country_economy_audit_snapshot() : nullptr;
-    const auto &_country_research_consumed_total = worker ? worker->research_consumed_total : this->_country_research_consumed_total;
+    const auto &consumed = worker ? worker->research_consumed_total
+                                  : this->_country_research_consumed_total;
     int64_t total = 0;
-    for (size_t slot = 0; slot < _countries.active.size(); ++slot) {
-        if (_countries.active[slot] == 0 ||
-            slot >= _country_research_consumed_total.size()) continue;
-        const int64_t value = _country_research_consumed_total[slot];
-        if (value > 0 && total > std::numeric_limits<int64_t>::max() - value)
+    for (size_t slot = 0; slot < consumed.size(); ++slot) {
+        // Keep historical consumption from inactive/annexed countries so the
+        // aggregate remains monotone across annexations.
+        const int64_t value = consumed[slot];
+        if (value <= 0) continue;
+        if (total > std::numeric_limits<int64_t>::max() - value)
             return std::numeric_limits<int64_t>::max();
         total += value;
     }
@@ -754,10 +760,8 @@ int64_t NativeCountryRuntime::treasury_goods_consumed_total() const {
         ? _simulation_host->country_economy_audit_snapshot() : nullptr;
     const auto &values = worker ? worker->treasury_goods_consumed_total
                                 : _country_treasury_goods_consumed_total;
-    const auto &active = worker ? worker->country_active : _countries.active;
     int64_t total = 0;
-    for (size_t slot = 0; slot < values.size() && slot < active.size(); ++slot) {
-        if (active[slot] == 0) continue;
+    for (size_t slot = 0; slot < values.size(); ++slot) {
         const int64_t value = values[slot];
         if (value <= 0) continue;
         if (total > std::numeric_limits<int64_t>::max() - value)

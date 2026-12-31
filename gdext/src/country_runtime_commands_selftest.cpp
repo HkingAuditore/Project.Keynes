@@ -658,6 +658,33 @@ bool NativeCountryRuntime::military_opcode_self_test(std::string &error) {
         if (error.empty()) error = "country_military_test_save_roundtrip";
         return false;
     }
+    // Annexed (inactive) countries must keep contributing to monotone
+    // research and treasury-goods consumption totals so Economy's goods
+    // conservation window does not clamp away same-epoch consumption.
+    {
+        NativeCountryRuntime audit(*this);
+        audit._simulation_host = nullptr;
+        audit._modifier_runtime = nullptr;
+        audit._country_research_consumed_total.assign(
+            audit._countries.active.size(), 0);
+        audit._country_treasury_goods_consumed_total.assign(
+            audit._countries.active.size(), 0);
+        audit._country_research_consumed_total[static_cast<size_t>(a)] = 100;
+        audit._country_research_consumed_total[static_cast<size_t>(b)] = 250;
+        audit._country_treasury_goods_consumed_total[static_cast<size_t>(a)] = 40;
+        audit._country_treasury_goods_consumed_total[static_cast<size_t>(b)] = 70;
+        audit._countries.active[static_cast<size_t>(b)] = 0;
+        int64_t audit_goods = 0;
+        int64_t audit_consumed = 0;
+        int64_t audit_cash = 0;
+        audit.sample_economy_goods_audit(audit_goods, audit_consumed, audit_cash);
+        if (audit_consumed != 460 ||
+            audit.research_consumed_total() != 460 ||
+            audit.treasury_goods_consumed_total() != 110) {
+            error = "country_annexed_consumed_total_dropped";
+            return false;
+        }
+    }
     // PKCN v23 round-trip and validation for _country_treasury_goods_consumed_total.
     {
         NativeCountryRuntime tracked(*this);
