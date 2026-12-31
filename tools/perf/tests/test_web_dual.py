@@ -70,5 +70,38 @@ const isCacheable = FULL_CACHE.some((v) => v === local);
         self.assertEqual(eager, ['ProjectKeynes.html'])
         self.assertIn('PKCompat.js', out)
         self.assertIn('ProjectKeynes.js', out)
+        self.assertIn('local.split("?")[0]', out)
         self.assertIn("CACHE_VERSION = 'abc'", out)
+
+    def test_versioned_urls_and_refusals(self):
+        js = dual.SELECTOR.read_text('utf8')
+        subprocess.run(['node', '-e', js + """
+const assert = require('node:assert/strict');
+const versions = {'libdots_ext.web.template_release.wasm32.wasm': 'cd870505f989'};
+assert.equal(
+    pkVersionedUrl('libdots_ext.web.template_release.wasm32.wasm', versions),
+    'libdots_ext.web.template_release.wasm32.wasm?v=cd870505f989'
+);
+assert.equal(
+    pkVersionedUrl('libdots_ext.web.template_release.wasm32.wasm?v=old', versions),
+    'libdots_ext.web.template_release.wasm32.wasm?v=old'
+);
+assert.equal(pkVersionedUrl('unknown.wasm', versions), 'unknown.wasm');
+const seen = [];
+const env = {
+    location: {href: 'https://example.com/web-debug/ProjectKeynes.html'},
+    fetch(input) { seen.push(typeof input === 'string' ? input : input.url); return Promise.resolve('ok'); }
+};
+pkInstallVersionedFetch(env, versions);
+env.fetch('libdots_ext.web.template_release.wasm32.wasm');
+env.fetch('https://example.com/web-debug/libdots_ext.web.template_release.wasm32.wasm?nocache=1');
+env.fetch('https://other.example/web-debug/libdots_ext.web.template_release.wasm32.wasm');
+env.fetch('other.wasm');
+assert.deepEqual(seen, [
+    'https://example.com/web-debug/libdots_ext.web.template_release.wasm32.wasm?v=cd870505f989',
+    'https://example.com/web-debug/libdots_ext.web.template_release.wasm32.wasm?nocache=1',
+    'https://other.example/web-debug/libdots_ext.web.template_release.wasm32.wasm',
+    'other.wasm',
+]);
+"""], check=True)
 

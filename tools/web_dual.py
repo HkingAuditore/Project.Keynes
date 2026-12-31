@@ -24,7 +24,7 @@ def module(mode, compat=False):
     return f'libdots_ext.web.template_{mode}.wasm32' + ('.nothreads' if compat else '') + '.wasm'
 
 
-def patch_html(html, mode, size):
+def patch_html(html, mode, size, versions=None):
     # Only replace the stock boot block. Keep the splash, DPR policy, front menu and watchdog.
     boot = re.compile(r'<script src="ProjectKeynes\.js"></script>\s*<script>\s*'
                       r'const GODOT_CONFIG = (\{[^\n]*\});\s*const GODOT_THREADS_ENABLED = true;'
@@ -42,8 +42,9 @@ def patch_html(html, mode, size):
     for key in ('emscriptenPoolSize', 'godotPoolSize'):
         compat.pop(key, None)
     config = json.dumps(compat, separators=(',', ':')).replace('</', '<\\/')
+    call_args = config if not versions else config + ',' + json.dumps(versions, separators=(',', ':'), sort_keys=True)
     block = ('<script>\nconst GODOT_CONFIG = ' + match[1] + ';\n' +
-             SELECTOR.read_text('utf8') + '\npkStartWeb(GODOT_CONFIG,' + config + ');\n</script>')
+             SELECTOR.read_text('utf8') + '\npkStartWeb(GODOT_CONFIG,' + call_args + ');\n</script>')
     page = html[:match.start()] + block + html[match.end():]
     page = re.sub(r'<link rel="preload" as="fetch" href="[^"]+\.(?:wasm|pck)" crossorigin>', '', page)
     return page.replace('<!-- pk-web-preload -->', '<!-- pk-web-dual -->')
@@ -61,7 +62,10 @@ def patch_worker(worker, version, extra):
         raise ValueError('unexpected service worker precache')
     worker = worker.replace(match[0], 'const CACHED_FILES = ' + json.dumps(common) + ';\n'
                             'const RUNTIME_FILES = ' + json.dumps(optional + extra) + ';')
-    worker = worker.replace('FULL_CACHE.some(', 'RUNTIME_FILES.includes(local) || FULL_CACHE.some(')
+    worker = worker.replace(
+        'FULL_CACHE.some(',
+        'RUNTIME_FILES.includes(local.split("?")[0]) || FULL_CACHE.some((v) => v === local.split("?")[0]) || FULL_CACHE.some('
+    )
     worker, count = re.subn(r"const CACHE_VERSION = '[a-f0-9|]+';", f"const CACHE_VERSION = '{version}';", worker)
     if count != 1:
         raise ValueError('unexpected service worker cache version')
@@ -84,7 +88,10 @@ def install(root, mode, templates):
     files[native.name] = native.read_bytes()
     if files[native.name][:8] != b'\0asm\x01\0\0\0' or files[native.name] == standard.read_bytes():
         raise ValueError('invalid or duplicate compatibility module')
-    page = patch_html(html.read_text('utf8'), mode, len(files[COMPAT+'.wasm']))
+    versions = {name: hashlib.sha256(data).hexdigest()[:12] for name, data in files.items()}
+    for name in [ENGINE+'.js', ENGINE+'.wasm', ENGINE+'.side.wasm', ENGINE+'.pck', standard.name]:
+        versions[name] = hashlib.sha256((root / name).read_bytes()).hexdigest()[:12]
+    page = patch_html(html.read_text('utf8'), mode, len(files[COMPAT+'.wasm']), versions)
     old = worker.read_text('utf8')
     stamp = hashlib.sha256((page + old).encode())
     for data in files.values():
@@ -96,7 +103,7 @@ def install(root, mode, templates):
         (root / name).write_bytes(data)
     worker.write_bytes(sw.encode())
     html.write_bytes(page.encode())
-    print(f'[web-dual] {mode}: one game pack, threaded + inline engines, {native.name}')
+    print(f'[web-dual] {mode}: one game pack, threaded + inline engines, {native.name}, versioned={len(versions)}')
 
 
 if __name__ == '__main__':

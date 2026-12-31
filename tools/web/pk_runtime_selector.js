@@ -13,7 +13,40 @@ function pkChooseRuntime(env, requested) {
     }
 }
 
-function pkStartWeb(standard, compat) {
+function pkVersionedUrl(name, versions) {
+    if (!versions || typeof name !== 'string' || !name || name.indexOf('?') !== -1) return name;
+    const tag = versions[name];
+    return tag ? name + '?v=' + encodeURIComponent(tag) : name;
+}
+
+function pkInstallVersionedFetch(env, versions) {
+    if (!versions || typeof env.fetch !== 'function' || env.__pkVersionedFetchInstalled) return;
+    const base = new URL('./', env.location.href);
+    const origFetch = env.fetch.bind(env);
+    env.fetch = function (input, init) {
+        try {
+            const rawUrl = typeof input === 'string' ? input : (input && input.url);
+            if (rawUrl) {
+                const parsed = new URL(rawUrl, env.location.href);
+                if (parsed.origin === base.origin && !parsed.search && parsed.pathname.startsWith(base.pathname)) {
+                    const rel = parsed.pathname.slice(base.pathname.length);
+                    const tag = versions[rel];
+                    if (tag) {
+                        parsed.searchParams.set('v', tag);
+                        if (typeof input === 'string') return origFetch(parsed.href, init);
+                        return origFetch(new Request(parsed.href, input), init);
+                    }
+                }
+            }
+        } catch (_) {
+            // Fall through to original fetch on any non-standard input.
+        }
+        return origFetch(input, init);
+    };
+    env.__pkVersionedFetchInstalled = true;
+}
+
+function pkStartWeb(standard, compat, versions) {
     const url = new URL(location.href);
     let selected;
     function fail(error, canSwitch = selected === 'standard') {
@@ -41,8 +74,9 @@ function pkStartWeb(standard, compat) {
         const threaded = selected === 'standard';
         const config = threaded ? standard : compat;
         console.info('[web-start]', selected, config.executable);
+        pkInstallVersionedFetch(window, versions);
         const loader = document.createElement('script');
-        loader.src = config.executable + '.js';
+        loader.src = pkVersionedUrl(config.executable + '.js', versions);
         loader.onerror = () => fail(new Error('游戏程序下载失败，请检查网络后重试。'));
         loader.onload = async () => {
             try {
@@ -59,7 +93,7 @@ function pkStartWeb(standard, compat) {
                     hint.rel = 'preload';
                     hint.as = 'fetch';
                     hint.crossOrigin = 'anonymous';
-                    hint.href = name;
+                    hint.href = pkVersionedUrl(name, versions);
                     document.head.appendChild(hint);
                 }
                 window.engine = new Engine(config);
